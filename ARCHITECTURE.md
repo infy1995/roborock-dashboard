@@ -3104,8 +3104,8 @@ Rules of the card:
   the photos list, also one saved after the record was read) or "No photo" and
   never calls `obstaclePhoto`. The map has memories of its own in
   `CardMemory`,
-  apart from those of "Now": `pastMapShape` and `pastMapZoom`, the latter
-  `volatile` (`card/src/ui/zoom-store.ts`: kept in memory only, `localStorage`
+  apart from those of "Now": `pastMapShape` and `pastMapZoom`, both
+  `volatile` (`card/src/ui/map-shape-store.ts`, `card/src/ui/zoom-store.ts`: kept in memory only, `localStorage`
   is neither read nor written, as there is a map for each clean), so a clean
   opened again in the same session returns as it was zoomed, and a reload
   forgets it. The floor map of a fallback is the one of "Now" (same entity,
@@ -3149,7 +3149,13 @@ Rules of the card:
   that same image on a canvas and the view shows the opaque area with a small
   margin; a picture that cannot be read or has no such margins is shown whole,
   with a logged reason. `MapPicture` gives the sizes to the stylesheet as custom
-  properties only. The view (`.map-view`, which clips a zoomed map; the whole
+  properties only. The proportions of that area are also kept in the browser, by the
+  entity id of the map (`card/src/ui/map-shape-store.ts`, written as a picture loads and
+  only when they changed), so that the frame has them from the first draw and nothing
+  below the map moves as the picture comes (`proportionsOf`): those of the loaded picture
+  of this map go first, then the stored ones, then those of the map shown before it, then
+  4:3. The stored ones size the frame only: what needs the loaded picture (the
+  layers over it, a tap, `usePictureOfGrid`) asks `ShapeMemory.current`. The view (`.map-view`, which clips a zoomed map; the whole
   one is clipped by `.map-clip` around the image, so that pins at its edges are
   not cut off) is as wide as its frame,
   as high as the map's proportions allow under `--map-max-height` and, where the
@@ -3215,7 +3221,7 @@ Rules of the card:
   its size since), every other change at once. What changes nothing writes nothing, so
   that it does not undo what a second card or tab of the map stored. The storage
   is read once for each map, and where it fails the zoom stays in memory. The switches of the map's
-  layers are kept the same way, by vacuum (`card/src/data/map-view.ts`; both through
+  layers are kept the same way, by vacuum (`card/src/data/map-view.ts`; these and the proportions through
   `card/src/data/browser-store.ts`); When cleaned is kept in memory only, so it is off at each load.
 - The card's tests build on the payload examples in `tests/fixtures/websocket/`,
   which the integration's tests compare with what it sends.

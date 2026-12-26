@@ -182,7 +182,7 @@ export interface CleanSight {
   active: boolean;
   /** The rooms the robot reports for the clean (`task_rooms`). */
   taskRooms: readonly number[];
-  /** How often the connection was ready again. */
+  /** How often the connection was ready again or replaced. */
   epoch: number;
 }
 
@@ -835,11 +835,11 @@ export function RoomTint({ grid, ages }: { grid: RoomGrid; ages: ReadonlyMap<num
 /**
  * Cuts what has the box of the picture (`.map`) to the whole map, so that the
  * margins of the picture do not widen the page (styles.ts: .map-cut), a little beyond
- * its edge.
+ * its edge; the zones further out, for their handles and their ×.
  */
-function MapCut({ children }: { children: ComponentChildren }) {
+export function MapCut({ zones = false, children }: { zones?: boolean; children: ComponentChildren }) {
   return (
-    <div class="map-cut">
+    <div class={`map-cut${zones ? ' zones-cut' : ''}`}>
       <div>{children}</div>
     </div>
   );

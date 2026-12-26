@@ -65,7 +65,7 @@ export interface RoomAdviceInput {
   grid: RoomGrid | null;
   /** The `map_rooms_version` of the live data, if it is there. */
   version: string | null | undefined;
-  /** How often the connection was ready again. */
+  /** How often the connection was ready again or replaced. */
   epoch: number;
   /** Whether the vacuum is in Customize with no clean open; null while that is not known. */
   allowed: boolean | null;

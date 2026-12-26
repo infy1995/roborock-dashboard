@@ -2051,7 +2051,10 @@ describe('history map', () => {
     expect(memory.pastMapShape.current).toBeUndefined();
     await settle(() => root.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!.click());
     expect([...memory.mapZoom.places.keys()]).toEqual([full.map_entity]);
-    expect(localStorage.length).toBe(1);
+    expect(Object.keys(localStorage).sort()).toEqual([
+      `roborock-dashboard-card:map-shape:${full.map_entity}`,
+      `roborock-dashboard-card:map-zoom:${full.map_entity}`,
+    ]);
   });
 });
 

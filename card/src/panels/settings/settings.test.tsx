@@ -17,6 +17,7 @@ import { createTranslator } from '../../i18n';
 import { mount, noFacts, texts, VACUUM } from '../../testing/fake-hass';
 import { fire, move } from '../../testing/slider';
 import type { Form } from '../../ui/form';
+import { ICONS, type IconName } from '../../ui/icons';
 import { SettingsPanel } from './index';
 
 const ROWS = liveDockSettings.device_settings.dock.rows as DeviceSettingRow[];
@@ -122,6 +123,24 @@ describe('the Settings panel', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     document.body.replaceChildren();
+  });
+
+  // The icon of a section is its meaning (FRONTEND rule 11), as in ui/section-icons.test.tsx.
+  it.each<[SettingsGroup, Record<string, IconName>]>([
+    ['dock', { 'Mop washing': 'mopWash', 'Emptying the bin': 'dustEmpty', 'Mop drying': 'mopDry' }],
+    ['carpet', { Carpets: 'carpets', 'Vacuuming carpets': 'vacuumCarpets' }],
+    ['floor', { 'Driving and mops': 'driving', 'Thorough cleaning': 'thorough', 'Avoiding obstacles': 'avoiding' }],
+    ['robot', { 'Sound and voice': 'sound', 'Buttons and lights': 'buttons', Battery: 'battery', 'Quiet hours': 'quiet' }],
+    ['camera', { 'Obstacle recognition': 'recognition', Photos: 'photos' }],
+    ['maintenance', { Parts: 'parts', 'Cleaning the dock': 'station' }],
+  ])('the sections of the group %s have their icons', async (group, icons) => {
+    const live = withGroups({ dock: ROWS, carpet: CARPETS, floor: FLOORS, robot: ROBOT, camera: CAMERA }, jobs());
+    const root = await show({ live, kept: new Map([[VACUUM, group]]) });
+    const drawn = [...root.querySelectorAll('.zones .section-head')].map((head) => [
+      head.querySelector('.section-title')!.textContent,
+      head.querySelector(':scope > svg.icon path')?.getAttribute('d'),
+    ]);
+    expect(Object.fromEntries(drawn)).toEqual(Object.fromEntries(Object.entries(icons).map(([title, icon]) => [title, ICONS[icon]])));
   });
 
   it('shows the settings of the dock by section, each with its value', async () => {

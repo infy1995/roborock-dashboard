@@ -451,7 +451,7 @@ Checking) and does not renumber this rule as 6. -->
     `MapPicture`'s overlay and its corner of tools; `ZonesDialog` for the zones,
     `AreaDialog` of `ui/added-area.tsx` for an area added to a clean), the menu of the map's layers
     `MapLayers` (`ui/map-layers.tsx`), what is drawn over the map and cut off a little
-    beyond its edge `MapCut` (`ui/room-choice.tsx`), the no-go zones and the walls `LimitsLayer` with their
+    beyond its edge `MapCut` (`ui/room-choice.tsx`; the zones further out, with room for their handles and ×), the no-go zones and the walls `LimitsLayer` with their
     legend `LimitsLegend` (`ui/map-limits.tsx`)
     and the focus and scroll helpers (`ui/focus.ts`, `ui/stick.ts`). When a panel needs something that
     another panel already shows, it is extracted into one shared component that
@@ -640,7 +640,9 @@ What the card does today, in every panel:
   that goes while it has it (a patrol, a drive by hand, offline, the way to the dock), never to the button
   that stays; Find the vacuum that leaves the header while it has it
   gives it to the open tab.
-- **Nothing jumps:** "Show earlier" opens below its button; the steps of a
+- **Nothing jumps:** the map has its place before its picture loaded, by the proportions
+  the browser remembers of it (4:3 the first time, and for the map of a past clean, which is not remembered);
+  "Show earlier" opens below its button; the steps of a
   running clean stay at their end until the user scrolls away, also the timeline
   beside the map in two columns; the user's last scroll of either counts when
   a change of width makes the other one scroll, which then starts at its top
@@ -1376,10 +1378,12 @@ are the rules of the controls, which the pull requests that add them keep; where
   and `now-zones-fullscreen-phone`; `ui/zone-editor.tsx`): Zones is in What to
   clean only where the grid of the map has a frame (`frame` of `map_rooms`, six
   finite numbers that do not flatten the picture), as "Zones" or "Zones (n)";
-  chosen and the grid gone, it stays chosen and dimmed. A zone is kept in
+  chosen and the grid gone, it stays chosen and dimmed. In the right half of the map the number and the size stand at the zone's
+  upper right corner, where they would else be cut at the map's edge. A zone is kept in
   fractions of the map's picture, whatever the zoom, with its edges on the
   edges of the robot's cells of 50 mm (each change puts them there, `onCells`
-  of `data/zones.ts`, which holds the zones' maths), and sent so, to six
+  of `data/zones.ts`, which holds the zones' maths), its number and size at its upper
+  left corner, and sent so, to six
   decimals; the card uses the frame only to show a zone's size in metres (one
   decimal) and to tell a zone the integration would refuse, both computed from
   the places as they are sent and rounded to cells as the integration rounds

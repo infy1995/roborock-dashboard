@@ -533,10 +533,9 @@ describe('useDeviceSettings', () => {
     expect(sent()).toHaveLength(5);
   });
 
-  it('asks on a connection that replaces the one before, without a word from it', async () => {
+  it('takes no late answer of the connection before', async () => {
     await show();
-    hass = { ...hass, connection: { ...hass.connection! } };
-    await again();
+    await again({ epoch: 1 });
     expect(sent()).toEqual([ask, ask]);
     // The late answer to the first is none of the second.
     await answer(0, { code: 'ok' });

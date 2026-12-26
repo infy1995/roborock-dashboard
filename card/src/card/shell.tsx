@@ -123,7 +123,7 @@ export const newCardMemory = (): CardMemory => ({
   mapShape: {},
   mapZoom: { places: new Map() },
   mapView: newMapViewMemory(),
-  pastMapShape: {},
+  pastMapShape: { volatile: true },
   pastMapZoom: { places: new Map(), volatile: true },
   photoChanges: new Map(),
   last: new Map(),
@@ -243,7 +243,15 @@ export function Shell(props: {
   }, [fixed]);
   const latest = useRef(hass);
   latest.current = hass;
-  const [epoch, reconnected] = useState(0);
+  // How often the connection was ready again or replaced. One that Home Assistant hands
+  // over ready says no `ready`, so it is counted as it is drawn: nothing of the one before
+  // it is shown or acts on it, not even once.
+  const [readies, reconnected] = useState(0);
+  const links = useRef({ connection: hass.connection, count: 0 });
+  if (links.current.connection !== hass.connection) {
+    links.current = { connection: hass.connection, count: links.current.count + 1 };
+  }
+  const epoch = readies + links.current.count;
   useEffect(() => {
     const onReady = () => {
       memory.stale = latest.current.states;

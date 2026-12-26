@@ -1158,19 +1158,13 @@ export function useControls(
   state: string,
   live: LiveState,
   t: Translate,
-  ready: number,
+  /** How often the connection was ready again or replaced. */
+  epoch: number,
   station: readonly StationSwitch[],
   settings: SettingsInput = NO_SETTINGS,
   // Required, so that a card that forgets them does not compile: without them no reset is sent.
   parts: readonly Part[],
 ): Controls {
-  // A connection that Home Assistant hands over already ready says no `ready`: it
-  // counts as one, so that nothing of the one before it acts on the new one.
-  const links = useRef({ connection: hass.connection, count: 0 });
-  if (links.current.connection !== hass.connection) {
-    links.current = { connection: hass.connection, count: links.current.count + 1 };
-  }
-  const epoch = ready + links.current.count;
   // The state the pending calls and the notice belong to: when core's state
   // changes, or the connection is ready again, they go; a live payload that only
   // fills in the same state does not end them.

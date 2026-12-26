@@ -93,12 +93,9 @@ describe('useSchedules', () => {
     await again({ status: 'ready', panel: 'now' });
     await again({ status: 'ready', panel: 'now', epoch: 1 });
     await again({ status: 'ready', panel: 'now', epoch: 1, entityId: 'vacuum.other' });
-    // One that Home Assistant hands over ready says no `ready`.
-    hass = { ...hass, connection: { ...hass.connection } };
-    await again({ status: 'ready', panel: 'now', epoch: 1, entityId: 'vacuum.other' });
     const now = { ...ask, panel: 'now' };
     const other = { ...now, entity_id: 'vacuum.other' };
-    expect(sent()).toEqual([ask, now, now, other, other]);
+    expect(sent()).toEqual([ask, now, now, other]);
   });
 
   it('asks once more each time the status turns to unasked, not while it stays', async () => {
