@@ -68,8 +68,8 @@ changes bump the minor version.
 - **Now on a phone.** The header has the same height in every state: a state too long for its line ends in "…", and
   "Now" says it in full. How far the clean
   is stands above its settings.
-- **Many texts are shorter and clearer**, in English and in Polish. A message says what you can do next, and one
-  thing has one name everywhere. Photos has one filter for all cables. The photos in the Media panel of Home
+- **Many texts are shorter and clearer**, in English and in Polish. A message says what you can do next, and most
+  things have one name across the card. Photos has one filter for all cables. The photos in the Media panel of Home
   Assistant use the same names.
 - A clean in History shows Finish reason and Error only when it was interrupted or had an error.
 - When the history cannot be read, "Try again" reads it again.

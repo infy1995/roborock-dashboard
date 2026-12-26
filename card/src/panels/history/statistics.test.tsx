@@ -232,7 +232,7 @@ describe('the statistics without figures', () => {
     [
       'refused',
       { status: 'error', code: 'unavailable' },
-      'The data is not available right now. The card shows it once it is back.',
+      'The data is not available right now. Come back to it in a moment.',
       true,
       'not there (unavailable)',
     ],

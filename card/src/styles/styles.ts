@@ -631,17 +631,20 @@ ol, ul {
 .record-state.interrupted {
   color: var(--rr-warning-ink);
 }
-/* Beside the last clean the time comes with its day, in a track as wide for every
-   row so that the areas line up; wide enough for the longest short date with a
-   weekday (Wed 17 Jun, 08:16), which stays on one line. */
+/* Beside the last clean the time comes with its day, on one line, in a track of the
+   list that all rows share, so that the areas line up: 104px, and as much more as
+   its widest day takes. Polish ones fit; an English one in September or of another
+   year is up to 114px (30 Sept 2026, 08:46), by the font of the browser. The fixed
+   width is for a browser without subgrid. */
 .previous-clean {
-  grid-template-columns: 104px minmax(0, 1fr) auto;
+  grid-column: 1 / -1;
+  grid-template-columns: 116px minmax(0, 1fr) auto;
+  grid-template-columns: subgrid;
 }
 .record.previous-clean time {
   white-space: nowrap;
 }
-/* The boards' 12px: at 13px the widest day of "Before that" (Mon 15.06, 08:45)
-   is 101px, and an English one is longer. */
+/* The boards' 12px: at 13px the days of "Before that" would take more from the text beside them. */
 .record time {
   color: var(--secondary-text-color);
   font-size: 12px;
@@ -2126,7 +2129,15 @@ dialog > .viewer {
 }
 /* Beside the last clean: the cleans before it. */
 .previous-cleans ul {
+  display: grid;
+  grid-template-columns: minmax(104px, max-content) minmax(0, 1fr) auto;
+  column-gap: 8px;
   margin-top: 4px;
+}
+.previous-cleans li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
 }
 .previous-cleans li + li {
   border-top: 1px solid var(--divider-color);

@@ -328,6 +328,17 @@ describe('history list', () => {
     expect(document.activeElement).toBe(rows(root)[0]);
   });
 
+  it('says that it loads, not the refusal of before, when it loads later without the user asking', async () => {
+    const refused = { status: 'error' as const, code: 'unavailable' };
+    const { root } = await show({ history: refused, retryMore: vi.fn() });
+    await settle(() => button(root, 'Try again')!.click());
+    await mount(element({ history: { status: 'loading' } }), root);
+    await mount(element({ history: refused }), root);
+    await mount(element({ history: { status: 'loading' } }), root);
+    expect(texts(root, '[role]')).toEqual([t('notice.loading')]);
+    expect(button(root, 'Try again')).toBeUndefined();
+  });
+
   it('says that older cleans could not be loaded, and offers to try again', async () => {
     const loadMore = vi.fn();
     const retryMore = vi.fn();
@@ -632,7 +643,7 @@ describe('history details', () => {
 
   it.each([
     ['loading', { status: 'loading' as const }, t('notice.loading')],
-    ['unavailable', { status: 'error' as const, code: 'unavailable' }, t('notice.unavailable')],
+    ['unavailable', { status: 'error' as const, code: 'unavailable' }, t('notice.unavailable_later')],
     ['not found', { status: 'error' as const, code: 'not_found' }, t('notice.record_not_found')],
   ])('has a way back while the record is %s', async (_name, state, text) => {
     const { root, open } = await show({ useRecord: () => state }, opened);
@@ -1196,7 +1207,7 @@ describe('history in columns', () => {
     expect(zoneParts(root)).toEqual([['past-map'], ['clean-headline clean-head', 'section clean-facts', 'section past-steps']]);
     await mount(element(failed, nav, 'en', 'medium'), root);
     expect(zoneParts(root)).toEqual([['notice'], []]);
-    expect(texts(root, '.zone-stage [role="alert"]')).toEqual([t('notice.unavailable')]);
+    expect(texts(root, '.zone-stage [role="alert"]')).toEqual([t('notice.unavailable_later')]);
     expect(root.querySelector('.zone-stage')).toBe(stage);
     expect(root.querySelector('.zone-details')).toBe(details);
   });

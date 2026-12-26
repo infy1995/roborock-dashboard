@@ -52,7 +52,7 @@ export function Details(props: DetailsProps) {
         {record.status === 'loading' ? (
           <Notice>{t('notice.loading')}</Notice>
         ) : record.status === 'error' ? (
-          <ErrorNotice code={record.code} record t={t} />
+          <ErrorNotice code={record.code} record later t={t} />
         ) : (
           <PastMap
             record={record.data}
