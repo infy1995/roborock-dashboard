@@ -98,8 +98,7 @@ These boards show the changes that the owner accepted after a review of the whol
 
 ## The group Maintenance
 
-The owner decided to move Parts from Now to Settings. The card does not have it yet; these boards show it, and every other
-board of Now and Settings follows them:
+Parts stand in Settings and not on Now, which has one row that leads there. Every other board of Now and Settings follows these:
 
 - **The row on Now** (`now-maintenance-states-wide`): the last row of the Dock section, always there, with a
   toolbox, "Maintenance", a 12 px line and a chevron, at least 48 px high under a 1 px line. A tap opens Settings at the group Maintenance.
@@ -110,7 +109,7 @@ board of Now and Settings follows them:
 - **While a clean is open** the Dock section holds the row alone: after This clean, on a phone and a narrow card after
   the timeline. With `controls: false` there is the row, and a line of the dock such as the drying, without the buttons.
 - **The group** (`settings-maintenance-wide`, `-medium`, `-phone`): the last one of the list, with the same toolbox.
-  The section Parts (`now-parts-states-wide`), then Cleaning the dock with the two jobs, the tray and the tank, which leave the
+  The section Parts (`settings-parts-states-wide`), then Cleaning the dock with the two jobs, the tray and the tank, which leave the
   group Dock; side by side from the medium form.
 - **Its states** (`settings-maintenance-states-wide`): with `controls: false` the parts alone; on a vacuum without
   settings the tab is there for the parts, without the list of groups; "Home Assistant does not tell the state of the parts now." when no part has
@@ -199,8 +198,7 @@ the card does not have them yet, so a comparison skips them:
 Three boards of states, each at 1440 wide in columns of 340 px, with no demo state
 to compare with (a made board, compared by hand):
 
-- `now-parts-states-wide`: the section Parts, which the boards have in the group Maintenance of Settings
-  (the two boards of the parts keep their names from when it stood on Now). Every part
+- `settings-parts-states-wide`: the section Parts in the group Maintenance of Settings. Every part
   is a button that ends in a chevron (also while a clean runs); a part at 20% or
   less, above 0, turns amber: the icon, the bar, the percent alone at the right
   and the words "Replace soon" (sensors and the tray: "Clean soon") on a line of
@@ -209,7 +207,7 @@ to compare with (a made board, compared by hand):
   ("108 of 150 h left"), as the bar does; only past its hours a part says "used 31 h of 30 h". The parts that are
   due come first, then those due soon, then the others in the order of the app. A tap opens a tile
   under the row (one row at a time) that starts with how to clean the part, in the text colour
-  (`now-parts-phone` too); under a line come, on the filter and the brushes only, also the dock's, the
+  (`settings-parts-phone` too); under a line come, on the filter and the brushes only, also the dock's, the
   12 px sentence not to reset the counter after cleaning, and the question, with "Reset the counter" and "Cancel";
   sending shows the ring in the first pill and dims the second; no answer (or a
   refusal) closes the question and puts the notice once, on a tile
@@ -446,7 +444,7 @@ The suggestion for the rooms, deleting their settings, the layers of the map, wh
 each room was cleaned, and what the card says while the vacuum patrols, is driven by
 hand or goes to its dock; and the hint on how to clean each part, the no-go zones and the walls on the
 map, and the map and the photos of a patrol. Of these the card shows the suggestion, the deletion of the settings, the layers of the map, when each room was cleaned, what it says on patrol, driven by hand and on the way
-to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol, the hints on the parts (`now-parts-*`) and the no-go zones and the walls (`now-map-limits-*`); the others not yet.
+to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol, the hints on the parts (`settings-parts-*`) and the no-go zones and the walls (`now-map-limits-*`); the others not yet.
 
 - `now-room-suggestion-phone`, `now-room-suggestion-wide`,
   `now-room-suggestion-states-wide`: "Suggest settings" stands right under the line of
@@ -522,7 +520,7 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol, the hin
   screen where zones are drawn: there it stays when it is on, without its switch. Nor does one show a kind
   that the map did not tell: it stands in the legend with its sign as "No-mop zones: no data", also when the map
   has none of the others.
-- `now-parts-states-wide`, `now-parts-phone`: the hint on how to clean a part, see The 0.13.0 boards.
+- `settings-parts-states-wide`, `settings-parts-phone`: the hint on how to clean a part, see The 0.13.0 boards.
 - The icons: layers (Map layers) and a wand (Suggest settings and the suggestion).
 - The button of the layers is drawn on every full board of Now with a map, but not on patrol. The small maps of the boards of states
   (`now-rooms-states-wide`, `now-order-*`, `now-add-area-wide`) draw neither it nor the zoom
@@ -752,7 +750,7 @@ redraws a board only for a state it adds.
   List (rule 7 of [FRONTEND.md](../../../FRONTEND.md)), and the card option
   `controls: false`, which hides every control. No control asks a question
   first: each button names what it does; only the reset of a part's counter
-  and Delete of a schedule ask, as they cannot be undone (`now-parts-states-wide`, `schedule-states-wide`). No board draws these states, which
+  and Delete of a schedule ask, as they cannot be undone (`settings-parts-states-wide`, `schedule-states-wide`). No board draws these states, which
   the card shows by the same rules: an error on the way to the dock (To the
   dock, enabled, and neither Clean nor Resume, as core's start would send the
   robot to the dock), idle away from the dock with a clean open (Resume and End
@@ -888,9 +886,7 @@ guard.
 | [now-order-phone](now-order-phone.html) | Cleaning order on a phone | 1266 wide (six screens of 390×844) | none for the guard (a made board of states) | now |
 | [now-add-area-wide](now-add-area-wide.html) | Now, adding an area | 1440 wide | none for the guard (a made board of states); compared by hand with `new-grid`, panel: Add an area (the first two states); "The clean ends while drawing" with `cleaning`, panel: Add an area, then "Next update" (there the vacuum's own warning stands above this one); no demo state has an added area being cleaned, compared by hand on a made live state | now |
 | [now-add-area-phone](now-add-area-phone.html) | Adding an area on a phone | 852 wide (four screens of 390×844) | none for the guard (a made board of states); compared by hand with `new-grid`, card: Add an area (the first two states); "The clean ends while drawing" with `cleaning`, card: Add an area, then "Next update" (there the vacuum's own warning stands above this one); no demo state has an added area being cleaned, compared by hand on a made live state. On a small map the card keeps the hint, Add an area and the zoom at the corners of the picture, as the zones' full screen does, where the board has them at the corners of the free room | now |
-| [now-maintenance-states-wide](now-maintenance-states-wide.html) | The row Maintenance on Now | 1440 wide | none for the guard (a made board of states) | now |
-| [now-parts-states-wide](now-parts-states-wide.html) | Settings, the parts in Maintenance: resetting a counter | 1440 wide | none for the guard (a made board of states); compared by hand with `parts-soon` (its rows opened, a reset sent) and `parts-fails` (the notice) | now |
-| [now-parts-phone](now-parts-phone.html) | Settings, the hints on the parts on a phone | 1330 wide (three screens of 390×844) | none for the guard (a made board of states); compared by hand with `parts-soon`, card view (a row opened; the third screen with `controls: false`) | now |
+| [now-maintenance-states-wide](now-maintenance-states-wide.html) | The row Maintenance on Now | 1440 wide | none for the guard (a made board of states); compare by hand with `idle`, `parts-soon` and `cleaning` | now |
 | [now-routines-find-wide](now-routines-find-wide.html) | Now, routines and finding the robot | 1440 wide | none for the guard (a made board of states); compared by hand with `idle` (two routines) and `control-fails` (the notices) | now |
 | [now-warnings-states-wide](now-warnings-states-wide.html) | Now, the warnings with advice | 1440 wide | none for the guard (a made board of states); compared by hand with `warnings` | now |
 | [now-notes-states-wide](now-notes-states-wide.html) | Now, what the vacuum says | 1440 wide | none for the guard (a made board of states) | now |
@@ -951,10 +947,12 @@ guard.
 | [settings-camera-wide](settings-camera-wide.html) | Settings, camera | 1440×900 | `device-settings`, panel, Settings tab, Camera | now |
 | [settings-camera-phone](settings-camera-phone.html) | Settings, camera on a phone | 390 wide | `device-settings`, card, Settings tab, Camera | now |
 | [settings-camera-states-wide](settings-camera-states-wide.html) | Settings, the states of the camera | 1440 wide | none for the guard (a made board of states); compare by hand, Camera opened, with `settings-no-recognition`, `settings-camera-no-consent`, `settings-camera-no-photos`, `settings-clean`, `settings-camera-busy` and `settings-admins` | now |
-| [settings-maintenance-wide](settings-maintenance-wide.html) | Settings, maintenance | 1440×900 | none for the guard yet (the demo has no such group) | now |
-| [settings-maintenance-medium](settings-maintenance-medium.html) | Settings, maintenance on a medium card | 900×1000 | none for the guard yet (the demo has no such group) | now |
-| [settings-maintenance-phone](settings-maintenance-phone.html) | Settings, maintenance on a phone | 390 wide | none for the guard yet (the demo has no such group) | now |
-| [settings-maintenance-states-wide](settings-maintenance-states-wide.html) | Settings, the states of maintenance | 1440 wide | none for the guard (a made board of states) | now |
+| [settings-maintenance-wide](settings-maintenance-wide.html) | Settings, maintenance | 1440×900 | `device-settings`, panel, Settings tab, Maintenance | now |
+| [settings-maintenance-medium](settings-maintenance-medium.html) | Settings, maintenance on a medium card | 900×1000 | `device-settings`, panel, Settings tab, Maintenance | now |
+| [settings-maintenance-phone](settings-maintenance-phone.html) | Settings, maintenance on a phone | 390 wide | `device-settings`, card, Settings tab, Maintenance | now |
+| [settings-maintenance-states-wide](settings-maintenance-states-wide.html) | Settings, the states of maintenance | 1440 wide | none for the guard (a made board of states); compare by hand with `settings-none`, and at 320 px with `device-settings` | now |
+| [settings-parts-states-wide](settings-parts-states-wide.html) | Settings, the parts in Maintenance: resetting a counter | 1440 wide | none for the guard (a made board of states); compared by hand with `parts-soon` (its rows opened, a reset sent) and `parts-fails` (the notice) | now |
+| [settings-parts-phone](settings-parts-phone.html) | Settings, the hints on the parts on a phone | 1330 wide (three screens of 390×844) | none for the guard (a made board of states); compared by hand with `parts-soon`, card view (a row opened; the third screen with `controls: false`) | now |
 | [settings-groups-states-wide](settings-groups-states-wide.html) | Settings, the states of carpets and floors | 1440 wide | none for the guard (a made board of states); compare by hand with `settings-clean`, `settings-no-recognition`, `settings-sending` and `settings-unread`, and with `device-settings` for the rest | now |
 | [settings-states-wide](settings-states-wide.html) | Settings, the states | 1440 wide | none for the guard (a made board of states); compare "The tray is being cleaned" by hand with `dock-task` | now |
 | [tabs-phone](tabs-phone.html) | The tab bar on a phone | 852 wide (bars of 390 and 320) | none for the guard (a made board) | now |

@@ -438,7 +438,7 @@ describe('the cleans before the last one', () => {
     expect(root.querySelector('.previous-cleans .record time')!.textContent).toBe(
       `Yesterday, ${formatTime(five[1].begin)}`,
     );
-    expect(root.querySelector('button')).toBeNull();
+    expect(root.querySelector('button:not(.maintenance)')).toBeNull();
   });
 
   it('speaks Polish', async () => {

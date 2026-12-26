@@ -44,12 +44,14 @@ changes bump the minor version.
   the ones you want on the page of the vacuum. If only administrators may change the settings of
   the vacuum, that holds for these entities too, but automations and other calls without a user
   can always change them.
-- **How to clean each part.** Tap a part in Now to read how to clean it. For the filter and all
+- **How to clean each part.** Tap a part to read how to clean it. For the filter and all
   the brushes the card also says not to reset the counter after cleaning only, as it shows how worn the
   part is. With `controls: false` a part opens too, without the reset.
 
 ### Changed
 
+- **The parts moved to Settings, Maintenance**, with the two jobs that clean the dock. The Dock section of Now has
+  one row that says what is due, also during a clean, and opens them. The Settings tab is therefore there for every vacuum.
 - **Easier to read and to hit.** The names of the rooms keep clear of the buttons on the map where the room is
   large enough, and a long name of two words takes two lines. The size of a drawn zone, the bars of the statistics and settings that you may only
   look at stand out better.

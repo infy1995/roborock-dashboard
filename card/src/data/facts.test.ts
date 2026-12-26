@@ -119,6 +119,7 @@ describe('vacuum facts', () => {
         { key: 'dock_brush', percent: 20, used: null, life: 300, left: 0.2, hoursLeft: null, text: null, overdue: false, soon: true },
         { key: 'strainer', percent: 100, used: null, life: 150, left: 1, hoursLeft: null, text: null, overdue: false, soon: false },
       ],
+      partsUnknown: false,
       totals: { count: '<321>', area: '4567 m²', time: '89 h', hours: 89 },
       currentRoom: null,
     });
@@ -174,6 +175,16 @@ describe('vacuum facts', () => {
   it.each(['unknown', 'unavailable'])('leaves out what is %s', (state) => {
     const values = ALL.map(([key, , unit, device]): Value => [key, state, unit, device]);
     expect(facts(values)).toEqual(noFacts());
+  });
+
+  it('knows the state of the parts only while each that has a sensor tells its share', () => {
+    const filter: Value = ['filter_time_left', '75', 'h'];
+    expect(facts([filter]).partsUnknown).toBe(false);
+    for (const [state, unit] of [['unknown', 'h'], ['unavailable', 'h'], ['3', 'items']]) {
+      expect(facts([filter, ['strainer_time_left', state, unit, 'dock']]).partsUnknown).toBe(true);
+    }
+    // One that is due is known in any unit.
+    expect(facts([filter, ['sensor_time_left', '0', 'items']]).partsUnknown).toBe(false);
   });
 
   it('warns of nothing while the sensors are off', () => {

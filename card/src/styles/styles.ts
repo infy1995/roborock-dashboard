@@ -1970,6 +1970,32 @@ dialog > .viewer {
 .part > .icon:last-of-type {
   grid-column: 4;
 }
+/* In a narrow card the word of a part that is due stands beside its name alone, so that
+   the hours used have the line under both and do not wrap. */
+@container panel (max-width: 330px) {
+  .part.due {
+    row-gap: 0;
+  }
+  .part.due .part-text {
+    display: contents;
+  }
+  .part.due > .icon {
+    grid-row: 1 / span 2;
+  }
+  .part.due .part-name {
+    grid-area: 1 / 2;
+  }
+  .part.due .part-left {
+    grid-area: 1 / 3;
+  }
+  .part.due .part-used {
+    grid-area: 2 / 2 / auto / 4;
+  }
+  .part.due .part-bar {
+    grid-row: 3;
+    margin-top: 6px;
+  }
+}
 /* What stands right under a row, on a tile: how to clean the part with the question, or
    the notice of a reset that failed in the tint of the warnings (.section-warning). */
 .part-tile, .part-notice {
@@ -2484,22 +2510,13 @@ dialog > .viewer {
 .medium .zones > .inner > *, .wide .zones > .inner > * {
   min-height: 0;
 }
-/* "Settings": columns of one width, three on a wide card without the list of groups,
-   two on one with it and on a medium one, that begin at the same height. The third has no
-   room where there are two: what stands in it is in another one. */
-.wide .zones.zones-settings {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-areas: "list stage details";
-  grid-template-rows: auto;
-}
-.medium .zones.zones-settings, .wide .grouped > .zones.zones-settings {
+/* "Settings": two columns of one width that begin at the same height; Details stays empty. */
+:is(.medium, .wide) .zones.zones-settings {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-areas: "list stage";
-}
-.medium .zones.zones-settings {
   grid-template-rows: auto;
 }
-.medium .zones.zones-settings > .zone-details, .wide .grouped > .zones.zones-settings > .zone-details {
+:is(.medium, .wide) .zones.zones-settings > .zone-details {
   display: none;
 }
 /* The statistics of History: columns of one width as in Settings, three on a wide card and
@@ -3008,8 +3025,8 @@ dialog > .viewer {
 }
 /* On a phone the blocks are one column in the order the boards give each state:
    cleaning, the warnings (and under them what the vacuum says of its map), the map,
-   This clean, the timeline, Before that and the parts; docked, the warnings, the map, the next and the last clean, the station,
-   the parts and Before that. History: the totals above the list; the way back and the
+   This clean, the timeline, the dock with the row Maintenance and Before that; docked, the warnings, the map, the next and the last clean, the dock
+   and Before that. History: the totals above the list; the way back and the
    heading of the clean (one class stronger than Details' own order, so that it
    wins wherever it stands), the map, the facts, the timeline. Tab still follows
    the zones. */
@@ -3038,14 +3055,8 @@ dialog > .viewer {
 :is(.narrow, .split) .zones .part-station {
   order: 4;
 }
-:is(.narrow, .split) .zones .part-earlier-a {
+:is(.narrow, .split) .zones .previous-cleans {
   order: 5;
-}
-:is(.narrow, .split) .zones .part-parts {
-  order: 6;
-}
-:is(.narrow, .split) .zones .part-earlier-b {
-  order: 7;
 }
 /* The Clean section: the buttons that start, pause, resume and send the vacuum
    to the dock. A button is never \`disabled\` (that would take its focus away),
@@ -3234,6 +3245,38 @@ dialog > .viewer {
 }
 .station-action.station-stop {
   border-color: transparent;
+}
+/* The way to the parts, the last row of the dock: under a line, or while a part is due a
+   tile in the tint of the warnings. */
+.station > .setting-row.maintenance {
+  grid-template-columns: 24px minmax(0, 1fr) 20px;
+  min-height: 48px;
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--divider-color);
+}
+.station > .setting-row.maintenance > .setting-value {
+  display: none;
+}
+.station > .section-head + .setting-row.maintenance {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.maintenance > .setting-label {
+  color: var(--primary-text-color);
+}
+.station > .setting-row.maintenance.due {
+  padding: 8px 10px;
+  border-top: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--warning-color) 12%, var(--rr-section));
+}
+.maintenance.due > .icon:first-child {
+  color: var(--rr-warning-ink);
+}
+.maintenance.due .setting-option-note {
+  color: var(--rr-warning-ink-strong);
 }
 /* The jobs of the dock in Maintenance: what each does, its pill under it, and a line
    for them all. The Stop there keeps the look of the other pills, as on the boards. */

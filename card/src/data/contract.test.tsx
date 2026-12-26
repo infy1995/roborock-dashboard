@@ -23,7 +23,6 @@ import statistics from '../../../tests/fixtures/websocket/statistics.json';
 import { reasonText } from '../format/room-advice';
 import { createTranslator } from '../i18n';
 import { fakeConnection, fakeHass, mount, settle, VACUUM } from '../testing/fake-hass';
-import { hasSettings } from '../panels/settings';
 import { ErrorNotice } from '../ui/notice';
 import {
   deletePhoto,
@@ -878,9 +877,6 @@ describe('the control command', () => {
     // A volume between two steps, and the two periods.
     expect(rows[0].value).toBe('33');
     expect(rows.filter(({ time }) => time).map(({ key, time }) => [key, time])).toEqual([['off_peak', '21:30-06:00'], ['dnd', '22:00-07:00']]);
-    // On a vacuum with nothing else there is a Settings tab too.
-    const live = { ...liveIdle, device_settings: liveRobotSettings.device_settings } as unknown as LivePayload;
-    expect(hasSettings(live, false)).toBe(true);
   });
 
   it('the notes of Now come as the integration builds them', () => {

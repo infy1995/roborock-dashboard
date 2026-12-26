@@ -3,10 +3,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useAddedArea } from '../data/added-area';
 import { deletePhoto, requestObstaclePhoto, requestPatrolPhotos, updatePhoto } from '../data/client';
 import { CLEAN_OVER_MS, awayFromPlace, cleanActions, taskEnd } from '../data/clean-actions';
-import type { DeviceSettingsGroup, LivePayload, RoomValues } from '../data/types';
+import type { LivePayload, RoomValues } from '../data/types';
 import { areaMm } from '../data/zones';
 import { controlState, mapName, roomShown, useControls, type LastValues, type SettingKey } from '../data/controls';
-import { useDeviceSettings } from '../data/device-settings';
+import { useDeviceSettings, type SettingsGroup } from '../data/device-settings';
 import { useCleanOrder } from '../data/order';
 import { useRoomAdvice } from '../data/room-advice';
 import { useRoomSettings, zoneChoice, zoneValues } from '../data/room-settings';
@@ -113,7 +113,7 @@ export interface CardMemory {
   /** The settings of the zones chosen in Customize, by vacuum, in memory only; none yet are the defaults. */
   zoneSettings: Map<string, RoomValues>;
   /** The group of Settings chosen last, by vacuum, in memory only; none yet is the first. */
-  settingsGroups: Map<string, DeviceSettingsGroup>;
+  settingsGroups: Map<string, SettingsGroup>;
   /** What the tab Schedule keeps, by vacuum, in memory only. */
   schedules: Map<string, ScheduleMemory>;
 }

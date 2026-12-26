@@ -1,9 +1,9 @@
-// What of "Now" needs a real browser: the rows of the parts as the app draws
-// them, where Stage and Details stand without a map, the room a map picture that
+// What of "Now" needs a real browser: the rows of the parts that its row Maintenance opens, as
+// the app draws them, where Stage and Details stand without a map, the room a map picture that
 // failed gives back, and the keyboard on the tabs. What each block says, in each
 // state, is in the unit tests.
 import type { Locator } from '@playwright/test';
-import { expect, expectWarningInk, loadedMap, openDemo, RECORDED_AT, shot, swapped, test } from './card';
+import { expect, expectWarningInk, loadedMap, openDemo, openParts, RECORDED_AT, shot, swapped, test } from './card';
 
 /** Stage says that there is no map, and Details takes the rest of its column. */
 async function expectNoMap(card: Locator) {
@@ -24,12 +24,14 @@ test('the card follows the vacuum to the end of its clean', async ({ page }) => 
     'Completed',
   ]);
   await expect(card.getByRole('button', { name: 'Details', exact: true })).toBeVisible();
+  await openParts(card);
   await expectParts(card);
 });
 
 // What a unit test cannot hold: the rows of the parts sit as the Roborock app
-// draws them (the share level with the middle of the name and the hours, one
-// right edge for all), a due part is in the warning ink and its bar is empty.
+// draws them (the share level with the middle of the name and the hours, in a
+// narrow card the word of a due one with its name, one right edge for all), a due
+// part is in the warning ink and its bar is empty.
 async function expectParts(card: Locator) {
   const parts = card.locator('.parts .part');
   // What is due comes first.
@@ -45,7 +47,8 @@ async function expectParts(card: Locator) {
   await expect(async () => {
     const level = await parts.evaluateAll((rows) =>
       rows.map((row) => {
-        const text = row.querySelector('.part-text')!.getBoundingClientRect();
+        const beside = getComputedStyle(row.querySelector('.part-text')!).display === 'contents' ? '.part-name' : '.part-text';
+        const text = row.querySelector(beside)!.getBoundingClientRect();
         const left = row.querySelector('.part-left')!.getBoundingClientRect();
         return [Math.round(left.top + left.height / 2 - (text.top + text.height / 2)), Math.round(left.right)];
       }),
@@ -112,6 +115,7 @@ test('a map picture that cannot be loaded gives its room back', async ({ page })
 test('Esc closes the question of a part and gives the focus back to its row', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const card = await openDemo(page);
+  await openParts(card);
   const row = card.locator('button.part').nth(1);
   await expect(row).toHaveAttribute('aria-expanded', 'false');
   // From the row before it, as the keyboard comes to it.
@@ -133,6 +137,7 @@ test('Esc closes the question of a part and gives the focus back to its row', as
 test('two quick taps on a part never reset its counter unread', { tag: '@phone' }, async ({ page }) => {
   await page.clock.install();
   const card = await openDemo(page, { state: 'parts-soon' });
+  await openParts(card);
   const [first, second] = [card.locator('button.part').nth(0), card.locator('button.part').nth(1)];
   const reset = card.getByRole('button', { name: 'Reset the counter' });
   const box = async (of: Locator) => (await of.boundingBox())!;

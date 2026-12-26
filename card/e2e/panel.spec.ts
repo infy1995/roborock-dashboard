@@ -441,9 +441,9 @@ async function expectPageScrolls(page: Page, card: Locator, last: Locator) {
 
 for (const { name, view, height, end } of [
   // What ends lowest: the steps of the timeline in one column of the low panel,
-  // the parts of the dock in List in the card view.
+  // the row Maintenance of the dock in List in the card view.
   { name: 'a low panel view', view: 'panel', height: 480, end: '.step' },
-  { name: 'a view other than the panel view', view: 'card', height: 600, end: '.parts .part' },
+  { name: 'a view other than the panel view', view: 'card', height: 600, end: '.maintenance' },
 ] as const) {
   test(`${name} scrolls the page`, { tag: '@desktop' }, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height });

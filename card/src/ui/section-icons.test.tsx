@@ -29,6 +29,7 @@ const facts: VacuumFacts = {
   drying: '1.5 h',
   warnings: [{ key: 'dirty_water_full' }],
   parts: [{ key: 'filter', percent: 93, used: 1234, life: 150, left: 0.922, hoursLeft: 138, text: null, overdue: false, soon: false }],
+  partsUnknown: false,
   totals: { count: '321', area: '4567 m²', time: '89 h', hours: 89 },
   currentRoom: null,
 };
@@ -115,7 +116,6 @@ describe('the icons of the sections of Now and History', () => {
     ['patrols', '.totals', 'Recorded patrols', 'totals'],
     ['idle', '.station', 'Dock', 'station'],
     ['idle', '.last-clean', 'Last clean', 'finish'],
-    ['idle', '.parts', 'Parts', 'parts'],
     ['cleaning', '.this-clean', 'This clean, since', 'currentClean'],
     ['cleaning', '.steps', 'Timeline', 'timeline'],
     ['details', '.past-steps', 'Timeline', 'timeline'],

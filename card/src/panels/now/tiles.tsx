@@ -1,24 +1,25 @@
 // The blocks of "Now" that say what core's own entities and the live data tell of
-// the vacuum and its dock: the clean that runs, the station, the parts and the
+// the vacuum and its dock: the clean that runs, the station with the way to the parts, and the
 // warnings. Only what is there: a value that is not reported is left out, and
 // so is a block with nothing in it. What a tap changes on the vacuum (the
-// station's buttons, the actions of the clean, a part's counter) goes through the
+// station's buttons, the actions of the clean) goes through the
 // `Controls`.
 import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import type { Controls } from '../../data/controls';
-import type { Part, PartKey, VacuumFacts, Warning } from '../../data/facts';
+import type { VacuumFacts, Warning } from '../../data/facts';
 import type { LiveNotes, LivePayload } from '../../data/types';
 import { formatTime } from '../../format/dates';
 import { cleanTarget } from '../../format/labels';
 import { DASH, formatArea, formatDuration } from '../../format/values';
 import type { MessageKey, Translate } from '../../i18n';
-import { FactList, isCleaned, PART_HINTS, PartRow, Stat, StatGrid } from '../../ui/blocks';
+import { FactList, isCleaned, Stat, StatGrid } from '../../ui/blocks';
 import { CleanPills, StationButtons, type AddArea } from '../../ui/controls';
-import { focusIfLost, holdsFocus } from '../../ui/focus';
-import { Question } from '../../ui/question';
+import { useFocusFallback } from '../../ui/focus';
+import { CURRENT_GROUP } from '../../ui/group-list';
 import { Section } from '../../ui/section';
 import { sayOnChange } from '../../ui/said';
+import { SettingRow } from '../../ui/setting-list';
 import { WarningList, warningName } from '../../ui/warnings';
 
 /**
@@ -124,29 +125,68 @@ export function offPeakText(notes: LiveNotes | undefined, t: Translate): string 
   return notes.off_peak_from === null ? t('tiles.charging_off_peak') : t('tiles.charging_from', { time: notes.off_peak_from });
 }
 
-/**
- * Whether the Dock section has anything to show: the wait for off-peak hours, the
- * mop drying, the floor cleaning solution missing, or a button of the station.
- */
-export const stationShown = (
-  drying: string | null,
-  controls: Controls | null | undefined,
-  fluidEmpty: boolean | null,
-  charging: string | null = null,
-) => charging !== null || drying !== null || fluidEmpty === true || (controls?.station.length ?? 0) > 0;
+/** What the row Maintenance tells of the parts: the first of these that applies. */
+export type MaintenanceState = 'due' | 'soon' | 'unknown' | 'fine';
+
+/** The state of the parts and the words of it: how many are to be replaced and how many cleaned, those that are due before those due soon. */
+export function maintenance({ parts, partsUnknown }: VacuumFacts, t: Translate): { state: MaintenanceState; text: string } {
+  for (const state of ['due', 'soon'] as const) {
+    const all = parts.filter((part) => (state === 'due' ? part.overdue : part.soon));
+    const clean = all.filter((part) => isCleaned(part.key)).length;
+    const replace = all.length - clean;
+    if (all.length > 0) {
+      const key = replace === 0 ? 'clean' : clean === 0 ? 'replace' : 'both';
+      return { state, text: t(`maintenance.${state}_${key}` satisfies MessageKey, { replace, clean }) };
+    }
+  }
+  const state = partsUnknown ? 'unknown' : 'fine';
+  return { state, text: t(`maintenance.${state}`) };
+}
 
 /**
- * The dock while the vacuum rests: when it charges to full, while it waits for
+ * The way to the parts and to the jobs of the dock (the group Maintenance of Settings), with one
+ * line of the state of the parts; it stands out only while one is due.
+ */
+export function MaintenanceRow({ facts, onOpen, t }: { facts: VacuumFacts; onOpen: () => void; t: Translate }) {
+  const self = useRef<HTMLElement>(null);
+  // It goes with "Now" as it opens Settings: the keyboard goes on in the group it opened.
+  useFocusFallback(
+    self,
+    (root) => [root.querySelector<HTMLElement>(CURRENT_GROUP), root.querySelector<HTMLElement>('nav button[aria-current="page"]')],
+    (next) => [
+      'roborock-dashboard-card: maintenance: the row went with the focus; the focus goes to %s',
+      next ? (next.matches(CURRENT_GROUP) ? 'the current group' : 'the current tab') : 'nothing',
+    ],
+  );
+  const { state, text } = maintenance(facts, t);
+  const due = state === 'due';
+  return (
+    <SettingRow
+      class={due ? 'maintenance due' : 'maintenance'}
+      icon={due ? 'warning' : 'maintenance'}
+      label={t('device.group_maintenance')}
+      note={text}
+      end="next"
+      rowRef={self}
+      onTap={onOpen}
+    />
+  );
+}
+
+/**
+ * The dock. While the vacuum rests: when it charges to full, while it waits for
  * off-peak hours (`charging`), how long the mop still dries, while it does,
  * that the floor cleaning solution is empty or removed, while core says so (a
  * plain row, not a warning, as the others are), and the buttons of its actions (Empty the bin, Wash the mop, Dry the mop, each
- * with its Stop) where core has their switches and the controls are on.
+ * with its Stop) where core has their switches and the controls are on. Always, also while a
+ * clean runs, the row Maintenance under them (`children`).
  */
 export function Station({
   drying,
   fluidEmpty,
   charging = null,
   controls,
+  children,
   t,
 }: {
   drying: string | null;
@@ -154,11 +194,9 @@ export function Station({
   /** `offPeakText`. */
   charging?: string | null;
   controls: Controls | null | undefined;
+  children?: ComponentChildren;
   t: Translate;
 }) {
-  if (!stationShown(drying, controls, fluidEmpty, charging)) {
-    return null;
-  }
   const rows: [string, string | null][] = [
     [t('tiles.charging'), charging],
     [t('tiles.drying'), drying === null ? null : t('tiles.left', { value: drying })],
@@ -170,151 +208,7 @@ export function Station({
       {controls && controls.station.length > 0 && (
         <StationButtons buttons={controls.station} controls={controls} t={t} />
       )}
-    </Section>
-  );
-}
-
-/** What a part needs: 0 when it is due, 1 soon, 2 nothing. */
-const needOf = (part: Part) => (part.overdue ? 0 : part.soon ? 1 : 2);
-
-/**
- * The parts that have something to say (a dock part in a unit without a bar has not):
- * those that are due first, then those due soon, each in the order of the app.
- */
-export const partsToShow = (parts: readonly Part[]) =>
-  parts
-    .filter((part) => part.overdue || part.text !== null || part.left !== null)
-    .sort((a, b) => needOf(a) - needOf(b));
-
-/**
- * The parts of the vacuum and its dock, while it rests and while it cleans. Each
- * row opens how to clean the part, and with controls also the question whether to
- * reset its counter, one row at a time; Cancel, Esc and a second tap close it, and
- * so does the answer of the integration. The focus then stays on the row. A reset that was refused or failed
- * is also said under its row, where the question stood: on a phone the warnings
- * are far above it. An open question takes that place.
- */
-export function Parts({
-  parts,
-  controls,
-  t,
-  language,
-  tray = false,
-}: {
-  parts: readonly Part[];
-  /** None hides the question: a row then opens only how to clean the part. */
-  controls: Controls | null | undefined;
-  t: Translate;
-  language: string;
-  /** The dock has a cleaning tray (the live push's `dock_tray`). */
-  tray?: boolean;
-}) {
-  const shown = partsToShow(parts);
-  const [open, setOpen] = useState<PartKey | null>(null);
-  const list = useRef<HTMLUListElement>(null);
-  const rows = useRef(new Map<PartKey, HTMLButtonElement>());
-  const sending = controls?.partSending === true;
-  const wasSending = useRef(false);
-  const close = () => {
-    if (open !== null) {
-      rows.current.get(open)?.focus();
-      setOpen(null);
-    }
-  };
-  // The answer closes the question; a focus in it goes back to the row.
-  useLayoutEffect(() => {
-    if (wasSending.current && !sending) {
-      if (open !== null && holdsFocus(rows.current.get(open)!.parentElement)) {
-        close();
-      }
-      setOpen(null);
-    }
-    wasSending.current = sending;
-  }, [sending]);
-  // An open row that a push took away closes; a focus lost with a row goes to the first one,
-  // and one lost with the question alone (the controls went) to its row.
-  const focusWasIn = holdsFocus(list.current);
-  const focusWasInOpen = open !== null && holdsFocus(rows.current.get(open)?.parentElement ?? null);
-  useLayoutEffect(() => {
-    // Not while its reset is sent: the question is back with a row that was gone for a moment.
-    if (open !== null && !sending && !shown.some((part) => part.key === open)) {
-      setOpen(null);
-    }
-    const kept = focusWasInOpen && shown.some((part) => part.key === open) ? rows.current.get(open!) : undefined;
-    const next = kept ?? list.current?.querySelector<HTMLElement>('button');
-    if (focusWasIn && next && focusIfLost(next)) {
-      console.debug(
-        kept
-          ? 'roborock-dashboard-card: parts: the focused question went; focus to its row'
-          : 'roborock-dashboard-card: parts: the focused row went; focus to the first one',
-      );
-    }
-  });
-  if (shown.length === 0) {
-    return null;
-  }
-  return (
-    <Section class="parts part-parts" icon="parts" title={t('tiles.parts')}>
-      <ul
-        ref={list}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && open !== null && !sending) {
-            event.stopPropagation();
-            close();
-          }
-        }}
-      >
-        {shown.map((part) => {
-          const waiting = controls?.pendingPart === part.key;
-          const expanded = open === part.key;
-          const failed = controls?.resetNotice?.part === part.key ? controls.resetNotice.text : null;
-          return (
-            <PartRow
-              key={part.key}
-              part={part}
-              t={t}
-              language={language}
-              tray={tray}
-              expanded={expanded}
-              waiting={waiting && !sending}
-              // The question of a reset on its way stays until the answer.
-              disabled={sending || waiting}
-              buttonRef={(element) => {
-                if (element) rows.current.set(part.key, element);
-              }}
-              onToggle={() => (expanded ? close() : setOpen(part.key))}
-            >
-              {expanded && (
-                <div class="part-tile">
-                  <p>{t(PART_HINTS[part.key])}</p>
-                  {controls && (
-                    <>
-                      {!isCleaned(part.key) && <p class="part-keep">{t('part.keep_counter')}</p>}
-                      <Question
-                        about={part.key}
-                        name={t('part.reset')}
-                        text={t(isCleaned(part.key) ? 'part.ask_cleaned' : 'part.ask_replaced')}
-                        confirm={t('part.reset')}
-                        cancel={t('part.cancel')}
-                        busy={controls.busy}
-                        sending={sending}
-                        onConfirm={() => controls.resetPart(part.key)}
-                        onCancel={close}
-                      />
-                    </>
-                  )}
-                </div>
-              )}
-              {failed !== null && !expanded && (
-                // The warnings announce it.
-                <div class="part-notice section-warning">
-                  <WarningList warnings={[]} notices={[failed]} repeated t={t} />
-                </div>
-              )}
-            </PartRow>
-          );
-        })}
-      </ul>
+      {children}
     </Section>
   );
 }

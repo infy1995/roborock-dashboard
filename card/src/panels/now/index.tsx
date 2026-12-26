@@ -1,6 +1,6 @@
 // "Now": the clean in progress while the vacuum cleans, otherwise the last one, on
 // the three zones of the card (ui/panel-layout.tsx). List holds the warnings,
-// "This clean" or the station, the parts and "Before that" below three columns;
+// "This clean", the station with the row Maintenance and "Before that" below three columns;
 // Stage the map; Details the timeline, or the next and the last clean, and "Before
 // that" in three columns.
 import type { ComponentChildren, Ref } from 'preact';
@@ -36,7 +36,7 @@ import { CleanSteps, stepsKey } from './current-clean';
 import { LastClean } from './last-clean';
 import { NextClean, nextShown } from './next-clean';
 import { earlierCleans, PreviousCleans } from './recent';
-import { mapNote, offPeakText, Parts, partsToShow, Station, stationShown, ThisClean, Warnings } from './tiles';
+import { maintenance, MaintenanceRow, mapNote, offPeakText, Station, ThisClean, Warnings } from './tiles';
 import { WhenCleaned } from './when-cleaned';
 
 /**
@@ -123,8 +123,8 @@ function blockFloor(details: HTMLElement, floor: number): number | null {
   return steps.getBoundingClientRect().top - top + floor + below;
 }
 
-/** Where "Before that" is: in Details in three columns, else in List after "This clean" or after the parts. */
-type Place = 'details' | 'a' | 'b';
+/** Where "Before that" is: in Details in three columns, else at the end of List. */
+type Place = 'details' | 'list';
 
 export function NowPanel(props: PanelProps) {
   const { data, t } = props;
@@ -211,7 +211,7 @@ function NowZones(
   const visible = useVisible(zones);
   data.useSchedules(visible && live.schedules ? 'now' : null);
   const earlier = earlierOf(props, cleaning ? live.begin : undefined);
-  const place: Place = props.full && props.form === 'wide' ? 'details' : cleaning ? 'a' : 'b';
+  const place: Place = props.full && props.form === 'wide' ? 'details' : 'list';
   const earlierRef = useRef<HTMLElement>(null);
   useEarlierFocus(earlierRef, place, details);
   const before = (where: Place) =>
@@ -223,7 +223,6 @@ function NowZones(
         t={t}
         language={language}
         sectionRef={earlierRef}
-        place={where === 'details' ? undefined : where}
       />
     ) : null;
 
@@ -517,8 +516,8 @@ function NowZones(
     (data.controls?.vacuumFirst ?? null) !== null && 'vacuum first',
     routines && 'routines',
     aboutMap && 'map note',
-    cleaning ? 'this clean' : stationShown(data.facts.drying, data.controls, data.facts.fluidEmpty, charging) && 'station',
-    partsToShow(data.facts.parts).length > 0 && 'parts',
+    cleaning && 'this clean',
+    `station (maintenance ${maintenance(data.facts, t).state})`,
     !cleaning && nextShown(live.schedules) && 'next clean',
     earlier.length > 0 && 'before that',
     noMap && 'no map',
@@ -569,7 +568,7 @@ function NowZones(
             />
           )}
           {data.controls && <Routines routines={data.controls.routineList} controls={data.controls} t={t} />}
-          {cleaning ? (
+          {cleaning && (
             <ThisClean
               live={live}
               facts={data.facts}
@@ -581,18 +580,25 @@ function NowZones(
               t={t}
               language={language}
             />
-          ) : (
-            <Station
-              drying={data.facts.drying}
-              fluidEmpty={data.facts.fluidEmpty}
-              charging={charging}
-              controls={data.controls}
+          )}
+          {/* While it cleans the row Maintenance alone: the actions of the dock are in This clean. */}
+          <Station
+            drying={cleaning ? null : data.facts.drying}
+            fluidEmpty={cleaning ? null : data.facts.fluidEmpty}
+            charging={cleaning ? null : charging}
+            controls={cleaning ? null : data.controls}
+            t={t}
+          >
+            <MaintenanceRow
+              facts={data.facts}
+              onOpen={() => {
+                data.settingsGroups.set(data.entityId, 'maintenance');
+                props.nav.open('settings');
+              }}
               t={t}
             />
-          )}
-          {before('a')}
-          <Parts parts={data.facts.parts} controls={data.controls} t={t} language={language} tray={live.dock_tray === true} />
-          {before('b')}
+          </Station>
+          {before('list')}
         </>
       }
       stage={
@@ -689,8 +695,7 @@ function NowZones(
 
 /**
  * Keeps the focus that was in "Before that" when it loses it. "Before that"
- * moves between its places when the form crosses three columns or a clean
- * starts or ends, and so is drawn anew; and a clean of it that became the last
+ * moves between its places when the form crosses three columns, and so is drawn anew; and a clean of it that became the last
  * clean (a clean ended before the history had it) leaves it, with "Before that"
  * itself where it was the only one. The focus goes to the same clean where it
  * is still listed, else to the section itself, else to the Details of that

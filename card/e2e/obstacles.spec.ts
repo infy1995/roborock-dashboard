@@ -77,7 +77,7 @@ async function withoutTiles(page: Page, card: Locator) {
     const hass = element.hass!;
     element.hass = { ...hass, entities: { 'vacuum.demo_robot': hass.entities['vacuum.demo_robot'] } };
   });
-  await expect(card.locator('.this-clean, .station, .parts')).toHaveCount(0);
+  await expect(card.locator('.this-clean, .station .station-action')).toHaveCount(0);
   await loadedMap(card);
 }
 

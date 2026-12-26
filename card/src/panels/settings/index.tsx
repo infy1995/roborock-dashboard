@@ -1,7 +1,7 @@
 // "Settings": the settings of the vacuum and its dock, one group at a time (the dock,
-// carpets, floors, the vacuum itself, its camera; `GroupList`), each in its sections; of the dock also Maintenance,
-// the jobs it can be told to do (`DockJobs` of ui/controls.tsx; none with the controls
-// hidden). The rows, their values and what they offer come with the live payload
+// carpets, floors, the vacuum itself, its camera; `GroupList`), each in its sections, and as the last group
+// Maintenance, on every vacuum: its parts (parts.tsx) and the jobs its dock can be told to do (`DockJobs` of
+// ui/controls.tsx; none with the controls hidden). The rows, their values and what they offer come with the live payload
 // (data/device-settings.ts); opening a group has the integration read those of it that
 // core does not have, as it comes on screen and on every return to the page.
 // A choice is `controls.chooseDevice` (data/controls.ts).
@@ -24,14 +24,14 @@ import {
   timedForm,
   type DeviceReads,
   type DeviceSection,
+  type SettingsGroup,
 } from '../../data/device-settings';
 import type { PendingSetting } from '../../data/controls';
 import { rowKey } from '../../data/setting-queue';
-import type { DeviceSettingRow, DeviceSettingsGroup, DockAction, LivePayload } from '../../data/types';
+import type { DeviceSettingRow, DockAction, LivePayload } from '../../data/types';
 import { DASH } from '../../format/values';
 import type { MessageKey, Translate } from '../../i18n';
 import { DockJobs } from '../../ui/controls';
-import type { Form } from '../../ui/form';
 import { GroupList } from '../../ui/group-list';
 import type { IconName } from '../../ui/icons';
 import { ErrorNotice, Notice } from '../../ui/notice';
@@ -40,15 +40,16 @@ import { Section } from '../../ui/section';
 import { SettingList, type ListRow } from '../../ui/setting-list';
 import { useVisible } from '../../ui/visible';
 import { TabNotices } from '../../ui/warnings';
+import { Parts, partsToShow } from './parts';
 
-/** The sections: those of the settings, and the jobs of the dock. */
-type SettingsSection = DeviceSection | 'maintenance';
+/** The sections: those of the settings, and the two of Maintenance. */
+type SettingsSection = DeviceSection | 'parts' | 'dock_jobs';
 
-const SECTION_ICON: Record<SettingsSection, IconName> = {
+const SECTION_ICON: Record<Exclude<SettingsSection, 'parts'>, IconName> = {
   washing: 'mopWash',
   emptying: 'dustEmpty',
   drying: 'mopDry',
-  maintenance: 'maintenance',
+  dock_jobs: 'station',
   carpets: 'carpets',
   vacuuming: 'vacuumCarpets',
   driving: 'driving',
@@ -64,30 +65,20 @@ const SECTION_ICON: Record<SettingsSection, IconName> = {
 
 type Columns = readonly (readonly SettingsSection[])[];
 
-/** The columns of each group, each with its sections; a phone has them one after another. */
-const COLUMNS: Record<DeviceSettingsGroup, Columns> = {
-  dock: [['washing'], ['emptying', 'drying'], ['maintenance']],
+/** The two columns of each group, each with its sections; a phone has them one after another. */
+const COLUMNS: Record<SettingsGroup, Columns> = {
+  dock: [['washing'], ['emptying', 'drying']],
   carpet: [['carpets'], ['vacuuming']],
   floor: [['driving'], ['thorough', 'avoiding']],
   // The quiet hours last: they grow as they are turned on, and move nothing else.
   robot: [['sound', 'buttons', 'battery'], ['quiet']],
   camera: [['recognition'], ['camera_photos']],
+  maintenance: [['parts'], ['dock_jobs']],
 };
-/** Those of the dock on a medium card, which has two. */
-const DOCK_MEDIUM: Columns = [['washing'], ['emptying', 'drying', 'maintenance']];
-/** Those of the dock on a wide card, two beside the list of groups. */
-const DOCK_BESIDE_LIST: Columns = [['washing', 'maintenance'], ['emptying', 'drying']];
-
-function columnsAt(group: DeviceSettingsGroup, form: Form | undefined, listed: boolean): Columns {
-  if (group === 'dock' && form === 'medium') {
-    return DOCK_MEDIUM;
-  }
-  return group === 'dock' && form === 'wide' && listed ? DOCK_BESIDE_LIST : COLUMNS[group];
-}
 
 /** The rows of a section that this vacuum has, in the card's order. */
-function rowsOf(live: LivePayload, group: DeviceSettingsGroup, section: DeviceSection): DeviceSettingRow[] {
-  const rows = live.device_settings?.[group]?.rows ?? [];
+function rowsOf(live: LivePayload, group: SettingsGroup, section: DeviceSection): DeviceSettingRow[] {
+  const rows = (group !== 'maintenance' && live.device_settings?.[group]?.rows) || [];
   return DEVICE_SECTIONS[section].flatMap((key) => rows.find((row) => row.key === key) ?? []);
 }
 
@@ -103,40 +94,34 @@ function jobsLine(live: LivePayload, drying: boolean): MessageKey | null {
   return reason ? `device.${reason}` : drying ? 'device.drying_restarts' : null;
 }
 
-/** The columns that have something to show, moved up to the left where one before them has not. */
-const columnsOf = (live: LivePayload, group: DeviceSettingsGroup, controls: boolean, form?: Form, listed = false) =>
-  columnsAt(group, form, listed).map((sections) =>
+/** The columns that have something to show, moved up to the left where one before them has not. The parts always have: also that they are not known. */
+const columnsOf = (live: LivePayload, group: SettingsGroup, controls: boolean) =>
+  COLUMNS[group].map((sections) =>
     sections.flatMap((section): { section: SettingsSection; rows: DeviceSettingRow[] }[] => {
-      if (section === 'maintenance') {
-        return controls && jobsOf(live).length > 0 ? [{ section, rows: [] }] : [];
+      if (section === 'parts' || section === 'dock_jobs') {
+        return section === 'parts' || (controls && jobsOf(live).length > 0) ? [{ section, rows: [] }] : [];
       }
       const rows = rowsOf(live, group, section);
       return rows.length > 0 ? [{ section, rows }] : [];
     }),
   ).filter((column) => column.length > 0);
 
-/** The groups that have something to show, a setting or, with the controls, a job of the dock. */
-const groupsOf = (live: LivePayload, controls: boolean): DeviceSettingsGroup[] =>
-  DEVICE_GROUPS.filter((group) => columnsOf(live, group, controls).length > 0);
-
-/** Whether a group has something to show: the tab is there only then. */
-export const hasSettings = (live: LivePayload, controls: boolean): boolean => groupsOf(live, controls).length > 0;
+/** The groups that have something to show: those with a setting, and always Maintenance. */
+const groupsOf = (live: LivePayload, controls: boolean): SettingsGroup[] =>
+  [...DEVICE_GROUPS, 'maintenance' as const].filter((group) => columnsOf(live, group, controls).length > 0);
 
 /**
  * The group shown: the one chosen last for this vacuum, the first at first and where
- * the chosen one is not there. While there is none at all the last one stays, so that
- * its return asks for nothing again.
+ * the chosen one is not there.
  */
-function useGroup(data: PanelProps['data'], groups: readonly DeviceSettingsGroup[]) {
+function useGroup(data: PanelProps['data'], groups: readonly SettingsGroup[]) {
   const [, redraw] = useState(0);
-  const chosen = data.settingsGroups.get(data.entityId) ?? DEVICE_GROUPS[0];
-  const last = useRef(chosen);
-  last.current = groups.includes(chosen) ? chosen : (groups[0] ?? last.current);
-  const choose = (group: DeviceSettingsGroup) => {
+  const chosen = data.settingsGroups.get(data.entityId);
+  const choose = (group: SettingsGroup) => {
     data.settingsGroups.set(data.entityId, group);
     redraw((count) => count + 1);
   };
-  return [last.current, choose] as const;
+  return [chosen && groups.includes(chosen) ? chosen : groups[0]!, choose] as const;
 }
 
 /** Whether a row waits for something: not one that only shows its value, which nobody changes here. */
@@ -193,17 +178,23 @@ export function SettingsPanel(props: PanelProps) {
  * The groups and their columns in one box, always there, so that it tells whether the
  * tab is on screen: only then are the values asked for.
  */
-function Settings({ data, t, form, live }: PanelProps & { live: LivePayload }) {
+function Settings({ data, t, language, form, live }: PanelProps & { live: LivePayload }) {
   const [open, setOpen] = useState<string | null>(null);
   const controls = data.controls ?? null;
-  const notices = controls?.notices ?? [];
   const groups = groupsOf(live, controls !== null);
   const [group, choose] = useGroup(data, groups);
   const listed = groups.length > 1;
   // Also with the controls hidden: the open group shows the values, which the integration has to read.
   const body = useRef<HTMLDivElement>(null);
-  const reads = data.useDeviceSettings(group, useVisible(body));
-  const columns = columnsOf(live, group, controls !== null, form, listed);
+  const visible = useVisible(body);
+  // Maintenance asks the vacuum for nothing: the parts are core's.
+  const asked = group === 'maintenance' ? DEVICE_GROUPS[0]! : group;
+  const reads = data.useDeviceSettings(asked, visible && group !== 'maintenance');
+  // A reset that did not go through is said once, at the row of its part.
+  const failed = group === 'maintenance' ? controls?.resetNotice?.part : undefined;
+  const atRow = failed !== undefined && partsToShow(data.facts.parts).some((part) => part.key === failed);
+  const notices = (atRow ? controls?.otherNotices : controls?.notices) ?? [];
+  const columns = columnsOf(live, group, controls !== null);
   const all = columns.flat().flatMap(({ rows }) => rows);
   const shown = columns.flat().map(({ section }) => section).join(', ');
   useEffect(() => {
@@ -226,28 +217,31 @@ function Settings({ data, t, form, live }: PanelProps & { live: LivePayload }) {
     [...(zones.current?.children ?? [])].forEach((zone) => (zone.scrollTop = 0));
   }, [group]);
 
+  const titleOf = (section: SettingsSection) => t(section === 'parts' ? 'tiles.parts' : `device.section_${section}`);
   const drying = data.facts.station.some((one) => one.action === 'dry' && one.on);
-  const [list, stage, details] = columns.map((column) => ({
-    name: column.map(({ section }) => t(`device.section_${section}`)).join(', '),
-    sections: column.map(({ section, rows }) => (
-      <Section key={section} class={`settings-${section}`} title={t(`device.section_${section}`)} icon={SECTION_ICON[section]}>
-        {section === 'maintenance' ? (
+  const [list, stage] = columns.map((column) => ({
+    name: column.map(({ section }) => titleOf(section)).join(', '),
+    sections: column.map(({ section, rows }) => section === 'parts' ? (
+      <Parts key={section} parts={data.facts.parts} controls={controls} t={t} language={language} tray={live.dock_tray === true} />
+    ) : (
+      <Section key={section} class={`settings-${section}`} title={titleOf(section)} icon={SECTION_ICON[section]}>
+        {section === 'dock_jobs' ? (
           <DockJobs line={jobsLine(live, drying)} controls={controls!} t={t} />
         ) : (
           <SettingList
             t={t}
             rows={rows.map((row) =>
-              listRow(row, all, reads, controls?.pendingSettings.get(rowKey({ group, key: row.key })) ?? null, plain, t),
+              listRow(row, all, reads, controls?.pendingSettings.get(rowKey({ group: asked, key: row.key })) ?? null, plain, t),
             )}
             open={open}
-            blocked={controls?.settingsBlocked(group)}
+            blocked={controls?.settingsBlocked(asked)}
             line={controls ? blockLine(rows, t) : null}
-            footer={controls && section === 'carpets' && !controls.settingsBlocked(group) ? carpetsLine(live, t) : null}
+            footer={controls && section === 'carpets' && !controls.settingsBlocked(asked) ? carpetsLine(live, t) : null}
             plain={plain}
             // One not read can still be asked for by whoever may not change it.
             asks={controls !== null}
             onOpen={setOpen}
-            onChoose={(key, option, time) => controls?.chooseDevice(group, key, option, time)}
+            onChoose={(key, option, time) => controls?.chooseDevice(asked, key, option, time)}
             onRetry={reads.retry}
           />
         )}
@@ -260,22 +254,17 @@ function Settings({ data, t, form, live }: PanelProps & { live: LivePayload }) {
       <div ref={body} class={['settings-body', listed && 'grouped', locked && 'locked'].filter(Boolean).join(' ')}>
         {listed && <GroupList groups={groups} current={group} onSelect={choose} t={t} />}
         {locked && <p class="control-note">{t('device.admins_only')}</p>}
-        {list ? (
-          <PanelLayout
-            name="settings"
-            form={form}
-            full={form === 'wide' && !listed}
-            equal
-            zonesRef={zones}
-            memory={data.photoChanges}
-            scroll={{ list: list.name, stage: stage?.name, details: details?.name }}
-            list={list.sections}
-            stage={stage?.sections}
-            details={details?.sections}
-          />
-        ) : (
-          <Notice>{t('notice.unavailable')}</Notice>
-        )}
+        <PanelLayout
+          name="settings"
+          form={form}
+          equal
+          zonesRef={zones}
+          memory={data.photoChanges}
+          scroll={{ list: list!.name, stage: stage?.name }}
+          list={list!.sections}
+          stage={stage?.sections}
+          details={null}
+        />
       </div>
     </>
   );

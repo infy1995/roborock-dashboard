@@ -66,6 +66,8 @@ export interface VacuumFacts {
   fluidEmpty: boolean | null;
   warnings: Warning[];
   parts: Part[];
+  /** The state of one of the parts is not known, or of none: its sensor has no value now, or one without a share. */
+  partsUnknown: boolean;
   /** The time also in whole hours, from one hour on. */
   totals: { count: string | null; area: string | null; time: string | null; hours: number | null };
   /**
@@ -434,6 +436,9 @@ export function vacuumFacts(
     fluidEmpty,
     warnings,
     parts,
+    partsUnknown:
+      parts.length === 0 ||
+      PARTS.some(({ key, from }) => found?.ids.has(from) && (parts.find((part) => part.key === key)?.percent ?? null) === null),
     totals: {
       count: words('total_cleaning_count'),
       area: words('total_cleaning_area'),

@@ -80,6 +80,7 @@ const FULL_FACTS: VacuumFacts = {
   drying: '40 min',
   warnings: [{ key: 'dirty_water_full' }],
   parts: [{ key: 'filter', percent: 93, used: 12, life: 150, left: 0.92, hoursLeft: null, text: null, overdue: false, soon: false }],
+  partsUnknown: false,
   totals: { count: '321', area: '4567 m²', time: '89 h', hours: 89 },
   currentRoom: null,
 };
@@ -228,15 +229,17 @@ describe('now panel while cleaning', () => {
     expect(labels(root)).toContain('Kitchen, w trakcie');
   });
 
-  it('while cleaning, parts and earlier cleans stay', async () => {
-    const { root } = await show({ facts: FULL_FACTS }, {}, 'en', { form: 'medium' });
+  it('while cleaning, the dock with the row Maintenance alone and earlier cleans stay', async () => {
+    const waits = ready({ ...active, notes: { ...active.notes!, off_peak: true } });
+    const { root } = await show({ facts: FULL_FACTS, live: waits }, {}, 'en', { form: 'medium' });
     expect(texts(root, '.zone-list h3')).toEqual([
       `This clean, since ${formatTime(begin)}`,
+      'Dock',
       'Before that',
-      'Parts',
     ]);
-    // The station is the docked state's.
-    expect(root.querySelector('.station')).toBeNull();
+    // Its other rows and its buttons are the docked state's.
+    expect([...root.querySelector('.station')!.children].map((one) => one.classList[0])).toEqual(['section-head', 'setting-row']);
+    expect(texts(root, '.maintenance .setting-option-note')).toEqual(['Everything is fine']);
     // The cleans that began before this one, the newest finished one included.
     expect(root.querySelectorAll('.previous-cleans li')).toHaveLength(3);
   });
@@ -326,24 +329,22 @@ describe('the zones of Now', () => {
     const mapPicture = () => picture;
     const root = await mount(element({ facts, mapPicture }, {}, 'en', { form: 'medium' }));
     expect(zones(root)).toEqual([
-      ['now-warnings', 'this-clean', 'previous-cleans', 'parts'],
+      ['now-warnings', 'this-clean', 'station', 'previous-cleans'],
       ['map-frame'],
       ['steps'],
     ]);
     await mount(element({ facts, mapPicture, live: ready(idle) }, {}, 'en', { form: 'medium' }), root);
     expect(zones(root)).toEqual([
-      ['now-warnings', 'station', 'parts', 'previous-cleans'],
+      ['now-warnings', 'station', 'previous-cleans'],
       ['map-frame'],
       ['last-clean'],
     ]);
     // The phone has the same tree; the stylesheet orders its blocks.
     await mount(element({ facts, mapPicture, live: ready(idle) }, {}, 'en', { form: 'narrow' }), root);
-    expect(zones(root)[0]).toEqual(['now-warnings', 'station', 'parts', 'previous-cleans']);
+    expect(zones(root)[0]).toEqual(['now-warnings', 'station', 'previous-cleans']);
     expect([...root.querySelectorAll('.zones > * > [class*="part-"]')].map((block) => [...block.classList].find((name) => name.startsWith('part-')))).toEqual([
       'part-warnings',
       'part-station',
-      'part-parts',
-      'part-earlier-b',
       'part-last-clean',
     ]);
     // List and Details are named for when they scroll; Details leaves it to its block.
@@ -353,20 +354,20 @@ describe('the zones of Now', () => {
     expect(root.querySelector('.zone-stage')!.hasAttribute('data-scroll-name')).toBe(false);
   });
 
-  it('Earlier is in Details on full, after This clean while cleaning and after the parts when docked', async () => {
+  it('Earlier is in Details on full, else after the dock', async () => {
     const facts = FULL_FACTS;
     const place = (root: ParentNode) => {
       const earlier = root.querySelector('.previous-cleans')!;
-      return [earlier.parentElement!.classList[0], earlier.previousElementSibling?.classList[1]];
+      return [earlier.parentElement!.classList[0], earlier.previousElementSibling?.classList.item(1)];
     };
     let root = await mount(element({ facts }, {}, 'en', { form: 'wide', full: true }));
     expect(place(root)).toEqual(['zone-details', 'steps']);
     root = await mount(element({ facts }, {}, 'en', { form: 'wide' }));
-    expect(place(root)).toEqual(['zone-list', 'this-clean']);
+    expect(place(root)).toEqual(['zone-list', 'station']);
     root = await mount(element({ facts, live: ready(idle) }, {}, 'en', { form: 'wide', full: true }));
     expect(place(root)).toEqual(['zone-details', 'last-clean']);
     root = await mount(element({ facts, live: ready(idle) }, {}, 'en', { form: 'medium' }));
-    expect(place(root)).toEqual(['zone-list', 'parts']);
+    expect(place(root)).toEqual(['zone-list', 'station']);
     // In one place only.
     expect(root.querySelectorAll('.previous-cleans')).toHaveLength(1);
   });
@@ -377,7 +378,7 @@ describe('the zones of Now', () => {
     // The second clean of "Before that" (records[2], as records[0] is the last clean).
     const row = () => root.querySelector<HTMLElement>(`.previous-cleans [data-record="${records[2].record_id}"]`);
     row()!.focus();
-    // A clean starts: "Before that" moves after This clean and still lists it.
+    // A clean starts: "Before that" stays where it is and still lists it.
     await mount(element({}, {}, 'en', { form: 'medium' }), root);
     expect(document.activeElement).toBe(row());
     // The form crosses full: to Details.
@@ -385,7 +386,6 @@ describe('the zones of Now', () => {
     expect(root.querySelector('.zone-details .previous-cleans')).not.toBeNull();
     expect(document.activeElement).toBe(row());
     expect(moved()).toEqual([
-      'roborock-dashboard-card: Earlier moved with the focus; focus to %s the same clean',
       'roborock-dashboard-card: Earlier moved with the focus; focus to %s the same clean',
     ]);
     // A clean no longer listed: the section itself, which Tab does not stop at.
@@ -399,7 +399,7 @@ describe('the zones of Now', () => {
     details.focus();
     await mount(element({ live: ready(idle) }, {}, 'en', { form: 'wide', full: true }), root);
     expect(document.activeElement).toBe(details);
-    expect(moved()).toHaveLength(3);
+    expect(moved()).toHaveLength(2);
   });
 
   it('the focus on a clean of Earlier that became the last clean goes to Earlier, or to its Details where Earlier went', async () => {
@@ -458,10 +458,10 @@ describe('the zones of Now', () => {
     }
   });
 
-  it('keeps the zones, the map and the parts as a clean starts and ends', async () => {
+  it('keeps the zones, the map and the dock as a clean starts and ends', async () => {
     const data = { facts: FULL_FACTS, mapPicture: () => picture };
     const root = await mount(element({ ...data, live: ready(idle) }, {}, 'en', { form: 'wide', fixed: true }));
-    const kept = () => ['.zones', '.zone-details', 'img.map', '.parts'].map((selector) => root.querySelector(selector));
+    const kept = () => ['.zones', '.zone-details', 'img.map', '.station', '.maintenance'].map((selector) => root.querySelector(selector));
     const before = kept();
     expect(before).not.toContain(null);
     await mount(element(data, {}, 'en', { form: 'wide', fixed: true }), root);
@@ -470,12 +470,15 @@ describe('the zones of Now', () => {
     kept().forEach((found, index) => expect(found).toBe(before[index]));
   });
 
-  it('names the dock strainer a cleaning tray when the live push says the dock has one', async () => {
-    const strainer = { ...FULL_FACTS, parts: [{ ...FULL_FACTS.parts[0], key: 'strainer' as const }] };
-    const name = async (live: LivePayload) =>
-      texts((await show({ facts: strainer, live: ready(live) })).root, '.part-name');
-    expect(await name(idle)).toEqual(['Dock strainer']);
-    expect(await name({ ...idle, dock_tray: true })).toEqual(['Cleaning tray']);
+  it('opens Settings at the group Maintenance, also with the controls hidden and during a clean', async () => {
+    for (const data of [{ live: ready(idle) }, { live: ready(active) }, { live: ready(idle), controls: null }]) {
+      const open = vi.fn();
+      const settingsGroups = new Map([['vacuum.robot', 'floor' as const]]) as DashboardData['settingsGroups'];
+      const { root } = await show({ ...data, facts: FULL_FACTS, settingsGroups }, { open });
+      root.querySelector<HTMLElement>('.maintenance')!.click();
+      expect(open.mock.calls).toEqual([['settings']]);
+      expect(settingsGroups.get('vacuum.robot')).toBe('maintenance');
+    }
   });
 
   it('shows the next clean above the last one, also without controls, and not during a clean', async () => {
@@ -513,8 +516,8 @@ describe('the zones of Now', () => {
     await mount(null, root);
     await mount(element({ facts: noFacts(), photoChanges: memory, live: ready(idle), history: list([]) }), root);
     expect(said()).toEqual([
-      'roborock-dashboard-card: Now shows: %s this clean, parts, before that',
-      'roborock-dashboard-card: Now shows: %s no map',
+      'roborock-dashboard-card: Now shows: %s this clean, station (maintenance fine), before that',
+      'roborock-dashboard-card: Now shows: %s station (maintenance unknown), no map',
     ]);
   });
 });
@@ -1059,7 +1062,7 @@ describe('the controls in Now', () => {
       choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), chooseRooms: vi.fn(), roomValues: new Map(), roomPending: () => null,
       pendingPart: null,
       partSending: false,
-      resetNotice: null,
+      resetNotice: null, otherNotices: [],
       resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(),
       saveOrder: vi.fn(),
       savingOrder: false, resetRooms: vi.fn(), resettingRooms: false,
@@ -1110,6 +1113,9 @@ describe('the controls in Now', () => {
     expect(root.querySelector('.station')).not.toBeNull();
     expect(texts(root, '.station-action')).toEqual(['Empty the bin']);
     expect(zones(root)[0].slice(0, 2)).toEqual(['controls', 'station']);
+    // During a clean they are pills of This clean.
+    const cleaning = await show({ controls: { ...withControls('cleaning').controls!, station } }, {}, 'en', { form: 'wide' });
+    expect(cleaning.root.querySelector('.station .station-action')).toBeNull();
   });
 
   it('draws no Clean section where the option hides the controls, or the card has none', async () => {
@@ -1857,14 +1863,14 @@ describe('the advice and the cleaning solution on Now', () => {
 
   it.each([false, null])('has no row while the sensor says %s', async (fluidEmpty) => {
     const { root } = await show({ ...docked, facts: { ...noFacts(), fluidEmpty } });
-    expect(root.querySelector('.station')).toBeNull();
+    expect(row(root)).toEqual([]);
     const drying = await show({ ...docked, facts: { ...noFacts(), drying: '40 min', fluidEmpty } });
     expect(row(drying.root)).toEqual(['Mop drying: 40 min left']);
   });
 
-  it('has no Dock, so no row, while the vacuum cleans', async () => {
+  it('has no such row while the vacuum cleans', async () => {
     const { root } = await show({ facts: { ...noFacts(), fluidEmpty: true } });
-    expect(root.querySelector('.station')).toBeNull();
+    expect(row(root)).toEqual([]);
     expect(root.textContent).not.toContain('solution');
   });
 
@@ -1892,7 +1898,7 @@ describe('the cleaning order in Now', () => {
     return {
       buttons: controlState('docked', { state: null, active: false }), station: [], pending: new Set<never>(),
       busy: false, blocked: false, note: null, notices: [], press: vi.fn(), stop: vi.fn(), justStopped: () => false, dockTask: null, dockActions: [], runDockAction: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set<never>(),
-      settingsBlocked: () => false, choiceDisabled: false, choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), chooseRooms: vi.fn(), roomValues: new Map(), roomPending: () => null, pendingPart: null, partSending: false, resetNotice: null,
+      settingsBlocked: () => false, choiceDisabled: false, choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), chooseRooms: vi.fn(), roomValues: new Map(), roomPending: () => null, pendingPart: null, partSending: false, resetNotice: null, otherNotices: [],
       resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(), saveOrder: vi.fn(), savingOrder: false, resetRooms: vi.fn(), resettingRooms: false, tell: vi.fn(), routines: 'hidden' as const,
       pendingRoutine: null, pressRoutine: vi.fn(), cleanLabel: 'Clean: whole home', cleaning: null,
       settingsShown: vi.fn(), askMode: vi.fn(), rooms: choice, roomSettings: null, zoneSettings: null, suggestion: null, reset: null, starting: [], routineList: [], area: areaOf(),
@@ -2095,7 +2101,7 @@ describe('adding an area to a clean', () => {
     const all: NonNullable<DashboardData['controls']> = {
       buttons: controlState('cleaning', { state: 'segment_cleaning', active: true, open: true }), station: [], pending: new Set(),
       busy: false, blocked: false, note: null, notices: [], press: vi.fn(), stop: vi.fn(), justStopped: () => false, dockTask: null, dockActions: [], runDockAction: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set<never>(),
-      settingsBlocked: () => false, choiceDisabled: false, choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), chooseRooms: vi.fn(), roomValues: new Map(), roomPending: () => null, pendingPart: null, partSending: false, resetNotice: null,
+      settingsBlocked: () => false, choiceDisabled: false, choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), chooseRooms: vi.fn(), roomValues: new Map(), roomPending: () => null, pendingPart: null, partSending: false, resetNotice: null, otherNotices: [],
       resetPart: vi.fn(), cleanActions: [{ kind: 'skip', disabled: false }, ADD], act: vi.fn(), addArea: vi.fn(),
       saveOrder: vi.fn(), savingOrder: false, resetRooms: vi.fn(), resettingRooms: false, tell: vi.fn(), routines: 'hidden', pendingRoutine: null,
       pressRoutine: vi.fn(), cleanLabel: 'Clean: whole home', cleaning: null, settingsShown: vi.fn(), askMode: vi.fn(),

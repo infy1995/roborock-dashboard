@@ -2480,6 +2480,7 @@ describe("useControls: the reset of a part's counter", () => {
     await reset('main_brush');
     await answer({ code: 'timeout' });
     expect(latest!.resetNotice).toEqual({ part: 'main_brush', text: noticed() });
+    expect(latest!.otherNotices).toEqual([]);
     await end();
     expect([latest!.resetNotice, noticed()]).toEqual([null, null]);
   });
@@ -2502,6 +2503,7 @@ describe("useControls: the reset of a part's counter", () => {
     await wait(0);
     expect(noticed()).not.toBeNull();
     expect(latest!.resetNotice).toBeNull();
+    expect(latest!.otherNotices).toEqual(latest!.notices);
   });
 
   it('loses a notice made before the live state came as that state changes, not as it comes', async () => {

@@ -108,7 +108,6 @@ export function PreviousCleans({
   t,
   language,
   sectionRef,
-  place,
 }: {
   /** What `earlierCleans` chose; nothing is shown without one. */
   records: readonly RecordSummary[];
@@ -117,8 +116,6 @@ export function PreviousCleans({
   language: string;
   /** Where the focus that was in it goes when it moves (panels/now). */
   sectionRef?: Ref<HTMLElement>;
-  /** Which of its places in "Now" it is in, for the order of a phone. */
-  place?: string;
 }) {
   if (records.length === 0) {
     return null;
@@ -127,7 +124,7 @@ export function PreviousCleans({
   const linked = nav.available('history');
   return (
     <Section
-      class={place === undefined ? 'previous-cleans' : `previous-cleans part-earlier-${place}`}
+      class="previous-cleans"
       icon="history"
       title={t('now.previous_cleans')}
       sectionRef={sectionRef}
