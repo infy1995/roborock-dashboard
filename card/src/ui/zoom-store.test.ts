@@ -45,6 +45,13 @@ describe('zoom store in the browser', () => {
     expect(localStorage.getItem(KEY)).toBeNull();
   });
 
+  it('stores the whole map that was moved, and one that is smaller', () => {
+    for (const zoom of [{ scale: 1, x: 0.9, y: 0.5 }, { scale: 0.5, x: 0.5, y: 0.5 }]) {
+      writeZoom(memory(), 'image.map', zoom);
+      expect(readZoom(memory(), 'image.map')).toEqual(zoom);
+    }
+  });
+
   it('keeps a zoom in memory only when told not to store it', () => {
     const places = memory();
     writeZoom(places, 'image.map', TWICE, { store: false });
@@ -78,9 +85,13 @@ describe('zoom store in the browser', () => {
     expect(debug.mock.calls).toEqual([['roborock-dashboard-card: the stored map zoom is not valid']]);
   });
 
-  it('reads a stored zoom within the limits', () => {
-    localStorage.setItem(KEY, '{"scale":99,"x":-1,"y":2}');
-    expect(readZoom(memory(), 'image.map')).toEqual({ scale: 6.25, x: 0.08, y: 0.92 });
+  it.each([
+    [99, 6.25],
+    [0.01, 0.5],
+    [-3, 0.5],
+  ])('reads a stored scale of %s as %s, and leaves the place to the view that shows it', (scale, read) => {
+    localStorage.setItem(KEY, `{"scale":${scale},"x":-1,"y":2}`);
+    expect(readZoom(memory(), 'image.map')).toEqual({ scale: read, x: -1, y: 2 });
   });
 
   it.each(['getItem', 'setItem', 'removeItem', 'localStorage'] as const)(
