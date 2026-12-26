@@ -707,7 +707,7 @@ dt {
   color: var(--secondary-text-color);
   font-size: 13px;
 }
-/* The map of the vacuum. The view, which a zoomed map fills, is as wide as the
+/* The map of the vacuum. The view, which cuts off a zoomed or moved map, is as wide as the
    frame and has the proportions of the area of the picture that holds the map
    (set from the picture once it loaded, 4:3 before), but is no higher than
    --map-max-height. In it the whole map (.map-zoom) keeps those proportions, is
@@ -735,8 +735,14 @@ dt {
   /* One finger scrolls the page; a pinch is for the map, not to zoom the page. */
   touch-action: pan-x pan-y;
 }
-/* Zoomed so far that it can move (ui/zoom.ts: movable), the map can be dragged,
-   also by one finger (ui/zoom-gestures.ts), and
+/* A mouse drags the map at any zoom, but not while zones are edited (ui/zoom-gestures.ts). */
+.map-view:has(.map-zoom):not(:has(.zone-layer.editing)) {
+  cursor: grab;
+}
+.map-view:has(.map-zoom):not(:has(.zone-layer.editing)):active {
+  cursor: grabbing;
+}
+/* Zoomed or moved from the middle (ui/zoom.ts: isWhole), one finger drags it too, and
    the view cuts it off: \`clip\`, as the browser may still scroll \`hidden\`, past
    where a zoom ends; a browser too old for it keeps the map inside with
    \`hidden\`. Whole, nothing of the picture lies outside the view, and the pins of
@@ -744,11 +750,7 @@ dt {
 .map-view.zoomed {
   overflow: hidden;
   overflow: clip;
-  cursor: grab;
   touch-action: none;
-}
-.map-view.zoomed:active {
-  cursor: grabbing;
 }
 /* The picture, which may be larger than the whole map. */
 .map {
@@ -779,16 +781,15 @@ dt {
      buttons of the map (.map-whole). */
   isolation: isolate;
 }
-/* The picture of the whole map keeps the round corners; zoomed, it fills the
-   view, which clips it with its own. */
+/* The map keeps its round corners, as large on the screen at any size, also smaller than
+   whole or moved; enlarged, the picture around it shows too, and the view clips it with
+   its own. */
 .map-clip {
   position: absolute;
   inset: 0;
 }
-.map-view:not(.zoomed) :is(.map-zoom, .map-clip) {
-  border-radius: inherit;
-}
-.map-view:not(.zoomed) .map-clip {
+.map-view:not(.enlarged) .map-clip {
+  border-radius: calc(8px * var(--unzoom, 1));
   overflow: hidden;
   overflow: clip;
 }
@@ -1099,6 +1100,15 @@ dt {
   font-size: 12px;
 }
 :is(.narrow, .split) .map-room.aged {
+  padding-inline: 0;
+}
+/* On a small map its text may be left out (ui/room-choice.tsx: wholeNames): still something
+   to press and to focus, and the check or the number of a chosen room whole, also where
+   --name-width is less. */
+.map-room.textless {
+  justify-content: center;
+  width: 24px;
+  min-width: 24px;
   padding-inline: 0;
 }
 .map-room.dim {

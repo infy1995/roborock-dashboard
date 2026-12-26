@@ -324,7 +324,10 @@ export function deviceRowStands(row: DeviceSettingRow, reads: DeviceReads): 'val
  * return to it, as the connection is ready again or replaced with it open, and for another
  * vacuum. The integration reads a group at most once every 10 s, however often it is
  * asked. Another group, or leaving the screen, ends the retries of the one before.
- * No timer, and nothing on a push. The values come with the live payload.
+ * Once more when rows of the open group turn to `unasked`, as after a reload of the
+ * integration, which forgets what it read; and once, when a request was not answered `ok`
+ * (the integration was not there yet), as a later live payload still has such rows. No timer, and nothing on any other push.
+ * The values come with the live payload.
  */
 export function useDeviceSettings(
   hass: Hass,
@@ -332,9 +335,13 @@ export function useDeviceSettings(
   group: DeviceSettingsGroup,
   open: boolean,
   epoch: number,
+  /** Whether nobody asked for some row of the group, by the live payload. */
+  unasked = false,
+  /** The latest live payload. */
+  live: object | null = null,
 ): DeviceReads {
-  const latest = useRef(hass);
-  latest.current = hass;
+  const latest = useRef({ hass, live });
+  latest.current = { hass, live };
   // What the open tab asks for; a new one asks again, and what an older one still waits for no longer counts.
   const wanted = `${entityId} ${group} ${epoch}`;
   const [answered, setAnswered] = useState<string | null>(null);
@@ -342,24 +349,55 @@ export function useDeviceSettings(
   const [, redraw] = useState(0);
   // A connection that Home Assistant hands over ready says no `ready`, so no `epoch` tells of it.
   const { connection } = hass;
+  const [attempt, setAttempt] = useState(0);
+  // Rows that are `unasked` as the group opens belong to that request.
+  const before = useRef({ wanted, open, unasked });
+  // The live payload that a request went with that was not answered `ok`; asked again once for each `wanted`.
+  const [missed, setMissed] = useState<{ live: object | null } | null>(null);
+  const askedAgain = useRef<string | null>(null);
+  useEffect(() => {
+    const last = before.current;
+    before.current = { wanted, open, unasked };
+    if (!open || !last.open || last.wanted !== wanted || !unasked) {
+      return;
+    }
+    const forgotten = !last.unasked;
+    if (!forgotten) {
+      if (missed === null || live === null || live === missed.live || askedAgain.current === wanted) {
+        return;
+      }
+      askedAgain.current = wanted;
+    }
+    console.debug(
+      forgotten
+        ? 'roborock-dashboard-card: settings of %s: not asked for any more, as after a reload'
+        : 'roborock-dashboard-card: settings of %s: asked once more, the first request brought nothing',
+      group,
+    );
+    setMissed(null);
+    setAttempt((count) => count + 1);
+  }, [wanted, open, unasked, missed, live]);
   useEffect(() => {
     if (!open) {
       return undefined;
     }
     let current = true;
+    const { hass: asked, live: sentWith } = latest.current;
     console.debug('roborock-dashboard-card: settings of %s: asking for the values', group);
-    requestDeviceSettings(latest.current, entityId, group).then(({ code }) => {
+    requestDeviceSettings(asked, entityId, group).then(({ code }) => {
       console.debug('roborock-dashboard-card: settings of %s: asked, %s', group, code);
       if (current) {
         setAnswered(wanted);
+        setMissed(code === 'ok' ? null : { live: sentWith });
       }
     });
     return () => {
       current = false;
       retries.current = new Set();
       setAnswered(null);
+      setMissed(null);
     };
-  }, [wanted, open, connection]);
+  }, [wanted, open, connection, attempt]);
   return {
     // Also before it is seen: it asks then, so until then nothing is said to have failed.
     opening: answered !== wanted,
@@ -372,7 +410,7 @@ export function useDeviceSettings(
       out.add(row);
       redraw((count) => count + 1);
       console.debug('roborock-dashboard-card: settings of %s: asking for %s', group, row);
-      requestDeviceSettings(latest.current, entityId, group, row).then(({ code }) => {
+      requestDeviceSettings(latest.current.hass, entityId, group, row).then(({ code }) => {
         console.debug('roborock-dashboard-card: settings of %s: asked for %s, %s', group, row, code);
         out.delete(row);
         redraw((count) => count + 1);

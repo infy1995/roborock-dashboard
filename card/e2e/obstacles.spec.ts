@@ -183,6 +183,22 @@ test('a pin at the top of the whole map stands out of it, not cut off', async ({
   await expect(plant).toHaveAttribute('tabindex', '0');
 });
 
+test('a shaky click on a pin that stands out of the frame opens it', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const card = await openObstacles(page);
+  const head = await box(pin(card, 'plant'));
+  const frame = await box(card.locator('.map-view'));
+  // On the part above the frame, which a map that moves would cut off.
+  const from = { x: head.x + head.width / 2 + 3, y: (head.y + frame.y) / 2 + 3 };
+  expect(from.y).toBeLessThan(frame.y);
+  expect(await hit(card, from)).toBe(NAMES.plant);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x - 6, from.y, { steps: 3 });
+  await page.mouse.up();
+  await expect(view(card)).toBeVisible();
+});
+
 test('the layer of the pins does not widen the page', async ({ page }) => {
   // The picture is larger than the whole map; only the picture is cut to it.
   await openObstacles(page);

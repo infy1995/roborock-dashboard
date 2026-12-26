@@ -283,11 +283,19 @@ export function requestMapRooms(
   );
 }
 
+/** How often the rooms of one version are asked for: a reload can answer that there is no vacuum, then no rooms, then them. */
+const MAX_ASKS = 3;
+
 /**
  * The rooms of the current map. Asked once for each `version` of the live
- * payload, vacuum and connection (`epoch`), while `on`; never pushed, never
- * asked again by itself. An answer for a version that is no longer the current
- * one is dropped.
+ * payload, vacuum and connection (`epoch`), while `on`; never pushed. An answer
+ * for a version that is no longer the current one is dropped.
+ *
+ * After a reload of the integration the version held is still that of before: it may
+ * answer that it knows no rooms, or not the vacuum yet, and then name the same version
+ * again. So the card asks again when a `live` payload later than the one the request went
+ * with still has the version, at most `MAX_ASKS` times in all: the first push after the
+ * reload can still be that of before.
  */
 export function useMapRooms(
   hass: Hass,
@@ -295,21 +303,31 @@ export function useMapRooms(
   version: string | null | undefined,
   on: boolean,
   epoch = 0,
+  live: object | null = null,
 ): MapRoomsState {
-  const latest = useRef(hass);
-  latest.current = hass;
+  const latest = useRef({ hass, live });
+  latest.current = { hass, live };
   const key = on && version ? `${entityId} ${version} ${epoch}` : null;
-  const [state, setState] = useState<{ key: string | null; value: MapRoomsState }>({
+  /** `early`: no rooms were told, to a request that went with this live payload. */
+  const [state, setState] = useState<{ key: string | null; value: MapRoomsState; early?: { live: object | null } }>({
     key: null,
     value: { status: 'none' },
   });
+  const [attempt, setAttempt] = useState(0);
+  const asks = useRef(0);
+  useEffect(() => {
+    asks.current = 0;
+  }, [key]);
   useEffect(() => {
     if (key === null) {
       return;
     }
     let current = true;
+    asks.current += 1;
+    // Of the request, not of the answer: a push may come before the answer, or with it.
+    const { hass: asked, live: sentWith } = latest.current;
     console.debug('roborock-dashboard-card: asking for the rooms of the map');
-    void requestMapRooms(latest.current, entityId).then((answer) => {
+    void requestMapRooms(asked, entityId).then((answer) => {
       if (!current) {
         console.debug('roborock-dashboard-card: the rooms of the map came for an older map; dropped');
         return;
@@ -326,12 +344,22 @@ export function useMapRooms(
           grid ? `${roomsOf(grid).size} rooms` : answer === null ? 'none' : 'not a grid',
         );
       }
-      setState({ key, value });
+      const early = value.status === 'error' ? value.code === 'not_found' : answer === null;
+      setState({ key, value, ...(early && { early: { live: sentWith } }) });
     });
     return () => {
       current = false;
     };
-  }, [key]);
+  }, [key, attempt]);
+  const early = state.key === key ? state.early : undefined;
+  useEffect(() => {
+    if (key !== null && early && live !== null && live !== early.live && asks.current < MAX_ASKS) {
+      console.debug('roborock-dashboard-card: the rooms of the map: asked once more, the live data still names them');
+      // Nothing more until this request is answered.
+      setState((last) => ({ key: last.key, value: last.value }));
+      setAttempt((count) => count + 1);
+    }
+  }, [key, early, live]);
   if (key === null) {
     return { status: 'none' };
   }
