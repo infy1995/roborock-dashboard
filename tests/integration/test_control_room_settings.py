@@ -1068,6 +1068,24 @@ async def test_a_later_mode_that_went_through_ends_an_unsure_smart_plan(
 
 
 @pytest.mark.usefixtures("no_spacing")
+async def test_a_later_control_gives_an_unsure_smart_plan_another_turn(
+    robot: Setup,
+) -> None:
+    """Core's next update after it may not have read the mode yet."""
+    await robot.poll(VACUUM)
+    robot.robot.errors["control"] = [SILENCE]
+    assert await set_mode(robot, "smart_mode") == ControlResult("timeout")
+    await robot.poll(VACUUM, seconds=0)
+    passes = {"setting": "passes", "option": "2"}
+    assert await send(robot, passes, "set_setting") == ControlResult("ok")
+
+    await robot.poll(VACUUM, seconds=0)
+    assert robot.manager.may_be_in_smart_plan()
+    await robot.poll(VACUUM, seconds=0)
+    assert not robot.manager.may_be_in_smart_plan()
+
+
+@pytest.mark.usefixtures("no_spacing")
 async def test_a_smart_plan_of_two_commands_counts_when_one_was_silent(
     robot: Setup,
 ) -> None:
