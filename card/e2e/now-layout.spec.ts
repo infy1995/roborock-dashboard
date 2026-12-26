@@ -511,9 +511,10 @@ test('the header of a phone is as high in every state, in both languages @phone'
         await drawn(page);
         const { height } = await box(card.locator('header'));
         const cut = await text.evaluate((element) => element.scrollWidth > element.clientWidth);
-        // Beside the long room only the longest state in Polish, on the smallest phone (320px).
-        const long = state === 'long-room' || (lang === 'pl' && state === 'unfinished' && width === 288);
-        if (height !== 60 || cut !== long) {
+        // Beside the long room only the longest state in Polish may be cut, on the smallest phone (320px):
+        // it just fits in the font of WebKit and not in that of Chromium.
+        const either = lang === 'pl' && state === 'unfinished' && width === 288;
+        if (height !== 60 || (!either && cut !== (state === 'long-room'))) {
           seen.push(`${lang} ${state} ${width}: ${height}px, ${cut ? 'cut' : 'whole'}`);
         }
       }
