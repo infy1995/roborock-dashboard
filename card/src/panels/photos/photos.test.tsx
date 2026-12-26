@@ -940,10 +940,8 @@ describe('photo viewer', () => {
 
 /** The question is a group named by its text, which a screen reader says on entering. */
 function expectAnnounced(root: ParentNode, text: string) {
-  const group = root.querySelector('.viewer-question')!;
-  expect(group.getAttribute('role')).toBe('group');
-  const id = group.getAttribute('aria-labelledby')!;
-  expect(group.querySelector('p')!.id).toBe(id);
+  const group = root.querySelector('.viewer-question > [role="group"]')!;
+  expect(group.getAttribute('aria-label')).toBe(text);
   expect(group.querySelector('p')!.textContent).toBe(text);
   expect(group.contains(active())).toBe(true);
 }

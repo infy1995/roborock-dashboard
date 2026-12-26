@@ -330,7 +330,6 @@ describe('star and delete in the viewer', () => {
     const pill = byText(root, 'Remove from favorites')!;
     await settle(() => pill.click());
     const question = root.querySelector('.viewer-question')!;
-    expect(question.getAttribute('role')).toBe('group');
     expect(question.querySelector('p')!.textContent).toBe(
       'Outside favorites, this photo will be deleted. Remove it from favorites?',
     );
@@ -360,6 +359,30 @@ describe('star and delete in the viewer', () => {
     expect(actions.remove.mock.calls).toEqual([['uid-1']]);
     expect(actions.onDeleted.mock.calls).toEqual([[item.photo]]);
     expect(lines()).toContain('roborock-dashboard-card: viewer: delete');
+  });
+
+  it.each(['Delete', 'Remove from favorites'])('takes the second tap of a double tap on %s for no answer', async (name) => {
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const old = photoOf(1, { starred: true, seen: NOON - 8 * 86_400 });
+    const { root, actions } = await show([itemOf(1, { photo: old })], 0, { payload: payloadOf([old]) });
+    // A finger counts its taps, a key does not.
+    const tap = (button: Element) =>
+      settle(() => button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })));
+    await tap(byText(root, name)!);
+    const confirm = () => root.querySelector('.viewer-question button')!;
+    expect(confirm().textContent).toBe(name);
+    now += 499;
+    await tap(confirm());
+    expect([actions.remove.mock.calls, actions.star.mock.calls]).toEqual([[], []]);
+    // The question is still there, with the focus on Cancel, and Cancel gives it back.
+    expect(document.activeElement).toBe(byText(root.querySelector('.viewer-question')!, 'Cancel'));
+    await tap(document.activeElement!);
+    expect(document.activeElement).toBe(byText(root, name));
+    await tap(byText(root, name)!);
+    now += 500;
+    await tap(confirm());
+    expect(actions.remove.mock.calls.length + actions.star.mock.calls.length).toBe(1);
   });
 
   it('drops an open question on a step, also when stepping back to its photo', async () => {

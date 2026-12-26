@@ -17,6 +17,7 @@ export function Question({
   confirm,
   cancel,
   icon,
+  danger = false,
   busy,
   sending,
   autoFocus = false,
@@ -33,6 +34,8 @@ export function Question({
   cancel: string;
   /** The icon of the first pill, where it has one. */
   icon?: IconName;
+  /** What it does takes away something for good: an outline and the ink of an error, not a tint. */
+  danger?: boolean;
   busy: boolean;
   sending: boolean;
   /** Cancel takes the focus as the question comes. */
@@ -55,7 +58,7 @@ export function Question({
       <p>{text}</p>
       <div class="station-actions">
         <ActionButton
-          class="control control-secondary station-action part-reset"
+          class={`control control-secondary station-action ${danger ? 'danger' : 'part-reset'}`}
           icon={icon}
           label={confirm}
           size={16}
