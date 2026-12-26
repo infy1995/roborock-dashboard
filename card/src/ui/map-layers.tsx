@@ -22,7 +22,7 @@ export interface MapLayer {
 }
 
 /**
- * The menu closes by its button, by Escape and by a press on the map. That press does nothing
+ * The menu closes by its button, by Escape anywhere in the card and by a press on the map. That press does nothing
  * else, whatever it becomes: a tap chooses no room and opens no obstacle, a drag moves neither
  * the map nor a zone, and a double click leaves the zoom.
  */
@@ -90,21 +90,30 @@ export function MapLayers({
       }
     };
   }, []);
+  const closeNow = useRef(close);
+  closeNow.current = close;
+  // Wherever the focus is in the card. What closes or steps back by Escape itself hears the key
+  // first and keeps it, and an open dialog closes alone.
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const root = self.current!.getRootNode() as Document | ShadowRoot;
+    const hear = (event: Event) => {
+      if ((event as KeyboardEvent).key === 'Escape' && !root.querySelector('dialog[open]')) {
+        event.stopPropagation();
+        closeNow.current();
+      }
+    };
+    root.addEventListener('keydown', hear);
+    return () => root.removeEventListener('keydown', hear);
+  }, [open]);
   useSectionFocusFallback(self, 'the button of the map layers');
   const name = t('map.layers');
   const said = hidden.length > 0 ? t('map.hidden', { what: hidden.join(', ').toLowerCase() }) : null;
   const changed = said !== null || items.some((item) => item.extra && item.on);
   return (
-    <div
-      class="map-layers"
-      ref={self}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && open) {
-          event.stopPropagation();
-          close();
-        }
-      }}
-    >
+    <div class="map-layers" ref={self}>
       <button
         ref={button}
         type="button"

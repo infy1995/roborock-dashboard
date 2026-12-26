@@ -50,15 +50,24 @@ function parse(stored: string): Kept {
 
 const WHAT = 'the choice of the map layers';
 
+/** What the storage holds now: as usual without an entry, nothing where there is no storage. */
+function stored(memory: MapViewMemory, entityId: string): Kept | undefined {
+  const text = inStorage(memory, WHAT, (storage) => storage.getItem(storeKey('map-view', entityId)));
+  return text === undefined ? undefined : text === null ? USUAL : parse(text);
+}
+
 function read(memory: MapViewMemory, entityId: string): Kept {
   let kept = memory.kept.get(entityId);
   if (!kept) {
-    const stored = inStorage(memory, WHAT, (storage) => storage.getItem(storeKey('map-view', entityId)));
-    kept = typeof stored === 'string' ? parse(stored) : USUAL;
+    kept = stored(memory, entityId) ?? USUAL;
     memory.kept.set(entityId, kept);
   }
   return kept;
 }
+
+/** Another card of this vacuum may have changed the storage; one that failed lacks our own choice. */
+const latest = (memory: MapViewMemory, entityId: string): Kept =>
+  (memory.broken ? undefined : stored(memory, entityId)) ?? read(memory, entityId);
 
 /** The layers of the map of this vacuum. Without the browser's storage they are kept in `memory` only. */
 export function useMapView(entityId: string, memory: MapViewMemory): MapView {
@@ -68,7 +77,7 @@ export function useMapView(entityId: string, memory: MapViewMemory): MapView {
     redraw((count) => count + 1);
   };
   const set = (layer: KeptLayer, on: boolean) => {
-    const kept = { ...read(memory, entityId), [layer]: on };
+    const kept = { ...latest(memory, entityId), [layer]: on };
     memory.kept.set(entityId, kept);
     inStorage(memory, WHAT, (storage) => {
       const key = storeKey('map-view', entityId);

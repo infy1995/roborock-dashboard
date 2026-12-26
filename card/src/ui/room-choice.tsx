@@ -931,6 +931,7 @@ export function RoomLayer({
             reachable={!(place.scale > 1 && !place.seen(x, y + (moves?.get(id) ?? 0) / height))}
             style={style}
             toggle={() => choice.toggle(id)}
+            t={t}
           />
         );
       })}
@@ -966,7 +967,7 @@ function RoomText({ name, words, check }: { name: string | null; words: Words | 
 /**
  * The button of a room's name: its name whole as its label, also where it is
  * cut, and a check or its number before it when chosen; a number is also said,
- * after the name. When it goes while it has the focus
+ * after the name, as the place in the order. When it goes while it has the focus
  * (the rooms were lost, or the map no longer shows them), the focus goes on
  * (`useChoiceFocusFallback`: Rooms, the Clean section, the map) instead of to the page; a focus elsewhere stays where it is.
  */
@@ -981,6 +982,7 @@ function RoomName({
   reachable,
   style,
   toggle,
+  t,
 }: {
   id: number;
   name: string;
@@ -994,6 +996,7 @@ function RoomName({
   reachable: boolean;
   style: Record<string, string>;
   toggle: () => void;
+  t: Translate;
 }) {
   const self = useRef<HTMLButtonElement>(null);
   useChoiceFocusFallback(self, 'rooms', 'room');
@@ -1005,7 +1008,7 @@ function RoomName({
       data-room={id}
       aria-pressed={look === 'chosen' ? 'true' : 'false'}
       aria-disabled={disabled ? 'true' : undefined}
-      aria-label={[name, number, words?.text].filter((part) => part !== undefined).join(', ')}
+      aria-label={[name, number && t('order.place', { number }), words?.text].filter(Boolean).join(', ')}
       tabIndex={reachable ? 0 : -1}
       style={style}
       onClick={() => {

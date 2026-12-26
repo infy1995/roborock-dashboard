@@ -21,9 +21,17 @@ import { button, mount, noFacts, noSchedules, settle, texts } from '../../testin
 import { mapViewOf } from '../../testing/map-view';
 import { areaOf, HOUSE, HOUSE_FRAME, houseGrid, ROOM_ZONE } from '../../testing/zones';
 import { placeZone } from '../../data/zones';
+import { ErrorNotice } from '../../ui/notice';
 import type { RoomChoice } from '../../ui/room-choice';
 import commands from '../../../../tests/fixtures/websocket/commands.json';
 import { arrange, NowPanel } from '.';
+
+/** The open page of the suggestion for the rooms, without a room. */
+const suggestionOf = () => ({
+  state: 'open', goal: 'usual', rooms: [], minutes: { quick: null, usual: null, thorough: null }, sameAsUsual: [], basic: false,
+  changes: new Map(), tooMany: 0, open: vi.fn(), setGoal: vi.fn(), change: vi.fn(), keep: vi.fn(), sent: vi.fn(), close: vi.fn(),
+  names: {}, language: 'en', modes: [], status: 'ready', read: vi.fn(), known: true, saving: false, blocked: false, save: vi.fn(),
+});
 
 // Watched, not replaced.
 vi.mock('../../format/steps', { spy: true });
@@ -1301,6 +1309,10 @@ describe('the controls in Now', () => {
           await withMap({ ...withControls('cleaning', null, inRooms({ area: 'whole' })), mapView: mapViewOf({ cleaned: true }), useStatistics }),
         ];
         const waits = withControls('docked', null, inRooms({ area: 'whole' }));
+        // Clean is still offered: core does not show the clean yet.
+        roots.push(
+          await withMap({ ...waits, mapView: mapViewOf({ cleaned: true }), useStatistics }, 'wide', { ...idle, active: true }),
+        );
         roots.push(
           await withMap({ ...waits, controls: { ...waits.controls!, choiceDisabled: true }, mapView: mapViewOf({ cleaned: true }), useStatistics }),
         );
@@ -1310,6 +1322,10 @@ describe('the controls in Now', () => {
         }
       });
 
+      const RESET = {
+        rooms: [], names: {}, language: 'en', agreed: false, agree: vi.fn(), sending: false, blocked: false, busy: false,
+        confirm: vi.fn(), close: vi.fn(), left: vi.fn(),
+      };
       const TWO = { ...active, task_rooms: [1, 3], rooms: { '1': 'Bedroom' } };
 
       it.each([
@@ -1317,6 +1333,8 @@ describe('the controls in Now', () => {
         ['an area is drawn', { area: areaOf({ drawing: true, ready: true }) }, idle],
         ['rooms of a clean stand on the map', { starting: [1] }, idle],
         ['the robot has rooms of a clean open', {}, { ...idle, task_rooms: [1] }],
+        ['the page of the suggestion is open', { suggestion: suggestionOf() } as object, idle],
+        ['the page that deletes the settings of the rooms is open', { reset: RESET } as object, idle],
       ])('offer no selection while %s, though Clean is offered', async (_, controls, live) => {
         const base = withControls('docked', null, inRooms({ area: 'whole' }));
         const data = { mapView: mapViewOf({ cleaned: true }), useStatistics: () => ready(figures()) };
@@ -1378,7 +1396,7 @@ describe('the controls in Now', () => {
           mapView: mapViewOf({ cleaned: true, names: false }), useStatistics: () => ready(figures()),
         });
         expect([...root.querySelectorAll('button.map-room')].map((name) => name.getAttribute('aria-label'))).toEqual([
-          'Bedroom, 8 days', 'Room 2, 1, today', 'Room 3, no data',
+          'Bedroom, 8 days', 'Room 2, number 1 in the order, today', 'Room 3, no data',
         ]);
         expect(button(root)!.getAttribute('aria-label')).toBe('Map layers');
       });
@@ -1430,7 +1448,6 @@ describe('the controls in Now', () => {
 
       it.each([
         ['while they load', { status: 'loading' } as const, 'Loading…', null],
-        ['that failed', { status: 'error', code: 'x' } as const, 'The saved statistics could not be read.', 'alert'],
         ['that cannot be read', ready(figures({ readable: false, maps: [] })), 'The saved statistics could not be read.', 'alert'],
       ])('say so instead of no data for figures %s', async (_, state, line, role) => {
         const root = await withLayers({ cleaned: true }, undefined, { useStatistics: () => state });
@@ -1438,6 +1455,16 @@ describe('the controls in Now', () => {
         const said = root.querySelector('.zone-stage > .map-note')!;
         expect([said.textContent, said.getAttribute('role')]).toEqual([line, role]);
         expect(texts(root, '.map-room')).toEqual(['Bedroom', 'Room 2', 'Room 3']);
+      });
+
+      it.each(['not_found', 'unavailable', 'connection_lost', 'x'])('say why there are no figures, as everywhere: %s', async (code) => {
+        const t = createTranslator('en');
+        const root = await withLayers({ cleaned: true }, undefined, { useStatistics: () => ({ status: 'error', code }) });
+        const expected = await mount(<ErrorNotice code={code} t={t} />);
+        const said = root.querySelector('.zone-stage > [role="alert"]')!;
+        expect(said.outerHTML).toBe(expected.innerHTML);
+        expect(said.textContent).not.toContain('statistics');
+        expect(root.querySelector('.map-room-words, .map-rooms-age, .when-legend')).toBeNull();
       });
     });
 
@@ -1841,11 +1868,7 @@ describe('the cleaning order in Now', () => {
   });
 
   it('stands a suggestion for the rooms in the place of Clean, and then no room can be chosen; on a phone in the sheet only', async () => {
-    const suggestion = {
-      state: 'open', goal: 'usual', rooms: [], minutes: { quick: null, usual: null, thorough: null }, sameAsUsual: [], basic: false,
-      changes: new Map(), tooMany: 0, open: vi.fn(), setGoal: vi.fn(), change: vi.fn(), keep: vi.fn(), sent: vi.fn(), close: vi.fn(),
-      names: {}, language: 'en', modes: [], status: 'ready', read: vi.fn(), known: true, saving: false, blocked: false, save: vi.fn(),
-    };
+    const suggestion = suggestionOf();
     const rooms = { ...choice, area: 'rooms' as const };
     const choosable = (root: ParentNode) => root.querySelectorAll('button.map-room').length;
     const more = (one: object | null) => ({ rooms, suggestion: one }) as object;

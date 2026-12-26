@@ -881,14 +881,14 @@ The button in the upper right corner of the map opens a menu with a switch for e
   data**: Home Assistant does not know since when it has the cleans of that room, a later clean did not
   tell which rooms it cleaned, or the room was split or merged on the map. After such a later clean
   Statistics still tells the last day that is known, while the map says no data. No data never means
-  "long ago".
+  "long ago". On a narrow map names and words can be cut off; zoom in on the map to read them in full.
 
 While When cleaned is on, the button under the map **Select those not cleaned for 7 days** chooses
 Rooms and exactly those rooms; nothing is sent until you tap Clean. It is there only when there are such
 rooms and you could choose rooms by hand. The layer itself changes nothing in What to clean, and asks
 the vacuum for nothing: the days come from the cleans that Home Assistant has recorded.
 
-A tap on the map closes the menu and does nothing else; so do Escape and the button. The maps of
+A tap on the map closes the menu and does nothing else; so do Escape, wherever the focus is in the card, and the button. The maps of
 History and Schedule, and the map during a patrol, have no such menu. While the rooms of the map are not
 known, or with `controls: false`, the menu has only Obstacles.
 

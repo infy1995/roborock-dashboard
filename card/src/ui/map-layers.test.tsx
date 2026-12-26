@@ -9,6 +9,8 @@ const onMap = vi.fn();
 
 const element = (items: readonly MapLayer[] = [layer()], hidden: readonly string[] = [], there = true) => (
   <section class="part-controls">
+    <button class="elsewhere" type="button" />
+    <dialog />
     <div class="map-view" tabIndex={-1} onClick={onMap}>
       <button class="pin" type="button" />
       <div class="map-controls">
@@ -20,6 +22,8 @@ const element = (items: readonly MapLayer[] = [layer()], hidden: readonly string
 );
 const button = (root: ParentNode) => root.querySelector<HTMLButtonElement>('.map-layers-button')!;
 const menu = (root: ParentNode) => root.querySelector('[role="group"]');
+const key = (target: HTMLElement, name: string) =>
+  act(() => void target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
 const press = (target: Element | null) => act(() => (target as HTMLElement).click());
 
 beforeEach(() => {
@@ -66,9 +70,8 @@ describe('the menu of the map layers', () => {
     await press(button(root));
     expect(menu(root)).toBeNull();
     const onKey = vi.fn();
-    root.addEventListener('keydown', onKey);
-    const key = (target: HTMLElement, name: string) =>
-      act(() => void target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
+    // Out of the card, whose root is the document here.
+    window.addEventListener('keydown', onKey);
     await press(button(root));
     const row = root.querySelector<HTMLElement>('[role="switch"]')!;
     row.focus();
@@ -81,6 +84,39 @@ describe('the menu of the map layers', () => {
     expect(document.activeElement).toBe(button(root));
     await key(button(root), 'Escape');
     expect(onKey).toHaveBeenCalledTimes(1);
+    window.removeEventListener('keydown', onKey);
+  });
+
+  it('closes by Escape elsewhere in the card, where the focus stays', async () => {
+    const root = await mount(element());
+    await press(button(root));
+    const elsewhere = root.querySelector<HTMLElement>('.elsewhere')!;
+    elsewhere.focus();
+    await key(elsewhere, 'Escape');
+    expect(menu(root)).toBeNull();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it('leaves an Escape to what keeps it for itself, and to an open dialog', async () => {
+    const root = await mount(element());
+    await press(button(root));
+    const elsewhere = root.querySelector<HTMLElement>('.elsewhere')!;
+    const keep = (event: Event) => event.stopPropagation();
+    elsewhere.addEventListener('keydown', keep);
+    await key(elsewhere, 'Escape');
+    expect(menu(root)).not.toBeNull();
+    elsewhere.removeEventListener('keydown', keep);
+    const onKey = vi.fn();
+    window.addEventListener('keydown', onKey);
+    const dialog = root.querySelector('dialog')!;
+    dialog.setAttribute('open', '');
+    await key(dialog, 'Escape');
+    expect(menu(root)).not.toBeNull();
+    expect(onKey).toHaveBeenCalledTimes(1);
+    window.removeEventListener('keydown', onKey);
+    dialog.removeAttribute('open');
+    await key(elsewhere, 'Escape');
+    expect(menu(root)).toBeNull();
   });
 
   it('closes by a tap on the map, which does nothing else; the buttons of the map work and leave it open', async () => {

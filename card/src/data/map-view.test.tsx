@@ -50,6 +50,35 @@ describe('the layers of the map', () => {
     expect(view.names).toBe(true);
   });
 
+  it('keep what another card of the same vacuum hid or showed meanwhile', async () => {
+    const memory = newMapViewMemory();
+    await show(memory);
+    const first = view;
+    await show();
+    const second = view;
+    await act(() => first.setNames(false));
+    await act(() => second.setObstacles(false));
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ names: false, obstacles: false });
+    // Shown again by the second one: the first one, which hid them, does not hide them again.
+    await act(() => second.setNames(true));
+    await act(() => second.setObstacles(true));
+    expect(localStorage).toHaveLength(0);
+    await act(() => first.setObstacles(false));
+    expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ names: true, obstacles: false });
+    await show(memory);
+    expect(on()).toEqual({ names: true, obstacles: false, cleaned: false });
+  });
+
+  it('keep what was hidden here when the storage has no room for it', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('no', 'QuotaExceededError');
+    });
+    await show();
+    await act(() => view.setNames(false));
+    await act(() => view.setObstacles(false));
+    expect(on()).toEqual({ names: false, obstacles: false, cleaned: false });
+  });
+
   it('do not keep When cleaned: off after a reload, on for another tab of the card', async () => {
     const memory = newMapViewMemory();
     await show(memory);

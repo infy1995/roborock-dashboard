@@ -264,11 +264,11 @@ function NowZones(
   const saving = controls?.savingOrder === true;
   // Nor while a page of Room settings stands in the place of Clean: it chooses nothing.
   const paged = !phone && !!(controls?.suggestion ?? controls?.reset);
+  // Where the rooms can be chosen, by hand or by the button of When cleaned.
+  const choosable =
+    !draft && !area && !paged && taskRooms.length === 0 && controls && controls.buttons.main?.kind === 'clean' ? controls : null;
   // Else in Rooms, while Clean is offered, the rooms stand on the map and a tap chooses one.
-  const choosing =
-    !draft && !area && !paged && taskRooms.length === 0 && controls && controls.buttons.main?.kind === 'clean' && controls.rooms.area === 'rooms'
-      ? controls
-      : null;
+  const choosing = choosable?.rooms.area === 'rooms' ? choosable : null;
   const ring = taskGrid ? ringRoom(taskRooms, live.rooms, data.facts.currentRoom) : null;
   const taskSaid = !taskGrid
     ? 'none'
@@ -314,16 +314,8 @@ function NowZones(
   const ages = useMemo(() => known && roomAges(known, layerGrid!), [known, layerGrid]);
   const today = known?.today;
   const long = ages ? longUncleaned(ages) : [];
-  // Only where the rooms could be chosen by hand too.
-  const selects =
-    !!controls &&
-    long.length > 0 &&
-    !cleaning &&
-    !draft &&
-    !area &&
-    taskRooms.length === 0 &&
-    controls.buttons.main?.kind === 'clean' &&
-    !controls.choiceDisabled;
+  // Not either while a clean that core does not show yet is on, though Clean is offered then.
+  const selects = choosable !== null && long.length > 0 && !cleaning && !choosable.choiceDisabled;
   const agesSaid = !cleanedOn
     ? 'off'
     : ages
@@ -626,7 +618,7 @@ function NowZones(
           {cleanedOn && (
             <WhenCleaned
               figures={figures}
-              select={selects ? { count: long.length, onPress: () => controls.rooms.select(long) } : null}
+              select={selects ? { count: long.length, onPress: () => choosable.rooms.select(long) } : null}
               t={t}
             />
           )}

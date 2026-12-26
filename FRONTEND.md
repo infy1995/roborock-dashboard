@@ -185,8 +185,9 @@ does today.
   the same box, 8px from its edges, 44px high, in the same look as the zoom's pill, and takes the tint of a
   pressed chip while something is hidden or When cleaned is on. The hint of the map stands
   beside it, or under it where it would have less than 150px. Its menu is a list of switches (`SettingRow`):
-  a new layer is one more entry of its `items`. It closes by its button, by Escape and by a press on the
-  map, which then does nothing else, whether it is a tap, a drag or a double click. A layer that the browser remembers is one more field of
+  a new layer is one more entry of its `items`. It closes by its button, by Escape
+  anywhere in the card (but where something nearer or an open dialog takes the key) and by a press on the map,
+  which then does nothing else, whether it is a tap, a drag or a double click. A layer that the browser remembers is one more field of
   `USUAL` in `data/map-view.ts`. Only Now has it, not on patrol, nor the full screens where zones or an area are drawn.
 - Nothing can be moved while the map is larger than the view in neither
   direction (it needs a scale above the smaller room), so before then there is
@@ -1189,10 +1190,12 @@ are the rules of the controls, which the pull requests that add them keep; where
   line where one would cut them and no name loses by it, never a third, and end in an ellipsis where that is
   not enough; no word is broken. The boxes of two rooms never meet, as each takes the taps of its room
   (`agedBoxes`). While it is on no room is dimmed, as the colours say something: a chosen room has its check, the
-  room of a clean its ring. While the figures load, or cannot be read, a line under the map says
-  so and the map stays as it was, never "no data". The words are of days only: never clean, dirty, fresh or overdue.
+  room of a clean its ring. While the figures load, could not be asked for (the shared
+  `ErrorNotice`, with its reason) or cannot be read, a line under the map says so and the map stays as it was,
+  never "no data". The words are of days only: never clean, dirty, fresh or overdue.
   Turning it on changes no choice; the button that selects goes to Rooms with exactly the rooms of
-  its count, and is there only where they could be chosen by hand.
+  its count, and is there only where they could be chosen by hand, so not while a page of Room settings
+  stands in the place of Clean.
 - **Choosing rooms** (the boards' `now-rooms-states-wide` and `now-docked-*`;
   `ui/room-choice.tsx`): What to clean offers Whole home, Rooms and Zones (see
   Drawing zones), only where Clean is offered. The room names are on
@@ -1256,8 +1259,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   otherwise 1; a start in Customize with settings of each room sends the version of those
   settings instead of the passes.
 - **The cleaning order** (the boards `now-order-wide` and `now-order-phone`).
-  A number on a room is its place in the order the vacuum stores, never the
-  order of the taps in Rooms; no numbers during a clean. A vacuum without the
+  A number on a room is its place in the order the vacuum stores, also in its
+  accessible name ("number 2 in the order"), never the order of the taps in Rooms; no numbers during a clean. A vacuum without the
   feature (`control_features.order`) shows nothing of it. "Order" is the text
   action in the head of the Clean section, over What to clean (on a phone in
   the head of the section of the Settings line): only docked or idle with Clean

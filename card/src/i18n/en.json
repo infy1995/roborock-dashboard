@@ -643,6 +643,7 @@
   "order.title": "Order",
   "order.hint": "Tap the rooms in cleaning order",
   "order.rest_last": "The vacuum cleans rooms without a number last.",
+  "order.place": "number {number} in the order",
   "order.none": "The vacuum chooses the order itself.",
   "order.restart": "Start over",
   "order.cancel": "Cancel",

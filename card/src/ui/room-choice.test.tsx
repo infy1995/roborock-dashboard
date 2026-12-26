@@ -166,8 +166,11 @@ describe('What to clean', () => {
     expect([choice.area, choice.chosen]).toEqual(['whole', []]);
     await show({ rooms: ready() });
     await act(() => choice.toggle(2));
+    await act(() => choice.setZones([ROOM_ZONE]));
     await act(() => choice.select([3, 1]));
     expect([choice.area, choice.chosen]).toEqual(['rooms', [3, 1]]);
+    // The drawn zones stay for whoever goes back to them.
+    expect(choice.zones).toEqual([ROOM_ZONE]);
     expect(said()).toContain('roborock-dashboard-card: what to clean: rooms, %s chosen at once 2');
   });
 
@@ -731,7 +734,7 @@ describe('when the rooms were cleaned, on the map', () => {
     const root = await layer({ numbers: new Map([[1, 2]]) }, [1]);
     expect(texts(root, '.map-room-words')).toEqual(['3 days', 'not once since 30 Nov', 'no data']);
     expect(['1', '2', '3'].map((id) => label(root, Number(id)).getAttribute('aria-label'))).toEqual([
-      'Bedroom, 2, 3 days',
+      'Bedroom, number 2 in the order, 3 days',
       'Living room, not once since 30 Nov',
       'Room 3, no data',
     ]);
@@ -1211,7 +1214,7 @@ describe('the numbers of the cleaning order on the map', () => {
     const root = await mount(
       <RoomLayer choice={choiceOf([1, 2])} place={place()} disabled={false} numbers={new Map([[2, 1]])} t={t} />,
     );
-    expect([disc(root, 2)!.textContent, spot(root, 2).getAttribute('aria-label')]).toEqual(['1', 'Living room, 1']);
+    expect([disc(root, 2)!.textContent, spot(root, 2).getAttribute('aria-label')]).toEqual(['1', 'Living room, number 1 in the order']);
     expect(disc(root, 1)!.querySelector('.icon')).not.toBeNull();
     expect(spot(root, 1).getAttribute('aria-label')).toBe('Bedroom');
     expect(disc(root, 3)).toBeNull();

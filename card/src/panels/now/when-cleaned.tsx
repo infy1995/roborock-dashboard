@@ -7,6 +7,7 @@ import type { AgeStep } from '../../format/room-age';
 import type { Translate } from '../../i18n';
 import { ActionButton } from '../../ui/controls';
 import { useSectionFocusFallback } from '../../ui/focus';
+import { ErrorNotice } from '../../ui/notice';
 import { AGE_COLOURS, NO_AGE_COLOURS } from '../../ui/room-choice';
 
 const STEPS: readonly AgeStep[] = [0, 1, 2, 3];
@@ -23,6 +24,9 @@ export function WhenCleaned({
   select: { count: number; onPress(): void } | null;
   t: Translate;
 }) {
+  if (figures.status === 'error') {
+    return <ErrorNotice code={figures.code} t={t} />;
+  }
   if (figures.status !== 'ready' || !figures.data.readable) {
     return (
       <p class="control-note map-note" role={figures.status === 'loading' ? undefined : 'alert'}>

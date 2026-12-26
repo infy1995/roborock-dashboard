@@ -643,6 +643,7 @@
   "order.title": "Kolejność",
   "order.hint": "Dotykaj pokoi w kolejności sprzątania",
   "order.rest_last": "Pokoje bez numeru robot sprząta na końcu.",
+  "order.place": "{number}. w kolejności",
   "order.none": "Robot sam wybierze kolejność.",
   "order.restart": "Zacznij od nowa",
   "order.cancel": "Anuluj",
