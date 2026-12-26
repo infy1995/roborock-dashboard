@@ -2973,8 +2973,20 @@ dialog > .viewer {
   flex: none;
   width: min(88px, calc((100% - 24px) / 4));
 }
-.patrol-photos > :is(.past-map-note, .patrol-photos-rows) + :is(.control, .info-line) {
+.patrol-photos > .patrol-photos-rows + .patrol-photos-foot {
   margin-top: 8px;
+}
+/* Two lines in place of the button: as near as leaves them within its height. */
+.patrol-photos > .past-map-note + .patrol-photos-foot:not(:has(> .patrol-photos-said:empty)) {
+  margin-top: 4px;
+}
+/* The button, and beside it what became of the tap; under it where that has no room. */
+.patrol-photos-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: stretch;
+  gap: 8px 12px;
 }
 .patrol-photos > .info-line {
   min-height: 44px;
@@ -2989,11 +3001,12 @@ dialog > .viewer {
   cursor: default;
 }
 .patrol-photos-said {
-  margin: 8px 0 0;
+  flex: 1 1 180px;
+  margin: 0;
   color: var(--secondary-text-color);
 }
 .patrol-photos-said:empty {
-  margin: 0;
+  flex: none;
 }
 /* A block of its own in List, or under the map in Stage: the gap between the blocks is the zones' own. */
 .control-note.map-note {

@@ -79,6 +79,8 @@ def logged(caplog: pytest.LogCaptureFixture, one: RoborockMessage) -> bool:
         (message(RoborockMessageProtocol.RPC_RESPONSE, b"no json"), False),
         (message(RoborockMessageProtocol.RPC_RESPONSE, b"[" * 100_000), False),
         (message(RoborockMessageProtocol.RPC_RESPONSE, b"[1]"), False),
+        (reply(None), False),
+        (reply("eleven"), False),
     ],
 )
 def test_what_is_dropped(

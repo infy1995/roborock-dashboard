@@ -745,7 +745,7 @@ redraws a board only for a state it adds.
   them. More rows than one scroll within the height of one, but on a phone and in a card. A tap opens the viewer of the card, without star and delete. When the vacuum has them no more, the info icon
   and "The vacuum no longer has the photos of this patrol." stand in place of the button (the fourth screen).
   On wide the map gives up the height for the photos from the start, so that it stays where it is at the tap. No board draws the wait, "Getting the photos from the vacuum…"
-  with the ring in place of the button, nor a refusal, which is the line of a pin's photo under the button, nor "The vacuum no longer has some of the photos of this patrol." in the same place, nor the viewer. Its facts are rows only
+  with the ring in place of the button, nor a refusal, which is the line of a pin's photo beside the button (on a phone under it), nor "The vacuum no longer has some of the photos of this patrol." in the same place, nor the viewer. Its facts are rows only
   (Time, Started from, Type, Finish reason, Error), as a patrol cleans nothing.
 - **Statistics** (`history-statistics-wide`, `-medium`, `-phone`): in three
   equal columns Cleans over time; Rooms and Most frequent obstacles; Errors and

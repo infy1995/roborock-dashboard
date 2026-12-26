@@ -40,8 +40,12 @@ def reply_id(message: RoborockMessage) -> int | None:
     if message.protocol not in _REPLIES or not message.payload:
         return None
     point = json.loads(message.payload)["dps"].get("102")
-    found = None if point is None else json.loads(point)["id"]
-    return found if isinstance(found, int) else None
+    if point is None:
+        return None
+    found = json.loads(point)["id"]
+    if not isinstance(found, int):
+        raise TypeError("a reply without the number of its request")
+    return found
 
 
 class QuietReplies(logging.Filter):

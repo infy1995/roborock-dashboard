@@ -1044,18 +1044,29 @@ class _PatrolReply:
         self._quiet = quiet
         self.answered = False
         self._ended = False
+        self._key_id: int | None = None
         self._request_id: int | None = None
         # The body is not packed.
         self._join = create_blob_response_decoder(bytes)
 
     def adapt_key(self, strategy: RpcStrategy) -> RpcStrategy:
-        """Return the strategy with the request for the key noted for the log."""
+        """Return the strategy with the request for the key noted for the log.
+
+        An answer to it that cannot be read ends the request, as below.
+        """
 
         def encode(request: RequestMessage) -> RoborockMessage:
+            self._key_id = request.request_id
             self._quiet.note(request.request_id)
             return strategy.encoder(request)
 
-        return replace(strategy, encoder=encode)
+        def read(message: RoborockMessage) -> Any:
+            try:
+                return strategy.decoder(message)
+            except RoborockException as err:
+                return self._unreadable(message, err, self._key_id)
+
+        return replace(strategy, encoder=encode, decoder=read)
 
     def adapt(self, strategy: RpcStrategy) -> RpcStrategy:
         """Return the strategy with this request's encoder and decoder.
@@ -1085,7 +1096,7 @@ class _PatrolReply:
             else:
                 found = self._join(message)
         except RoborockException as err:
-            found = self._unreadable(message, err)
+            found = self._unreadable(message, err, self._request_id)
         if found is None or found.request_id != self._request_id:
             return None
         self.answered = True
@@ -1096,9 +1107,9 @@ class _PatrolReply:
         return found
 
     def _unreadable(
-        self, message: RoborockMessage, err: RoborockException
+        self, message: RoborockMessage, err: RoborockException, asked: int | None
     ) -> ResponseMessage | None:
-        """The answer in place of one that cannot be read; ``None``: not our request's.
+        """The answer in place of one that cannot be read; ``None``: not to ``asked``.
 
         The robot answered, so it is no silence. The error may hold what it sent.
         """
@@ -1109,7 +1120,7 @@ class _PatrolReply:
                 request_id = reply_id(message)
             except Exception:
                 return None
-        if request_id != self._request_id:
+        if request_id is None or request_id != asked:
             return None
         _LOGGER.debug("Patrol photo answer refused: %s", type(err).__name__)
         error = RoborockException("an answer that cannot be read")

@@ -2532,6 +2532,35 @@ async def test_a_key_answer_without_a_key_is_refused() -> None:
     assert robot.transport.sent == []
 
 
+async def test_a_key_answer_that_cannot_be_read_is_no_silence(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger=source_module.__name__)
+    api, robot = make_patrol_api(lambda i: patrol_frames(i, WHOLE_JPEG))
+    robot.key.return_value = 1.5
+    with pytest.raises(PhotoRefused, match="an error answer"):
+        await patrol_source(api).patrol_photos(PATROL_POINT)
+    assert "Patrol photo answer refused: " in caplog.text
+    assert robot.transport.sent == []
+
+
+async def test_a_key_answer_to_another_request_that_cannot_be_read_is_passed_over() -> (
+    None
+):
+    api, robot = make_patrol_api(lambda i: patrol_frames(i, WHOLE_JPEG))
+    [strategy] = api.obstacle_photos._rpc_channel._rpc_channel._rpc_strategies_cb()
+    keys = strategy.channel
+
+    async def key(_method: object) -> dict[str, object]:
+        for listener in list(keys.listeners):
+            listener(rpc_reply(keys.sent[-1].request_id + 1, result=1.5))
+            listener(RoborockMessage(RoborockMessageProtocol.RPC_RESPONSE, b"no json"))
+        return {"pub_key": PATROL_KEY}
+
+    robot.key.side_effect = key
+    assert await patrol_source(api).patrol_photos(PATROL_POINT) == (WHOLE_JPEG,)
+
+
 async def test_a_failure_to_send_tells_no_more_than_its_type() -> None:
     api, robot = make_patrol_api(lambda i: [])
     robot.transport.publish = AsyncMock(

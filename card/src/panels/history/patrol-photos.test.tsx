@@ -108,6 +108,8 @@ it.each([
   expect(said(root)).toBe(text);
   expect(links(root)).toEqual([link(0)]);
   expect(label(root)).toBe('Show photos (6)');
+  // The button is there still, so the line that has its place is not.
+  expect(root.querySelector('.control-note')).toBeNull();
 
   // The next tap goes on with the rest, and the words of the refusal go.
   await tap(button(root)!);

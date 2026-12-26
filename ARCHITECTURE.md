@@ -2069,7 +2069,8 @@ an id of our own (`held_photo`), only while the history holds the record.
 `RawCommandSource.patrol_photos` sends two requests: `get_random_pkey`, as for the large photo of an
 obstacle, and `get_patrol_photo` over the blob channel with the place. `_PatrolReply` lets an
 error reply, or an "ok" without a picture, end the wait, which the library's blob channel would
-sit out. So does an answer to this request that the decoder refuses: our log has the type of the error only.
+sit out. So does an answer to either request that the decoder refuses (that to the key is a refused key): our log has
+the type of the error only.
 
 The library would log what must stay private, in two places. Its channel logs the parameters of a
 request and the text of an error answer, so both requests go with a logger that says nothing

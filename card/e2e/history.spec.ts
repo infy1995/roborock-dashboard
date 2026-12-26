@@ -2,6 +2,7 @@
 // computes it, and the focus of "Try again"; history-wide.spec.ts has the
 // columns. What they say in each state is pinned by the unit tests of History.
 import type { Page } from '@playwright/test';
+import type { RoborockDashboardCard } from '../src/card/element';
 import { expect, expectColour, expectWarningInk, openDemo, openTab, setNarrow, setWidth, shot, sticking, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the days.
@@ -129,6 +130,76 @@ for (const [width, height] of [
     await expect(region).toBeFocused();
     await page.keyboard.press('End');
     await expect(strip.getByRole('button').last()).toBeInViewport({ ratio: 0.99 });
+  });
+}
+
+for (const [width, height] of [
+  [1440, 900],
+  [900, 1000],
+]) {
+  test(`a tap for the photos of a patrol that stops leaves the map its size (${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.clock.setFixedTime(NOON);
+    const card = await openDemo(page, { state: 'patrols', view: 'panel', lang: 'pl' });
+    // The recorded patrol has two places, both with photos: here three more, two of them without
+    // any now, and answers that wait until the test lets them come.
+    await card.evaluate((element: RoborockDashboardCard) => {
+      const hass = element.hass!;
+      const callWS = hass.callWS.bind(hass);
+      const waiting: (() => void)[] = [];
+      Object.assign(window, { answerNext: () => waiting.shift()?.() });
+      const refusals = ['no_photo', 'no_photo', 'busy'];
+      hass.callWS = (async (message: { type: string; point?: number }) => {
+        let recorded = message;
+        if (message.type === 'roborock_dashboard/patrol_photos') {
+          await new Promise<void>((resolve) => void waiting.push(resolve));
+          if (message.point! > 0 && refusals.length > 0) {
+            throw { code: refusals.shift() };
+          }
+          recorded = { ...message, point: Math.min(message.point!, 1) };
+        }
+        const answer = await callWS<{ past_map?: { photos?: number[] } }>(recorded);
+        return message.type === 'roborock_dashboard/record'
+          ? { ...answer, past_map: { ...answer.past_map, photos: [1, 1, 1, 98] } }
+          : answer;
+      }) as typeof hass.callWS;
+    });
+    const next = () => page.evaluate(() => (window as unknown as { answerNext(): void }).answerNext());
+    await openTab(card, 'Historia');
+    await card.getByRole('radio', { name: 'Patrole', exact: true }).click();
+    await card.locator('.record').first().click();
+    const map = card.locator('.past-map .map-view');
+    await expect(map).toBeVisible();
+    const button = card.locator('.patrol-photos-ask');
+    await expect(button).toHaveText('Pokaż zdjęcia (101)');
+    const before = await map.boundingBox();
+    const said = card.locator('.patrol-photos-said');
+
+    await button.click();
+    await expect(button).toHaveText('Pobieram zdjęcia z robota…');
+    expect(await map.boundingBox()).toEqual(before);
+    await next();
+    await expect(card.locator('.patrol-photos .viewer-strip-item')).toHaveCount(1);
+    expect(await map.boundingBox()).toEqual(before);
+    await next();
+    await next();
+    await expect(said).toHaveText('Robot nie ma już części zdjęć z tego patrolu.');
+    expect(await map.boundingBox()).toEqual(before);
+
+    await button.click();
+    await expect(said).toBeEmpty();
+    expect(await map.boundingBox()).toEqual(before);
+    await next();
+    await expect(said).toHaveText('Robot jest zajęty, spróbuj ponownie');
+    expect(await map.boundingBox()).toEqual(before);
+
+    // The last place comes: both lines stand in place of the button.
+    await button.click();
+    await next();
+    await expect(button).toHaveCount(0);
+    await expect(card.locator('.patrol-photos .control-note')).toHaveText('Zdjęcia nie są zapisywane w Home Assistancie.');
+    await expect(said).toHaveText('Robot nie ma już części zdjęć z tego patrolu.');
+    expect(await map.boundingBox()).toEqual(before);
   });
 }
 

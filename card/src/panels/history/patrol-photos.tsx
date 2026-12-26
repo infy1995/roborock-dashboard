@@ -139,7 +139,7 @@ export function PatrolPhotos({
   return (
     <div class="patrol-photos">
       {items.length > 0 && (
-        // The line gives its place to the button while more photos come, so that the block keeps its height.
+        // The line gives its place to the button while there is one, so that the block keeps its height.
         <>
           <div class="patrol-photos-rows" data-scroll-name={t('region.photos')}>
             <div class="viewer-strip" role="group" aria-label={t('region.photos')}>
@@ -156,25 +156,24 @@ export function PatrolPhotos({
               ))}
             </div>
           </div>
-          {!waiting && <p class="past-map-note control-note">{t('details.photos_not_saved')}</p>}
+          {count === 0 && <p class="past-map-note control-note">{t('details.photos_not_saved')}</p>}
         </>
       )}
-      {gone ? (
-        <InfoLine>{t('details.photos_gone')}</InfoLine>
-      ) : (
-        count > 0 && (
+      {gone && <InfoLine>{t('details.photos_gone')}</InfoLine>}
+      <div class="patrol-photos-foot">
+        {count > 0 && (
           <ShowPhotos
             label={waiting ? t('details.photos_loading') : t('details.show_photos', { n: count })}
             waiting={waiting}
             onPress={() => void ask()}
           />
-        )
-      )}
-      <p class="patrol-photos-said" role="status">
-        {asked === 'busy' || asked === 'unavailable'
-          ? t(`viewer.${asked}`)
-          : someGone && t('details.photos_some_gone')}
-      </p>
+        )}
+        <p class="patrol-photos-said" role="status">
+          {asked === 'busy' || asked === 'unavailable'
+            ? t(`viewer.${asked}`)
+            : someGone && t('details.photos_some_gone')}
+        </p>
+      </div>
       <MediaViewer
         items={items}
         index={opened ? items.findIndex((item) => item.key === opened.key) : -1}

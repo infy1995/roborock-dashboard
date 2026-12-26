@@ -592,7 +592,9 @@ state of a board says so (FRONTEND rule 10).
 - No polling timers of our own: work is triggered by core's updates (the
   exceptions are single waits: one after a user's action, below, the 2 s before the
   read-back of a change of the camera, the 1 s or 5 s before that of a schedule and the
-  5 s before its second one, above, and 1 s before a
+  5 s before its second one, above, the `QUIET_REPLY_SECONDS` (60 s) after a request for the
+  photos of a patrol until the filter of the library's log goes, which sends nothing and
+  outlives an unload, and 1 s before a
   read of the settings of the vacuum or the dock or of the schedules that a client set off is tried again, when it gave way
   to a live read that then did not start). During a
   clean and its dock tail the live timeline is read at core's updates at least
@@ -765,8 +767,8 @@ state of a board says so (FRONTEND rule 10).
   without another tap. One tap has the card ask for the places one after another. A place the robot
   has no photos of any more (`no_photo`) is dropped and the same tap goes on; two of them in
   a row end it, so that a robot without the command does not get a request for each place.
-  Any other refusal ends it at once, as does closing the patrol. An answer that cannot be read
-  is an answer, not silence. Silence counts towards the pause as any photo request
+  Any other refusal ends it at once, as does closing the patrol. An answer that cannot be read,
+  to either command, is an answer, not silence. Silence counts towards the pause as any photo request
   does; neither an answer nor silence gives anything up of the photos of obstacles or the maps.
 - They are kept in memory only, those of one patrol, for 10 minutes, and are never saved,
   starred, deleted or listed among the saved photos. Beside the kept map of a patrol lie its
