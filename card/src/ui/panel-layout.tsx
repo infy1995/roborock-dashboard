@@ -124,6 +124,23 @@ export function mapFloor(zones: number, gap: number, rem: number): number {
   return Math.floor(Math.min(MAP_FLOOR * rem, Math.max(0.55 * room, room - DETAILS_FLOOR * rem)));
 }
 
+/** The buttons that the stylesheet keeps at the bottom of the view in some forms (sticky). */
+const FEET = '.schedule-actions, .schedule-save, .part-controls > .control-row';
+
+/**
+ * Tells the stylesheet how high the buttons are that stay at the bottom of the view
+ * (`--foot-room`), which what the keyboard reaches above them keeps clear as its
+ * `scroll-margin-bottom`; nothing where none stay there.
+ */
+export function tellFoot(zones: HTMLElement): void {
+  const foot = [...zones.querySelectorAll<HTMLElement>(FEET)].find((one) => getComputedStyle(one).position === 'sticky');
+  if (foot) {
+    zones.style.setProperty('--foot-room', `${foot.offsetHeight}px`);
+  } else {
+    zones.style.removeProperty('--foot-room');
+  }
+}
+
 /** Stage and Details, given as blocks, or drawn by the panel with `Zone`. */
 type Pair =
   | { stage: ComponentChildren; details: ComponentChildren; pair?: undefined }
@@ -168,6 +185,7 @@ export function PanelLayout(
   const mark = useRef((element: HTMLElement) => {
     const { arrange, name: panel, memory: kept } = current.current;
     const word = arrange?.(element);
+    tellFoot(element);
     // Nothing to say keeps the last word: null would make it forget it.
     if (word) {
       sayOnChange(kept, `roborock-dashboard-card: ${panel} details: %s`, word);

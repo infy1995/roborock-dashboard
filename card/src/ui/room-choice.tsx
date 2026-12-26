@@ -486,15 +486,14 @@ const pen = { context: undefined as CanvasRenderingContext2D | null | undefined 
 /** The widths of texts in a font, remembered: the names are placed at every push. */
 const measured = new Map<string, number>();
 
-/** How wide a text of a weight and size is in the font of the card; null where no canvas tells. */
-function measuredWidth(text: string, weight: number, size: number, frame: HTMLElement): number | null {
+/** How wide a text is in a font; null where no canvas tells. */
+function measuredWidth(text: string, font: string): number | null {
   if (pen.context === undefined) {
     pen.context = document.createElement('canvas').getContext('2d');
   }
   if (!pen.context?.measureText) {
     return null;
   }
-  const font = `${weight} ${size}px ${getComputedStyle(frame).fontFamily}`;
   const key = `${font} ${text}`;
   let width = measured.get(key);
   if (width === undefined) {
@@ -505,12 +504,35 @@ function measuredWidth(text: string, weight: number, size: number, frame: HTMLEl
   return width;
 }
 
+/**
+ * Forgets the widths once a web font has loaded, as they may be of the font that stood in for
+ * it, and draws the names again. What loads while no map is there is not heard, so they are
+ * forgotten with the map too.
+ */
+function useLoadedFonts(): void {
+  const [, redraw] = useState(0);
+  useLayoutEffect(() => {
+    // Not every browser has it (nor the tests).
+    const fonts = document.fonts as FontFaceSet | undefined;
+    const loaded = () => {
+      measured.clear();
+      redraw((times) => times + 1);
+    };
+    fonts?.addEventListener('loadingdone', loaded);
+    return () => {
+      fonts?.removeEventListener('loadingdone', loaded);
+      measured.clear();
+    };
+  }, []);
+}
+
 /** What the names of a map take in width, in the weights and sizes of the stylesheet. */
-function sizesOf(frame: HTMLElement, narrow: boolean, aged: boolean): TextSizes {
+export function sizesOf(frame: HTMLElement, narrow: boolean, aged: boolean): TextSizes {
   const sizes = !narrow ? AGED_TEXT : aged ? AGED_TEXT_NARROW : NAME_TEXT_NARROW;
+  const font = `${narrow ? 12 : 13}px ${getComputedStyle(frame).fontFamily}`;
   return {
     ...sizes,
-    measure: (text, kind) => measuredWidth(text, kind === 'words' ? 700 : aged ? 400 : 500, narrow ? 12 : 13, frame),
+    measure: (text, kind) => measuredWidth(text, `${kind === 'words' ? 700 : aged ? 400 : 500} ${font}`),
   };
 }
 
@@ -971,6 +993,7 @@ export function RoomLayer({
 }) {
   const { grid } = choice;
   const chosen = mode === 'read' ? NONE : choice.chosen;
+  useLoadedFonts();
   if (!grid) {
     return <>{under}</>;
   }

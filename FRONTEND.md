@@ -1091,8 +1091,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   the vacuum has now ("On the vacuum now: …"), where it differs from what was set; it comes with the notice, so nothing moves later. Cancel drops the changes: a new clean gives back what was open before it and the focus
   to Add; on a phone the list comes back. On the map the rooms of the draft have checks, no
   numbers, and never touch what Clean cleans; the hint to tap them is not there while no tap is taken. On a phone Save and Cancel stick to the bottom of the
-  window as the last thing of the tab, so that nothing stays under them; under the map of a medium card they stay, with Delete, at the bottom of the view,
-  but not while Delete asks its question.
+  window as the last thing of the tab, so that nothing stays under them; under the map of a medium card they stay, with Delete, at the bottom of the view
+  once their column is in it (under a map that fills a low window they are below the fold), but not while Delete asks its
+  question. What the keyboard reaches stops above them, as above Clean in List while the settings of the rooms are open.
 - **How often a clean of the schedule runs** (When of the form; `RadioTabs`). "Chosen days" and "Once" are a change like
   any other, and going there and back loses no day. Once has no date to choose: the line of the nearest date says it, the
   first that is at least 2 minutes away, worked out by the vacuum's clock at every drawing, never by the browser's. The form draws itself anew as each minute begins, so the

@@ -1304,3 +1304,65 @@ describe('the numbers of the cleaning order on the map', () => {
     expect(choice.toggle).toHaveBeenCalledExactlyOnceWith(3);
   });
 });
+
+describe('the names of the map, measured in the font of the card', () => {
+  /** The module anew, as it keeps its canvas, with one whose letters are `letter` px wide. */
+  async function measuring() {
+    const pen = { font: '', letter: 7, fonts: new Set<string>(), measureText: (text: string) => ({ width: text.length * pen.letter }) };
+    const context = {
+      set font(font: string) {
+        pen.fonts.add(font);
+      },
+      measureText: pen.measureText,
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D);
+    vi.resetModules();
+    return { pen, fresh: await import('./room-choice') };
+  }
+  const frame = document.createElement('div');
+  frame.style.fontFamily = 'Roboto';
+  beforeEach(() => document.body.append(frame));
+  afterEach(() => {
+    frame.remove();
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(document, 'fonts');
+  });
+
+  it('asks in the size, weight and family that the stylesheet draws, and folds a name by that width', async () => {
+    const { pen, fresh } = await measuring();
+    const lines = (letter: number, name: string) => {
+      pen.letter = letter;
+      return fresh.nameBoxes([{ id: 1, x: 0.5, y: 0.5, name }], 1000, 300, fresh.sizesOf(frame, false, false), 28, () => 100).get(1)!.nameLines;
+    };
+    // 100 px of room less the 12 px of the padding: 11 letters of 7 px have it, of 9 px not.
+    expect(lines(7, 'Living room')).toBe(1);
+    expect(lines(9, 'Dining room')).toBe(2);
+    expect([...pen.fonts]).toEqual(['500 13px Roboto']);
+    pen.fonts.clear();
+    const aged = fresh.sizesOf(frame, true, true);
+    aged.measure!('Hall', 'name');
+    aged.measure!('today', 'words');
+    expect([...pen.fonts]).toEqual(['400 12px Roboto', '700 12px Roboto']);
+  });
+
+  it('reads the family once for all names, and measures them again once a web font has loaded', async () => {
+    const { pen, fresh } = await measuring();
+    const fonts = new EventTarget();
+    const removed = vi.spyOn(fonts, 'removeEventListener');
+    Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
+    const styles = vi.spyOn(window, 'getComputedStyle');
+    const map = document.createElement('div');
+    const names = { '1': 'Living room', '2': 'Dining room' };
+    const read = { area: 'whole', grid: gridOf(example)!, chosen: [], zones: [], frame: null, names } as unknown as RoomChoice;
+    const at = place({ frame, shown: { width: 4000, height: 3000 } });
+    await act(() => render(<fresh.RoomLayer choice={read} place={at} disabled={false} mode="read" t={t} />, map));
+    expect(styles.mock.calls.filter(([element]) => element === frame)).toHaveLength(1);
+    const long = () => map.querySelectorAll('.map-room-name.long').length;
+    expect(long()).toBe(0);
+    pen.letter = 200;
+    await act(() => void fonts.dispatchEvent(new Event('loadingdone')));
+    expect(long()).toBeGreaterThan(0);
+    await act(() => render(null, map));
+    expect(removed).toHaveBeenCalledOnce();
+  });
+});

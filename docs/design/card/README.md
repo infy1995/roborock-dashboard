@@ -365,7 +365,7 @@ while the card keeps their place, so that nothing of the form moves with the cho
   its columns. A switch acts at once; the rest of a row opens the clean, whose changes wait for Save. In the medium
   layout When and What stand side by side under the map (under each other where a column would be
   narrower than 260 px) and Delete stands beside Cancel. That row, over a line, stays at the bottom of the view while
-  the form scrolls behind it. On a phone the form takes the place of
+  the form scrolls behind it, once the form is in view: under a map that fills a low window it is below the fold. On a phone the form takes the place of
   the list, with "‹ Schedule" as the way back, the map in What only for Rooms, and Save and Cancel at the bottom of
   the window, with the line that says what Save waits for under them. A clean that is only shown has its switch in the list there, one step back. A chosen room has a check, never a number: the order of
   the taps does not count. The boards draw the second clean, opened by a tap; by itself a wide card opens
@@ -951,7 +951,9 @@ the photo, which no board draws. The strip shows at most seven
 photos of the shown filter around the shown one (four on a phone), without a
 label or a hint for keys. The full screen of the viewer follows the window (up
 to 600 px wide or 500 px high), not the card. `photos-wide-states` draws every
-state of the viewer and of the tab, and the overlay in a low window, where the
+state of the viewer and of the tab (the questions of Delete and of "Remove from
+favorites" alike, as both may lose the photo: the text at 14px, the first pill in
+the ink of an error with an outline and a 16px icon), and the overlay in a low window, where the
 dialog is the one box that scrolls and fades.
 
 The favorite yellow (`#fdd835`) is not a theme color, a named exception of rule

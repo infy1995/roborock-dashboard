@@ -2,7 +2,7 @@
 // the page does not; narrow, on a low window and in other views the page does.
 import type { Locator, Page } from '@playwright/test';
 import type { RoborockDashboardCard } from '../src/card/element';
-import { CORE_MAP, DRAWN_MAP, expect, loadedMap, openDemo, openTab, settled, sticking, test } from './card';
+import { CORE_MAP, DRAWN_MAP, expect, focusUnder, loadedMap, openDemo, openTab, settled, sticking, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the times.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -469,6 +469,8 @@ test('Clean stays in view while the room settings are open, and the legend of Wh
   await card.getByRole('button', { name: /^Room settings/ }).click();
   await expect(card.locator('.room-rows')).toBeVisible();
   await expect(card.locator('.zone-list .control-clean')).toBeInViewport({ ratio: 1 });
+  // What the keyboard reaches comes into view above it.
+  expect(await focusUnder(card, card.locator('.part-controls'), card.locator('.part-controls > .control-row'))).toEqual([]);
   card = await openDemo(page, { state: 'when-cleaned', view: 'panel' });
   await loadedMap(card);
   await card.locator('.map-layers-button').click();

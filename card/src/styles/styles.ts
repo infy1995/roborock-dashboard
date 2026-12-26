@@ -1218,7 +1218,7 @@ dt {
 }
 .limit > .limit-edge {
   stroke: #0b0b0b;
-  stroke-opacity: var(--rr-waiting);
+  stroke-opacity: 0.6;
 }
 .limit > .limit-line {
   stroke: #ff5a52;
@@ -2923,6 +2923,12 @@ dialog > .viewer {
   border-top: 1px solid var(--divider-color);
   background: var(--rr-card);
 }
+/* What the keyboard reaches in the form comes into view above what stays at the bottom, also
+   on a phone; the room is set by ui/panel-layout. */
+.zones-schedule .zone-details > :is(.schedule-warning, .schedule-when, .schedule-what) *,
+:is(.narrow, .split) .schedule-delete * {
+  scroll-margin-bottom: calc(var(--foot-room, 0px) + 4px);
+}
 :is(.medium, .wide:not(.full)) .schedule-save {
   flex: 1 1 320px;
 }
@@ -3616,7 +3622,6 @@ button.setting-row {
 .suggest-room .changed {
   color: var(--rr-primary-ink);
 }
-
 .suggest-levels {
   display: grid;
   grid-template-columns: 42px 36px 18px;
@@ -4497,9 +4502,13 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
     position: sticky;
     z-index: 1;
     bottom: 0;
-    margin-block: -12px;
+    /* At the top only the 4px that are free under the last row, whose box it would cover. */
+    margin-block: -4px -12px;
     padding-block: 12px;
     background: var(--rr-section);
+  }
+  .shell.fixed .part-controls:has(.room-rows) > :not(.control-row) * {
+    scroll-margin-bottom: calc(var(--foot-room, 0px) + 4px);
   }
   /* The view fills its column, and the map in it is as large as that holds, by
      the width or by the height. */
