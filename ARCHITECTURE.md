@@ -929,6 +929,8 @@ context, asks `async_user_may_change`, then runs `async_control` with `set_devic
 refusal is a `ServiceValidationError`, all else but `ok` a `HomeAssistantError`, each with a key
 of `exceptions` in `strings.json`.
 
+The card (`useDeviceSettings`) asks again when rows of the open group turn to `unasked`, as after a reload, and at most twice when a request was not answered `ok` and a later live payload still has such rows.
+
 **The reads.** `async_read_device_settings` answers a client at once and puts the
 reads into a queue (`_device_queue`), which one background task works off
 (`_read_devices`):
@@ -1473,7 +1475,10 @@ robot marks as removed (the carpet block's flags) count as outside, as in the
 library's picture, so a room left with none has no label. The manager keeps
 the last result; the live payload carries only its `version`
 (`map_rooms_version`), never the grid. The card asks `map_rooms` when the
-version changes (`card/src/data/map-rooms.ts`), for the room choice on the map,
+version changes (`card/src/data/map-rooms.ts`), and again, three times in all, after an answer without
+rooms, or that there is no such vacuum, when a live payload later than the one the request went with still names that version: after a
+reload the vacuum's manager answers before it has read the map, and then pushes the
+version the card holds already. It asks for the room choice on the map,
 the editor of the cleaning order (`card/src/data/order.ts` reads and keeps the
 order and its draft in the shell, `card/src/ui/order-section.tsx` is its
 section; the save goes through `useControls`)
@@ -1523,7 +1528,9 @@ not known (a model without no-mop zones may never send theirs). All of it is nul
 known, the file is cut off or it has more than `MAX_LIMITS` shapes (`Map limits of` in the log, on
 change, counts and reasons only). They are not part of `map_rooms_version`, which follows the rooms. The card draws them in
 `card/src/ui/map-limits.tsx`: over the dimmed or coloured rooms and under their names (`under` of
-`RoomLayer`), also without the grid, and in the full screens of the zones and of an added area.
+`RoomLayer`), also without the grid, and in the full screens of the zones and of an added area. A shape may reach
+past the picture, which core draws only as wide as the rooms: the drawing has the box of the map's view (`view` of
+`OverlayPlace`), not that of the picture, so it shows them to the edge of the frame and widens nothing.
 
 While the dock cleans its tray or drains the robot's tank, core says that the robot
 washes the mop; `dock_task` of `LiveClean` names the job, from core's `state` and
@@ -2985,8 +2992,8 @@ Rules of the card:
   seen) only while the loaded picture is the one it measured; the pins also need
   the size the integration placed them for, and the card editor shows none. They
   are buttons in a layer of their own (`.map-over`) that a zoom moves, kept at a
-  constant size. On a zoomed map only the pins whose head is in what is seen are
-  in the tab order; on the whole map, which cuts nothing off, all are. "Now"
+  constant size. On a zoomed or moved map only the pins whose head is in what is seen are
+  in the tab order; on the whole map in the middle, which cuts nothing off, all are. "Now"
   keeps the pin with the focus above the switch between a
   clean and the last one, so that when the pins come back after their layer
   went in a redraw (another map, a picture of another size) the focus goes to
@@ -3100,7 +3107,7 @@ Rules of the card:
   view), outside the zoomed layer, so they stay in the lower right corner of
   that box when the map is zoomed; the layer lets clicks through, only the
   buttons take them. The zoom (`card/src/ui/zoom.ts`) counts in fractions of
-  the whole map, and scale 1 is the whole map as drawn, also the smallest:
+  the whole map, and scale 1 is the whole map as drawn:
   `useSize` (`card/src/ui/room.ts`) follows the size of the view with a
   `ResizeObserver`, and `roomOf` says how many times as wide or as high as the
   map it is, the margin included (so at least `1 / INSET` in both axes with a
@@ -3109,25 +3116,30 @@ Rules of the card:
   then, but the stylesheet's margin applies all the same, so the room and the
   CSS disagree until it is measured).
   `MAX_SCALE` is `5 / INSET` (6.25), so the largest magnification on screen is
-  5 times the fit box, as before the margin. The kept zoom is a fraction of the
+  5 times the fit box, as before the margin; `MIN_SCALE` is 0.5. The kept zoom is a fraction of the
   smaller map: an old one looks 20% smaller, and nothing is migrated. The kept
-  zoom is clamped by the room only for what is shown, and every change starts
-  from what is shown: on an axis where the map is not larger than the view it
-  stays in the middle, else it moves until its edge meets that of the view. As
-  the room is at least `1 / INSET`, a scale between 1 and the smaller room has
-  nothing to move: `movable` says so (the scale is above the smaller room), and
-  the `zoomed` class (drag, grab cursor), the keyboard group, a drag, one
-  finger (which then scrolls the page) and the focus hand-over use it, not
-  `scale > 1`. A pin is `1 / INSET` times as wide as a twentieth of the map as
+  zoom is clamped by the room only for what is shown (the store bounds only the
+  scale it reads), and every change starts from what is shown: on each axis the
+  map moves until half of it, or of the view where that is smaller, is left in
+  view (`clamp`), whatever the scale, downwards only as far as the top of the buttons (`lift` of the
+  room). `isWhole` says whether the map is whole in
+  the middle: only then has the view no `zoomed` class (which cuts the map off and
+  takes the touches from the browser), no keyboard group, one finger scrolls the
+  page, and the focus is handed to the button. A mouse drags the map also then,
+  once the press strayed. `step` is a press of plus or minus, which stops at the
+  whole map in the middle, and `settle` what the lifted fingers leave: a pinch
+  back to about the whole size is the whole map, a mere move of it stays, but for one of less than
+  24 px on the screen (`NEAR_MIDDLE`), also by the mouse. A pin is `1 / INSET` times as wide as a twentieth of the map as
   drawn (`pinWidth` of `card/src/ui/obstacles.tsx` works from the fit box). A new size of
   the view thus changes only what is shown and writes nothing. `useZoomGestures` listens on
   the view itself, with `addEventListener` as the wheel and touch listeners must
   not be passive, and follows the element, which is a new one after a picture
   that failed. It takes the wheel without Ctrl only where the card is `fixed`,
-  as the page then does not scroll, and never one turned sideways. A double
+  as the page then does not scroll, and never one turned sideways; on the way out it stops at the whole
+  map until it rested (`WHEEL_REST`). A double
   click shows the whole map unless its last press dragged. The mouse and a pen
   come as pointer events, fingers as touch events (a pen sends both, so a touch
-  ends its pointer drag). It takes two fingers, and one on a zoomed map, and
+  ends its pointer drag). It takes two fingers, and one on a map that is not whole in the middle, and
   stops those events there, so that nothing above the card takes them for a
   swipe; `touch-action` of the view says the same to the browser. A pinch moves
   the point of the map the fingers held to where they are now in one step
@@ -3138,7 +3150,7 @@ Rules of the card:
   elements. The zoom is
   also kept in the browser's
   `localStorage`, under the entity id of the map (`card/src/ui/zoom-store.ts`);
-  the whole map removes the item. A drag or a pinch is stored once, as it ends or
+  the whole map in the middle removes the item. A drag or a pinch is stored once, as it ends or
   is cut off, as its last move left it (not clamped again to a view that changed
   its size since), every other change at once. What changes nothing writes nothing, so
   that it does not undo what a second card or tab of the map stored. The storage

@@ -16,8 +16,8 @@ does today.
 1. **One width.** The header, the tabs and every panel live inside one content
    width, at most 100rem, centred. A panel never sets its own page width; it
    lays itself out by the width it gets. The header holds the name, the state
-   and, at its right end, Find the vacuum and the battery. On a phone the state is always
-   under the name and these two stand beside both, so that the header is as high in every
+   and, at its right end, Find the vacuum and the battery. On a phone the state always has
+   the row under the name to itself, in one line, and these two stand beside the name, so that the header is as high in every
    state; on a wider card they take a line of their own where a long state leaves no room.
 2. **Scrolling.** A column has one scrolling area, never two scrollbars stacked.
    Where a column has room, opening more of one section does not move the
@@ -161,8 +161,8 @@ does today.
   map, and the notices of the settings stay above the columns. "Schedule": List and Details, each on
   its own; the map stays, and on the side column keeps its floor as in History.
 - The whole map is drawn at 0.8 of the size its view fits it in, in the middle,
-  with a margin (a tenth of that box) on every side; zooming in goes on from
-  there, and the largest magnification on screen is 5 times that box (6.25
+  with a margin (a tenth of that box) on every side; zooming goes on from
+  there, out to half of it and in, and the largest magnification on screen is 5 times that box (6.25
   times the map as drawn). A remembered zoom is a fraction of the whole map as
   drawn. Pins keep their size, a twentieth of that box, from 32 to 56px, and
   pins that lie close join into groups. Where a pin lies at the edge of the map
@@ -187,10 +187,23 @@ does today.
   anywhere in the card (but where something nearer or an open dialog takes the key) and by a press on the map,
   which then does nothing else, whether it is a tap, a drag or a double click. A layer that the browser remembers is one more field of
   `USUAL` in `data/map-view.ts`. Only Now has it, not on patrol, nor the full screens where zones or an area are drawn.
-- Nothing can be moved while the map is larger than the view in neither
-  direction (it needs a scale above the smaller room), so before then there is
-  no drag, no grab cursor, no tab stop for the arrow keys, and one finger
-  scrolls the page.
+- The map moves freely in every direction at any size, also whole or smaller and past
+  its edges, until half of it, or of the view where that is smaller, is left on each
+  axis, so at least a quarter of the smaller of the two stays in sight (`clamp` of
+  `ui/zoom.ts`). Downwards the view counts only to the top of the zoom buttons: the middle of a map
+  that is smaller than the view never goes below it, so the upper half is not under them; a larger map keeps their height in view above the middle in
+  the same way. A map that is
+  not enlarged keeps its corners of 8px. A mouse drags it at any size, the whole map only once the press
+  strays, and nothing while zones are edited. One finger scrolls the page while the map is whole in the middle, and moves the
+  map once it was zoomed or moved, as do the arrow keys (the tab stop is there only then);
+  two fingers always zoom and move it. "Show the whole map" is on whenever the map is not
+  exactly whole in the middle, plus and minus are off only at the limits, and a press of them that
+  reaches or passes the whole map stops there, in the middle. Fingers that made the map
+  another size and bring it back to within 5% of the whole one leave it whole in the
+  middle; fingers or a mouse that only moved the whole map leave it where it is, but in the middle when
+  it lies less than 24px from there. A press of the mouse on a name or a pin of the whole map moves it only
+  from 24px on, so a shaky click still counts. The wheel stops at the whole map
+  on the way out, and goes further once it rested for a quarter of a second.
 
 ## Look
 
@@ -255,7 +268,7 @@ does today.
   is the same, with its kind in the first line and "7 min, App" in the second.
 - The header is the vacuum's name (16px), its state in a pill (`Chip`, 26px high,
   13px: the primary tint while it cleans or returns, the warning tint for an
-  error, otherwise neutral with a dot, green while docked; a long state wraps and is never cut; while it cleans or a
+  error, otherwise neutral with a dot, green while docked; a long state wraps on a wider card, and on a phone (`narrow`, `split`) keeps one line and ends in an ellipsis where the whole width is too narrow, with its whole text in `title` and for assistive technology; while it cleans or a
   clean is paused with the clean open (`active`), and the live data names a room,
   the state is "Cleaning · Kitchen" or "Paused · Kitchen", the room of "This clean" through the one helper
   `cleanTarget`; no room without one in the live data, never in a zone clean, nor
@@ -433,7 +446,7 @@ Checking) and does not renumber this rule as 6. -->
     `MapPicture`'s overlay and its corner of tools; `ZonesDialog` for the zones,
     `AreaDialog` of `ui/added-area.tsx` for an area added to a clean), the menu of the map's layers
     `MapLayers` (`ui/map-layers.tsx`), what is drawn over the map and cut off a little
-    beyond its edge, or at it with `flush`, `MapCut` (`ui/room-choice.tsx`), the no-go zones and the walls `LimitsLayer` with their
+    beyond its edge `MapCut` (`ui/room-choice.tsx`), the no-go zones and the walls `LimitsLayer` with their
     legend `LimitsLegend` (`ui/map-limits.tsx`)
     and the focus and scroll helpers (`ui/focus.ts`, `ui/stick.ts`). When a panel needs something that
     another panel already shows, it is extracted into one shared component that
@@ -1238,11 +1251,13 @@ are the rules of the controls, which the pull requests that add them keep; where
 - **No-go zones and walls** (`ui/map-limits.tsx`; the boards `now-map-limits-*`). The last switch of the
   menu, off until turned on and then kept; it is there only when the map has any or one kind is not known while another is, also without the grid of the
   rooms, and the button never calls them hidden. They lie over the dimmed or coloured rooms and under the
-  names, pins and drawn zones, end at the edge of the map, take no tap, and stay in the full screens where zones or an area are drawn.
+  names, pins and drawn zones, are drawn whole also past the map, as far as the frame of its view, take no tap, and stay in the full screens where zones or an area are drawn.
   A no-go zone has a full red line and a no-entry sign, a no-mop zone a dashed violet one and a crossed
   drop, a wall a thick red line with a bar at each end, all with a dark edge and in the same colours in every
   theme; never hatched, which means "no data". Lines and signs keep their size at every zoom, and a zone narrower than 24px has no
-  sign. The legend stands right under the map, above that of When cleaned: the kinds
+  sign. The sign stands in the middle of its zone, or, where the frame of the whole map would cut it there, in the middle
+  of the part in that frame, at every zoom; a part too small for a sign leaves it in the middle of the zone, where the
+  frame may cut it. The legend stands right under the map, above that of When cleaned: the kinds
   there are with their counts, and a line that they are from the last reading of the map and are changed in the
   Roborock app. The drawing itself is hidden from a screen reader, which reads the legend. Not known is
   never shown as none: a kind that is not known stands in the legend as "No-mop zones: no data", also when the
@@ -1261,7 +1276,10 @@ are the rules of the controls, which the pull requests that add them keep; where
   every pin and stays in its own room and off another name (`clearOfPins`), else it
   stays; it does not avoid the robot marker or the ring, which the boards keep
   clear (a named difference). In the same way names and ages keep clear of the zoom pill and the button of the
-  layers while the map is whole (`taken` of the overlay's place); zoomed, the map can be moved. A name of two or more
+  layers while the map is whole in the middle (`taken` of the overlay's place); zoomed or moved, it can be moved
+  from under them. On a map drawn smaller than whole no name is cut: one that is not whole in its room is hidden, and
+  with When cleaned the days stay where only they fit, else the name (`wholeNames`). A chosen room keeps its check or its number, its
+  button its label, and a name that is only read its text for a screen reader. A name of two or more
   words that would be cut, or is wider than its room, takes two lines, as long as no other name loses by it; the map is
   never made smaller for a name. Texts are measured in the card's font. A chosen room's check and name are not
   slid sideways into the room where they would cross a wall (a difference from
@@ -1275,7 +1293,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   hint says "Tap rooms to choose them" until one is chosen. With none chosen no room is dimmed and
   Clean is disabled as "Choose rooms"; with some chosen the other rooms dim (shown
   desaturated and lightly darkened, never covered by a dark layer, so that the
-  robot, its trail stay visible: `.map-rooms-dim` blends with
+  robot and its trail stay visible: `.map-rooms-dim` blends with
   saturation, `.map-rooms-shade` is the light dark layer of the same mask, and
   `.map-over` is not isolated from the picture for it; `.map-zoom` is), a
   chosen room has its number in the stored cleaning order, counted among the
@@ -1305,7 +1323,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   with the line "The rooms of the map are not known yet." There is no list or
   chip of rooms beside the map. The card asks `map_rooms` when it first shows
   the controls (also when they turn on), on every reconnect, when it switches
-  to another vacuum and when `map_rooms_version` changes, never on a timer; a grid whose version is not the
+  to another vacuum and when `map_rooms_version` changes, and again (three times in all) when a later live
+  payload still names a version that was answered with none, never on a timer; a grid whose version is not the
   live one is not used. Clean of chosen rooms sends the map flag, the
   version and the ids, and the passes only where the live payload says the
   rooms take them (`rooms_take_passes`) and the mode is not vac then mop;

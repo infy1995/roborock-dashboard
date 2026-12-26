@@ -193,8 +193,8 @@ describe('useMapRooms', () => {
   let seen: MapRoomsState;
   let debug: ReturnType<typeof vi.spyOn>;
 
-  function Probe(props: { version?: string | null; on?: boolean; epoch?: number; entityId?: string }) {
-    seen = useMapRooms(hass, props.entityId ?? VACUUM, props.version, props.on ?? true, props.epoch);
+  function Probe(props: { version?: string | null; on?: boolean; epoch?: number; entityId?: string; live?: object }) {
+    seen = useMapRooms(hass, props.entityId ?? VACUUM, props.version, props.on ?? true, props.epoch, props.live);
     return null;
   }
   let target: HTMLElement;
@@ -274,5 +274,103 @@ describe('useMapRooms', () => {
     expect(ws.calls).toHaveLength(2);
     await show({ version: 'v1', epoch: 1, entityId: 'vacuum.other' });
     expect(ws.calls.at(-1)!.message).toEqual({ type: MAP_ROOMS, entity_id: 'vacuum.other' });
+  });
+
+  // As the integration comes up after a reload, with the version of before it still held.
+  const NOT_THERE = { reject: { code: 'not_found' } };
+  const reply = (index: number, data: unknown) =>
+    data === NOT_THERE
+      ? act(async () => {
+          ws.calls[index].reject(NOT_THERE.reject);
+          await Promise.resolve();
+        })
+      : answer(index, data);
+  it.each([
+    ['no rooms', null, { status: 'unknown' }],
+    ['no such vacuum', NOT_THERE, { status: 'error', code: 'not_found' }],
+  ])('asks once more after %s, when a later live payload still names the version', async (_, first, shown) => {
+    const before = {};
+    await show({ version: 'v1', live: before });
+    await reply(0, first);
+    await settle();
+    expect(seen).toEqual(shown);
+    // The payload it had already is no later one.
+    await show({ version: 'v1', live: before });
+    expect(ws.calls).toHaveLength(1);
+    await show({ version: 'v1', live: {} });
+    expect(ws.calls).toHaveLength(2);
+    expect(said()).toContain('roborock-dashboard-card: the rooms of the map: asked once more, the live data still names them');
+    await answer(1, example);
+    expect(seen.status).toBe('ready');
+    await show({ version: 'v1', live: {} });
+    expect(ws.calls).toHaveLength(2);
+  });
+
+  it('asks again also when the push came before the answer, drawn already or in the same turn', async () => {
+    await show({ version: 'v1', live: {} });
+    // Drawn before the answer is there.
+    await show({ version: 'v1', live: {} });
+    expect(ws.calls).toHaveLength(1);
+    await settle(() => ws.calls[0].resolve(null));
+    expect(ws.calls).toHaveLength(2);
+    // The answer and the push in one turn.
+    await settle(() => {
+      ws.calls[1].resolve(null);
+      render(<Probe version="v1" live={{}} />, target);
+    });
+    expect(ws.calls).toHaveLength(3);
+    await settle(() => ws.calls[2].resolve(example));
+    expect(seen.status).toBe('ready');
+  });
+
+  it('gets the rooms after no such vacuum, a push of before, no rooms and the push of the new map', async () => {
+    await show({ version: 'v1', live: {} });
+    await settle(() => ws.calls[0].reject(NOT_THERE.reject));
+    await show({ version: 'v1', live: {} });
+    expect(ws.calls).toHaveLength(2);
+    // A push while that one is out asks nothing.
+    await show({ version: 'v1', live: {} });
+    expect(ws.calls).toHaveLength(2);
+    await settle(() => ws.calls[1].resolve(null));
+    expect(ws.calls).toHaveLength(3);
+    await settle(() => ws.calls[2].resolve(example));
+    expect(seen.status).toBe('ready');
+  });
+
+  it('asks three times at most, not at every push, until the controls or the version ask anew', async () => {
+    await show({ version: 'v1', live: {} });
+    await answer(0, null);
+    await show({ version: 'v1', live: {} });
+    await answer(1, null);
+    await show({ version: 'v1', live: {} });
+    await answer(2, null);
+    for (let push = 0; push < 3; push += 1) {
+      await show({ version: 'v1', live: {} });
+    }
+    expect(ws.calls).toHaveLength(3);
+    // The next reload: the vacuum was away meanwhile.
+    await show({ version: 'v1', on: false, live: {} });
+    await show({ version: 'v1', live: {} });
+    expect(ws.calls).toHaveLength(4);
+    await answer(3, null);
+    expect(ws.calls).toHaveLength(4);
+    await show({ version: 'v1', live: {} });
+    expect(ws.calls).toHaveLength(5);
+  });
+
+  it.each([
+    ['an answer that is no grid', { ...example, cells: 'a' }],
+    ['another refusal', { reject: { code: 'unknown_command' } }],
+  ])('does not ask again after %s', async (_, first) => {
+    await show({ version: 'v1', live: {} });
+    if ('reject' in first) {
+      await act(async () => ws.calls[0].reject(first.reject));
+      await settle();
+    } else {
+      await answer(0, first);
+    }
+    expect(['unknown', 'error']).toContain(seen.status);
+    await show({ version: 'v1', live: {} });
+    expect(ws.calls).toHaveLength(1);
   });
 });

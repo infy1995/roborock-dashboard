@@ -43,12 +43,12 @@ NAMES = (
     "plastic_bag carryout_bag card obstacle"
 ).split()
 EN = (
-    "Cable, Cables, Pet waste, Footwear, Pedestal, Power strip, Scale, Fabric, "
+    "Wire, Cords/wires, Pet waste, Footwear, Pedestal, Power strip, Scale, Fabric, "
     "Dustpan, Furniture that can trap the vacuum, Pet, Fabric/paper balls, "
     "Stand mirror, Plant, Hanger, Plastic bag, Carryout bag, Card, Obstacle"
 ).split(", ")
 PL = (
-    "Kabel; Kable; Odchody zwierząt; Obuwie; Stopień; Przedłużacz; Waga; "
+    "Przewód; Przewody/kable; Odchody zwierząt; Obuwie; Stopień; Przedłużacz; Waga; "
     "Materiał; Szufelka; Mebel, na którym robot może utknąć; Zwierzę; "
     "Tkanina / papierowe kulki; Stojące lustro; Roślina; Wieszak; Torba foliowa; "
     "Torba na zakupy; Karta; Przeszkoda"
@@ -146,7 +146,7 @@ async def test_browse_root_days_and_photos(
     assert item.thumbnail == photo_url(VACUUM, UIDS[2])
 
     day = await _browse(hass, f"{VACUUM_ID}/day/{day_of(night)}")
-    assert _titles(day) == ["Cables, 00:30"]
+    assert _titles(day) == ["Cords/wires, 00:30"]
     assert day.children[0].thumbnail == photo_url(VACUUM, UIDS[1])
 
 

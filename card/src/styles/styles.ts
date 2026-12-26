@@ -111,31 +111,42 @@ button:focus-visible {
   outline: 2px solid var(--primary-color);
   outline-offset: 2px;
 }
-/* The name, the state in a pill, and the battery at the right edge. The row wraps,
-   so a long state takes a line of its own and is not cut. */
+/* The name, the state in a pill, and the battery at the right edge. On a wider card the
+   row wraps, so a long state takes a line of its own and is not cut. */
 header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 12px;
 }
-/* On a phone the pill is always under the name, so that the header is as high in every
-   state; Find the vacuum and the battery stand beside the two. */
+/* On a phone the pill always has the row under the name to itself, one line that ends in
+   an ellipsis where even the whole width is too narrow, so that the header is as high in
+   every state. Find the vacuum (40px) and the battery stand beside the name, 8px into the
+   padding of the card, which keeps that row at 32px. */
 :is(.narrow, .split) header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template: minmax(32px, auto) 26px / minmax(0, 1fr) auto;
+  align-items: start;
   gap: 2px 10px;
 }
 :is(.narrow, .split) header > .name {
+  margin-top: 1px;
   line-height: 22px;
   overflow-wrap: anywhere;
 }
 :is(.narrow, .split) header > .state-pill {
-  grid-area: 2 / 1;
+  grid-area: 2 / 1 / auto / span 2;
   justify-self: start;
 }
+:is(.narrow, .split) .pill-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 :is(.narrow, .split) header > .header-end {
-  grid-area: 1 / 2 / 3;
+  grid-area: 1 / 2;
+  min-height: 40px;
+  margin-top: -8px;
 }
 .name {
   font-size: 16px;
@@ -196,7 +207,7 @@ header {
 .chip-dot.success {
   background: var(--success-color, #43a047);
 }
-/* In the header the pill is 26px high, or higher where its text wraps. */
+/* In the header the pill is 26px high, or on a wider card higher where its text wraps. */
 .state-pill {
   height: auto;
   min-height: 26px;
@@ -211,8 +222,8 @@ header {
   align-items: center;
   gap: 4px;
 }
-/* Find the vacuum and the battery, together at the right edge: on a line of their
-   own where the name and a long state take the first one. */
+/* Find the vacuum and the battery, together at the right edge: on a wider card on a line
+   of their own where the name and a long state take the first one. */
 .header-end {
   display: inline-flex;
   align-items: center;
@@ -707,7 +718,7 @@ dt {
   color: var(--secondary-text-color);
   font-size: 13px;
 }
-/* The map of the vacuum. The view, which a zoomed map fills, is as wide as the
+/* The map of the vacuum. The view, which cuts off a zoomed or moved map, is as wide as the
    frame and has the proportions of the area of the picture that holds the map
    (set from the picture once it loaded, 4:3 before), but is no higher than
    --map-max-height. In it the whole map (.map-zoom) keeps those proportions, is
@@ -735,8 +746,14 @@ dt {
   /* One finger scrolls the page; a pinch is for the map, not to zoom the page. */
   touch-action: pan-x pan-y;
 }
-/* Zoomed so far that it can move (ui/zoom.ts: movable), the map can be dragged,
-   also by one finger (ui/zoom-gestures.ts), and
+/* A mouse drags the map at any zoom, but not while zones are edited (ui/zoom-gestures.ts). */
+.map-view:has(.map-zoom):not(:has(.zone-layer.editing)) {
+  cursor: grab;
+}
+.map-view:has(.map-zoom):not(:has(.zone-layer.editing)):active {
+  cursor: grabbing;
+}
+/* Zoomed or moved from the middle (ui/zoom.ts: isWhole), one finger drags it too, and
    the view cuts it off: \`clip\`, as the browser may still scroll \`hidden\`, past
    where a zoom ends; a browser too old for it keeps the map inside with
    \`hidden\`. Whole, nothing of the picture lies outside the view, and the pins of
@@ -744,11 +761,7 @@ dt {
 .map-view.zoomed {
   overflow: hidden;
   overflow: clip;
-  cursor: grab;
   touch-action: none;
-}
-.map-view.zoomed:active {
-  cursor: grabbing;
 }
 /* The picture, which may be larger than the whole map. */
 .map {
@@ -779,16 +792,15 @@ dt {
      buttons of the map (.map-whole). */
   isolation: isolate;
 }
-/* The picture of the whole map keeps the round corners; zoomed, it fills the
-   view, which clips it with its own. */
+/* The map keeps its round corners, as large on the screen at any size, also smaller than
+   whole or moved; enlarged, the picture around it shows too, and the view clips it with
+   its own. */
 .map-clip {
   position: absolute;
   inset: 0;
 }
-.map-view:not(.zoomed) :is(.map-zoom, .map-clip) {
-  border-radius: inherit;
-}
-.map-view:not(.zoomed) .map-clip {
+.map-view:not(.enlarged) .map-clip {
+  border-radius: calc(8px * var(--unzoom, 1));
   overflow: hidden;
   overflow: clip;
 }
@@ -815,10 +827,6 @@ dt {
 .map-cut > div {
   position: absolute;
   inset: 8px;
-}
-/* What has no such ring ends with the map (ui/map-limits.tsx). */
-.map-cut.flush, .map-cut.flush > div {
-  inset: 0;
 }
 /* The layer of the buttons: the full box the view holds the map in, which the
    whole map is drawn ${INSET} of (the formula of .map-zoom's without that
@@ -1101,6 +1109,15 @@ dt {
 :is(.narrow, .split) .map-room.aged {
   padding-inline: 0;
 }
+/* On a small map its text may be left out (ui/room-choice.tsx: wholeNames): still something
+   to press and to focus, and the check or the number of a chosen room whole, also where
+   --name-width is less. */
+.map-room.textless {
+  justify-content: center;
+  width: 24px;
+  min-width: 24px;
+  padding-inline: 0;
+}
 .map-room.dim {
   color: #bdbdbd;
 }
@@ -1220,9 +1237,17 @@ dt {
 /* The no-go zones, the no-mop zones and the walls (ui/map-limits.tsx), over the colours of
    the rooms and under the names. Their colours are the same in every theme, as the map's
    are, with a dark edge that parts them from light and dark rooms; the widths of the lines
-   are in the markup, as they undo the size and the zoom of the map. They are cut off at the
-   edge of the map (.map-cut.flush). */
+   are in the markup, as they undo the size and the zoom of the map. They may reach past the
+   map: the drawing has the box of the view, given in fractions of the picture, and ends
+   with it, also while the view itself cuts nothing off (the whole map). */
 .map-limits {
+  position: absolute;
+  left: calc(var(--img-left, 0%) + var(--x) * var(--img-width, 100%));
+  top: calc(var(--img-top, 0%) + var(--y) * var(--img-height, 100%));
+  width: calc(var(--w) * var(--img-width, 100%));
+  height: calc(var(--h) * var(--img-height, 100%));
+  border-radius: calc(8px * var(--unzoom, 1));
+  overflow: hidden;
   pointer-events: none;
 }
 .limit path {
@@ -1544,6 +1569,9 @@ dialog.zones-dialog {
   height: 100cqh;
   aspect-ratio: auto;
   max-height: none;
+  border-radius: 0;
+}
+.zones-map .map-limits {
   border-radius: 0;
 }
 /* What stands under the map of an added area (AreaDialog, now-add-area-phone):

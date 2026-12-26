@@ -94,6 +94,8 @@ const SOURCES = {
   'schedules-elsewhere': { folder: 'schedules', frames: [0] },
   // The same vacuum, whose rooms were cleaned at different times (fake-hass.ts makes the figures).
   'when-cleaned': { folder: 'schedules', frames: [0] },
+  // The same map with no-go zones and a wall that reach past its picture (fake-hass.ts adds them).
+  'limits-past-map': { folder: 'schedules', frames: [0] },
   // The same dock while it cleans its tray (fake-hass.ts makes the job).
   'dock-task': { folder: 'dock-settings', frames: [0] },
   // The clean of the recording while the dock washes the mop (fake-hass.ts: core's vacuum Docked, the live state).

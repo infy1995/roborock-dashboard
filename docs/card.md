@@ -103,7 +103,8 @@ at the right, the [Find the vacuum](#find-the-vacuum) button and its battery lev
 as a percent with an icon that fills with it.
 The pill is in your theme's primary colour while the vacuum cleans or returns,
 in its warning colour for an error and quiet otherwise, with a green dot while it
-is docked; a long state is not cut. On a phone it always stands under the name, so that nothing below the header moves when the state changes. While the dock works during a
+is docked; on a phone it always has the line under the name to itself, so that nothing below the header moves when the state changes. A state too
+long for that line, for example with a long name of a room, ends in "…", and "Now" says it in full; on a wider card a long state is not cut. While the dock works during a
 clean the pill says what it does ("Washing the mop", "Emptying the bin", "Docking",
 "Attaching the mop", "Detaching the mop") in the primary colour, and "This clean" says the same instead of "Docked";
 on the way to the dock it says why the vacuum goes there, when the vacuum tells it ("Going to wash the mop", "Going to put the mop on",
@@ -468,7 +469,8 @@ In Rooms:
 
 The card asks the integration for the rooms of the map when it first shows the
 controls (also when they turn on), after every reconnect, when it switches to
-another vacuum and when the rooms change; it asks the vacuum nothing for them.
+another vacuum and when the rooms change. After a reload of the integration, which may not know the rooms yet,
+it asks again, three times at most. It asks the vacuum nothing for them.
 
 #### Cleaning order
 
@@ -504,8 +506,9 @@ the vacuum's own coordinates), "What to clean" also offers **Zones**. In Zones:
   the middle of the part of the map you see (beside the other zones where
   there is room, else in the middle over them), for a touch screen or the
   keyboard. Zones snap to the vacuum's 5 cm
-  grid, so the size shown is the size the vacuum gets. While you draw, a drag no
-  longer moves a zoomed map; two fingers still move and zoom it.
+  grid, so the size shown is the size the vacuum gets. While you draw, a drag of
+  the mouse no longer moves the map, nor does one finger on it; two fingers still move and zoom it, and one
+  finger beside a map that you moved or zoomed moves it.
 - On a phone the zones stand on the map, and **Edit zones** ("Add zone" while there is none) opens the map full
   screen to draw them with a finger. **Done** keeps them, the close button drops
   the changes.
@@ -617,7 +620,7 @@ is a fault. The card cannot change the map: check it in the Roborock app.
   the cleaning mode asked for, then its suction, water, route and passes (one pass is not said). The
   start of a room says only what differs from what was said last, for example "Suction: max", and nothing
   where all is the same; back to one pass it says "Passes: 1". The room being cleaned has all its settings. A room
-  whose settings the vacuum did not tell says "Settings not known". A start in SmartPlan reads just
+  whose settings the vacuum did not tell says "Settings not known"; of several such rooms in a row only the first one says it. A start in SmartPlan reads just
   "SmartPlan" and one with custom settings is named alone. The start of the room being cleaned reads "Kitchen, in progress".
 - All steps are shown, without a button for earlier ones. Where the list scrolls
   it follows the newest step, and its title stays in place.
@@ -772,23 +775,24 @@ read, is shown whole.
 
 The whole map is drawn a little smaller than its place on the card holds it
 (four fifths of it), in the middle, with a margin all round. Zooming starts from
-that size, and the map can be enlarged up to about 6 times (6.25 times the map
-as drawn, which is 5 times the place it has).
+that size: the map can be made smaller, down to half of it, and larger, up to about
+6 times (6.25 times the map as drawn, which is 5 times the place it has).
 The three buttons, on a small rounded bar inside the map in the lower right corner of that whole place, which they do
 not leave when the map is zoomed, zoom in, zoom out and show the whole map
-again. The margin makes it less likely that they cover a corner of the map: it
+in the middle again. Zooming in or out with them stops at the whole map on the way. The margin makes it less likely that they cover a corner of the map: it
 clears them where the place is about 400 px high or more; on a lower map the
-corner of the map may still lie under them, and zooming in moves it out.
+corner of the map may still lie under them; move the map to see it.
 The frame is as wide as the map's place on the card (in a
 [panel view](#panel-view) as high as its column too); the whole map lies in the
-middle of it, and a zoomed one spreads into the empty sides. It can be moved as
-far as its edges reach the frame, and not at all along a side on which it is
-still smaller than the frame, so a map zoomed in only a little, which does not
-reach the frame yet, cannot be moved. Once it can be moved, the Tab key reaches
-the map as well, before its pins (if it has any) and its buttons, and the arrow keys move it by a tenth
+middle of it, and a zoomed one spreads into the empty sides. You can move the map
+in every direction at any size, also past its edges, until half of it (or of the frame, if that is
+smaller) is left across or down, so it never leaves your sight, and down only so far that the upper half of a
+small map stays clear of the buttons. Once it is zoomed or moved, the
+Tab key reaches the map as well, before its pins (if it has any) and its buttons, and the arrow keys move it by a tenth
 of the frame. Zooming enlarges the picture the card already has and asks Home
 Assistant for nothing. Pins keep their size, so on the smaller whole map they lie
-closer together, and more of them join into groups until you zoom in.
+closer together, and more of them join into groups until you zoom in. On a map made
+still smaller a name, or the days since the last clean, is left out where it does not fit its room.
 
 The zoom is remembered: it stays when the map is redrawn, when you look at the
 history and back and when the page is loaded again. It is kept in the browser,
@@ -800,18 +804,18 @@ and keeps it. In a browser that does not let the card
 store anything, it lasts only until the page is loaded again.
 
 With a mouse, hold Ctrl and turn the wheel over the frame to zoom at the pointer
-(a pinch on a touchpad does the same in most browsers), drag a zoomed map to
+(a pinch on a touchpad does the same in most browsers), drag the map to
 move it and double-click it to show the whole map again; a click that ends in a
 drag is not a double-click. Without Ctrl the wheel scrolls the page as usual,
 except in a [panel view](#panel-view) whose columns scroll on their own: there
 the page does not scroll, and the wheel alone zooms the map, though turning it
-sideways does not.
+sideways does not. On the way out the wheel stops at the whole map; turn it again after a moment to make the map smaller.
 
 On a touch screen, pinch the map with two fingers to zoom and move it, and drag
-a zoomed map with one finger. One finger on the whole map scrolls the page as
-usual, also on a map zoomed in so little that it cannot be moved yet, and a
-pinch on the map does not zoom the page. A double tap does nothing;
-to show the whole map again, pinch it back or use its button.
+a map that you zoomed or moved with one finger. One finger on the whole map in the middle
+scrolls the page as usual, and a pinch on the map does not zoom the page. A
+double tap does nothing; to show the whole map again, pinch it back to about that size or use
+its button.
 
 A click or tap on an [obstacle pin](#obstacles-on-the-map) opens it. A drag or a
 pinch that starts on a pin moves the map as anywhere else and opens nothing, and
@@ -852,7 +856,8 @@ The button in the upper right corner of the map opens a menu with a switch for e
 - **No-go zones and walls** is off until you turn it on, and is then kept in the browser like the first
   two. It draws the no-go zones (red, with a no-entry sign), the no-mop zones (violet and dashed, with a
   crossed drop) and the virtual walls (a red line with a bar at each end). A zone that is small on the
-  screen has no sign. Under the map stands how many there are of each; "no data" means that the
+  screen has no sign. One that reaches past the map is drawn on beside it, as far as the frame goes; zoom out or
+  move the map to see the rest. Under the map stands how many there are of each; "no data" means that the
   map did not tell that kind, not that there are none. The card only shows them: you
   change them in the Roborock app, and the map shows the change once Home Assistant has read the map
   again. The switch is there only when the map has any, or did not tell one of the kinds; without it, there

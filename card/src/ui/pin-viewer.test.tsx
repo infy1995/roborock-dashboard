@@ -241,7 +241,7 @@ describe('obstacle view', () => {
 
   it('says that an obstacle without a photo has none, without asking', async () => {
     const { root } = await shown();
-    await tap(pin(root, 'Cable'));
+    await tap(pin(root, 'Wire'));
     expect(message(root)).toBe('No photo');
     expect(texts(dialog(root), '.viewer-line')).toEqual([]);
     await settle();
@@ -299,18 +299,18 @@ describe('obstacle view', () => {
 
   it('closes with its X, also when closed by the browser, as with Escape', async () => {
     const { root } = await shown();
-    await tap(pin(root, 'Cable'));
+    await tap(pin(root, 'Wire'));
     await settle(() => root.querySelector<HTMLButtonElement>('.viewer-close')!.click());
     expect(dialog(root).open).toBe(false);
-    await tap(pin(root, 'Cable'));
+    await tap(pin(root, 'Wire'));
     await settle(() => dialog(root).close());
     expect(dialog(root).textContent).toBe('');
-    expect(document.activeElement).toBe(pin(root, 'Cable'));
+    expect(document.activeElement).toBe(pin(root, 'Wire'));
   });
 
   it('stays closed when the card is drawn again before the dialog tells it closed', async () => {
     const { root, update } = await shown();
-    await tap(pin(root, 'Cable'));
+    await tap(pin(root, 'Wire'));
     // Closed, as by Escape; the live data comes before its close event.
     dialog(root).close();
     await update(ready({ ...active, battery: 10 }));
@@ -318,7 +318,7 @@ describe('obstacle view', () => {
     await settle();
     expect(dialog(root).open).toBe(false);
     expect(dialog(root).textContent).toBe('');
-    expect(document.activeElement).toBe(pin(root, 'Cable'));
+    expect(document.activeElement).toBe(pin(root, 'Wire'));
     // Once, however often it is drawn meanwhile.
     expect(lines().filter((line) => line.includes('not shown again'))).toEqual([
       'roborock-dashboard-card: viewer was closed; not shown again before it says so',
@@ -327,7 +327,7 @@ describe('obstacle view', () => {
 
   it('stays closed when its obstacle leaves and comes back before the dialog tells it closed', async () => {
     const { root, update } = await shown();
-    await tap(pin(root, 'Cable'));
+    await tap(pin(root, 'Wire'));
     dialog(root).close();
     await update(ready(withItems([PET])));
     await update(ready(withItems([PET, WIRE])));
@@ -338,7 +338,7 @@ describe('obstacle view', () => {
 
   it('opens for a pin selected before the dialog told that the last view closed', async () => {
     const { root } = await shown();
-    await tap(pin(root, 'Cable'));
+    await tap(pin(root, 'Wire'));
     // Closed, and another pin selected before its close event comes.
     await act(() => {
       dialog(root).close();
@@ -351,7 +351,7 @@ describe('obstacle view', () => {
 
   it('keeps a pin selected before the dialog told that the last view closed, also one not shown yet', async () => {
     const { root } = await shown();
-    await tap(pin(root, 'Cable'));
+    await tap(pin(root, 'Wire'));
     // Closed, another pin selected and its obstacle gone, all before the close
     // event: that event forgets the view it closed, not the newer one.
     await act(() => {
@@ -368,7 +368,7 @@ describe('obstacle view', () => {
 
   it('closes for a click beside it that began there, and not for a double click', async () => {
     const { root } = await shown();
-    await tap(pin(root, 'Cable'));
+    await tap(pin(root, 'Wire'));
     const view = dialog(root);
     const press = (target: Element) =>
       settle(() => target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
@@ -427,12 +427,12 @@ describe('obstacle view', () => {
       await tap(pin(root, '2 obstacles'));
       later(600);
       await pressed(named(root, 'Next photo')!);
-      expect(title(root)).toBe('Cable');
+      expect(title(root)).toBe('Wire');
       // Enter or Space, at once.
       await settle(() => dialog(root).close());
       await tap(pin(root, '2 obstacles'));
       await click(named(root, 'Next photo')!, 0, '');
-      expect(title(root)).toBe('Cable');
+      expect(title(root)).toBe('Wire');
       // An assistive tool, which may count it as one click.
       await click(named(root, 'Previous photo')!, 1, '');
       expect(title(root)).toBe('Pet');
@@ -499,12 +499,12 @@ describe('obstacle view', () => {
   it('shows a dialog that was not modal again as modal, and keeps it open', async () => {
     const { root } = await shown();
     dialog(root).setAttribute('open', '');
-    await tap(pin(root, 'Cable'));
+    await tap(pin(root, 'Wire'));
     expect(dialog(root).matches(':modal')).toBe(true);
     // The close of the dialog that was not modal is heard after it was shown again.
     await settle();
     expect(dialog(root).open).toBe(true);
-    expect(dialog(root).textContent).toContain('Cable');
+    expect(dialog(root).textContent).toContain('Wire');
     expect(lines()).toContain(
       'roborock-dashboard-card: viewer was not modal; shown again',
     );
@@ -529,11 +529,11 @@ describe('obstacle view', () => {
       await tap(named(root, 'Previous photo')!);
       expect(photo).toHaveBeenCalledTimes(1);
       await tap(named(root, 'Next photo')!);
-      expect(dialog(root).querySelector('h2')!.textContent).toBe('Cable');
+      expect(dialog(root).querySelector('h2')!.textContent).toBe('Wire');
       expect(position()).toBe('2 of 2');
       expect(message(root)).toBe('No photo');
       await tap(named(root, 'Next photo')!);
-      expect(dialog(root).querySelector('h2')!.textContent).toBe('Cable');
+      expect(dialog(root).querySelector('h2')!.textContent).toBe('Wire');
       // The answer for the pet comes after it is no longer shown.
       await asked[0].answer({ url: '/photo?authSig=1' });
       expect(dialog(root).querySelector('img')).toBeNull();

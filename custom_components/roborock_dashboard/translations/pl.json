@@ -1,7 +1,7 @@
 {
   "common": {
-    "obstacle_wire": "Kabel",
-    "obstacle_cords": "Kable",
+    "obstacle_wire": "Przewód",
+    "obstacle_cords": "Przewody/kable",
     "obstacle_pet_waste": "Odchody zwierząt",
     "obstacle_shoe": "Obuwie",
     "obstacle_pedestal": "Stopień",

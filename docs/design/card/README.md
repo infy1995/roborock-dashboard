@@ -88,7 +88,7 @@ These boards show the changes that the owner accepted after a review of the whol
 
 - no pins on the map in Rooms and Order;
 - "Suggest settings" right under Customize, dots before the changed values of the suggestion;
-- on a phone "This clean" above the Clean section, and the state pill always under the name;
+- on a phone "This clean" above the Clean section, and the state pill always on its own row under the name;
 - the parts say what is left, those that are due first;
 - the settings once in the timeline, then only what changes (`history-timeline-settings-wide`);
 - Finish reason and Error only where they tell something;
@@ -148,9 +148,11 @@ function gives the label to the pill and to "This clean" (rule 12 of
 demo state `settings` has the drying switch on, so the card shows "Docked ·
 drying" there: a difference of the demo's data, not of the design.
 
-On a phone and in a narrow card the pill always stands under the name, 2 px below its 22 px line,
-whatever it says, with Find the vacuum and the battery at the right, centred over both lines. So the
-header is about 50 px high in every state and nothing below it moves. On wide and medium cards the pill stays beside the name.
+On a phone and in a narrow card the pill always has the row under the name to itself, whatever it says, and Find the vacuum
+and the battery stand beside the name. So the header is 60 px high in every state and nothing below it moves: a row of 32 px, 2 px, the
+pill of 26 px. The round button of 40 px reaches 8 px into the card's padding above. A state too long for the whole width keeps one line
+and ends in an ellipsis. No board draws that: it takes a very long name of a room, or on a phone
+of 320 px the longest state in Polish ("Ładuje się · sprzątanie niedokończone"). On wide and medium cards the pill stays beside the name.
 
 ## This clean
 
@@ -517,7 +519,8 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol, the hin
   that the map has, and "From the last reading of the map. You can change them in the Roborock app."
   No board draws the layer in Rooms, Zones or during a clean, where it is the same, nor on the full
   screen where zones are drawn: there it stays when it is on, without its switch. Nor does one show a kind
-  that the map did not tell: it stands in the legend with its sign as "No-mop zones: no data", also when the map
+  that the map did not tell, nor a zone that reaches past the map (demo state `limits-past-map`): the card draws it on beside
+  the map to the edge of the frame, with its sign in the part that is seen. The kind that is not told stands in the legend with its sign as "No-mop zones: no data", also when the map
   has none of the others.
 - `settings-parts-states-wide`, `settings-parts-phone`: the hint on how to clean a part, see The 0.13.0 boards.
 - The icons: layers (Map layers) and a wand (Suggest settings and the suggestion).
@@ -680,7 +683,7 @@ redraws a board only for a state it adds.
   and What to clean offers Zones only where the map has a frame. Two names on
   almost one spot are cut,
   down to nothing where the gap leaves no room (their labels stay whole), so
-  that they never overlap; no board shows a cut-down name. A name of two words that would be cut, or is
+  that they never overlap; no board shows a cut-down name, nor a map that is smaller than whole or moved past its edge. A name of two words that would be cut, or is
   wider than its room, takes two lines, and names and ages keep clear of the zoom pill and the button of
   the layers as they do of the pins, where their room has the place; the boards draw the names on one line in the middle of the rooms.
 - **Drawing zones** (`now-docked-zones-wide`, `now-docked-zones-phone`,

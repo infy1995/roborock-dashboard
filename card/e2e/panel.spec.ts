@@ -319,8 +319,8 @@ test.describe('the timeline under the map of the side column while a clean runs'
 
 // The last row of each column of the statistics, in a window too low for them.
 for (const [width, last] of [
-  [900, ['Main brush', 'Cable']],
-  [1440, ['Patrols', 'Cable', 'Main brush']],
+  [900, ['Main brush', 'Wire']],
+  [1440, ['Patrols', 'Wire', 'Main brush']],
 ] as const) {
   test(`each column of the statistics scrolls to its end (${width} px)`, { tag: '@desktop' }, async ({ page }) => {
     await page.setViewportSize({ width, height: 660 });

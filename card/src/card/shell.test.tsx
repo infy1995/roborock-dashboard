@@ -210,8 +210,10 @@ describe('shell', () => {
   it('a long state is kept whole in the pill', async () => {
     const long = 'Returning to the dock to empty the bin and wash the mop, then charging again '.repeat(3).trim();
     const { root } = await show(both, {}, { state: 'returning', stateText: long });
-    // Never cut: the row wraps and the pill grows (the stylesheet; panel.spec).
-    expect(root.querySelector('header .state-pill')!.textContent).toBe(long);
+    // A phone cuts it on the screen only (the stylesheet; now-layout.spec): the text and the title are whole.
+    const pill = root.querySelector('header .state-pill')!;
+    expect(pill.textContent).toBe(long);
+    expect(pill.getAttribute('title')).toBe(long);
   });
 
   describe('the room in the pill', () => {
@@ -1788,7 +1790,8 @@ describe('the rooms of the shell', () => {
     );
   }
 
-  async function showRooms(answer: object) {
+  /** `grids`: what `map_rooms` answers first; the example after them. */
+  async function showRooms(answer: object, grids: (object | null)[] = []) {
     const fake = fakeConnection();
     const sent: { type: string; action?: string }[] = [];
     const hass = fakeHass({
@@ -1798,30 +1801,32 @@ describe('the rooms of the shell', () => {
         sent.push(message as { type: string });
         const reply =
           type === 'roborock_dashboard/map_rooms'
-            ? example
+            ? grids.length > 0 ? grids.shift() : example
             : type === 'roborock_dashboard/read_cleaning'
               ? { read: 'busy', cleaning: null }
               : answer;
         return Promise.resolve(reply as T);
       },
     });
-    const root = await mount(
+    const shell = (state: string) => (
       <Shell
         hass={hass}
         entityId={VACUUM}
         name="Robot"
-        state="docked"
-        stateText="Docked"
+        state={state}
+        stateText={state}
         panels={[{ id: 'now', titleKey: 'panel.now', icon: 'now', component: Probe }]}
         t={createTranslator('en')}
-      />,
+      />
     );
+    const root = await mount(shell('docked'));
     const live = (version: string) => ({ ...liveActive, active: false, clean_open: false, state: 'charging', task_rooms: null, map_rooms_version: version });
     await settle(() => fake.latest('live').send(live(example.version)));
     return {
       root,
       sent,
       fake,
+      inState: (state: string) => settle(() => render(shell(state), root)),
       send: (version: string, more: object = {}) => settle(() => fake.latest('live').send({ ...live(version), ...more })),
     };
   }
@@ -1834,6 +1839,23 @@ describe('the rooms of the shell', () => {
     // The live payload moved on: the grid read for the old version is not used.
     await send('ffffffffffffffff');
     expect(texts(root, '.panel p')).toEqual(['rooms no grid []']);
+  });
+
+  it('knows the rooms again after a reload of the integration that brings the same version', async () => {
+    const grids: null[] = [];
+    const { root, sent, send, inState } = await showRooms({ code: 'ok' }, grids);
+    await act(() => button(root, 'rooms')!.click());
+    expect(texts(root, '.panel p')).toEqual(['rooms grid []']);
+    await inState('unavailable');
+    // Core's vacuum is back before the integration has read the map.
+    grids.push(null);
+    await inState('docked');
+    await settle();
+    expect(texts(root, '.panel p')).toEqual(['rooms no grid []']);
+    await send(example.version);
+    await settle();
+    expect(texts(root, '.panel p')).toEqual(['rooms grid []']);
+    expect(sent.filter(({ type }) => type === 'roborock_dashboard/map_rooms')).toHaveLength(3);
   });
 
   describe('in an error with rooms or zones chosen', () => {
@@ -3343,6 +3365,18 @@ describe('shell and the settings of the vacuum', () => {
     expect(asked(calls)).toHaveLength(3);
   });
 
+  it('has the values asked for again when the tab was opened before the integration was back', async () => {
+    // The fake connection answers without an ok.
+    const rows = DOCK.device_settings!.dock!.rows.map((row) => (row.key === 'dry_status' ? { ...row, status: 'unasked' as const, value: null } : row));
+    const forgotten = () => ({ ...DOCK, device_settings: { dock: { ...DOCK.device_settings!.dock!, rows } } });
+    const { root, fake, calls } = await show(PANELS);
+    await settle(() => fake.latest('live').send(forgotten()));
+    await settle(() => button(root, 'Settings')!.click());
+    expect(asked(calls)).toHaveLength(1);
+    await settle(() => fake.latest('live').send(forgotten()));
+    expect(asked(calls)).toHaveLength(2);
+  });
+
   it('has nothing read while the page is hidden, and the values once more on each return', async () => {
     const { root, fake, calls } = await show(PANELS);
     await settle(() => fake.latest('live').send(DOCK));
@@ -3430,6 +3464,20 @@ describe('shell and the settings of the vacuum', () => {
     row.focus();
     await settle(() => row.click());
     expect(document.activeElement).toBe(button(root, 'Settings'));
+  });
+
+  it('has the values read again after a reload of the integration, which forgets them', async () => {
+    const { root, fake, calls } = await show(PANELS);
+    const asked = () => calls.filter((call) => (call as { type: string }).type === 'roborock_dashboard/device_settings');
+    await settle(() => fake.latest('live').send(DOCK));
+    await settle(() => button(root, 'Settings')!.click());
+    expect(asked()).toHaveLength(1);
+    await settle(() => fake.latest('live').send({ ...DOCK }));
+    expect(asked()).toHaveLength(1);
+    const { dock } = DOCK.device_settings!;
+    const rows = dock!.rows.map((row) => (row.key === 'dry_status' ? { ...row, status: 'unasked' as const, value: null } : row));
+    await settle(() => fake.latest('live').send({ ...DOCK, device_settings: { dock: { ...dock!, rows } } }));
+    expect(asked()).toHaveLength(2);
   });
 
   it('starts a job of the dock on a tap, and names it in the header once the dock does it', async () => {

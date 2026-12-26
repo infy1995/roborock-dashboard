@@ -32,7 +32,7 @@ describe('the obstacles', () => {
     const root = await show(obstacles({ kinds }));
     expect(texts(root, '.section-title, .section-note')).toEqual(['Most frequent obstacles', 'last 30\u00a0days']);
     expect(rows(root)).toEqual([
-      ['Cables', '9'],
+      ['Cords/wires', '9'],
       ['Footwear', '4'],
     ]);
     const glyphs = [...root.querySelectorAll('.figures svg path')].map((path) => path.getAttribute('d'));
@@ -43,7 +43,7 @@ describe('the obstacles', () => {
   it('of no known kind have a row of their own, the last one', async () => {
     const root = await show(obstacles({ kinds: kinds.slice(0, 1), unnamed: 12 }));
     expect(rows(root)).toEqual([
-      ['Cables', '9'],
+      ['Cords/wires', '9'],
       ['Obstacle of an unknown kind', '12'],
     ]);
     expect(rows(await show(obstacles({ unnamed: 3 }, 'pl')))).toEqual([['Przeszkoda nieznanego rodzaju', '3']]);
