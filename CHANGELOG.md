@@ -9,6 +9,8 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-26
+
 ### Changed
 
 - **Only administrators can delete the settings of all rooms**, whatever the options on who can change settings
