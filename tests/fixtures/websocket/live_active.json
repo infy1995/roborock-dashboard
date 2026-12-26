@@ -1,6 +1,7 @@
 {
   "has_photos_tab": false,
   "can_delete_photos": true,
+  "can_reset_rooms": true,
   "supports_live": true,
   "active": true,
   "state": "cleaning",

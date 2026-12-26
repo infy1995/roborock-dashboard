@@ -990,7 +990,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   - Polish calls the passes "przejazdy", everywhere.
 - **Deleting the settings of all rooms** (the boards' `now-room-reset-*`; `ui/room-reset.tsx`, `resetRooms` of
   `data/controls.ts`). The last row of the open list, in the ink of an error with the icon of Delete, only
-  where a room has settings of its own; it waits as "Suggest settings" does. It opens a page in the
+  where a room has settings of its own; it waits as "Suggest settings" does. Where the integration says that this
+  user may not delete them (`can_reset_rooms`; the card never looks at the user) the row is dimmed as a disabled
+  row, with one sentence right under it that says why, and opens nothing. It opens a page in the
   same place as the suggestion, by the same block (`ui/room-page.tsx`).
   - What cannot be undone for several things at once asks so: a warning that names them all, a
     switch that wakes the red button, and Cancel, which has the focus. The switch is off each time

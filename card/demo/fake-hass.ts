@@ -111,6 +111,7 @@ export const SCENARIOS = {
   'dock-settings': 'Settings of the dock',
   'room-settings': 'Settings of the rooms and of the zones',
   'room-settings-unread': 'Settings of the rooms that were not read',
+  'room-settings-admins': 'Settings of the rooms that only administrators may all delete',
   'room-advice-basic': 'Settings suggested for the rooms without past cleans',
   'device-settings': 'Settings of the vacuum and its dock, all groups',
   'settings-clean': 'Settings while a clean is unfinished',
@@ -1033,7 +1034,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   let dockTask: DockTask | null = scenario === 'dock-task' ? 'clean_tray' : null;
   const recorded = isRecorded(scenario) ? loadScenario(scenario, new Date(now)) : null;
   /** A vacuum in Customize that starts rooms and zones with settings of their own, which no recording has. */
-  const customStart = ['room-settings', 'room-settings-unread', 'room-advice-basic'].includes(scenario);
+  const customStart = ['room-settings', 'room-settings-unread', 'room-settings-admins', 'room-advice-basic'].includes(scenario);
   /**
    * What a choice of a setting changed: the mode and the values held, over the
    * settings the scenario starts with. Undefined until the first choice.
@@ -1217,6 +1218,10 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
       });
       roomWrites += 1;
       return { code: 'ok', room_settings: roomSettings() };
+    }
+    if (scenario === 'room-settings-admins' && message.action === 'reset_room_settings') {
+      report(`refused ${CONTROL} reset_room_settings`);
+      return { code: 'refused', reason: 'admins_only' };
     }
     if (message.action === 'reset_room_settings') {
       // As the integration: only on the settings that were shown, and not in Customize.
@@ -1497,6 +1502,9 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           payload = { ...live, battery: live.battery === null ? null : live.battery - returns, ...withSettings(), ...withDeviceSettings(live), ...withSchedules(live) };
           if (customStart) {
             payload = { ...(payload as LivePayload), control_features: { ...live.control_features!, custom_start: true } };
+          }
+          if (scenario === 'room-settings-admins') {
+            payload = { ...(payload as LivePayload), can_reset_rooms: false };
           }
           if (scenario === 'photos-admins') {
             payload = { ...(payload as LivePayload), can_delete_photos: false };

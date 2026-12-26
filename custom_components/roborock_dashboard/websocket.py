@@ -766,6 +766,15 @@ def locked_groups(
     )
 
 
+def may_reset_rooms(connection: websocket_api.ActiveConnection) -> bool:
+    """Whether the user of the connection may delete the settings of all rooms.
+
+    Administrators only, whatever the options say: what others set for the whole home
+    would go. Changing the settings of rooms is for everybody.
+    """
+    return connection.user.is_admin
+
+
 def notes_payload(notes: StatusNotes) -> dict[str, Any]:
     """Return what Now says besides the state and the warnings, as plain JSON."""
     return {
@@ -778,16 +787,22 @@ def notes_payload(notes: StatusNotes) -> dict[str, Any]:
 
 
 def live_payload(
-    live: LiveClean, photos_tab: bool, *, locked: Collection[str]
+    live: LiveClean,
+    photos_tab: bool,
+    *,
+    locked: Collection[str],
+    can_reset_rooms: bool = False,
 ) -> dict[str, Any]:
     """Return the live clean as plain JSON: no device ids, no raw device dicts.
 
     ``photos_tab`` is ``has_photos_tab`` of the vacuum, ``locked`` the
-    ``locked_groups`` of the connection it goes to.
+    ``locked_groups`` and ``can_reset_rooms`` the ``may_reset_rooms`` of the
+    connection it goes to.
     """
     return {
         "has_photos_tab": photos_tab,
         "can_delete_photos": CAMERA_GROUP not in locked,
+        "can_reset_rooms": can_reset_rooms,
         "supports_live": live.supports_live,
         "active": live.active,
         "state": live.state,
@@ -876,6 +891,7 @@ async def ws_live(
                 manager.live,
                 has_photos_tab(manager),
                 locked=locked_groups(manager, connection),
+                can_reset_rooms=may_reset_rooms(connection),
             ),
         )
 
@@ -992,6 +1008,7 @@ async def ws_subscribe_live(
             manager.live,
             has_photos_tab(manager),
             locked=locked_groups(manager, connection),
+            can_reset_rooms=may_reset_rooms(connection),
         ),
     )
 
@@ -1467,10 +1484,11 @@ async def ws_control(
     request is an error (Home Assistant's ``invalid_format``). A control that goes by
     the settings of each room is answered with them, as ``ws_room_settings`` does, when
     they are known after it, and a save of a schedule with what it read last of it
-    (``schedule``). A setting or a schedule that the user may not change is refused
-    here, before the control: no wait, no read, nothing sent. Whether one that starts no
-    clean may be turned on shows only when it is read, so its row gets the right with
-    the request.
+    (``schedule``). A setting or a schedule that the user may not change, or the
+    deletion of the settings of all rooms that the user may not do, is refused here,
+    before the control: no wait, no read, nothing sent. Whether a schedule that starts
+    no clean may be turned on shows only when it is read, so its row gets the right
+    with the request.
     """
     manager = _find_manager(hass, msg["entity_id"])
     if manager is None:
@@ -1481,7 +1499,9 @@ async def ws_control(
     of_schedule = msg["action"] in SCHEDULE_ACTIONS
     # Of the other actions only that of a setting has a group.
     group = ROBOT_GROUP if of_schedule else msg.get("group")
-    if group in locked:
+    if group in locked or (
+        msg["action"] == "reset_room_settings" and not may_reset_rooms(connection)
+    ):
         _LOGGER.debug(
             "Control %s of %s: refused (%s)",
             msg["action"],

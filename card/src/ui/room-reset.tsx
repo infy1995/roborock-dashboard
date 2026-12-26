@@ -37,7 +37,7 @@ type ResetControls = Pick<
 
 /**
  * The page (null while it is closed), and what opens it: only where Room settings are
- * (`allowed`) and a room has settings of its own; while the deletion is on its way it
+ * (`allowed`) and a room has settings of its own, and only for a user who may (`may`); while the deletion is on its way it
  * stays, as its first step takes Room settings away. It closes as that is over, however
  * it ended. The switch is on only for the settings it was turned on for: others, and
  * another opening, find it off. While the deletion is on its way the page shows what it
@@ -48,12 +48,13 @@ export function useRoomReset(
   allowed: boolean,
   controls: ResetControls,
   names: Pick<RoomsShown, 'names' | 'language'>,
+  may: boolean,
 ): { page: RoomReset | null; offered: boolean; open(): void } {
   const [state, setState] = useState<{ agreed: string | null; confirmed?: readonly RoomRow[] } | null>(null);
   const { version, rooms } = table;
   const sending = controls.resettingRooms;
   const offered = allowed && version !== null && rooms.some(({ own }) => own);
-  const shown = offered || sending ? state : null;
+  const shown = (offered && may) || sending ? state : null;
   const wasSending = useRef(sending);
   const confirmed = sending ? shown?.confirmed : undefined;
   // For `left`, which the page of an earlier render calls.
@@ -64,7 +65,7 @@ export function useRoomReset(
     wasSending.current = sending;
     // It does not come back by itself either.
     if (state && (over || !shown)) {
-      console.debug('roborock-dashboard-card: room reset: closed; %s', over ? 'it is over' : 'no settings of the rooms here');
+      console.debug('roborock-dashboard-card: room reset: closed; %s', over ? 'it is over' : may ? 'no settings of the rooms here' : 'the user may not delete them');
       setState(null);
     }
   });

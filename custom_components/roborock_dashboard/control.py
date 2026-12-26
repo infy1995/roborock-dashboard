@@ -287,7 +287,8 @@ class ControlContext:
     (``VacuumManager.known_codes``; ``None``: core's status alone), ``maybe``
     the same with what the robot may have instead, after a command without an
     answer (``None``: nothing is unsure),
-    ``map_flag`` the current map (``None``
+    ``smart_plan`` whether the robot is in SmartPlan, or may be
+    (``VacuumManager.may_be_in_smart_plan``), ``map_flag`` the current map (``None``
     without one), ``sequence`` the robot's cleaning sequence (``seq_type``) if
     it was read a moment ago, else ``None``, and ``answer`` our own
     ``get_status`` of a moment ago, while no control sent anything since and
@@ -326,6 +327,7 @@ class ControlContext:
     dock_watched: bool = False
     known: ShownCodes | None = None
     maybe: ShownCodes | None = None
+    smart_plan: bool = False
     consumables: Mapping[str, int | None] = field(default_factory=dict)
     place: int | None = None
     device_facts: DeviceFacts | None = None
@@ -1158,12 +1160,18 @@ def _check_room_table(context: ControlContext, data: Mapping[str, object]) -> Ma
 def _check_room_settings(context: ControlContext, data: Mapping[str, object]) -> None:
     """What refuses a change of the settings of rooms without asking the robot.
 
-    Also ``not_offered`` for rooms that are not on the map, each once. The values are
-    judged with the table read.
+    Also ``not_offered`` for rooms that are not on the map, each once, and
+    ``not_custom`` unless the robot is surely in custom mode, the one where the user
+    sees them, and by nothing known in SmartPlan, whose table is not the user's. The
+    values are judged with the table read.
     """
     rooms = _check_room_table(context, data)
     ids = [room["id"] for room in cast(list[dict[str, object]], data["rooms"])]
     _segments_of_request(rooms, {"segments": ids}, least=1, most=MAX_ROOM_ID)
+    if not _is_surely_custom(context):
+        raise ControlRefused("not_custom", "not surely in custom mode")
+    if context.smart_plan:
+        raise ControlRefused("not_custom", "maybe in SmartPlan")
 
 
 def _table_of_request(context: ControlContext, data: Mapping[str, object]) -> RoomTable:
@@ -1189,8 +1197,8 @@ def _build_room_settings(
     (``settings_changed``): an answer that is empty or short for a moment, or of
     another floor, would else delete the settings of the other rooms. Those go back
     as read. ``not_offered`` for a value the mode does not offer and the room does not
-    have, ``too_many`` for more rooms than the robot keeps. The mode the robot is in
-    does not matter and stays.
+    have, ``too_many`` for more rooms than the robot keeps. The mode is judged again
+    here (``not_custom``), as it may have changed during the read, and stays.
     """
     _check_room_settings(context, data)
     table = _table_of_request(context, data)
@@ -1226,11 +1234,14 @@ def _check_reset_rooms(context: ControlContext, data: Mapping[str, object]) -> N
 
     Also ``not_offered`` while the robot is in custom mode, or may be: it would clean
     by settings that are gone. The user leaves that mode first, by a control of its
-    own that core's status may not show yet, so what it set counts.
+    own that core's status may not show yet, so what it set counts. In SmartPlan, or
+    maybe, the table read is not the user's, so nobody could tell what is deleted.
     """
     _check_room_table(context, data)
     if _is_custom(context):
         raise ControlRefused("not_offered", "in custom mode")
+    if context.smart_plan:
+        raise ControlRefused("not_offered", "maybe in SmartPlan")
 
 
 def _build_reset_rooms(
@@ -2521,6 +2532,7 @@ def _context(
         dock_watched=manager.dock_watched(),
         known=manager.known_codes(),
         maybe=manager.known_codes(unsure=True),
+        smart_plan=manager.may_be_in_smart_plan(),
         consumables=_consumables(manager),
         place=manager.live.room_id,
         device_facts=facts,

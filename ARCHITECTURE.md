@@ -24,7 +24,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), the no-go zones, no-mop zones and walls of the map (`map_limits`), what the card's buttons and warnings need of core's status (`clean_open`, core's open clean, which `active` may run ahead of; `returning`; `unknown_errors`; `dock_tray`, whether the dock has a cleaning tray, from the library's dock features on `source.py`'s `dock_has_tray`; `back_type`, why the robot goes to its dock; `control_features`, which actions the robot has), the rows of the settings of the vacuum and the dock (`DeviceRow`, which the manager fills), the job the dock does (`dock_task`) and those it can be told to do (`DockAction`, both from the manager), the schedules of the vacuum with the clean it starts next (`ScheduleView`, from `schedules.py`), and which timeline events are new. |
 | `notes.py` | `StatusNotes`, what Now says that is no fault (when a paused clean may end, the hours of do not disturb, what the robot reports of its map, the wait for off-peak hours), and `status_notes`, which works it out from core's status trait and what `source.py` tells of core's timers; pure, a fact that is not known gives none. |
 | `schedules.py` | `ScheduleBook`, the schedules of one vacuum as last read, in memory only: whether a client's request may have them read (`may_ask`), what a series of reads brought (`begin`, `expect`, `add`, then `read`, `in_app` or `failed`), what a control read of one meanwhile (`note`, `gone`), when they are in doubt (`observe`, `doubt`), the ids of the patrols (`patrols`), and what the card shows of them with the next clean (`view`) or of one (`entry`). No request, no Home Assistant import |
-| `map_bound.py` | `MapBound`, a value of the robot kept in memory for one map and the version of its rooms (the cleaning order, the settings of each room): what answers a client without a request within `MAP_READ_FRESH_SECONDS`, the one read that keeps or drops an answer, and what a control stored. No Home Assistant import |
+| `map_bound.py` | `MapBound`, a value of the robot kept in memory for one map and the version of its rooms (the cleaning order, the settings of each room): what answers a client without a request within `MAP_READ_FRESH_SECONDS`, the one read that keeps or drops an answer, what a control stored, and a reason not to trust the robot's answer now (`withheld`), with which nothing is asked, kept or given. No Home Assistant import |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, the switch "Keep maps of past cleans", on unless it is false, and who may change the settings of the vacuum (`change_device_settings`), everybody unless it is set to administrators, and those of the camera with deleting photos (`change_camera_settings`), administrators unless it is set to all; `may_change` takes the one of the group, and `async_user_may_change` asks it for the user of a call of an action: a call without a user (an automation, HomeKit) may, and a user that is not found may not. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`), and for the settings of each room the read of their table (`room_settings`), and for the settings of the vacuum and the dock what the two can do (`device_facts`), the values core has (`core_device_values`) and our own reads of the others (`async_read_device`) and of the robot's status before a change (`async_robot_status`), and the reads of the schedules the robot keeps (`async_robot_init`, where it keeps them, `async_timezone`, `async_timer_ids`, `async_timer`), with `RobotRun`, what is read once per run of Home Assistant (the robot's region, and whether it was asked, and from the same answer whether the robot itself keeps its schedules, `schedules_on_robot`). |
 | `control.py` | The control command of the second path of the writes: the allowlist `RULES`, that is `COMMANDS` (the rows by action: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, `zones`, a clean of drawn zones, `reset_part`, a part's counter, `order`, the cleaning order of the rooms, `set_room_settings` and `reset_room_settings`, the settings of some rooms, or of all of them deleted, `custom_rooms` and `custom_zones`, a clean of rooms or zones with settings of their own, `whole_home`, a clean of the whole home, `clean_tray` and `drain_tank`, the jobs of the dock, `switch_schedule`, `delete_schedule` and `save_schedule`, a schedule that the vacuum keeps, and during a clean `skip`, `add_area` and `back_to_clean`) and `DEVICE_RULES` (a row for each setting of the vacuum and the dock, for the action `set_device_setting`), its rows (`CommandRule`, found by `rule_of`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
@@ -755,7 +755,7 @@ split is seen by the rule of the [statistics of the rooms](#statistics-of-the-ro
 In the mode custom the robot cleans each room with settings of its own. It keeps them as
 one table, an entry per room that has some, which it gives with
 `get_customize_clean_mode` and takes only whole with `set_customize_clean_mode`
-(compared with the app plugin, tried on the simulated vacuum only).
+(compared with the app plugin, tried on a robot, a Saros 10R).
 `parsing/room_settings.py` holds what an entry means and how a table is changed;
 `ControlFeatures.room_settings` says which robot has it.
 
@@ -769,6 +769,14 @@ request -> memory (10 s, this map and version of its rooms), else the control sl
         -> websocket: each room of the map, `own` false without an entry; the table's version
 ```
 
+In SmartPlan the robot answers this command with a plan of SmartPlan's own, not with the
+user's table. So `MapBound` gets `withheld` (`_smart_plan_reason`): while the robot is or may be in SmartPlan
+(`may_be_in_smart_plan`: any code of SmartPlan's in core's status with what our controls set, a held
+value and the unsure one alike), it asks nothing, drops an answer that came meanwhile and gives nothing from
+memory. `forget_withheld`, at each update of core's, forgets the table, so that the
+first read after SmartPlan goes to the robot at once. Clients, `room_advice` and the controls that need the
+table get `unavailable`.
+
 A failed read, a malformed answer and a table of other rooms have codes of their own and no
 rooms, so they never look like rooms without settings; an empty table is one.
 After a read that succeeded `_ask_location` queues the robot's region (`robot_location`, in the series
@@ -780,7 +788,8 @@ set as that read goes, whoever asked for it).
 some rooms:
 
 ```text
-request -> check: feature, robot waiting (as `order`), map and grid, rooms (no request)
+request -> check: feature, robot waiting (as `order`), map and grid, rooms, surely custom and
+                  not maybe SmartPlan (no request)
         -> before: the table, always asked (`async_read_room_table`)
         -> build: check again; same version, values, at most 16 rooms without feature 77
         -> forget the table, send all of it once from here (`changed_table`)
@@ -812,11 +821,17 @@ request -> check: feature, robot waiting (as `order`), map and grid, rooms (no r
   longer when the MQTT connection itself hangs;
 - `CommandRule.table` adds the settings known after the control to its answer, whatever its code, so a
   client whose version was old has the new one. Core is not asked for a refresh, as it
-  holds nothing of the table.
+  holds nothing of the table;
+- known limit: SmartPlan chosen in the app shows only with core's next poll. When the user's read and that of
+  the change both fall in that time, the versions agree and SmartPlan's plan of the other rooms is stored as
+  the user's. One more read of the status before each change would close it; it is left out.
 
 **Deleting them** (`reset_room_settings`) is the same way with a table of none, and differs in this:
 
-- the check also refuses in Customize (`_is_custom`: by any reading of the mode, `not_offered`). The card
+- it is for administrators only, whatever the options say (`may_reset_rooms` of `websocket.py`): `ws_control`
+  refuses anybody else with `admins_only` before `async_control`, and the live payload has `can_reset_rooms`;
+- the check refuses in Customize (`_is_custom`: by any reading of the mode, `not_offered`) and
+  while the robot is or may be in SmartPlan, instead of wanting custom mode. The card
   leaves that mode right before it, which core's status does not show yet, so the codes that our
   controls set count, never core's alone;
 - an empty table read before it is `ok` without a write, whatever version the user saw;
@@ -827,8 +842,8 @@ request -> check: feature, robot waiting (as `order`), map and grid, rooms (no r
 - `_async_run_reset_rooms` judges the read after it: `ok` only for an empty table. The robot's
   ok without that read is a `timeout`.
 
-**A start with them** (`custom_rooms`, and `custom_zones` for drawn zones; compared with
-the app plugin, tried on the simulated vacuum only):
+**A start with them** (`custom_rooms`, tried on a robot, a Saros 10R, and `custom_zones` for drawn zones,
+tried on the simulated vacuum only; compared with the app plugin):
 
 ```text
 rooms: request -> check: robot waiting (as `rooms`), `custom_start`, surely custom, map and

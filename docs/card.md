@@ -370,8 +370,8 @@ the sheet is open, as it does while the rows are on screen.
 
 In **Customize** the vacuum cleans each room with settings of its own. On a vacuum that has
 them, the card shows a row **Room settings** under Mode (on a phone in the sheet How to
-clean). They were tried on a simulated vacuum only, not on a real one yet: after your first
-change, compare the rooms in the Roborock app.
+clean). Changing them and cleaning rooms with them were tried on one real vacuum, a Saros 10R; the
+settings of zones on a simulated one only.
 
 ![Settings of each room, one room open, wide layout](images/card-room-settings-wide-light.png)
 
@@ -401,7 +401,8 @@ change, compare the rooms in the Roborock app.
   - A clean that begins, another mode, choosing Zones, another map or changed rooms on it close the suggestion without
     saving. If the settings were changed elsewhere meanwhile, the card says so and you save again.
 - **Delete the room settings…**, the last row of the list, deletes the settings of all rooms, which cannot be
-  undone; every signed-in user may do it, whatever the options on who can change settings say. A page names the rooms, and its red button works only once you turned on the switch
+  undone. Only administrators of Home Assistant can do it, whatever the options on who can change settings say; for
+  others the row is dimmed, with a line that says so. A page names the rooms, and its red button works only once you turned on the switch
   "I understand that this cannot be undone".
   - The vacuum first switches to **Vacuum**, then the settings are deleted. You can choose another mode afterwards.
     Schedules and routines that use Customize then clean these rooms with the defaults.

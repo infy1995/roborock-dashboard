@@ -742,3 +742,79 @@ async def test_the_source_tells_the_region_once_it_was_read() -> None:
     await source.async_read_device("robot_location")
 
     assert source.location() == "us"
+
+
+# SmartPlan, whose table is a plan of the robot and not the user's
+
+SMART_PLAN = {"fan_power": 110, "water_box_mode": 209, "mop_mode": 306}
+CUSTOM = {"fan_power": 106, "water_box_mode": 204, "mop_mode": 302}
+WHY = "the robot may be in SmartPlan"
+
+
+@pytest.mark.parametrize(
+    "values",
+    [SMART_PLAN, *({key: value} for key, value in SMART_PLAN.items())],
+    ids=["all", "suction", "water", "route"],
+)
+async def test_in_smart_plan_the_robot_is_not_asked(
+    robot: Setup, caplog: pytest.LogCaptureFixture, values: dict[str, int]
+) -> None:
+    await robot.poll(DOCKED | CUSTOM | values)
+    robot.robot.requests.clear()
+
+    assert await read(robot) == RoomSettingsAnswer("unavailable")
+
+    assert robot.robot.requests == []
+    assert LINE.format(f"not asked: {WHY}") in caplog.messages
+    # Nor in a control, whose read goes past the client's limits.
+    with pytest.raises(MapChangedError, match=WHY):
+        await robot.manager.async_read_room_table()
+    assert reads(robot) == 0
+
+
+@pytest.mark.parametrize("values", [DOCKED, DOCKED | CUSTOM], ids=["plain", "custom"])
+async def test_outside_smart_plan_the_table_is_the_user_s(
+    robot: Setup, values: dict[str, Any]
+) -> None:
+    await robot.poll(values)
+
+    assert await read(robot) == answer()
+
+
+async def test_smart_plan_that_comes_during_the_read_keeps_nothing(
+    robot: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    task = await held(robot, "room settings", read(robot))
+    await robot.poll(DOCKED | SMART_PLAN, seconds=0)
+    await robot.release()
+
+    assert await task == RoomSettingsAnswer("unavailable")
+    assert LINE.format(f"not kept: {WHY}") in caplog.messages
+    assert robot.manager.room_settings_answer().kept is None
+
+    # The next read asks at once, not only after the ten seconds.
+    await robot.poll(DOCKED, seconds=0)
+    assert await read(robot) == answer()
+    assert reads(robot) == 2
+
+
+async def test_smart_plan_makes_the_table_forgotten(
+    robot: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert await read(robot) == answer()
+
+    await robot.poll(DOCKED | SMART_PLAN, seconds=0)
+
+    assert robot.manager.room_settings_answer() == RoomSettingsAnswer("unavailable")
+    assert LINE.format(f"forgotten: {WHY}") in caplog.messages
+    await robot.poll(DOCKED, seconds=0)
+    robot.robot.table = ()
+    assert await read(robot) == answer(())
+
+
+async def test_smart_plan_that_only_our_own_answer_told_counts(robot: Setup) -> None:
+    """Our ``get_status`` may be newer than core's."""
+    robot.robot.status_values = SMART_PLAN
+    await robot.manager.async_read_clean_status()
+
+    assert robot.manager.may_be_in_smart_plan()

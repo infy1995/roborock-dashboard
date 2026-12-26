@@ -135,6 +135,7 @@ from .parsing.clean_modes import (
     CleanStatus,
     WaterModes,
     get_cleaning_settings,
+    has_smart_plan_code,
     has_vac_then_mop,
     is_unresolvable_water_level,
 )
@@ -595,7 +596,7 @@ class VacuumManager:
             f"Cleaning order of {short}", self._order_rooms
         )
         self._room_settings: MapBound[RoomTable] = MapBound(
-            f"Room settings of {short}", self._order_rooms
+            f"Room settings of {short}", self._order_rooms, self._smart_plan_reason
         )
         self._control_features_logged: ActionFeatures | None = None
         # The refresh of core's state a client asked for: when it was last asked
@@ -1315,6 +1316,21 @@ class VacuumManager:
             cleaning_values(self.coordinator.properties_api.status), unsure=unsure
         )
 
+    def may_be_in_smart_plan(self) -> bool:
+        """Whether the robot is in SmartPlan, or may be, by anything known of it.
+
+        One value that is SmartPlan's is enough, sure or not, also beside one of custom
+        mode. The robot then answers a plan of its own for the settings of each room.
+        """
+        known = [self.known_codes()[:3], self.known_codes(unsure=True)[:3]]
+        if (answer := self.clean_status) is not None:
+            known.append((answer.fan_power, answer.water_box_mode, answer.mop_mode))
+        return any(has_smart_plan_code(codes) for codes in known)
+
+    def _smart_plan_reason(self) -> str | None:
+        """Why the settings of each room are not the user's own now, if so."""
+        return "the robot may be in SmartPlan" if self.may_be_in_smart_plan() else None
+
     def note_unanswered(self, keys: Collection[str]) -> None:
         """A command that sets these got no answer: the robot may have done it.
 
@@ -1448,6 +1464,7 @@ class VacuumManager:
 
     def _refresh_cleaning(self) -> None:
         """Build the settings again; the card hears of a change only."""
+        self._room_settings.forget_withheld()
         cleaning = self._cleaning()
         if cleaning != self.live.cleaning:
             self.live = replace(self.live, cleaning=cleaning)
@@ -1649,6 +1666,8 @@ class VacuumManager:
                 reason = "last core update failed"
             elif self._order_rooms() is None:
                 reason = "no rooms of the current map"
+            elif (why := bound.withheld()) is not None:
+                reason = why
             else:
                 recent = bound.recent()
                 if not isinstance(recent, str):
@@ -1735,7 +1754,8 @@ class VacuumManager:
     async def async_read_room_settings(self) -> RoomSettingsAnswer:
         """Read the settings of each room for the card.
 
-        On a client's request, by the rules of ``_read_map_bound``.
+        On a client's request, by the rules of ``_read_map_bound``. Not while the robot
+        may be in SmartPlan (``may_be_in_smart_plan``).
         """
         answer = await self._read_map_bound(
             self._room_settings,
@@ -3370,7 +3390,7 @@ class VacuumManager:
         if grid is None or self.source.current_map_flag() != grid.map:
             reason = "no rooms of the current map"
         elif kept is None:
-            reason = "no settings read for its rooms"
+            reason = self._room_settings.withheld() or "no settings read for its rooms"
         elif is_clean_open(status) or is_cleaning(status):
             reason = "a clean is open"
         else:
@@ -3900,6 +3920,7 @@ class VacuumManager:
         data = read_attr(self.coordinator, "data")
         self._core_data, self._core_data_new = data, data is not self._core_data
         self._core_status_is_newest()
+        self._room_settings.forget_withheld()
         self._follow_device_values()
         self._follow_camera_status()
         # Here too, so that nothing that fails below hides the end of a wash.

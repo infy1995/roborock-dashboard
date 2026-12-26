@@ -1490,7 +1490,9 @@ async def test_the_example_of_the_live_payload_is_what_the_integration_sends(
     )
     await world.read()
 
-    sent = live_payload(world.manager.live, photos_tab=False, locked=())
+    sent = live_payload(
+        world.manager.live, photos_tab=False, locked=(), can_reset_rooms=True
+    )
 
     assert as_json(sent) == as_json(example)
     entries = example["schedules"]["entries"]

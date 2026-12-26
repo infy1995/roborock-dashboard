@@ -212,6 +212,10 @@ def timeline_page(begin: Any, events: list[dict[str, Any]], offset: int) -> Any:
     }
 
 
+# The suction, the water and the route of SmartPlan; one of them is enough.
+SMART_PLAN = (110, 209, 306)
+
+
 class SimulatedVacuum(V1VacuumSimulator):
     """A V1 vacuum that answers what core and the integration ask."""
 
@@ -724,7 +728,7 @@ class SimulatedVacuum(V1VacuumSimulator):
             "set_clean_motor_mode": self._set_motor_mode,
             # The settings of each room: a write replaces the whole table.
             "set_customize_clean_mode": self._set_room_table,
-            "get_customize_clean_mode": lambda params: list(self.room_table),
+            "get_customize_clean_mode": lambda params: self._room_table_now(),
         }
 
     def _keep(self, name: str) -> Handler:
@@ -1043,6 +1047,31 @@ class SimulatedVacuum(V1VacuumSimulator):
             raise RobotError(PARAM_ERROR)
         self.room_table = [dict(entry) for entry in params]
         return ["ok"]
+
+    def _room_table_now(self) -> list[dict[str, Any]]:
+        """The table as the robot tells it now: in SmartPlan a plan of its own.
+
+        Of every room, and never the user's, which a write goes to in any mode.
+        """
+        status = self.status
+        now = (status.fan_power, status.water_box_mode, status.mop_mode)
+        if not any(code == smart for code, smart in zip(now, SMART_PLAN, strict=True)):
+            return list(self.room_table)
+        return [
+            {
+                "segment": room.segment_id,
+                "fan_power": 104,
+                "water_box_mode": 203,
+                "mop_mode": 301,
+                "repeat": 1,
+            }
+            for room in self.rooms
+        ]
+
+    def enter_smart_plan(self) -> None:
+        """Put the robot in SmartPlan, by the codes it then reports."""
+        status = self.status
+        status.fan_power, status.water_box_mode, status.mop_mode = SMART_PLAN
 
     def enter_customize(self) -> None:
         """Put the robot in the mode Customize, by the codes it then reports."""

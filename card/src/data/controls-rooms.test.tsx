@@ -55,6 +55,8 @@ interface Props {
   grid?: RoomGrid | null;
   /** The rooms chosen for Clean; none is the whole home. */
   chosen?: number[];
+  /** Whether the user may delete the settings of all rooms. */
+  mayReset?: boolean;
   /** The card's read of the cleaning settings in flight. */
   reading?: Promise<unknown>;
 }
@@ -69,11 +71,12 @@ let clock: number;
 const mapChanged = vi.fn();
 const roomsSent = vi.fn();
 
-function Probe({ state = 'docked', live = FREE, epoch = 0, entityId = VACUUM, cleaning = CUSTOM, grid = GRID, chosen, reading }: Props) {
+function Probe({ state = 'docked', live = FREE, epoch = 0, entityId = VACUUM, cleaning = CUSTOM, grid = GRID, chosen, mayReset, reading }: Props) {
   rooms = useRoomSettings(hass, entityId, { wanted: true, supported: true, grid, epoch });
   latest = useControls(hass, entityId, state, live, t, epoch, [], {
     cleaning,
     rooms,
+    mayReset,
     device: { dock: { rows: [TRAY], actions: [] } },
     target: () =>
       choiceTarget(
@@ -833,6 +836,11 @@ describe('useControls: the settings of all rooms deleted', () => {
     expect(sent()).toEqual([]);
   });
 
+  it('sends nothing for a user who may not, not even the change of the mode', async () => {
+    await begin({ mayReset: false });
+    expect([sent(), latest.notices, latest.resettingRooms]).toEqual([[], [], false]);
+  });
+
   it('sends nothing before they were read, beside another control, or a second time', async () => {
     await show({ cleaning: MODES });
     await act(() => latest.resetRooms(OK.version!));
@@ -855,6 +863,8 @@ describe('roomSettingsNotice', () => {
   it.each([
     [{ code: 'refused', reason: 'settings_changed' }, TEXT.changed,
       'Ustawienia pokoi zmieniły się w międzyczasie. Sprawdź je i ustaw ponownie.', 'refused settings_changed'],
+    [commands.answers.control.room_settings.not_custom as ControlAnswer, "The mode changed meanwhile, so the room settings weren't changed.",
+      'Tryb zmienił się w międzyczasie, więc ustawienia pokoi zostały bez zmian.', 'refused not_custom'],
     [{ code: 'timeout' }, TEXT.unconfirmed, UNCONFIRMED_PL, 'timeout'],
     [{ code: 'rejected', error: 'connection_lost' }, TEXT.unconfirmed, UNCONFIRMED_PL, 'rejected connection_lost'],
     [{ code: 'failed' }, TEXT.failed, 'Robot nie przyjął ustawień pokoi. Spróbuj za chwilę.', 'failed'],

@@ -222,3 +222,50 @@ async def test_a_forgotten_value_is_asked_again_at_once(value: Value) -> None:
 
     assert value.bound.known() is None
     assert value.bound.recent() is None
+
+
+async def test_a_withheld_value_is_neither_told_nor_asked_for(
+    value: Value, caplog: pytest.LogCaptureFixture
+) -> None:
+    await value.ask()
+    why: str | None = "another mode"
+    value.bound.withheld = lambda: why
+
+    assert value.bound.known() is None
+    assert value.bound.recent() == "busy"
+    # It is only out of sight, until it is forgotten.
+    why = None
+    assert value.bound.known() == READ
+    value.bound.forget_withheld()
+    assert value.bound.known() == READ
+    why = "another mode"
+    value.bound.forget_withheld()
+    value.bound.forget_withheld()
+    assert caplog.messages == ["Thing of ...1234 forgotten: another mode"]
+    with pytest.raises(MapChangedError, match="another mode"):
+        await value.ask()
+    assert value.asked == 1
+    assert caplog.messages[1:] == ["Thing of ...1234 not asked: another mode"]
+    why = None
+    assert value.bound.recent() is None
+
+
+async def test_a_value_withheld_during_the_read_is_not_kept(
+    value: Value, caplog: pytest.LogCaptureFixture
+) -> None:
+    why: str | None = None
+    value.bound.withheld = lambda: why
+
+    def change() -> None:
+        nonlocal why
+        why = "another mode"
+
+    value.during = change
+    with pytest.raises(MapChangedError, match="another mode"):
+        await value.ask()
+    why = None
+
+    assert value.bound.known() is None
+    # Unlike a failed read, the next one asks at once.
+    assert value.bound.recent() is None
+    assert caplog.messages == ["Thing of ...1234 not kept: another mode"]

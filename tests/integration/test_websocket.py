@@ -52,6 +52,7 @@ from tests.timeline_helpers import BASE
 KEYS = {
     "has_photos_tab",
     "can_delete_photos",
+    "can_reset_rooms",
     "supports_live",
     "active",
     "state",
@@ -270,6 +271,7 @@ async def test_payload_of_an_empty_clean() -> None:
     assert live_payload(LiveClean(), photos_tab=False, locked=()) == {
         "has_photos_tab": False,
         "can_delete_photos": True,
+        "can_reset_rooms": False,
         "supports_live": False,
         "active": False,
         "state": None,
@@ -454,7 +456,9 @@ async def test_subscribe_sends_initial_and_updates(
     manager._notify(tuple(manager.live.timeline.events))
     update = await client.receive_json()
     assert update["id"] == first["id"]
-    assert update["event"] == live_payload(manager.live, photos_tab=False, locked=())
+    assert update["event"] == live_payload(
+        manager.live, photos_tab=False, locked=(), can_reset_rooms=True
+    )
     assert len(update["event"]["events"]) == 2
 
 
@@ -593,7 +597,9 @@ async def test_subscription_survives_a_manager_reload(
     # The new manager's current payload arrives at once.
     pushed = await client.receive_json()
     assert pushed["id"] == msg_id
-    assert pushed["event"] == live_payload(new.live, photos_tab=False, locked=())
+    assert pushed["event"] == live_payload(
+        new.live, photos_tab=False, locked=(), can_reset_rooms=True
+    )
 
     new.live.battery = 11
     new._notify(())

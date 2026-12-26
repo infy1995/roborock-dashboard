@@ -21,6 +21,7 @@ Compared with the app plugin. Nothing here sends or logs anything.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final, Literal, TypeVar, cast
@@ -76,6 +77,7 @@ __all__ = [
     "get_supported_settings",
     "get_water_mode_name",
     "get_water_modes",
+    "has_smart_plan_code",
     "has_vac_then_mop",
     "is_mode_customized",
     "is_smart_mode_set",
@@ -802,6 +804,15 @@ def _rules_mode(mode: AppMode | None) -> CleaningMode | None:
     if mode == VAC_THEN_MOP:
         return CleaningMode.VAC_AND_MOP
     return CleaningMode(mode)
+
+
+def has_smart_plan_code(codes: Iterable[int | None]) -> bool:
+    """Whether any code of the suction, the water and the route is SmartPlan's.
+
+    Also beside one of custom mode, which ``get_reported_special_mode`` tells first.
+    """
+    smart = (VacuumModes.SMART_MODE, WaterModes.SMART_MODE, CleanRoutes.SMART_MODE)
+    return any(code == mode.code for code, mode in zip(codes, smart, strict=True))
 
 
 def has_vac_then_mop(features: CleanModeFeatures) -> bool:

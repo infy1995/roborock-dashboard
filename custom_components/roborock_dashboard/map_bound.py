@@ -3,7 +3,8 @@
 The cleaning order of the rooms and the settings of each room name rooms by the
 numbers of the robot's current map. So what was read (or stored by a control) is
 kept with the map and the version of its rooms, in memory only, and never given
-for another. A read that failed is told as failed, never as an empty value.
+for another. A read that failed is told as failed, never as an empty value. A value
+the robot gives only in some modes is withheld in the others: neither read nor told.
 
 Pure Python, no Home Assistant; whoever reads holds the control slot. Nothing
 here logs a value.
@@ -44,13 +45,21 @@ class Kept[T]:
 class MapBound[T]:
     """One value of the robot, as last read or stored for the current map."""
 
-    def __init__(self, name: str, rooms: Callable[[], MapRooms | None]) -> None:
+    def __init__(
+        self,
+        name: str,
+        rooms: Callable[[], MapRooms | None],
+        withheld: Callable[[], str | None] = lambda: None,
+    ) -> None:
         """``name``: what it is and of which vacuum, for the log (a short id).
 
         ``rooms``: the rooms of core's current map, ``None`` without them.
+        ``withheld``: why what the robot answers now may be another value than this
+        one, ``None`` when it is this one.
         """
         self.name = name
         self._rooms = rooms
+        self.withheld = withheld
         self._kept: Kept[T] | None = None
         # When it was last read or stored (``time.monotonic()``), a read also when
         # it failed; ``None`` while a read is under way.
@@ -59,7 +68,7 @@ class MapBound[T]:
     def known(self) -> Kept[T] | None:
         """The value for the map and the version of now, whatever its age."""
         kept, rooms = self._kept, self._rooms()
-        if kept is None or rooms is None:
+        if kept is None or rooms is None or self.withheld() is not None:
             return None
         if (kept.map, kept.version) != (rooms.map, rooms.version):
             return None
@@ -86,10 +95,15 @@ class MapBound[T]:
         Without the limit of ``recent``, which is the caller's. ``fit`` makes the
         value of the answer for the rooms of the map, and raises ``MapChangedError``
         when nothing of it is on the map. Raises that error too when there are no
-        rooms or they changed meanwhile, and what the read raised. The value before
-        is forgotten in any case.
+        rooms or they changed meanwhile, or the value is withheld, before the read or
+        after it (then the next client's read asks at once), and what the read raised.
+        The value before is forgotten in any case.
         """
         self._kept = None
+        if (why := self.withheld()) is not None:
+            self.forget()
+            _LOGGER.debug("%s not asked: %s", self.name, why)
+            raise MapChangedError(why)
         rooms = self._rooms()
         if rooms is None:
             _LOGGER.debug("%s not asked: no rooms of the current map", self.name)
@@ -109,6 +123,9 @@ class MapBound[T]:
         try:
             if now is None or (now.map, now.version) != (rooms.map, rooms.version):
                 raise MapChangedError(_CHANGED)
+            if (why := self.withheld()) is not None:
+                self.forget()
+                raise MapChangedError(why)
             value = fit(answer, rooms)
         except MapChangedError as err:
             _LOGGER.debug("%s not kept: %s", self.name, err)
@@ -132,6 +149,12 @@ class MapBound[T]:
             return
         self._kept = Kept(map_flag, version, value)
         self._asked = time.monotonic()
+
+    def forget_withheld(self) -> None:
+        """Forget the value once it is withheld, so that it is read anew after it."""
+        if self._kept is not None and (why := self.withheld()) is not None:
+            self.forget()
+            _LOGGER.debug("%s forgotten: %s", self.name, why)
 
     def forget(self) -> None:
         """Know no value any more; a client's next read asks the robot."""

@@ -2,11 +2,13 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import commands from '../../../tests/fixtures/websocket/commands.json';
+import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import { createTranslator } from '../i18n';
 import { fakeHass, mount, pendingWS, settle, VACUUM } from '../testing/fake-hass';
 import type { RoomGrid } from './map-rooms';
 import {
   asCleaning,
+  mayResetRooms,
   ROOM_SETTINGS,
   useRoomSettings,
   unsetRooms,
@@ -468,5 +470,12 @@ describe('asCleaning', () => {
     ]);
     expect(choosable(cleaning, 'mode', 'mop')).toBe(true);
     expect(settingsSummary(cleaning, t)).toBe('–');
+  });
+});
+
+describe('whether the user may delete the settings of all rooms', () => {
+  it('goes by the integration, and an older one lets everybody', () => {
+    expect([mayResetRooms(liveIdle), mayResetRooms({})]).toEqual([true, true]);
+    expect([mayResetRooms(null), mayResetRooms({ can_reset_rooms: false })]).toEqual([true, false]);
   });
 });

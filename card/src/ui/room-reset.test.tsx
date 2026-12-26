@@ -27,6 +27,8 @@ interface Props {
   form?: Form;
   language?: string;
   suggest?: SuggestionStart;
+  /** Whether the user may delete them. */
+  may?: boolean;
   /** Another tab is open. */
   away?: boolean;
 }
@@ -35,7 +37,7 @@ let root: HTMLElement;
 let resetRooms: ReturnType<typeof vi.fn>;
 
 /** The Clean section with Room settings, wired as the shell does it. */
-function Probe({ rooms = owned(1, 3), version = 'a', allowed = true, controls: more, form = 'wide', language = 'en', suggest, away }: Props) {
+function Probe({ rooms = owned(1, 3), version = 'a', allowed = true, controls: more, form = 'wide', language = 'en', suggest, may = true, away }: Props) {
   const controls = {
     buttons: controlState('docked', { state: null, active: false }),
     station: [], pending: new Set(), busy: false, blocked: false, note: null, notices: [], choiceDisabled: false,
@@ -44,10 +46,10 @@ function Probe({ rooms = owned(1, 3), version = 'a', allowed = true, controls: m
     dockActions: [], cleanActions: [], routines: 'hidden', resetRooms, resettingRooms: false,
     ...more,
   } as unknown as Controls;
-  const reset = useRoomReset({ version, rooms }, allowed, controls, { names: NAMES, language });
+  const reset = useRoomReset({ version, rooms }, allowed, controls, { names: NAMES, language }, may);
   const table = {
     status: 'ready' as const, rooms, modes, read: vi.fn(), map: 0, names: NAMES, language, starts: false, suggest,
-    reset: reset.offered ? { open: reset.open } : undefined,
+    reset: reset.offered ? { open: reset.open, denied: !may } : undefined,
   };
   return away ? null : (
     <ControlsSection
@@ -110,6 +112,42 @@ describe('the row that opens it', () => {
   ])('waits while %s', async (_, props) => {
     await open(props);
     expect([waits(row()!), page()]).toEqual([true, null]);
+  });
+});
+
+describe('for a user who may not delete them', () => {
+  const WHY = 'Only a Home Assistant administrator can delete the settings of all rooms.';
+  const why = () => place().querySelector('.room-reset-start + .control-note');
+
+  it.each<Form>(['wide', 'narrow'])('the row is dimmed with its reason and opens nothing (%s)', async (form) => {
+    await open({ may: false, form });
+    expect([waits(row()!), row()!.classList.contains('dim'), page()]).toEqual([true, true, null]);
+    expect([why()!.textContent, row()!.getAttribute('aria-describedby')]).toEqual([WHY, why()!.id]);
+    // The settings of one room stay for everybody.
+    const [first] = place().querySelectorAll<HTMLElement>('.room-rows .setting-row');
+    expect(first.classList.contains('dim')).toBe(false);
+  });
+
+  it('gives no reason to one who may', async () => {
+    await list();
+    expect([why(), row()!.getAttribute('aria-describedby')]).toEqual([null, null]);
+  });
+
+  it('closes the page as the right goes, but not while the deletion is on its way', async () => {
+    await open();
+    await tap(flip());
+    await again({ controls: { resettingRooms: true, choiceDisabled: true }, may: false });
+    expect(page()).not.toBeNull();
+    await again({ may: false });
+    expect(page()).toBeNull();
+    await again({});
+    await tap(row()!);
+    await again({ may: false });
+    expect(page()).toBeNull();
+    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: room reset: closed; %s', 'the user may not delete them');
+    // Nor does it come back with the right.
+    await again({});
+    expect(page()).toBeNull();
   });
 });
 

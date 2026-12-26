@@ -61,6 +61,8 @@ WRITE = "control set_customize_clean_mode"
 FEATURES = dataclasses.replace(
     ORDER_FEATURES, is_custom_clean_mode_count_supported=True
 )
+CUSTOM = DOCKED | {"fan_power": 106, "water_box_mode": 204, "mop_mode": 302}
+VACUUM = DOCKED | {"fan_power": 102, "water_box_mode": 200, "mop_mode": 300}
 # What the user chose for room 5: vacuum and mop, max, more water, two passes.
 CHOSEN: dict[str, object] = {
     "id": 5,
@@ -105,10 +107,11 @@ def takes(setup: Setup, change: Callable[[RoomTable], RoomTable] | None) -> None
 
 @pytest.fixture
 async def robot(docked: Setup) -> Setup:  # noqa: F811 - the fixture imported above
-    """A Saros 10R on its dock whose rooms 3 and 5 have settings."""
+    """A Saros 10R on its dock in custom mode, whose rooms 3 and 5 have settings."""
     docked.robot.control_features = FEATURES
     docked.robot.table = TABLE
     takes(docked, lambda table: table)
+    await docked.poll(CUSTOM)
     docked.robot.requests.clear()
     return docked
 
@@ -282,7 +285,7 @@ async def test_core_lost_during_the_read_sends_nothing(robot: Setup) -> None:
 def test_a_build_without_the_read_of_this_request_makes_nothing() -> None:
     context = ControlContext(
         FEATURES,
-        SimpleNamespace(**DOCKED),
+        SimpleNamespace(**CUSTOM),
         map_flag=0,
         rooms=ROOMS,
     )
@@ -672,8 +675,13 @@ async def test_a_refusal_before_the_read_tells_the_table_that_is_known(
 RESET = "reset_room_settings"
 RESET_DATA = {key: value for key, value in DATA.items() if key != "rooms"}
 RESET_LINE = "Control reset_room_settings of " + SHORT + ": {}"
-CUSTOM = DOCKED | {"fan_power": 106, "water_box_mode": 204, "mop_mode": 302}
-VACUUM = DOCKED | {"fan_power": 102, "water_box_mode": 200, "mop_mode": 300}
+
+
+@pytest.fixture
+async def vacuuming(robot: Setup) -> None:
+    """The user left custom mode, as a reset needs."""
+    await robot.poll(VACUUM)
+    robot.robot.requests.clear()
 
 
 async def reset(setup: Setup, **changes: object) -> ControlResult:
@@ -692,6 +700,7 @@ def test_the_row_of_the_reset_sends_only_the_table() -> None:
     assert (row.cleaning, row.once, row.waits, row.table) == (False, True, False, True)
 
 
+@pytest.mark.usefixtures("vacuuming")
 async def test_a_reset_reads_first_and_sends_a_table_of_none(
     robot: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -720,6 +729,7 @@ async def test_a_reset_reads_first_and_sends_a_table_of_none(
     [TABLE[:2], (*TABLE, entry(6)), (entry(3), *TABLE[1:])],
     ids=["shorter", "longer", "a field changed"],
 )
+@pytest.mark.usefixtures("vacuuming")
 async def test_a_reset_of_another_table_than_the_user_saw_sends_nothing(
     robot: Setup, caplog: pytest.LogCaptureFixture, table: RoomTable
 ) -> None:
@@ -733,6 +743,7 @@ async def test_a_reset_of_another_table_than_the_user_saw_sends_nothing(
     assert RESET_LINE.format(line) in caplog.messages
 
 
+@pytest.mark.usefixtures("vacuuming")
 async def test_a_reset_of_none_is_done_already(
     robot: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -744,6 +755,7 @@ async def test_a_reset_of_none_is_done_already(
     assert RESET_LINE.format("ok (already so, nothing sent)") in caplog.messages
 
 
+@pytest.mark.usefixtures("vacuuming")
 async def test_a_reset_without_the_read_before_it_sends_nothing(robot: Setup) -> None:
     robot.robot.errors[READ] = [RobotTimeout("timed out")]
 
@@ -774,6 +786,7 @@ def test_a_reset_built_without_the_read_of_this_request_makes_nothing() -> None:
         (None, TABLE[:1], "timeout", "read back with settings"),
     ],
 )
+@pytest.mark.usefixtures("vacuuming")
 async def test_only_an_empty_table_after_it_makes_a_reset_ok(  # noqa: PLR0913, PLR0917 - fixtures and parameters
     robot: Setup,
     caplog: pytest.LogCaptureFixture,
@@ -797,6 +810,7 @@ async def test_only_an_empty_table_after_it_makes_a_reset_ok(  # noqa: PLR0913, 
     ("error", "code"),
     [(None, "timeout"), (SILENCE, "timeout"), (REFUSAL, "failed")],
 )
+@pytest.mark.usefixtures("vacuuming")
 async def test_a_reset_that_was_not_read_back_is_never_ok(
     robot: Setup, caplog: pytest.LogCaptureFixture, error: Exception | None, code: str
 ) -> None:
@@ -813,6 +827,7 @@ async def test_a_reset_that_was_not_read_back_is_never_ok(
     assert robot.robot.requests.count(READ) == 3
 
 
+@pytest.mark.usefixtures("vacuuming")
 async def test_an_empty_table_of_another_map_does_not_make_a_reset_ok(
     robot: Setup,
 ) -> None:
@@ -834,6 +849,7 @@ async def test_an_empty_table_of_another_map_does_not_make_a_reset_ok(
     ],
     ids=["cleaning", "paused", "an open clean"],
 )
+@pytest.mark.usefixtures("vacuuming")
 async def test_a_clean_holds_back_a_reset(robot: Setup, values: dict[str, Any]) -> None:
     await robot.poll(DOCKED | values)
     robot.robot.requests.clear()
@@ -843,6 +859,7 @@ async def test_a_clean_holds_back_a_reset(robot: Setup, values: dict[str, Any]) 
     assert robot.robot.sent == []
 
 
+@pytest.mark.usefixtures("vacuuming")
 async def test_a_start_being_watched_holds_back_a_reset(robot: Setup) -> None:
     robot.manager.note_start()
 
@@ -850,6 +867,7 @@ async def test_a_start_being_watched_holds_back_a_reset(robot: Setup) -> None:
     assert robot.robot.requests == []
 
 
+@pytest.mark.usefixtures("vacuuming")
 async def test_a_clean_that_starts_during_the_read_holds_back_a_reset(
     robot: Setup,
 ) -> None:
@@ -866,6 +884,7 @@ async def test_a_clean_that_starts_during_the_read_holds_back_a_reset(
     [{"map": 1}, {"map_rooms_version": "fedcba9876543210"}],
     ids=["another map", "another version"],
 )
+@pytest.mark.usefixtures("vacuuming")
 async def test_a_reset_of_other_rooms_sends_nothing(
     robot: Setup, changes: dict[str, object]
 ) -> None:
@@ -873,6 +892,7 @@ async def test_a_reset_of_other_rooms_sends_nothing(
     assert robot.robot.requests == []
 
 
+@pytest.mark.usefixtures("vacuuming")
 async def test_a_robot_without_settings_of_rooms_has_no_reset(robot: Setup) -> None:
     robot.robot.control_features = dataclasses.replace(
         FEATURES,
@@ -895,6 +915,7 @@ async def test_another_control_makes_a_reset_busy_at_once(robot: Setup) -> None:
     assert len(robot.robot.sent) == 1
 
 
+@pytest.mark.usefixtures("vacuuming")
 async def test_a_stop_after_the_send_of_a_reset_is_a_timeout(robot: Setup) -> None:
     asked = await held(robot, "control", RESET_DATA, RESET)
     await robot.manager.async_stop()
@@ -951,3 +972,133 @@ async def test_an_unsure_mode_holds_back_a_reset(
 
     assert await reset(robot) == result("refused", "not_offered")
     assert robot.robot.sent == sent
+
+
+# The mode the robot is in: its table is the user's in custom mode only
+
+SMART = DOCKED | {"fan_power": 110, "water_box_mode": 209, "mop_mode": 306}
+# One value of SmartPlan is enough, also beside one of custom mode.
+MIXED = [
+    CUSTOM | {"water_box_mode": 209},
+    CUSTOM | {"fan_power": 110},
+    CUSTOM | {"mop_mode": 306},
+]
+IN_SMART_PLAN = [SMART, *MIXED]
+SMART_IDS = ["all", "water", "suction", "route"]
+
+
+@pytest.mark.parametrize(
+    ("shown", "detail"),
+    [
+        (VACUUM, "not surely in custom mode"),
+        *((shown, "maybe in SmartPlan") for shown in MIXED),
+        (SMART, "not surely in custom mode"),
+    ],
+    ids=["vacuum", *SMART_IDS[1:], "all"],
+)
+async def test_outside_customize_no_settings_are_written(
+    robot: Setup,
+    caplog: pytest.LogCaptureFixture,
+    shown: dict[str, Any],
+    detail: str,
+) -> None:
+    await robot.poll(shown)
+    robot.robot.requests.clear()
+
+    told = await send(robot)
+
+    assert (told.code, told.reason) == ("refused", "not_custom")
+    assert robot.robot.requests == []
+    assert LINE.format(f"refused (not_custom: {detail})") in caplog.messages
+
+
+@pytest.mark.usefixtures("no_spacing", "vacuuming")
+async def test_customize_that_we_set_counts_before_core_shows_it(robot: Setup) -> None:
+    assert await set_mode(robot, "custom") == ControlResult("ok")
+    assert robot.core.properties_api.status.fan_power == 102
+
+    assert (await send(robot)).code == "ok"
+    assert robot.robot.sent[-1][0] == "set_customize_clean_mode"
+
+
+@pytest.mark.usefixtures("no_spacing")
+@pytest.mark.parametrize("shown", [CUSTOM, VACUUM], ids=["custom", "vacuum"])
+async def test_an_unsure_customize_holds_back_the_settings(
+    robot: Setup, shown: dict[str, Any]
+) -> None:
+    """The robot did not say whether it is in Customize, whatever core shows."""
+    await robot.poll(shown)
+    if shown is CUSTOM:
+        assert await set_mode(robot, "vacuum") == ControlResult("ok")
+    robot.robot.errors["control"] = [SILENCE]
+    assert await set_mode(robot, "custom") == ControlResult("timeout")
+    sent = list(robot.robot.sent)
+
+    told = await send(robot)
+
+    assert (told.code, told.reason) == ("refused", "not_custom")
+    assert robot.robot.sent == sent
+
+
+async def test_customize_left_during_the_read_writes_nothing(robot: Setup) -> None:
+    asked = await held(robot, READ)
+    await robot.poll(VACUUM, seconds=0)
+    await robot.release()
+
+    assert await asked == result("refused", "not_custom", TABLE)
+    assert robot.robot.sent == []
+
+
+@pytest.mark.parametrize(
+    ("action", "data", "before"),
+    [("set_room_settings", DATA, CUSTOM), (RESET, RESET_DATA, VACUUM)],
+    ids=["set", "reset"],
+)
+async def test_smart_plan_that_comes_during_the_read_writes_nothing(
+    robot: Setup, action: str, data: dict[str, object], before: dict[str, Any]
+) -> None:
+    await robot.poll(before)
+    asked = await held(robot, READ, data, action)
+    await robot.poll(SMART, seconds=0)
+    await robot.release()
+
+    # The table that came may be SmartPlan's: neither used nor told.
+    assert await asked == result("unavailable")
+    assert robot.robot.sent == []
+
+
+@pytest.mark.parametrize("shown", IN_SMART_PLAN, ids=SMART_IDS)
+async def test_in_smart_plan_nothing_is_reset(
+    robot: Setup, shown: dict[str, Any]
+) -> None:
+    await robot.poll(shown)
+    robot.robot.requests.clear()
+
+    assert await reset(robot) == result("refused", "not_offered")
+    assert robot.robot.requests == []
+
+
+@pytest.mark.usefixtures("no_spacing", "vacuuming")
+async def test_a_smart_plan_that_may_have_been_left_holds_back_a_reset(
+    robot: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert await set_mode(robot, "smart_mode") == ControlResult("ok")
+    robot.robot.errors["control"] = [SILENCE]
+    assert await set_mode(robot, "vacuum") == ControlResult("timeout")
+    sent = list(robot.robot.sent)
+
+    assert await reset(robot) == result("refused", "not_offered")
+
+    assert robot.robot.sent == sent
+    line = "refused (not_offered: maybe in SmartPlan)"
+    assert RESET_LINE.format(line) in caplog.messages
+
+
+async def test_a_table_read_back_in_smart_plan_is_not_told(robot: Setup) -> None:
+    """The robot answered the write; the read after it may be SmartPlan's table."""
+    asked = await held(robot, "control")
+    await robot.poll(SMART, seconds=0)
+    await robot.release()
+
+    assert await asked == result("ok")
+    assert robot.robot.requests == [READ, WRITE]

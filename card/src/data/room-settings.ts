@@ -9,7 +9,7 @@ import type { Hass } from './hass';
 import { requestOfMap, useMapRead, type MapOf, type ReadStatus } from './map-read';
 import type { RoomGrid } from './map-rooms';
 import { notSentText, type ShownCleaning } from './settings';
-import type { RoomModeSettings, RoomRow, RoomSettingsAnswer, RoomValues } from './types';
+import type { LivePayload, RoomModeSettings, RoomRow, RoomSettingsAnswer, RoomValues } from './types';
 
 export const ROOM_SETTINGS = 'roborock_dashboard/room_settings';
 
@@ -269,6 +269,9 @@ export function roomText(values: RoomValues, modes: readonly RoomModeSettings[])
   return roomsOption(new Map([[0, passes?.options.length === 0 ? { ...values, passes: 0 } : values]]));
 }
 
+/** Whether this user may delete the settings of all rooms, as the integration says; it judges each request itself. */
+export const mayResetRooms = (live: Pick<LivePayload, 'can_reset_rooms'> | null): boolean => live?.can_reset_rooms !== false;
+
 /** What a map and a version of its rooms are held against, in a change that waits. */
 export const markOf = ({ map, map_rooms_version: version }: MapOf): string => `${map} ${version}`;
 
@@ -314,6 +317,8 @@ export function roomSettingsNotice(
           return [changedText(t, suggested), why];
         case 'robot_busy':
           return [t('controls.robot_busy'), why];
+        case 'not_custom':
+          return [t('settings.rooms_not_custom'), why];
         default:
           return [t('settings.not_changed', { setting: t(ROOMS) }), why];
       }

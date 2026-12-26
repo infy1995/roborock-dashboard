@@ -1845,6 +1845,7 @@
      "event": {
       "has_photos_tab": true,
       "can_delete_photos": true,
+      "can_reset_rooms": true,
       "supports_live": true,
       "active": true,
       "state": "segment_cleaning",
@@ -2587,6 +2588,7 @@
      "event": {
       "has_photos_tab": true,
       "can_delete_photos": true,
+      "can_reset_rooms": true,
       "supports_live": true,
       "active": true,
       "state": "segment_cleaning",
@@ -2815,6 +2817,7 @@
      "event": {
       "has_photos_tab": true,
       "can_delete_photos": true,
+      "can_reset_rooms": true,
       "supports_live": true,
       "active": false,
       "state": "charging",

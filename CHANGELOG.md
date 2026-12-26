@@ -9,10 +9,18 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Changed
+
+- **Only administrators can delete the settings of all rooms**, whatever the options on who can change settings
+  say. For others the row "Delete the room settings…" is dimmed and says why.
+
 ### Fixed
 
 - **No-go zones, no-mop zones and walls changed in the Roborock app** now show on the map within about a minute
   also while the vacuum rests on its dock. Before, they showed only with the next clean.
+- **Room settings are safe from SmartPlan.** In SmartPlan the vacuum tells SmartPlan's own plan instead of your
+  room settings, so the integration no longer reads them there and forgets what it read before. They can be
+  changed only while the vacuum is in Customize.
 
 ## [0.21.0] - 2026-12-26
 

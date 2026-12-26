@@ -33,6 +33,8 @@ export interface SuggestionStart {
 /** The last row of the list, which opens the deletion of them all (ui/room-reset.tsx). */
 export interface ResetStart {
   open(): void;
+  /** The user may not delete them: the row is dimmed and says why. */
+  denied: boolean;
 }
 
 /** The settings of the rooms where they are shown, with what the rooms are called. */
@@ -334,10 +336,16 @@ function RoomSettings({
                 class="room-reset-start"
                 icon="delete"
                 label={t('reset.start')}
-                off={waits}
+                off={waits || reset.denied}
                 end="next"
-                onTap={() => !waits && reset.open()}
+                describedBy={reset.denied ? 'room-reset-denied' : undefined}
+                onTap={() => !waits && !reset.denied && reset.open()}
               />
+              {reset.denied && (
+                <p class="control-note" id="room-reset-denied">
+                  {t('reset.admins_only')}
+                </p>
+              )}
             </div>
           )}
         </div>

@@ -44,6 +44,11 @@ export interface LivePayload {
    */
   can_delete_photos?: boolean;
   /**
+   * Whether this user may delete the settings of all rooms. Missing in an older
+   * integration, which lets everybody.
+   */
+  can_reset_rooms?: boolean;
+  /**
    * The obstacles of the current map, placed on its picture; null when there are
    * none to show. Missing in an older integration.
    */
