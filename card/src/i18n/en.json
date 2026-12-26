@@ -809,7 +809,7 @@
   "settings.room_unset_plain": "Not set",
   "settings.room_first": "The first change saves all of these for the room.",
   "settings.rooms_changed": "The room settings changed meanwhile. Check them and set them again.",
-  "settings.rooms_not_custom": "The mode changed meanwhile, so the room settings weren't changed.",
+  "settings.rooms_not_custom": "The vacuum may not be in Customize now, so the room settings weren't changed. Try again in a moment.",
   "settings.rooms_unconfirmed": "The vacuum didn't confirm the new room settings. The card shows what it read.",
   "settings.rooms_failed": "The vacuum didn't take the room settings. Try again in a moment.",
   "suggest.start": "Suggest settings",

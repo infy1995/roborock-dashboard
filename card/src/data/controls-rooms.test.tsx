@@ -863,8 +863,8 @@ describe('roomSettingsNotice', () => {
   it.each([
     [{ code: 'refused', reason: 'settings_changed' }, TEXT.changed,
       'Ustawienia pokoi zmieniły się w międzyczasie. Sprawdź je i ustaw ponownie.', 'refused settings_changed'],
-    [commands.answers.control.room_settings.not_custom as ControlAnswer, "The mode changed meanwhile, so the room settings weren't changed.",
-      'Tryb zmienił się w międzyczasie, więc ustawienia pokoi zostały bez zmian.', 'refused not_custom'],
+    [commands.answers.control.room_settings.not_custom as ControlAnswer, "The vacuum may not be in Customize now, so the room settings weren't changed. Try again in a moment.",
+      'Robot może nie być teraz w trybie „Własne ustawienia”, więc ustawienia pokoi zostały bez zmian. Spróbuj za chwilę.', 'refused not_custom'],
     [{ code: 'timeout' }, TEXT.unconfirmed, UNCONFIRMED_PL, 'timeout'],
     [{ code: 'rejected', error: 'connection_lost' }, TEXT.unconfirmed, UNCONFIRMED_PL, 'rejected connection_lost'],
     [{ code: 'failed' }, TEXT.failed, 'Robot nie przyjął ustawień pokoi. Spróbuj za chwilę.', 'failed'],
