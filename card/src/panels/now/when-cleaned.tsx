@@ -25,7 +25,7 @@ export function WhenCleaned({
   t: Translate;
 }) {
   if (figures.status === 'error') {
-    return <ErrorNotice code={figures.code} t={t} />;
+    return <ErrorNotice code={figures.code} later t={t} />;
   }
   if (figures.status !== 'ready' || !figures.data.readable) {
     return (

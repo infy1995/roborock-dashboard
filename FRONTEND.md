@@ -518,7 +518,7 @@ What the card does today, in every panel:
   - Any other read (the live data, the history, an open clean, the photos),
     also one repeated after a reconnect: a notice in the alert role in place
     of the data. `not_found` and `unavailable` have words of their own,
-    without the code (for Statistics and an open clean, which nothing asks for again by itself, `unavailable`
+    without the code (for Statistics, When cleaned and an open clean, which nothing asks for again by itself, `unavailable`
     says to come back in a moment, `later` of `ErrorNotice`); any other code is named. While Home Assistant is away it
     says the card asks again by itself; it does, without timers.
 - **Missing picture:** an empty frame keeps the room of a map that comes back by

@@ -1562,10 +1562,10 @@ describe('the controls in Now', () => {
         expect(texts(root, '.map-room')).toEqual(['Bedroom', 'Room 2', 'Room 3']);
       });
 
-      it.each(['not_found', 'unavailable', 'connection_lost', 'x'])('say why there are no figures, as everywhere: %s', async (code) => {
+      it.each(['not_found', 'unavailable', 'connection_lost', 'x'])('say why there are no figures, as Statistics does: %s', async (code) => {
         const t = createTranslator('en');
         const root = await withLayers({ cleaned: true }, undefined, { useStatistics: () => ({ status: 'error', code }) });
-        const expected = await mount(<ErrorNotice code={code} t={t} />);
+        const expected = await mount(<ErrorNotice code={code} later t={t} />);
         const said = root.querySelector('.zone-stage > [role="alert"]')!;
         expect(said.outerHTML).toBe(expected.innerHTML);
         expect(said.textContent).not.toContain('statistics');
