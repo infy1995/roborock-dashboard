@@ -312,9 +312,12 @@ per width or per condition, and parametrise only where the layout really differs
 (the card view and the panel view, a narrow and a wide map). The rule is in
 [AGENTS.md](AGENTS.md#tests).
 
-Open a tab with `openTab` of `card/e2e/card.ts`, not with a plain `click()`: a
-click while the first data of the page moves the tabs can be lost, and the spec then
-fails now and then on a slow runner.
+A click while the card moves, as its first data or a picture comes, can be lost, and the
+spec then fails now and then on a slow runner. `openDemo` and `openTab` of
+`card/e2e/card.ts` therefore wait until the card stands still: open the page and its tabs
+with them, not with a plain `goto()` or `click()`, and call `ready` before a click after
+anything else that loads. A spec about what shows until then opens the page with
+`wait: false`.
 
 They do not cover a real Home Assistant, the integration or a robot: all but the
 bundle test run against the demo page, and the widths are numbers measured once
