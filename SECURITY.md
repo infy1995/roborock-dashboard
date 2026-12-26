@@ -39,10 +39,11 @@ only while the robot is idle or on its dock; and the reset of one part's
 counter (`reset_consumable`), which any signed-in user can send too, goes in
 any state of the robot, also during a clean, and cannot be undone: only the
 card asks before it, the command does not; and the deletion of the settings of
-all rooms (`set_customize_clean_mode` with an empty list), which any signed-in
-user can send too, whatever the two options say, and which cannot be undone:
-here too only the card asks. It goes only while the vacuum waits, is not in the
-mode Customize, and still has the settings that the user saw; and a schedule that the vacuum keeps:
+all rooms (`set_customize_clean_mode` with an empty list), which cannot be undone:
+only an administrator can send it, whatever the two options say, and the integration
+checks that before anything else. This does not cover `vacuum.send_command` either.
+The card asks before it, the command does not. It goes only while the vacuum waits, is not in the
+modes Customize and SmartPlan, or maybe in one of them, and still has the settings that the user saw; and a schedule that the vacuum keeps:
 turned on or off (`upd_timer`), deleted (`del_timer`) or saved, new or in place of
 the one the user saw (`set_timer`), also during a clean,
 only after the robot was asked for it right before. One that the robot stored for another
