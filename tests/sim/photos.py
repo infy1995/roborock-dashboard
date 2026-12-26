@@ -4,6 +4,7 @@
 on every run; `photo` puts it in the blob that the robot answers `get_photo`
 with, which python-roborock's `parse_photo_data` reads: typed blocks, type,
 header size and payload size little endian, the picture in the block of type 3.
+`patrol_photos` puts several in the one body that answers `get_patrol_photo`.
 """
 
 from __future__ import annotations
@@ -14,6 +15,8 @@ import struct
 from functools import cache
 
 from PIL import Image, ImageDraw
+
+from tests.map_helpers import patrol_photo_body
 
 # The size of a drawn photo in pixels: small, so that the tests stay fast.
 SIZE = (64, 48)
@@ -48,3 +51,8 @@ def _block(block_type: int, payload: bytes) -> bytes:
 def photo(photo_id: str) -> bytes:
     """Return the robot's answer to `get_photo` for `photo_id`, unframed."""
     return _block(_PICTURE, drawn_jpeg(photo_id))
+
+
+def patrol_photos(*photo_ids: str, place: tuple[int, int]) -> bytes:
+    """Return the robot's answer to `get_patrol_photo` with these photos, unframed."""
+    return patrol_photo_body(*map(drawn_jpeg, photo_ids), place=place)

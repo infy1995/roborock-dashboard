@@ -516,7 +516,22 @@ What the card does today, in every panel:
   the history. The map of a patrol is asked for and shown the same way, the picture alone, with
   "The recorded route of a patrol may be incomplete." in 12px under the map's frame. Without one there is never
   a map of today, as the patrol cleaned nothing on it, only the line: "No map of this patrol is kept." or that
-  keeping is switched off. A pin in History asks the robot for nothing: it opens the photo
+  keeping is switched off.
+- **The photos of a patrol** (`panels/history/patrol-photos.tsx`), under that line where its map has any and
+  not in the card editor: the pill "Show photos (2)", 44px, the only thing that asks the vacuum for them. While
+  they come it says "Getting the photos from the vacuum…" with the ring. One place is asked after another, and what came
+  shows at once as a row of the thumbnails of the viewer's strip (88px at most, four across on a phone, wrapped), with
+  "The photos are not saved in Home Assistant." in 12px under it once the button is gone. A place the vacuum has no photos of any more is left out and the same tap goes on; two in a
+  row end it, and the button stays while places are left. When some came or are left and others are gone, one line beside
+  the button (or in its place) says "The vacuum no longer has some of the photos of this patrol.", also when a place has fewer than
+  the map counted. Photos that did not come although the vacuum confirmed (`not_sent`) are no gone ones: the tap goes on (they count among the two in a row), their
+  place stays and is asked for last, and the line says "The vacuum did not send the photos, try again" ("… all the photos …" when some came). Any other refusal stops at once, says itself beside the
+  button with the words of a pin's photo, and leaves the button for the photos that are left; so does a picture whose link
+  no longer works: its view closes, the line says "A photo could not be loaded, try again", and a focus that was there goes to the button, or to the photo it was opened from while that is still there. When none came and no place is left, the info line "The vacuum no longer has the
+  photos of this patrol." stands in place of the button. A tap on one opens the photo viewer without the row of the pills, the kind's glyph and the accuracy:
+  the kind of the patrol and when it began. In a fixed view the map gives up the height of one row and
+  the button under it from the start, so that it does not move at the tap nor when the tap ends: that line wraps under the button only on a phone, and more than one row scrolls there on its own (the region "Photos"). They have no pins and are not in Photos.
+- **The pins of a past clean.** A pin in History asks the robot for nothing: it opens the photo
   the integration saved for it, or says "No photo". While the record itself
   loads or failed, its notice stands at the top of Stage, as the line without a
   map does, and Details is empty; the zones stay when the record comes.

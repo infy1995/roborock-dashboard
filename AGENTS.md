@@ -592,7 +592,9 @@ state of a board says so (FRONTEND rule 10).
 - No polling timers of our own: work is triggered by core's updates (the
   exceptions are single waits: one after a user's action, below, the 2 s before the
   read-back of a change of the camera, the 1 s or 5 s before that of a schedule and the
-  5 s before its second one, above, and 1 s before a
+  5 s before its second one, above, the `QUIET_REPLY_SECONDS` (60 s) after a request for the
+  photos of a patrol until the filter of the library's log goes, which sends nothing and
+  outlives an unload, and 1 s before a
   read of the settings of the vacuum or the dock or of the schedules that a client set off is tried again, when it gave way
   to a live read that then did not start). During a
   clean and its dock tail the live timeline is read at core's updates at least
@@ -659,7 +661,8 @@ state of a board says so (FRONTEND rule 10).
   demand. A history request that a control abandoned keeps the vacuum's one request
   until it has ended. A picture that is not saved is held in
   memory only, for a short time, never written to disk or a store, and served by
-  the photo view over a signed link; picture bytes never go over the websocket.
+  the photo view over a signed link; picture bytes never go over the websocket. (The
+  photos of a patrol are the other ones a tap may ask for, below.)
 - The room grid and frame of the current map (`roborock_dashboard/map_rooms`)
   are worked out from the raw bytes of the parsed content of the current map
   that core already holds (`home_map_content[flag]`, the content the map picture
@@ -761,8 +764,32 @@ state of a board says so (FRONTEND rule 10).
   one that an older version kept), no layers, not by a back-read either, and gives nothing
   to its row of figures. A timeout of it counts towards the pause as any, but gives up at
   most that record (after a sign since its previous timeout, or at the third; after the third the next
-  sign that MQTT works has it asked once more, and its silence is then final for the run) and never
+  sign that MQTT works has it asked once more (a failure on our side does not count), and its silence is then final for the run) and never
   stops the maps of the vacuum, and it is no sign for or against them.
+- The photos of a recorded patrol are asked only on a user's tap ("Show photos" under the
+  map of the patrol, `roborock_dashboard/patrol_photos`), for one place per command, with
+  `get_random_pkey` and `get_patrol_photo` (small size only, `type` 1), under the gates of a
+  tap on an obstacle: never in the background, on an update or on an open, and never again
+  without another tap. One tap has the card ask for the places one after another. A place the robot
+  has no photos of any more (`no_photo`) is dropped and the same tap goes on; two of them in
+  a row end it, so that a robot without the command does not get a request for each place.
+  An "ok" of the robot without a whole answer in time (`not_sent`) does not say that the photos are gone:
+  the tap goes on too and counts it as one of the two, but the place stays for another tap, and
+  the card never says that the vacuum has them no more. Any other refusal ends it at once, as does closing the patrol. An answer that cannot be read,
+  to either command, and an "ok" alone are answers, not silence. Silence counts towards the pause as any photo request
+  does; neither an answer nor silence gives anything up of the photos of obstacles or the maps by itself.
+  Photos that came, and an answer that there are none, are signs that MQTT works (see the maps below); an "ok" alone is none.
+- They are kept in memory only, those of one patrol, for 10 minutes, and are never saved,
+  starred, deleted or listed among the saved photos. Beside the kept map of a patrol lie its
+  places with photos: the robot's number of the task, the place and how many photos, never
+  the robot's names of the files. A map read before the integration kept them has none. A
+  client is told only how many each place has. No key, nonce, number of the task, place, name or link goes into a
+  log line, the diagnostics or an error of ours. The library's device logs every message it
+  gets at debug level: the replies to these two requests and every frame of a picture or a
+  map are kept out of its log while a request runs and for `QUIET_REPLY_SECONDS` (60 s) after it.
+  An answer that comes later still is logged as any message.
+- Tried on a robot: one small photo of one search for pets. Everything else about the photos of
+  a patrol was tried on the simulated vacuum only.
 - The integration keeps one row of figures per finished clean
   (`roborock_dashboard.cleans.<hash>`): the record's raw codes and numbers,
   counts from its timeline, the obstacles of its kept map by kind and the cells

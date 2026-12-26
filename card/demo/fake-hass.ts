@@ -1306,9 +1306,13 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     try {
       return read();
     } catch (error) {
+      if (!(error instanceof Error)) {
+        // Refused in the recording too.
+        throw error;
+      }
       // A request the recording lacks is an error of the page, not a refusal.
-      console.error((error as Error).message);
-      report((error as Error).message);
+      console.error(error.message);
+      report(error.message);
       throw error;
     }
   }

@@ -85,8 +85,8 @@ The integration reads core's data and, over core's own connection, asks the robo
 for what core does not have, such as the live timeline and the records. Clean history and, if enabled, obstacle
 photos (camera pictures of your home) and maps of past cleans and patrols (with the robot's
 route, where it mopped and where it found dirt) are kept in Home Assistant and its backups, and so
-is a row of figures per clean. No token or credential is stored, and no service
-of its own is contacted.
+is a row of figures per clean. The photos of a patrol are shown when you ask for them and not
+kept. No token or credential is stored, and no service of its own is contacted.
 
 ## Documentation
 

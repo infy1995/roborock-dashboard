@@ -9,7 +9,7 @@ from http import HTTPStatus
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, PropertyMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -29,7 +29,9 @@ from custom_components.roborock_dashboard.parsing import (
     MapObstacle,
     MapObstacles,
     PastMap,
+    PatrolPoint,
 )
+from custom_components.roborock_dashboard.source import RawCommandSource
 from custom_components.roborock_dashboard.websocket import past_map_payload
 from tests.entity_helpers import coordinator, manager_of, register_core_device
 from tests.json_helpers import as_json
@@ -630,3 +632,27 @@ async def test_the_payload_is_unavailable_once_the_maps_of_the_vacuum_stopped(
     env.manager.photos.stop_maps()
     # No reason is shown to the card, only "saving off" is one.
     assert (await _past_map(client, env, OTHER)) == {"status": "unavailable"}
+
+
+async def test_the_map_of_a_patrol_tells_how_many_photos_each_place_has(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_storage: dict[str, Any],
+    hass_ws_client,
+) -> None:
+    """Only that: neither where the places are nor what the robot is asked by."""
+    env = await _setup(hass, make_roborock_entry, hass_storage)
+    points = (PatrolPoint(1_711_222_333, 23457, 34568, 2), PatrolPoint(1, 2, 3, 1))
+    assert await env.manager.past_maps.async_add(RECORD, MAP, None, 1.0, points)
+    client = await hass_ws_client(hass)
+    supported = patch.object(
+        RawCommandSource, "supports_patrol_photos", new_callable=PropertyMock
+    )
+    with supported as supports:
+        supports.return_value = True
+        detail = CleanRecordDetail(begin=RECORD, raw_clean_type=5)
+        env.manager.history._add(RECORD, detail, False)
+        past = await _past_map(client, env)
+        assert past == {**EXAMPLES["patrol"], "url": past["url"]}
+        supports.return_value = False
+        assert "photos" not in await _past_map(client, env)

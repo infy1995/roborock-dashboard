@@ -155,6 +155,12 @@ export interface DashboardData {
    */
   obstaclePhoto(uid: string): Promise<{ url: string } | { code: string }>;
   /**
+   * Asks for the photos of a patrol at one place of its map, which may make the
+   * integration ask the robot: only for a tap of the user. Resolves to their links,
+   * or to the code of a refusal.
+   */
+  patrolPhotos(recordId: number, place: number): Promise<{ urls: string[] } | { code: string }>;
+  /**
    * The picture to show for an image entity; `held` while it must not be asked
    * for but comes back by itself (not connected, states not refreshed yet); null
    * without an entity or a picture.

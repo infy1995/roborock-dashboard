@@ -845,8 +845,16 @@
       "events": [],
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
-      "past_map": {"status": "ready", "url": "past-map-1796645100.png", "obstacles": null}
+      "past_map": {"status": "ready", "url": "past-map-1796645100.png", "obstacles": null, "photos": [1, 1]}
      }
+    },
+    {
+     "request": {"type": "roborock_dashboard/patrol_photos", "entity_id": "vacuum.demo_robot", "record": 1796645100, "point": 0},
+     "result": {"urls": ["photo-e40c94970adad531c225.jpg"]}
+    },
+    {
+     "request": {"type": "roborock_dashboard/patrol_photos", "entity_id": "vacuum.demo_robot", "record": 1796645100, "point": 1},
+     "result": {"urls": ["photo-a352b503162b30b2df00.jpg"]}
     },
     {
      "request": {"type": "roborock_dashboard/record", "entity_id": "vacuum.demo_robot", "record_id": 1795977000},
@@ -887,9 +895,10 @@
       "events": [],
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
-      "past_map": {"status": "ready", "url": "past-map-1795977000.png", "obstacles": null}
+      "past_map": {"status": "ready", "url": "past-map-1795977000.png", "obstacles": null, "photos": [1]}
      }
     },
+    {"request": {"type": "roborock_dashboard/patrol_photos", "entity_id": "vacuum.demo_robot", "record": 1795977000, "point": 0}, "refused": "no_photo"},
     {
      "request": {"type": "roborock_dashboard/record", "entity_id": "vacuum.demo_robot", "record_id": 1795950120},
      "result": {
@@ -929,8 +938,12 @@
       "events": [],
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
-      "past_map": {"status": "ready", "url": "past-map-1795950120.png", "obstacles": null}
+      "past_map": {"status": "ready", "url": "past-map-1795950120.png", "obstacles": null, "photos": [3]}
      }
+    },
+    {
+     "request": {"type": "roborock_dashboard/patrol_photos", "entity_id": "vacuum.demo_robot", "record": 1795950120, "point": 0},
+     "result": {"urls": ["photo-b5f7bf7372ac94fd4ae1.jpg", "photo-a56b77b53b26547a5e15.jpg", "photo-d63ff5cbbb9210f8b59b.jpg"]}
     },
     {
      "request": {"type": "roborock_dashboard/record", "entity_id": "vacuum.demo_robot", "record_id": 1795684500},

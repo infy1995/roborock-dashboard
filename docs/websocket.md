@@ -18,6 +18,7 @@ the dock's emptying, mop washing and drying shown by the card use core's Home As
 change the photos saved in Home Assistant, `obstacle_photo` may ask the robot
 for a photo and, with saving on, saves it, and `record_map` may ask the robot
 for the map of a past clean and, with "Keep maps of past cleans" on, keeps it.
+`patrol_photos` may ask it for the photos of a recorded patrol, which are not saved.
 [`control`](#roborock_dashboardcontrol) is the direct websocket control path; it
 may change only what its allowlist holds: the cleaning settings and passes, the
 settings of the vacuum (carpets, floors, its own and its camera) and of the dock, a clean of chosen rooms, of drawn zones or of the whole home, the reset of a part's
@@ -50,6 +51,7 @@ that the read cannot switch the maps.
 | [`roborock_dashboard/photo_update`](#roborock_dashboardphoto_update) | Nothing; it stars or unstars a photo (adds it to favorites or removes it). |
 | [`roborock_dashboard/photo_delete`](#roborock_dashboardphoto_delete) | Nothing; it deletes a photo. |
 | [`roborock_dashboard/obstacle_photo`](#roborock_dashboardobstacle_photo) | A link to the photo of an obstacle on the map. |
+| [`roborock_dashboard/patrol_photos`](#roborock_dashboardpatrol_photos) | Links to the photos of a patrol at one place of its map. |
 | [`roborock_dashboard/control`](#roborock_dashboardcontrol) | The answer to a control of the vacuum: a cleaning setting or the passes, a setting of the vacuum or the dock, a clean of rooms or zones, the reset of a part's counter, the order of the rooms, the settings of some rooms, a job of the dock, a schedule turned on or off, deleted or saved, an action during a clean. |
 | [`roborock_dashboard/read_cleaning`](#roborock_dashboardread_cleaning) | The cleaning settings, once the robot's cleaning sequence is read. |
 | [`roborock_dashboard/clean_order`](#roborock_dashboardclean_order) | The cleaning order of the rooms of the current map. |
@@ -643,6 +645,7 @@ push.
 | --- | --- | --- |
 | `url` | string | A signed link to the PNG picture of the map, made like those of the [photos](#roborock_dashboardphotos). The map and its link are served only to a signed-in user, and only while the history holds the record. One connection gets the same link on every read until half of its life is over, so a picture the card shows is not loaded again. The picture itself never goes over the websocket. |
 | `obstacles` | object or null | The obstacles on this map, as in the [live payload](#live-payload) (`width`, `height`, `items`), placed on the picture of `url`; null when they could not be placed (a rotated map), and for a patrol, on whose map the robot shows those of earlier cleans. |
+| `photos` | array of integers | Only for a patrol that took photos: how many photos each place on its map has, for [`patrol_photos`](#roborock_dashboardpatrol_photos). Left out for any other map, for one kept by an older integration, and for a robot whose photos of patrols cannot be read. |
 
 An item of `obstacles` has the fields of the [live payload](#live-payload) with
 these differences: `id` is always null, since the card asks the robot for no
@@ -867,6 +870,43 @@ a forced read or a record or timeline asked on demand.
 The message of an error is `No photo of this obstacle now: <reason>`, with a
 reason of the [`Obstacle photo tap`](troubleshooting.md#log-messages-to-look-for)
 log lines.
+
+## `roborock_dashboard/patrol_photos`
+
+```json
+{"id": 10, "type": "roborock_dashboard/patrol_photos", "entity_id": "vacuum.my_vacuum", "record": 1700090000, "point": 0}
+```
+
+For a user who asked for the photos of a recorded patrol. `record` is its `record_id`, `point`
+the position of a place in `photos` of its [map](#roborock_dashboardrecord). The result has the links to
+the photos taken at that place:
+
+```json
+{"urls": ["/api/roborock_dashboard/photo/0123456789abcdef/00000000000000000001?authSig=example"]}
+```
+
+The robot is asked once for each command, for that one place, and never by itself. Photos still in
+memory are answered at once. They are written to no file: Home Assistant serves them from memory for 10
+minutes, only those of the patrol asked last (at most 100 photos or 8 MB; those that came first go first), until a reload.
+So a link works only that long. After that the command asks the robot again.
+
+A client that asks for one place after another should stop after two in a row of `no_photo` or `not_sent`, as the
+card does. On a real robot one small photo of one search for pets was tried, everything else on a
+simulated one.
+
+What can be in the way is that of [`obstacle_photo`](#roborock_dashboardobstacle_photo), and nothing is
+queued.
+
+| Code | When |
+| --- | --- |
+| `not_found` | The record is not in the history or no patrol, no map of it is kept, or its map has no such place. |
+| `busy` | Another request is in the way; the robot did not answer in time, or the request failed in Home Assistant or the library; or the vacuum's photo and map requests are paused and this step's one probe went. |
+| `no_photo` | The robot answered with an error (whichever), or with no picture that can be read. Mostly it no longer has the photos, but a robot that does not know the command answers so too. |
+| `not_sent` | The robot confirmed the request, but the photos did not come, or not whole, in time. It does not say that they are gone: another request may get them. |
+| `unavailable` | It cannot be asked now: the vacuum is not loaded or `entity_id` matches none ("Vacuum not found"), the last update of the core Roborock integration failed, the robot or the library has no photos of patrols, the robot gave no key for them, or the integration is stopping. |
+
+The message of an error is `No photos of this patrol now: <reason>`, with a reason of the
+[`Patrol photos`](troubleshooting.md#log-messages-to-look-for) log lines.
 
 ## `roborock_dashboard/control`
 

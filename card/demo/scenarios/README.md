@@ -32,6 +32,8 @@ frame N is the latest one for it in frames 0 to N.
 
 The photo of each pin (`obstacle_photo`) is asked once, after the last frame,
 and stored in the frame where the pin first appears. Only successful answers are
-recorded. The demo makes some refusals by hand (of the history, a record and a
+recorded, but for the photos of a patrol (`patrol_photos`, asked for every place of
+its map in the frame of its record): those the vacuum no longer has are stored as
+`refused`, the code, in place of `result`. The demo makes some refusals by hand (of the history, a record and a
 change of a photo), but none of `obstacle_photo`: those are pinned by the unit
 tests of the card only.

@@ -10,6 +10,7 @@ import type { Translate } from '../../i18n';
 import { MapPicture, type Picture } from '../../ui/map-picture';
 import { NoMapLine } from '../../ui/no-map-line';
 import { useObstacleView } from '../../ui/use-obstacle-view';
+import { PatrolPhotos } from './patrol-photos';
 
 type Data = PanelProps['data'];
 
@@ -130,6 +131,17 @@ export function PastMap({
           </p>
         )}
         {kept && patrol && <p class="past-map-note control-note">{t('details.map_route_patrol')}</p>}
+        {/* A tap may ask the vacuum: not in the editor of the card, as the pins. */}
+        {kept?.photos && patrol && !preview && (
+          <PatrolPhotos
+            key={record.record_id}
+            record={record}
+            counts={kept.photos}
+            data={data}
+            t={t}
+            language={language}
+          />
+        )}
       </>
     );
   }

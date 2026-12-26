@@ -499,6 +499,11 @@ export type PastMapPayload =
       url: string;
       /** The pins on the picture; null for a map that could not be placed (rotated). */
       obstacles: { width: number; height: number; items: PastMapObstacle[] } | null;
+      /**
+       * Of a patrol that took photos: how many each place on its map has. Left out for
+       * any other map and by an integration older than the photos of patrols.
+       */
+      photos?: number[];
     }
   | { status: 'pending' }
   | {

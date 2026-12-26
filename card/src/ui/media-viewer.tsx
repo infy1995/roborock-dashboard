@@ -6,7 +6,7 @@
 // for nothing: the caller gives the pictures, and a step asks through it.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { Change, PhotoChanges } from '../data/photo-changes';
+import { type Change, PhotoChanges } from '../data/photo-changes';
 import { deletedWithoutStar } from '../data/photos';
 import type { Photo, PhotosPayload } from '../data/types';
 import { dayLabel, formatTime, isoOf } from '../format/dates';
@@ -75,8 +75,8 @@ export function Picture({
 export interface MediaItem {
   /** Stays the same for the item while the viewer is open: the strip's keys. */
   key: string;
-  /** An obstacle name, as of a photo. */
-  kind: string;
+  /** An obstacle name, as of a photo; null where it shows none (a photo of a patrol). */
+  kind: string | null;
   title: string;
   accuracy: number | null;
   /** When it was seen, in seconds; null where nobody knows (a pin's photo not saved). */
@@ -119,11 +119,18 @@ export interface MediaActions {
   payload: PhotosPayload | null;
 }
 
+/** Of photos without `actions`. */
+const NOTHING: Pick<MediaActions, 'changes' | 'canDelete' | 'payload'> = {
+  changes: new PhotoChanges(),
+  canDelete: true,
+  payload: null,
+};
+
 type Question = 'delete' | 'unstar';
 
 /** The kind's glyph in white on a disc of its colour, as the pins of the map draw it. */
-function KindMark({ kind }: { kind: string }) {
-  return (
+function KindMark({ kind }: { kind: string | null }) {
+  return kind === null ? null : (
     <span class="viewer-kind" style={{ background: colourOf(kind) }}>
       <Icon kind={kind} size={20} />
     </span>
@@ -184,7 +191,8 @@ export function MediaViewer({
   onClose?(showing: number | null, dialog: HTMLDialogElement): void;
   /** The picture of an item did not load; the caller decides what follows. */
   onFail(item: MediaItem): void;
-  actions: MediaActions;
+  /** Left out for photos that nothing can be changed of: no star and no delete. */
+  actions?: MediaActions;
   /** Where Back leads on a full screen. */
   back: 'map' | 'photos';
   /** Inline: "Open full view", which shows the item over the card. */
@@ -213,7 +221,7 @@ export function MediaViewer({
   const cancelButton = useRef<HTMLButtonElement>(null);
 
   // The changes on their way and the refused ones: drawn anew as they change.
-  const { changes, canDelete, payload } = actions;
+  const { changes, canDelete, payload } = actions ?? NOTHING;
   // The refusals the user saw in the open view, by photo, with their codes: they
   // go with it, so that they do not come back over the page it was opened from.
   const seenRefusals = useRef(new Map<string, string>());
@@ -423,11 +431,11 @@ export function MediaViewer({
     };
     const starTo = (target: Photo, starred: boolean) => {
       console.debug('roborock-dashboard-card: viewer: star %s', starred ? 'on' : 'off');
-      void run(target, 'star', () => actions.star(target.uid, starred));
+      void run(target, 'star', () => actions!.star(target.uid, starred));
     };
     const deleteNow = (target: Photo) => {
       console.debug('roborock-dashboard-card: viewer: delete');
-      void run(target, 'delete', () => actions.remove(target.uid), () => actions.onDeleted(target));
+      void run(target, 'delete', () => actions!.remove(target.uid), () => actions!.onDeleted(target));
     };
     /** Whether only an administrator may do it, which the row of the pills says. */
     const refusedHere = (kind: Question) => {
@@ -636,7 +644,7 @@ export function MediaViewer({
               : (refusalText(refused, t) ?? t('photos.change_failed', { code: refused }))}
           </Notice>
         )}
-        {asked === null || !photo ? (
+        {!actions ? null : asked === null || !photo ? (
           // Always as high as the pills, so that the picture and its buttons stay
           // where they are from one photo to the next (nothing jumps).
           <div key="row" class="viewer-row">

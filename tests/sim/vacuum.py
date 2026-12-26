@@ -39,7 +39,7 @@ from roborock.testing import (
 )
 
 from tests.sim.house import HOUSE, OFFICE, MapState
-from tests.sim.photos import photo
+from tests.sim.photos import patrol_photos, photo
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -100,6 +100,8 @@ ROBOT_FEATURE_INFO = (1 << 8) | (1 << 24) | (1 << 45)
 # What `with_camera` adds: bit 50 of the feature string, photos of pets. The other
 # options of the camera come with the model.
 CAMERA_FEATURE_BITS = (50,)
+# What `with_patrol_photos` adds: bit 48 of the feature string.
+PATROL_FEATURE_BITS = (48,)
 # Its camera word: every option on, with the consent to photos and live video.
 CAMERA_ON = 28071
 # Bits of `common_switch_status` that are of other settings than the offline map.
@@ -178,6 +180,15 @@ _BLOB_HEADER = struct.Struct("<8sI4sH2sI")
 type Handler = Callable[[Any], Any]
 type Builder = Callable[[Any], bytes]
 
+
+class Blob(NamedTuple):
+    """How a command is answered over the blob channel."""
+
+    build: Callable[[Any], bytes | None]
+    packed: bool
+    frames: int
+
+
 # Events of a timeline page, made up: the robot's page size is not known. A
 # clean of a few rooms fills more than one page, so paging is read too.
 PAGE_SIZE = 30
@@ -247,7 +258,7 @@ class SimulatedVacuum(V1VacuumSimulator):
     # The request ids that `timer_silent` left without an answer.
     _silent_reads: frozenset[int] = frozenset()
 
-    def __init__(
+    def __init__(  # noqa: PLR0915 - one statement per thing the robot knows
         self,
         *,
         duid: str = DUID,
@@ -302,7 +313,10 @@ class SimulatedVacuum(V1VacuumSimulator):
         # Messages with a payload that is no JSON-RPC request this can read.
         self.undecoded: list[RoborockMessage] = []
         self._maps: dict[str, Builder] = {}
-        self._blobs: dict[str, Builder] = {}
+        self._blobs: dict[str, Blob] = {}
+        # The photos of patrols that the robot still has: the ids of the drawings by
+        # the patrol's task and the place.
+        self.patrol_photos: dict[tuple[int, int, int], tuple[str, ...]] = {}
         self._unknown: list[str] = []
         # What the robot reports as `in_cleaning`; None: as the stock
         # simulator does, which sees a clean only in the state "cleaning" (5)
@@ -393,6 +407,9 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.answer_blob(
             "get_photo", lambda params: photo(params["data_filter"]["img_id"])
         )
+        # Not packed, and with the place in the parameters themselves. What the robot
+        # says of photos it has no more is not known: an error here.
+        self.answer_blob("get_patrol_photo", self._patrol_photos, packed=False)
 
     def with_dock(self) -> SimulatedVacuum:
         """Make this a robot whose dock has all settings of the integration.
@@ -458,6 +475,18 @@ class SimulatedVacuum(V1VacuumSimulator):
         self.app_init.new_feature_info_str = f"{bits:0{len(flags)}x}"
         self.voice_assistant = self.child_lock = self.status_light = 1
         self.offline_map = 1
+        return self
+
+    def with_patrol_photos(self) -> SimulatedVacuum:
+        """Make this a robot that takes photos on a patrol.
+
+        Call it before core connects.
+        """
+        flags = self.app_init.new_feature_info_str
+        bits = int(flags, 16)
+        for bit in PATROL_FEATURE_BITS:
+            bits |= 1 << bit
+        self.app_init.new_feature_info_str = f"{bits:0{len(flags)}x}"
         return self
 
     def with_camera(self) -> SimulatedVacuum:
@@ -1040,6 +1069,13 @@ class SimulatedVacuum(V1VacuumSimulator):
             return [self.records[params[0]]]
         raise RobotError(PARAM_ERROR)
 
+    def _patrol_photos(self, params: dict[str, Any]) -> bytes:
+        """Answer with the photos of one place of a patrol, else refuse."""
+        place = (params["task_id"], params["x"], params["y"])
+        if place not in self.patrol_photos:
+            raise RobotError(PARAM_ERROR)
+        return patrol_photos(*self.patrol_photos[place], place=place[1:])
+
     # The last of handle, answer_map and answer_blob for a method decides.
 
     def handle(self, method: str, handler: Callable[[list[Any]], Any]) -> None:
@@ -1054,11 +1090,21 @@ class SimulatedVacuum(V1VacuumSimulator):
         self._blobs.pop(method, None)
         self._maps[method] = build
 
-    def answer_blob(self, method: str, build: Callable[[list[Any]], bytes]) -> None:
-        """Answer `method` with an RPC `["ok"]` and the bytes in a blob frame."""
+    def answer_blob(
+        self,
+        method: str,
+        build: Callable[[Any], bytes | None],
+        *,
+        packed: bool = True,
+        frames: int = 1,
+    ) -> None:
+        """Answer `method` with an RPC `["ok"]` and the bytes in blob frames.
+
+        No bytes (`None`): the `["ok"]` alone. A `RobotError`: that error alone.
+        """
         self.custom_handlers.pop(method, None)
         self._maps.pop(method, None)
-        self._blobs[method] = build
+        self._blobs[method] = Blob(build, packed, frames)
 
     def unknown_commands(self) -> list[str]:
         """Return the commands answered with an error because nothing handles them.
@@ -1107,14 +1153,12 @@ class SimulatedVacuum(V1VacuumSimulator):
         if self._stays_silent(request_id, method, params):
             return
         if (build := self._maps.get(method)) is not None:
-            for frame in self._map_response_messages(request_id, build(params)):
-                channel.notify_subscribers(frame)
-        elif (build := self._blobs.get(method)) is not None:
+            _send(channel, self._map_response_messages(request_id, build(params)))
+        elif (blob := self._blobs.get(method)) is not None:
             # A photo comes over the network: the request suspends, so its task
             # ends in a done callback, whatever the thread that writes it does.
             await asyncio.sleep(0)
-            channel.notify_subscribers(_rpc_response(request_id, result=["ok"]))
-            channel.notify_subscribers(_blob_frame(request_id, build(params)))
+            _send(channel, _blob_answer(request_id, params, blob))
         elif (handler := self.custom_handlers.get(method)) is not None:
             try:
                 answer = _rpc_response(request_id, result=handler(params))
@@ -1163,12 +1207,40 @@ def _rpc_response(
     )
 
 
-def _blob_frame(request_id: int, data: bytes) -> RoborockMessage:
-    """Return a protocol-301 blob frame: the ROBOROCK header and gzipped bytes."""
-    body = gzip.compress(data, mtime=0)
+def _send(channel: FakeChannel, messages: Sequence[RoborockMessage]) -> None:
+    for message in messages:
+        channel.notify_subscribers(message)
+
+
+def _blob_answer(request_id: int, params: Any, blob: Blob) -> list[RoborockMessage]:
+    """Return the robot's answer to a request for a blob: the reply, then the blob."""
+    try:
+        data = blob.build(params)
+    except RobotError as err:
+        return [_rpc_response(request_id, error=err.error)]
+    reply = _rpc_response(request_id, result=["ok"])
+    return [reply] if data is None else [reply, *_blob_frames(request_id, data, blob)]
+
+
+def _blob_frames(request_id: int, data: bytes, blob: Blob) -> list[RoborockMessage]:
+    """Return the blob frames: the ROBOROCK header and the bytes, packed or not.
+
+    All but the last are of protocol 300, that one of 301.
+    """
+    body = gzip.compress(data, mtime=0) if blob.packed else data
     header = _BLOB_HEADER.pack(
         b"ROBOROCK", request_id, bytes(4), _BLOB_HEADER.size, bytes(2), len(body)
     )
-    return RoborockMessage(
-        protocol=RoborockMessageProtocol.MAP_RESPONSE, payload=header + body
-    )
+    payload = header + body
+    size = -(-len(payload) // blob.frames)
+    return [
+        RoborockMessage(
+            protocol=RoborockMessageProtocol.MAP_RESPONSE
+            if number == blob.frames
+            else RoborockMessageProtocol.MAP_RESPONSE_PART,
+            payload=payload[(number - 1) * size : number * size],
+            seq=number,
+            random=request_id,
+        )
+        for number in range(1, blob.frames + 1)
+    ]

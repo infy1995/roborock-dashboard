@@ -4,6 +4,12 @@
     "url": "/api/roborock_dashboard/past_map/0123456789abcdef/1700090000?authSig=example",
     "obstacles": null
   },
+  "patrol": {
+    "status": "ready",
+    "url": "/api/roborock_dashboard/past_map/0123456789abcdef/1700090000?authSig=example",
+    "obstacles": null,
+    "photos": [2, 1]
+  },
   "pending": {
     "status": "pending"
   },

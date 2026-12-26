@@ -109,6 +109,8 @@ modules = [
   "custom_components/roborock_dashboard/request_pause.py",
   "custom_components/roborock_dashboard/photo_store.py",
   "custom_components/roborock_dashboard/past_map_store.py",
+  "custom_components/roborock_dashboard/patrol_photos.py",
+  "custom_components/roborock_dashboard/quiet_replies.py",
   "custom_components/roborock_dashboard/layer_store.py",
   "custom_components/roborock_dashboard/clean_rows.py",
   # What it suggests the user saves on the robot: a dry room stays dry.
@@ -152,6 +154,9 @@ modules = [
   "custom_components/roborock_dashboard/parsing/camera_status.py",
   # What the dock does, and whether it may be told to do a job.
   "custom_components/roborock_dashboard/parsing/dock_task.py",
+  # Where a patrol took photos, and the answer with them: not all of it was seen on a
+  # robot, so a damaged one has to be harmless.
+  "custom_components/roborock_dashboard/parsing/patrol_photos.py",
   # The settings of each room: the table that a change writes whole.
   "custom_components/roborock_dashboard/parsing/room_settings.py",
   # What a schedule means, and how far it may be edited.

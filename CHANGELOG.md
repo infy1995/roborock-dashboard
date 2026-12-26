@@ -30,6 +30,8 @@ changes bump the minor version.
 - **The map of a patrol.** A patrol opened in History shows its map with the route the vacuum drove, also
   for past patrols that the vacuum still lists. The maps are kept in Home Assistant with the option "Keep maps of past
   cleans", as those of the cleans, and read after them.
+- **The photos of a patrol.** "Show photos" under the map of a patrol gets the photos the vacuum took on it,
+  as long as it still has them. They are only shown, not saved in Home Assistant.
 - **The card knows when the vacuum patrols or is driven by hand.** It says so, and that you can stop it
   in the Roborock app, in place of buttons that would not fit. During a patrol the last map stays,
   with a line that it does not show where the vacuum is.

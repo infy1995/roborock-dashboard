@@ -17,6 +17,7 @@ export const SUBSCRIBE_PHOTOS = 'roborock_dashboard/subscribe_photos';
 export const PHOTO_UPDATE = 'roborock_dashboard/photo_update';
 export const PHOTO_DELETE = 'roborock_dashboard/photo_delete';
 export const OBSTACLE_PHOTO = 'roborock_dashboard/obstacle_photo';
+export const PATROL_PHOTOS = 'roborock_dashboard/patrol_photos';
 export const RECORD_MAP = 'roborock_dashboard/record_map';
 
 export interface Handlers<T> {
@@ -187,6 +188,25 @@ export function requestObstaclePhoto(
     ({ url }) => ({ url }),
     (error: unknown) => ({ code: failed(OBSTACLE_PHOTO, error) }),
   );
+}
+
+/**
+ * Asks for the photos of a patrol at one place of its map, by the place's position
+ * in `photos` of the map. Resolves to their links, or to the code the command was
+ * refused with; neither is logged, nor the patrol or the place.
+ */
+export function requestPatrolPhotos(
+  hass: Hass,
+  entityId: string,
+  recordId: number,
+  place: number,
+): Promise<{ urls: string[] } | { code: string }> {
+  return hass
+    .callWS<{ urls: string[] }>({ type: PATROL_PHOTOS, entity_id: entityId, record: recordId, point: place })
+    .then(
+      ({ urls }) => ({ urls }),
+      (error: unknown) => ({ code: failed(PATROL_PHOTOS, error) }),
+    );
 }
 
 /**

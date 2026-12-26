@@ -1,7 +1,10 @@
 """The kept maps of the past cleans of one vacuum: their files and the index.
 
 The pictures lie under ``<config>/roborock_dashboard/maps/<vacuum hash>/`` as
-``<record id>.png``, and a ``Store`` lists them with the obstacles of each map.
+``<record id>.png``, and a ``Store`` lists them with the obstacles of each map. Beside
+the picture of a patrol with photos, ``<record id>.photos.json`` has their places: what
+the robot is asked for them by, without its names of the photos. The index knows nothing
+of that file, and a map without it is as good as one with it.
 A record id is the begin time of its clean. Which map is read from the robot, and
 when, is not decided here, and nothing here ever asks the robot.
 """
@@ -9,9 +12,10 @@ when, is not decided here, and nothing here ever asks the robot.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +23,7 @@ from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, PAST_MAP_MAX_BYTES, PAST_MAP_STORAGE_VERSION
+from .parsing import MAX_PATROL_POINTS, MAX_POINT_PHOTOS, PatrolPoint
 from .parsing.obstacles import MAX_ACCURACY, MapObstacles
 from .photo_store import (
     _PNG_MAGIC,
@@ -45,6 +50,8 @@ class StoredMap:
     obstacles: dict[str, Any] | None
     # When it was kept, in unix seconds.
     saved: int
+    # The places with photos of a patrol, from the file beside its picture.
+    points: tuple[PatrolPoint, ...] = field(default=(), repr=False)
 
 
 def _folder(hass: HomeAssistant, vacuum: str) -> Path:
@@ -62,6 +69,45 @@ def _store(hass: HomeAssistant, vacuum: str) -> Store[dict[str, Any]]:
 
 def _file_name(record_id: int) -> str:
     return f"{record_id}.png"
+
+
+def _points_name(record_id: int) -> str:
+    return f"{record_id}.photos.json"
+
+
+def _points_text(points: tuple[PatrolPoint, ...]) -> bytes:
+    return json.dumps([[p.task_id, p.x, p.y, p.photos] for p in points]).encode()
+
+
+def _parse_points(text: bytes) -> tuple[PatrolPoint, ...]:
+    """Return the places of a file; raise ``ValueError`` if anything is not ours."""
+    items = json.loads(text)
+    if not isinstance(items, list) or not 0 < len(items) <= MAX_PATROL_POINTS:
+        raise ValueError("not a list of places")
+    for item in items:
+        if (
+            not isinstance(item, list)
+            or len(item) != 4  # noqa: PLR2004 - the fields of a place
+            or not all(type(value) is int and value >= 0 for value in item)
+            or not 0 < item[3] <= MAX_POINT_PHOTOS
+        ):
+            raise ValueError("not a place")
+    return tuple(PatrolPoint(*item) for item in items)
+
+
+def _read_points(
+    folder: Path, record_ids: list[int]
+) -> tuple[dict[int, tuple[PatrolPoint, ...]], set[str]]:
+    """Return the places of these records, and the kinds of errors of the others."""
+    found, errors = {}, set()
+    for record_id in record_ids:
+        try:
+            found[record_id] = _parse_points(
+                (folder / _points_name(record_id)).read_bytes()
+            )
+        except (OSError, ValueError, RecursionError) as err:
+            errors.add(type(err).__name__)
+    return found, errors
 
 
 def _is_record_id(value: Any) -> bool:
@@ -163,6 +209,8 @@ class PastMapStore:
         self._folder = _folder(hass, vacuum)
         self._store = _store(hass, vacuum)
         self._maps: dict[int, StoredMap] = {}
+        # The maps with a file of a patrol's places beside them, readable or not.
+        self._with_points: set[int] = set()
         # Listed files that were not there at the load.
         self._missing: set[str] = set()
         self._readable = False
@@ -231,7 +279,12 @@ class PastMapStore:
         await self._async_change(load)
 
     async def async_add(
-        self, record_id: int, png: bytes, obstacles: MapObstacles | None, now: float
+        self,
+        record_id: int,
+        png: bytes,
+        obstacles: MapObstacles | None,
+        now: float,
+        points: tuple[PatrolPoint, ...] = (),
     ) -> bool:
         """Keep the map of a record; return whether it was kept.
 
@@ -240,6 +293,9 @@ class PastMapStore:
         ``PAST_MAP_MAX_BYTES``. Raises ``OSError`` when it cannot be written, and
         ``ValueError`` for a ``record_id`` that is no positive integer: it names
         the file.
+
+        ``points``: a patrol's places with photos. When they cannot be written the
+        map is kept without them.
         """
         if not _is_record_id(record_id):
             raise ValueError("not a record id")
@@ -260,6 +316,8 @@ class PastMapStore:
             stored = StoredMap(record_id, _obstacles_dict(obstacles), int(now))
             path = self._folder / _file_name(record_id)
             await self._hass.async_add_executor_job(_write, path, png)
+            if points and await self._async_write_points(record_id, points):
+                stored = replace(stored, points=points)
             self._maps[record_id] = stored
             # A file of this name that was to be deleted is this picture now.
             self._pending.discard(path)
@@ -290,6 +348,12 @@ class PastMapStore:
             if not expired:
                 return 0
             paths = [path for record_id in expired if (path := self.path(record_id))]
+            paths += [
+                self._folder / _points_name(record_id)
+                for record_id in expired
+                if record_id in self._with_points
+            ]
+            self._with_points.difference_update(expired)
             for record_id in expired:
                 del self._maps[record_id]
             if await self._async_save():
@@ -357,11 +421,13 @@ class PastMapStore:
 
     async def _async_tidy(self, names: set[str]) -> None:
         """Bring the index and the folder, which holds ``names``, in line."""
+        await self._async_load_points(names)
         dropped = [
             record_id for record_id in self._maps if _file_name(record_id) not in names
         ]
         for record_id in dropped:
             del self._maps[record_id]
+        self._with_points.difference_update(dropped)
         if dropped:
             _LOGGER.debug(
                 "Past map index %s: %d entries without a file dropped",
@@ -372,6 +438,7 @@ class PastMapStore:
             if not await self._async_save():
                 return
         listed = {_file_name(record_id) for record_id in self._maps}
+        listed |= {_points_name(record_id) for record_id in self._with_points}
         # Left by a delete or a write that failed or was interrupted.
         if unlisted := names - listed:
             _LOGGER.debug(
@@ -382,6 +449,44 @@ class PastMapStore:
             self._pending = await self._async_delete_files(
                 [self._folder / name for name in unlisted]
             )
+
+    async def _async_load_points(self, names: set[str]) -> None:
+        """Read the places with photos of the kept maps that have a file with them."""
+        having = [r for r in self._maps if _points_name(r) in names]
+        self._with_points = set(having)
+        if not having:
+            return
+        found, errors = await self._hass.async_add_executor_job(
+            _read_points, self._folder, having
+        )
+        for record_id, points in found.items():
+            self._maps[record_id] = replace(self._maps[record_id], points=points)
+        if errors:
+            _LOGGER.debug(
+                "Past map index %s: the places with photos of %d maps not read: %s",
+                self._name,
+                len(having) - len(found),
+                ", ".join(sorted(errors)),
+            )
+
+    async def _async_write_points(
+        self, record_id: int, points: tuple[PatrolPoint, ...]
+    ) -> bool:
+        """Write the places with photos beside a picture; return whether it worked."""
+        path = self._folder / _points_name(record_id)
+        try:
+            await self._hass.async_add_executor_job(_write, path, _points_text(points))
+        except OSError as err:
+            _LOGGER.debug(
+                "Past map index %s: the places with photos not written: %s",
+                self._name,
+                type(err).__name__,
+            )
+            return False
+        self._with_points.add(record_id)
+        self._pending.discard(path)
+        self._reported.discard(path)
+        return True
 
     def _notify(self) -> None:
         for listener in list(self._listeners):

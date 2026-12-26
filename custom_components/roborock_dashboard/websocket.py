@@ -414,6 +414,7 @@ def past_map_payload(
     ``ready``: its signed link and pins. ``pending``: none is kept, and the
     integration may still fetch it. ``unavailable``: none is kept and none will
     be; ``reason`` is ``saving off`` when that is why, and left out otherwise.
+    ``photos``, only of a patrol with some: how many it took at each place, never where.
     """
     state = manager.past_map_state(record_id)
     if not isinstance(state, StoredMap):
@@ -421,11 +422,14 @@ def past_map_payload(
         if state.reason == REASON_SAVING_OFF:
             payload["reason"] = REASON_SAVING_OFF
         return payload
-    return {
+    payload = {
         "status": "ready",
         "url": links.url(past_map_url(manager.photos.vacuum, record_id)),
         "obstacles": past_obstacles_payload(manager, state.obstacles, links),
     }
+    if state.points:
+        payload["photos"] = [point.photos for point in state.points]
+    return payload
 
 
 def map_rooms_payload(found: MapRooms | None) -> dict[str, Any] | None:

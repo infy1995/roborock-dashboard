@@ -20,6 +20,7 @@ from custom_components.roborock_dashboard.const import PAST_MAP_MAX_BYTES
 from custom_components.roborock_dashboard.parsing import (
     MapObstacle,
     MapObstacles,
+    PatrolPoint,
     photo_uid,
 )
 from custom_components.roborock_dashboard.past_map_store import (
@@ -808,3 +809,104 @@ async def test_a_save_that_raises_is_logged_by_its_type(
     assert f"Past map index {VACUUM[:6]} not written: RuntimeError" in caplog.text
     assert "secret detail" not in caplog.text
     assert _files(tmp_path) == {f"{FIRST}.png": PNG}
+
+
+# The places with photos of a patrol, in a file beside its picture.
+POINTS = (PatrolPoint(FIRST + 7, 4321, 8765, 2), PatrolPoint(FIRST + 7, 5, 6, 1))
+PLACES = f"{FIRST}.photos.json"
+
+
+async def test_the_places_of_a_patrol_lie_beside_its_picture(
+    hass: HomeAssistant, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = await _loaded(hass)
+    assert await store.async_add(FIRST, PNG, None, NOW, POINTS)
+    assert await store.async_add(SECOND, PNG, None, NOW)
+    # The index knows nothing of them: an older version reads it as before.
+    assert _stored(tmp_path) == {"maps": [_entry(FIRST), _entry(SECOND)]}
+    assert set(_files(tmp_path)) == {f"{FIRST}.png", PLACES, f"{SECOND}.png"}
+
+    for kept in (store, await _loaded(hass)):
+        first, second = kept.get(FIRST), kept.get(SECOND)
+        assert first is not None
+        assert second is not None
+        assert (first.points, second.points) == (POINTS, ())
+        assert "4321" not in repr(first)
+    # What the loading deletes as not listed is not this one.
+    assert set(_files(tmp_path)) == {f"{FIRST}.png", PLACES, f"{SECOND}.png"}
+    assert "4321" not in caplog.text
+
+
+async def test_the_places_go_with_the_picture(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(FIRST, PNG, None, NOW, POINTS)
+    await store.async_add(SECOND, PNG, None, NOW)
+    assert await store.async_prune({SECOND}) == 1
+    assert set(_files(tmp_path)) == {f"{SECOND}.png"}
+
+
+async def test_places_without_their_picture_are_deleted_on_load(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(FIRST, PNG, None, NOW, POINTS)
+    await store.async_add(SECOND, PNG, None, NOW)
+    (_folder(tmp_path) / f"{FIRST}.png").unlink()
+    store = await _loaded(hass)
+    assert store.get(FIRST) is None
+    assert set(_files(tmp_path)) == {f"{SECOND}.png"}
+
+
+async def test_places_that_cannot_be_written_cost_no_map(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    store = await _loaded(hass)
+    write = past_map_store._write
+
+    def refuse(path: Path, content: bytes) -> None:
+        if path.name == PLACES:
+            raise PermissionError(str(path))
+        write(path, content)
+
+    monkeypatch.setattr(past_map_store, "_write", refuse)
+    assert await store.async_add(FIRST, PNG, None, NOW, POINTS)
+    kept = store.get(FIRST)
+    assert kept is not None
+    assert kept.points == ()
+    assert (
+        f"Past map index {VACUUM[:6]}: the places with photos not written: "
+        "PermissionError"
+    ) in caplog.messages
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "no json",
+        "[" * 100_000,
+        "{}",
+        "[]",
+        "[1]",
+        "[[1, 2, 3]]",
+        '[[1, 2, 3, "1"]]',
+        "[[1, -2, 3, 1]]",
+        "[[1, 2, 3, 0]]",
+        "[[1, 2, 3, 9]]",
+        json.dumps([[1, 2, 3, 1]] * 51),
+    ],
+)
+async def test_a_damaged_file_of_places_costs_no_map(
+    hass: HomeAssistant, tmp_path: Path, caplog: pytest.LogCaptureFixture, text: str
+) -> None:
+    store = await _loaded(hass)
+    await store.async_add(FIRST, PNG, None, NOW, POINTS)
+    (_folder(tmp_path) / PLACES).write_text(text)
+    kept = (await _loaded(hass)).get(FIRST)
+    assert kept is not None
+    assert kept.points == ()
+    assert "the places with photos of 1 maps not read: " in caplog.text

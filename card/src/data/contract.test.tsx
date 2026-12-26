@@ -15,6 +15,7 @@ import liveRobotSettings from '../../../tests/fixtures/websocket/live_robot_sett
 import liveSchedules from '../../../tests/fixtures/websocket/live_schedules.json';
 import obstaclePhoto from '../../../tests/fixtures/websocket/obstacle_photo.json';
 import pastMaps from '../../../tests/fixtures/websocket/past_map.json';
+import patrolPhotos from '../../../tests/fixtures/websocket/patrol_photos.json';
 import photos from '../../../tests/fixtures/websocket/photos.json';
 import record from '../../../tests/fixtures/websocket/record.json';
 import roomAdvice from '../../../tests/fixtures/websocket/room_advice.json';
@@ -28,6 +29,7 @@ import {
   deletePhoto,
   RECORD_MAP,
   requestObstaclePhoto,
+  requestPatrolPhotos,
   requestRecord,
   requestRecordMap,
   subscribeHistory,
@@ -155,17 +157,18 @@ describe('the payload examples', () => {
     const kept: PastMapPayload[] = [
       { ...record.past_map, status: 'ready' },
       { ...pastMaps.ready, status: 'ready' },
+      { ...pastMaps.patrol, status: 'ready' },
       { ...pastMaps.pending, status: 'pending' },
       { ...pastMaps.unavailable, status: 'unavailable' },
       { ...pastMaps.unavailable_saving_off, status: 'unavailable', reason: pastMaps.unavailable_saving_off.reason },
     ];
     // What the examples say, not what was just set above.
     expect(kept.map(({ status }) => status)).toEqual(
-      [record.past_map, pastMaps.ready, pastMaps.pending, pastMaps.unavailable, pastMaps.unavailable_saving_off].map(
+      [record.past_map, pastMaps.ready, pastMaps.patrol, pastMaps.pending, pastMaps.unavailable, pastMaps.unavailable_saving_off].map(
         ({ status }) => status,
       ),
     );
-    expect(kept.map(({ status }) => status)).toEqual(['ready', 'ready', 'pending', 'unavailable', 'unavailable']);
+    expect(kept.map(({ status }) => status)).toEqual(['ready', 'ready', 'ready', 'pending', 'unavailable', 'unavailable']);
     // The pins of a past map never ask the robot for a photo, and give a link or none.
     expect(record.past_map.obstacles.items.map((pin) => pin.id)).toEqual([null, null, null]);
     // Our own photo uid goes with every pin that has one; the link only with a saved photo.
@@ -295,6 +298,28 @@ describe('the requests', () => {
     const hass = fakeHass({ callWS: (() => Promise.reject(obstaclePhoto.error)) as never });
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     expect(await requestObstaclePhoto(hass, VACUUM, UID)).toEqual({ code: obstaclePhoto.error.code });
+  });
+
+  it('ask for the photos of a patrol as the integration expects', async () => {
+    // The place asked for is one of those the map of the patrol tells.
+    const kept: PastMapPayload = { ...pastMaps.patrol, status: 'ready' };
+    expect(kept).toMatchObject({ photos: [2, 1] });
+    const { record: patrol, point } = requests.patrol_photos;
+    expect(pastMaps.patrol.photos[point]).toBe(patrolPhotos.result.urls.length);
+    const callWS = vi.fn<(message: object) => Promise<unknown>>(() => Promise.resolve(patrolPhotos.result));
+    expect(await requestPatrolPhotos(fakeHass({ callWS: callWS as never }), VACUUM, patrol, point)).toEqual(patrolPhotos.result);
+    expect(callWS.mock.calls).toEqual([[requests.patrol_photos]]);
+    expect(errors.patrol_photos).toContain(patrolPhotos.error.code);
+  });
+
+  it.each(errors.patrol_photos)('report the code %s of a refusal of the photos of a patrol', async (code) => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const hass = fakeHass({ callWS: (() => Promise.reject({ code, message: 'No photos of this patrol now' })) as never });
+    expect(await requestPatrolPhotos(hass, VACUUM, 1700090000, 0)).toEqual({ code });
+    // By code only: neither the message nor the patrol is logged.
+    expect(debug.mock.calls).toEqual([
+      ['roborock-dashboard-card: %s failed: %s', 'roborock_dashboard/patrol_photos', code],
+    ]);
   });
 });
 

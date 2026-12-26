@@ -22,9 +22,10 @@ from typing import Any, Final, Literal
 from zoneinfo import ZoneInfo
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import async_get_platforms
+from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 from roborock import RoborockCleanType, RoborockInCleaning, RoborockStateCode
@@ -111,6 +112,7 @@ from .parsing import (
     ObstaclePhotoRef,
     PastMap,
     PastMapUnavailable,
+    PatrolPoint,
     ReadName,
     RobotStatus,
     blocked,
@@ -147,8 +149,9 @@ from .parsing.room_settings import RoomTable, segment_of, values_of
 from .parsing.schedules import UnsureSave, settles
 from .parsing.timers import CleanTimer, UnreadTimer
 from .past_map_store import PastMapStore, StoredMap
+from .patrol_photos import PatrolPhotoAnswer, PatrolPhotos, patrol_photo_uid
 from .photo_store import PhotoStore, vacuum_hash
-from .photos import PhotoCollector, unix_now
+from .photos import PatrolPhotoError, PhotoAnswer, PhotoCollector, PhotoError, unix_now
 from .request_pause import retry_delay
 from .room_advice import Advice, AdviceInput, PastClean, past_clean, room_advice
 from .schedules import ScheduleBook, ScheduleFacts, SchedulePanel
@@ -224,21 +227,8 @@ class RecordNotListed(LookupError):
     """The record is not cached and the robot does not list its id."""
 
 
-# Why a tap on an obstacle of the map gets no picture.
-type PhotoError = Literal["not_found", "busy", "no_photo", "unavailable"]
-
-
-@dataclass(frozen=True)
-class PhotoAnswer:
-    """What a tap on an obstacle gets: a picture, or why there is none.
-
-    Without an error the picture is served by the photo view under the
-    obstacle's uid, from the saved photos or from memory.
-    """
-
-    error: PhotoError | None = None
-    # Why, for the log and the websocket's error message; never an id.
-    reason: str | None = field(default=None, compare=False)
+# What the photo request of a vacuum is for; the capture question counts as the first.
+type PhotoKind = Literal["obstacle photo", "patrol photo"]
 
 
 @dataclass(frozen=True)
@@ -530,6 +520,7 @@ class VacuumManager:
             device_model(coordinator),
             self._run,
             read_attr(read_attr(coordinator, "device"), "device_info"),
+            self._later,
         )
         self.history = CleanHistory(hass, self.duid, self.source, self.retention)
         self._past_maps_loaded = past_map_store is not None
@@ -572,6 +563,7 @@ class VacuumManager:
             lambda: save_photos(self.entry.options),
             lambda: photo_days(self.entry.options),
         )
+        self.patrol_photos = PatrolPhotos(self.duid, self.photos)
         self._activity = CleanActivity()
         # The robot's cleaning sequence (``seq_type``), from our own status read
         # or a control that changed it; when it was last read
@@ -687,6 +679,8 @@ class VacuumManager:
         self._photo_task: asyncio.Task[None] | None = None
         # The uid of the photo it asks for; ``None`` for the capture question.
         self._photo_uid: str | None = None
+        # What it asks for, for the log and the diagnostics.
+        self._photo_kind: PhotoKind = "obstacle photo"
         # The photo request a due live read was last logged as waiting for.
         self._waited_for_photo: asyncio.Task[None] | None = None
         # Whether a photo request was sent since the last core update (no past
@@ -3949,8 +3943,7 @@ class VacuumManager:
             self.history.async_observe()
             # A new map from the robot may end a pause of the photo requests; the
             # status says whether the robot takes photos (no request).
-            self.photos.observe_core_map()
-            self.photos.observe_core_status()
+            self._observe_photos()
             # Photos before the history: the robot serves only those of its
             # newest clean, while records stay readable.
             try:
@@ -3971,6 +3964,25 @@ class VacuumManager:
                 short_id(self.duid),
                 type(err).__name__,
             )
+
+    def _later(self, seconds: float, action: Callable[[], None]) -> CALLBACK_TYPE:
+        """Run an action once after so many seconds, also after a stop of this vacuum.
+
+        Only for what ends by itself and touches nothing of the vacuum.
+        """
+
+        @callback
+        def run(_now: datetime) -> None:
+            action()
+
+        job = HassJob(run, f"{DOMAIN} later", cancel_on_shutdown=True)
+        return async_call_later(self.hass, seconds, job)
+
+    def _observe_photos(self) -> None:
+        """Let the photos look at a core update; sends nothing."""
+        self.patrol_photos.drop_old()
+        self.photos.observe_core_map()
+        self.photos.observe_core_status()
 
     def _follow_clean(self, now: float) -> bool:
         """Let a core update begin, end or drop a clean, or follow its tail.
@@ -4290,7 +4302,7 @@ class VacuumManager:
                 if kind != "core refresh"
             ),
             ("history request in flight", self._history_task),
-            ("obstacle photo request in flight", self._photo_task),
+            (f"{self._photo_kind} request in flight", self._photo_task),
             ("past map request in flight", self._map_task),
         )
         return next((why for why, task in requests if task is not None), None)
@@ -4705,8 +4717,9 @@ class VacuumManager:
         if self._waited_for_photo is not task:
             self._waited_for_photo = task
             _LOGGER.debug(
-                "Live timeline of %s waits for the obstacle photo request",
+                "Live timeline of %s waits for the %s request",
                 short_id(self.duid),
+                self._photo_kind,
             )
         return True
 
@@ -4740,7 +4753,7 @@ class VacuumManager:
         if self._control_pending:
             return self._control_kind
         # The capture question holds the photo slot without a photo uid.
-        photo = "capture question" if self._photo_uid is None else "obstacle photo"
+        photo = "capture question" if self._photo_uid is None else self._photo_kind
         history = "history on demand" if self._history_on_demand else "history"
         own: dict[OwnRequest, str] = {
             "live read": "live timeline",
@@ -4902,7 +4915,7 @@ class VacuumManager:
             self.history.async_note_wait(reason, early, before)
         elif self._photo_task is not None:
             self.history.async_note_wait(
-                "obstacle photo request in flight", early, before
+                f"{self._photo_kind} request in flight", early, before
             )
         elif self._map_task is not None:
             self.history.async_note_wait("past map request in flight", early, before)
@@ -5173,6 +5186,7 @@ class VacuumManager:
         uid: str | None,
         *,
         tap: bool,
+        kind: PhotoKind = "obstacle photo",
     ) -> asyncio.Task[None] | None:
         """Start the one photo request of this vacuum: a collector job or a tap.
 
@@ -5189,7 +5203,7 @@ class VacuumManager:
         run = job()
         try:
             task = self.entry.async_create_background_task(
-                self.hass, run, f"{DOMAIN} obstacle photo {short_id(self.duid)}"
+                self.hass, run, f"{DOMAIN} {kind} {short_id(self.duid)}"
             )
         except BaseException:
             run.close()
@@ -5210,10 +5224,11 @@ class VacuumManager:
         if tap:
             # A user waits: a background history request gives way, as it does
             # to a live read.
-            self._cancel_history("obstacle photo tap")
+            self._cancel_history(f"{kind} tap")
         if not task.done():
             self._photo_task = task
             self._photo_uid = uid
+            self._photo_kind = kind
             task.add_done_callback(self._photo_done)
         elif not self.photos.last_answered:
             # Failed before it suspended, so ``_photo_done`` will not see it.
@@ -5239,7 +5254,7 @@ class VacuumManager:
                 short_id(self.duid),
             )
             return await self._tap_answer(uid, task)
-        if (refusal := self._tap_blocker()) is not None:
+        if (refusal := self._tap_blocker(self.photos.tap_blocker())) is not None:
             return self._tap_refused(*refusal)
         return await self._tap_ask(uid, target)
 
@@ -5286,14 +5301,7 @@ class VacuumManager:
                 "unavailable", f"not started: {type(err).__name__}"
             )
         if started is None:
-            # Not queued: either a request is in flight, or nothing is but
-            # another vacuum waits for its turn (at most PHOTO_TURN_SECONDS).
-            reason = (
-                "the photo request of another vacuum"
-                if self.photos.run_held
-                else "another vacuum's turn"
-            )
-            return self._tap_refused("busy", reason)
+            return self._tap_refused("busy", self._turn_reason())
         _LOGGER.debug(
             "Obstacle photo tap of %s: asked from the robot, code %s",
             short_id(self.duid),
@@ -5301,12 +5309,15 @@ class VacuumManager:
         )
         return await self._tap_answer(uid, started)
 
-    def _tap_blocker(self) -> tuple[PhotoError, str] | None:
-        """Why a tap may send no request now, if anything."""
+    def _tap_blocker(self, unable: str | None) -> tuple[PhotoError, str] | None:
+        """Why a tap may send no request now, if anything.
+
+        ``unable``: why this robot cannot be asked for such photos at all.
+        """
         if read_attr(self.coordinator, "last_update_success") is False:
             return "unavailable", "last core update failed"
-        if (reason := self.photos.tap_blocker()) is not None:
-            return "unavailable", reason
+        if unable is not None:
+            return "unavailable", unable
         if (reason := self._tap_busy()) is not None:
             return "busy", reason
         # During a pause only as its probe.
@@ -5327,7 +5338,7 @@ class VacuumManager:
             if self._history_on_demand:
                 return f"{self.history.request_kind} request asked on demand in flight"
         if self._photo_task is not None:
-            return "obstacle photo request in flight"
+            return f"{self._photo_kind} request in flight"
         if self._map_task is not None:
             return "past map request in flight"
         return None
@@ -5353,6 +5364,16 @@ class VacuumManager:
             return self._tap_refused("busy", why)
         return self._tap_refused("no_photo", "the robot gave none")
 
+    def _turn_reason(self) -> str:
+        """Why a tap did not get the run's photo job, for which it does not queue.
+
+        Either a request is in flight, or nothing is but another vacuum waits for its
+        turn (at most ``PHOTO_TURN_SECONDS``).
+        """
+        if self.photos.run_held:
+            return "the photo request of another vacuum"
+        return "another vacuum's turn"
+
     def _photo_at_hand(self, uid: str) -> PhotoAnswer | None:
         """The answer to a tap from a saved picture or one in memory, if any."""
         if self.photos.store.path(uid) is not None:
@@ -5375,6 +5396,99 @@ class VacuumManager:
         )
         return PhotoAnswer(error=error, reason=reason)
 
+    async def async_patrol_photos(  # noqa: PLR0911 - one return per reason
+        self, record_id: int, place: int
+    ) -> PatrolPhotoAnswer:
+        """Return the photos that a recorded patrol took at one place, for a tap.
+
+        ``place``: the number of the place in the ``photos`` of its map. Those in memory
+        answer at once. Else the robot is asked, once, under the gates of a tap on an
+        obstacle (``async_obstacle_photo``); a tap for the place that is being asked
+        waits for it. Never raises, and logs neither the patrol nor the place.
+        """
+        if self._stopped:
+            return self._patrol_refused("unavailable", "stopping")
+        if (point := self._patrol_point(record_id, place)) is None:
+            return self._patrol_refused("not_found", "no such place with photos")
+        if uids := self.patrol_photos.uids(record_id, place):
+            _LOGGER.debug(
+                "Patrol photos of %s: answered from memory", short_id(self.duid)
+            )
+            return PatrolPhotoAnswer(uids=uids)
+        uid = patrol_photo_uid(record_id, place, 0)
+        if (task := self._photo_task) is not None and self._photo_uid == uid:
+            _LOGGER.debug(
+                "Patrol photos of %s: waits for the same ones", short_id(self.duid)
+            )
+            return await self._patrol_answer(record_id, place, task)
+        unable = (
+            None
+            if self.source.supports_patrol_photos
+            else "robot has no photos of patrols"
+        )
+        if (refusal := self._tap_blocker(unable)) is not None:
+            return self._patrol_refused(*refusal)
+        try:
+            started = self._start_photo(
+                lambda: self.patrol_photos.async_fetch(record_id, place, point),
+                uid,
+                tap=True,
+                kind="patrol photo",
+            )
+        except Exception as err:
+            return self._patrol_refused(
+                "unavailable", f"not started: {type(err).__name__}"
+            )
+        if started is None:
+            return self._patrol_refused("busy", self._turn_reason())
+        _LOGGER.debug("Patrol photos of %s: asked from the robot", short_id(self.duid))
+        return await self._patrol_answer(record_id, place, started)
+
+    def _patrol_point(self, record_id: int, place: int) -> PatrolPoint | None:
+        """The place of a patrol with photos; ``None`` once its record is gone."""
+        stored = self.past_maps.get(record_id)
+        if (
+            stored is None
+            or not self.history.is_patrol(record_id)
+            or not 0 <= place < len(stored.points)
+        ):
+            return None
+        return stored.points[place]
+
+    async def _patrol_answer(
+        self, record_id: int, place: int, task: asyncio.Task[None]
+    ) -> PatrolPhotoAnswer:
+        """Wait for the request of a place and say what it left (as ``_tap_answer``)."""
+        await asyncio.wait({task})
+        if self._stopped:
+            return self._patrol_refused("unavailable", "stopping")
+        if uids := self.patrol_photos.uids(record_id, place):
+            return PatrolPhotoAnswer(uids=uids)
+        if task.cancelled():
+            return self._patrol_refused("busy", "abandoned for another request")
+        return self._patrol_refused(*self.patrol_photos.refused(place))
+
+    def _patrol_refused(
+        self, error: PatrolPhotoError, reason: str
+    ) -> PatrolPhotoAnswer:
+        _LOGGER.debug(
+            "Patrol photos of %s: %s, %s",
+            short_id(self.duid),
+            error.replace("_", " "),
+            reason,
+        )
+        return PatrolPhotoAnswer(error=error, reason=reason)
+
+    def held_photo(self, uid: str) -> bytes | None:
+        """Return a picture that a tap left in memory: of an obstacle or a patrol.
+
+        Those of a patrol go with its record.
+        """
+        record_id = self.patrol_photos.record_id
+        if record_id is not None and self.history.get(record_id) is None:
+            self.patrol_photos.clear()
+        return self.photos.held(uid) or self.patrol_photos.held(uid)
+
     def _cancel_photo(self, reason: str) -> None:
         """Abandon the photo request in flight; nothing of it is counted."""
         task, self._photo_task = self._photo_task, None
@@ -5382,7 +5496,8 @@ class VacuumManager:
         self._waited_for_photo = None
         if task is not None:
             _LOGGER.debug(
-                "Abandoning the obstacle photo request of %s: %s",
+                "Abandoning the %s request of %s: %s",
+                self._photo_kind,
                 short_id(self.duid),
                 reason,
             )
@@ -5410,8 +5525,7 @@ class VacuumManager:
             except Exception as err:  # the history goes on
                 self._photo_failed = True
                 _LOGGER.debug(
-                    "Obstacle photo request of %s after the obstacle photo "
-                    "request skipped: %s",
+                    "Obstacle photo request of %s after a photo request skipped: %s",
                     short_id(self.duid),
                     type(err).__name__,
                 )
@@ -5419,7 +5533,7 @@ class VacuumManager:
         except Exception as err:  # as in a core update: log, never raise
             self._photo_failed = True
             _LOGGER.debug(
-                "Requests of %s after the obstacle photo request skipped: %s",
+                "Requests of %s after a photo request skipped: %s",
                 short_id(self.duid),
                 type(err).__name__,
             )
@@ -5991,7 +6105,7 @@ class VacuumManager:
         obstacles = None if patrol else found.obstacles
         try:
             kept = await self.past_maps.async_add(
-                record_id, found.png, obstacles, unix_now()
+                record_id, found.png, obstacles, unix_now(), found.patrol_points
             )
         except Exception as err:
             self._give_up_map(record_id, f"not stored: {type(err).__name__}", early)
@@ -6002,6 +6116,11 @@ class VacuumManager:
         _LOGGER.debug("Past map of %s: stored (%d bytes)", short, len(found.png))
         if patrol:
             _LOGGER.debug("Past map of %s: stored without pins, a patrol", short)
+            _LOGGER.debug(
+                "Patrol photos of %s: %d places with photos on its map",
+                short,
+                len(found.patrol_points),
+            )
             return
         if found.obstacles is None:
             _LOGGER.debug("Past map of %s: stored without pins, rotated map", short)
@@ -6129,10 +6248,14 @@ class VacuumManager:
         return PastMapAnswer("pending")
 
     def _map_to_show(self, record_id: int) -> StoredMap | None:
-        """The kept map; of a patrol without the pins that a past version kept."""
+        """The kept map; of a patrol without the pins that a past version kept.
+
+        Its places with photos only for a robot that can be asked for them.
+        """
         stored = self.past_maps.get(record_id)
         if stored is not None and self.history.is_patrol(record_id):
-            return replace(stored, obstacles=None)
+            points = stored.points if self.source.supports_patrol_photos else ()
+            return replace(stored, obstacles=None, points=points)
         return stored
 
     async def async_past_map(  # noqa: PLR0911 - one return per reason
@@ -6237,7 +6360,7 @@ class VacuumManager:
         if (reason := self._on_demand_blocker(record_id)) is not None:
             return reason
         if self._photo_task is not None:
-            return "obstacle photo request in flight"
+            return f"{self._photo_kind} request in flight"
         if self._map_task is not None:
             return "past map request for another record in flight"
         final = self.history.is_final(record_id)
@@ -6453,7 +6576,7 @@ class VacuumManager:
         reads: tuple[tuple[str, asyncio.Task[Any] | None], ...] = (
             *((own[kind], task) for kind, task in self._own_requests()),
             ("record on demand", self._history_task),
-            ("obstacle photo request", self._photo_task),
+            (f"{self._photo_kind} request", self._photo_task),
             ("past map request", self._map_task),
         )
         return {
@@ -6589,7 +6712,7 @@ class VacuumManager:
                 if kind != "current map"
             ),
             ("history request in flight", self._history_task),
-            ("obstacle photo request in flight", self._photo_task),
+            (f"{self._photo_kind} request in flight", self._photo_task),
             ("past map request in flight", self._map_task),
         )
         return next((why for why, task in requests if task is not None), None)
@@ -6951,6 +7074,7 @@ class VacuumManager:
             if job is not None:
                 job.cancel()
         self.photos.clear_held()
+        self.patrol_photos.clear()
         if tasks:
             await asyncio.wait(tasks)
         # The store outlives this manager: nothing of it may call a stopped one.

@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .obstacles import MapObstacles, is_rotated_map, map_obstacles
+from .patrol_photos import PatrolPoint
 
 
 class PastMapUnavailable(Exception):
@@ -32,6 +33,8 @@ class PastMap:
     layers: bytes | None = field(default=None, repr=False)
     # Why the cut failed (an error type), for the log; ``None`` otherwise.
     layers_error: str | None = field(default=None, compare=False)
+    # The places with photos of a patrol's map (``read_patrol_points``).
+    patrol_points: tuple[PatrolPoint, ...] = field(default=(), repr=False)
 
 
 def past_map_from_content(content: Any, *, other_dock: bool = False) -> PastMap:

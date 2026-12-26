@@ -782,6 +782,19 @@ async def test_that_one_more_request_is_the_last(setup: Setup, last: Exception) 
     assert not setup.manager._maps_stopped
 
 
+async def test_a_failure_of_ours_leaves_that_one_more_request(setup: Setup) -> None:
+    await silent_three_times(setup)
+    await news(setup, N2)
+    setup.robot.core_map = b"a new core map"
+    # The update that shows the sign asks for the map of a clean.
+    assert await setup.poll() == [f"map {N2}"]
+    setup.robot.errors["map"] = [RuntimeError("no connection"), timeout()]
+    # The open tells that it will be asked again, not that it is given up.
+    assert (await asked(setup, N1)).status == "busy"
+    assert await setup.poll(seconds=3600) == [f"map {N1}"]
+    assert (await asked(setup, N1)).reason == f"given up: {NO_ANSWER}"
+
+
 async def test_a_clean_silent_twice_does_not_hold_the_patrols_back_in_a_pause(
     setup: Setup,
 ) -> None:

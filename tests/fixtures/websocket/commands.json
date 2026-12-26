@@ -60,6 +60,12 @@
       "entity_id": "vacuum.robot",
       "uid": "00000000000000000001"
     },
+    "patrol_photos": {
+      "type": "roborock_dashboard/patrol_photos",
+      "entity_id": "vacuum.robot",
+      "record": 1700090000,
+      "point": 0
+    },
     "control_set_setting": {
       "type": "roborock_dashboard/control",
       "entity_id": "vacuum.robot",
@@ -718,6 +724,7 @@
     "record_map": ["busy", "not_found", "unavailable"],
     "photo_update": ["admins_only", "not_found", "unavailable"],
     "photo_delete": ["admins_only", "not_found", "unavailable"],
-    "obstacle_photo": ["busy", "no_photo", "not_found", "unavailable"]
+    "obstacle_photo": ["busy", "no_photo", "not_found", "unavailable"],
+    "patrol_photos": ["busy", "no_photo", "not_found", "not_sent", "unavailable"]
   }
 }

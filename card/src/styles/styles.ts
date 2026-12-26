@@ -3016,6 +3016,68 @@ dialog > .viewer {
 .control-note.past-map-note {
   margin-top: 8px;
 }
+/* The photos of a patrol under that line: the button that asks for them, or the
+   thumbnails of the viewer's strip, at every width as large as there, in as many
+   rows as they need. */
+.patrol-photos {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: 12px;
+}
+.patrol-photos:focus {
+  outline: none;
+}
+.patrol-photos-rows {
+  align-self: stretch;
+}
+.patrol-photos-rows > .viewer-strip {
+  flex-wrap: wrap;
+}
+.patrol-photos-rows > .viewer-strip > .viewer-strip-item {
+  flex: none;
+  width: min(88px, calc((100% - 24px) / 4));
+}
+.patrol-photos > .patrol-photos-rows + .patrol-photos-foot {
+  margin-top: 8px;
+}
+/* Two lines in place of the button: as near as leaves them within its height. */
+.patrol-photos > .past-map-note + .patrol-photos-foot:not(:has(> .patrol-photos-said:empty)) {
+  margin-top: 4px;
+}
+/* The button, and beside it what became of the tap; under it where that has no room. */
+.patrol-photos-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: stretch;
+  gap: 8px 12px;
+}
+.patrol-photos > .info-line {
+  min-height: 44px;
+}
+/* The second selector out-ranks the 52px of a phone's \`.control\` further down. */
+.patrol-photos-ask,
+:is(.narrow, .split) .control.patrol-photos-ask {
+  height: auto;
+  min-height: 44px;
+  padding: 4px 14px;
+}
+.patrol-photos-ask {
+  color: var(--primary-text-color);
+}
+.patrol-photos-ask[aria-disabled] {
+  color: var(--secondary-text-color);
+  cursor: default;
+}
+.patrol-photos-said {
+  flex: 1 1 180px;
+  margin: 0;
+  color: var(--secondary-text-color);
+}
+.patrol-photos-said:empty {
+  flex: none;
+}
 /* A block of its own in List, or under the map in Stage: the gap between the blocks is the zones' own. */
 .control-note.map-note {
   margin: 0;
@@ -4292,6 +4354,21 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
   }
   .shell.fixed .zone-stage > .map-frame, .shell.fixed .zone-stage > .past-map > .map-frame {
     flex: 1;
+  }
+  /* The map gives up the height of a row of photos and the button under it, which
+     waits for more of them, from the start, so that it stays where it is at the
+     tap that shows them. */
+  .shell.fixed .zone-stage > .past-map > .patrol-photos {
+    min-height: 118px;
+  }
+  /* One row of them, however many there are; the others scroll in it. The room
+     around the photos holds their focus ring, which the box would cut off. */
+  .shell.fixed .zone-stage > .past-map > .patrol-photos > .patrol-photos-rows {
+    box-sizing: border-box;
+    max-height: 74px;
+    margin: -4px;
+    padding: 4px;
+    overflow: auto;
   }
   .shell.fixed .zone-stage:has(> :is(.no-map, .notice, .past-map.no-frame)) {
     justify-content: flex-start;
