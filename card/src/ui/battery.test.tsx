@@ -1,3 +1,4 @@
+import { STYLES } from '../styles/styles';
 import { mount } from '../testing/fake-hass';
 import { BatteryIcon } from './battery';
 import { ownBatteryCharging } from './own-icons';
@@ -9,6 +10,11 @@ const icon = async (level: number | null, charging = false) =>
 const level = (svg: SVGElement) => svg.querySelector('.battery-level');
 
 describe('the battery icon', () => {
+  it('fills what it draws, also while it charges, with the colour of the text, not with black', () => {
+    const [, selectors] = /([^{}]*\.battery-level[^{}]*)\{\s*fill: currentColor;/.exec(STYLES)!;
+    expect(selectors.split(',').map((one) => one.trim())).toEqual(['.battery-cap', '.battery-level', '.battery-charging']);
+  });
+
   it('is filled as far as the level, and only decoration', async () => {
     const svg = await icon(82);
     expect(svg.getAttribute('aria-hidden')).toBe('true');

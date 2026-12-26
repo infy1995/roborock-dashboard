@@ -146,6 +146,11 @@ describe('what stops, pauses or sends the vacuum home', () => {
 });
 
 describe('controls section', () => {
+  it('draws End and go to the dock as the way to the dock, not as the dock itself', async () => {
+    const root = await show(controlsOf('cleaning', { state: 'cleaning', active: true }));
+    expect(root.querySelector('.control-end path')!.getAttribute('d')).toBe(ICONS.toDock);
+  });
+
   it('draws Clean with what it cleans and To the dock, which is off at the dock', async () => {
     const root = await show(controlsOf('docked'), 'Clean: whole home, Attic');
     expect(labels(root)).toEqual(['Clean: whole home, Attic', 'To the dock']);

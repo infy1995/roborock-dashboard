@@ -503,7 +503,7 @@ test('the header of a phone is as high in every state, in both languages @phone'
       const text = card.locator('header .pill-text');
       await expect(card.locator('header .battery')).toBeVisible();
       if (state === 'unfinished') {
-        // It charges: the battery with the bolt beside it is no wider.
+        // It charges: this height is that of a header whose battery has the bolt beside it.
         await expect(card.locator('header .battery-charging')).toBeVisible();
       }
       if (state === 'long-room') {
