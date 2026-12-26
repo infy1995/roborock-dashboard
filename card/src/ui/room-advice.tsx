@@ -76,22 +76,26 @@ function AdviceRoom({
   const { modes, language, saving } = suggestion;
   const kept = room.by === 'kept';
   const now = settingsSummary(asCleaning(room.now, modes), t, true);
+  const why = whyLines(room, open, t, language);
+  const changes = changeLines(room, t);
   return (
     <div class={`setting-item${open ? ' open' : ''}`}>
       <SettingRow
         class="suggest-room"
         label={<span class="suggest-name">{name}</span>}
         note={
-          <>
-            {whyLines(room, open, t, language).map((line) => (
-              <span key={line}>{line}</span>
-            ))}
-            {changeLines(room, t).map((line) => (
-              <span key={line} class="changed">
-                {line}
-              </span>
-            ))}
-          </>
+          why.length + changes.length > 0 ? (
+            <>
+              {why.map((line) => (
+                <span key={line}>{line}</span>
+              ))}
+              {changes.map((line) => (
+                <span key={line} class="changed">
+                  {line}
+                </span>
+              ))}
+            </>
+          ) : undefined
         }
         value={<Levels room={room} modes={modes} t={t} />}
         dim={saving}
@@ -137,9 +141,7 @@ function AdviceRoom({
 
 /** The goals and the rooms, between the head and `SuggestionActions` of either place. */
 export function SuggestionBody({ suggestion, t }: { suggestion: Suggestion; t: Translate }) {
-  const { goal, minutes, basic, saving, rooms } = suggestion;
-  // Without past cleans nothing is known of how the home is cleaned.
-  const same = basic ? [] : suggestion.sameAsUsual;
+  const { goal, minutes, basic, saving, rooms, sameAsUsual: same } = suggestion;
   const [openRoom, setOpenRoom] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const rows = useRef(new Map<number, HTMLElement | null>());

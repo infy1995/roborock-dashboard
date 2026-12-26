@@ -142,7 +142,7 @@ describe('the suggestion', () => {
 
   it('a goal like Usual waits and says why; not without past cleans, which has no times and says that', async () => {
     const minutes = { quick: null, usual: null, thorough: null };
-    await show({ suggestion: suggestion({ basic: true, minutes, sameAsUsual: ['quick'] }) });
+    await show({ suggestion: suggestion({ basic: true, minutes }) });
     expect(texts(root, '.suggest > .control-note')).toEqual([
       'For now these are basic settings. After a few cleans the card will use how the vacuum usually cleans here.',
       'Nothing goes to the vacuum until you save.',
@@ -157,6 +157,13 @@ describe('the suggestion', () => {
     expect(goals().map((one) => [one.textContent, waits(one)])).toEqual([['Quicker', true], ['Usual', false], ['More thorough', false]]);
     await tap(goals()[0]);
     expect(given.setGoal).not.toHaveBeenCalled();
+  });
+
+  it('has no line under a room that gets other settings without a reason', async () => {
+    const [kitchen] = ROOMS;
+    const bare = { ...kitchen, reasons: [], values: { ...kitchen.values, mode: kitchen.now.mode }, differs: new Set<SettingKey>(['fan']) };
+    await show({ suggestion: suggestion({ rooms: [bare] }) });
+    expect(row('Kitchen').querySelector('.setting-option-note')).toBeNull();
   });
 
   it('lists the rooms by name with their levels in words, one reason, and what the levels do not show', async () => {

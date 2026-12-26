@@ -1,7 +1,7 @@
 // The words of the settings suggested for each room (ui/room-advice.tsx): why a room gets
 // them, and what is told in words beside the indicators.
 import { valueText } from '../data/settings';
-import type { DraftRoom } from '../data/room-advice';
+import { getsBasic, settingsOf, type DraftRoom } from '../data/room-advice';
 import type { AdviceReason, RoomValues } from '../data/types';
 import { hasMessage, localeFor, type MessageKey, type Translate } from '../i18n';
 import { isWaterLevel } from './labels';
@@ -11,8 +11,6 @@ import { capitalize } from './values';
 const SUCTION_BARS: Readonly<Record<number, number>> = { 101: 1, 102: 2, 103: 3, 104: 4, 105: 1, 108: 4 };
 /** Those of the named amounts of water, of 3, by their code less 200. */
 const WATER_BARS: Readonly<Record<number, number>> = { 1: 1, 5: 1, 2: 2, 3: 3, 6: 3, 8: 3 };
-
-const NO_WATER = 200;
 
 export const suctionBars = (code: number): number => SUCTION_BARS[code] ?? 0;
 
@@ -36,10 +34,6 @@ function decided({ fan, water }: AdviceReason, t: Translate, language: string): 
 }
 
 type Named = 'fan' | 'water' | 'route' | 'passes';
-
-/** The settings that a room has beside its passes, which the goal moves. */
-const settingsOf = ({ water, route }: RoomValues): readonly Named[] =>
-  water === NO_WATER ? ['fan'] : route === null ? ['fan', 'water'] : ['fan', 'water', 'route'];
 
 /** Settings by name with why they are so: "Suction and water: as usual in this home". */
 function named(keys: readonly Named[], why: MessageKey, t: Translate, language: string): string {
@@ -65,7 +59,7 @@ function asUsual(reason: AdviceReason, values: RoomValues, t: Translate, languag
 /** Why a room gets what is suggested; null for a reason this card does not know. */
 export function reasonText(
   reason: AdviceReason,
-  { kind, floor, values }: Pick<DraftRoom, 'kind' | 'floor' | 'values'>,
+  { kind, floor, values, now }: Pick<DraftRoom, 'kind' | 'floor' | 'values' | 'now'>,
   t: Translate,
   language: string,
 ): string | null {
@@ -81,7 +75,10 @@ export function reasonText(
     case 'dry':
       return t('suggest.dry');
     case 'own': {
-      const held = ([...settingsOf(values), 'passes'] as const).filter((key) => reason[key] !== undefined);
+      // Not one that changed since the suggestion was made.
+      const held = ([...settingsOf(values), 'passes'] as const).filter(
+        (key) => reason[key] !== undefined && now.own && now[key] === reason[key],
+      );
       return held.length > 0 ? named(held, 'suggest.own', t, language) : null;
     }
     case 'usual':
@@ -93,17 +90,20 @@ export function reasonText(
   }
 }
 
-/** What stands under the name of a room: who decided, else the reasons, only the first one while it is closed. */
+/**
+ * What stands under the name of a room: who decided, else the reasons, only the first one while
+ * it is closed. Without a reason it says only that nothing changes, where that is so.
+ */
 export function whyLines(room: DraftRoom, open: boolean, t: Translate, language: string): string[] {
   if (room.by !== 'advice') {
     return [t(room.by === 'user' ? 'suggest.by_user' : 'suggest.kept')];
   }
-  // Where the room keeps each of its settings, nothing is left that could be a basic one.
-  const own = room.reasons.find(({ code }) => code === 'own');
-  const keepsAll = own !== undefined && settingsOf(room.values).every((key) => own[key] !== undefined);
   const reasons = room.reasons
-    .filter(({ code }) => !(keepsAll && code === 'basic'))
+    .filter(({ code }) => code !== 'basic' || getsBasic(room))
     .flatMap((one) => reasonText(one, room, t, language) ?? []);
+  if (reasons.length === 0 && room.now.own && room.differs.size === 0) {
+    return [t('suggest.kept')];
+  }
   return open ? reasons : reasons.slice(0, 1);
 }
 

@@ -74,6 +74,7 @@ import type {
   RecordSummary,
   RoomAdviceAnswer,
   RoomModeSettings,
+  RoomRow,
   RoomSettingsAnswer,
   ScheduleBlock,
   ScheduleEntry,
@@ -722,14 +723,15 @@ describe('the control command', () => {
     expect(Object.keys(known)).toEqual(roomAdvice.codes);
     // Typed as the card reads it, but for the lists that JSON cannot type.
     const ok = roomAdvice.examples.ok as RoomAdviceAnswer;
-    for (const { goals, seconds } of ok.rooms!) {
+    for (const { id, goals, seconds } of ok.rooms!) {
+      const now = (commands.answers.room_settings.examples.ok.rooms as RoomRow[]).find((row) => row.id === id)!;
       expect(Object.keys(goals)).toEqual(GOALS);
       expect(Object.keys(seconds)).toEqual(['dry', 'wet']);
       for (const { reasons, ...values } of Object.values(goals)) {
         expect(Object.keys(values)).toEqual(['mode', 'fan', 'water', 'route', 'passes']);
         // Each one is a reason that the card has words for.
         for (const reason of reasons) {
-          expect(reasonText(reason, { kind: 'bedroom', floor: 'wood', values }, createTranslator('en'), 'en')).not.toBeNull();
+          expect(reasonText(reason, { kind: 'bedroom', floor: 'wood', values, now }, createTranslator('en'), 'en')).not.toBeNull();
         }
       }
     }

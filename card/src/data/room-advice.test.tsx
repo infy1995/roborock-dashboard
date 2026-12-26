@@ -190,7 +190,7 @@ describe('opening a suggestion', () => {
     expect(lines().at(-1)).toContain('dropped');
   });
 
-  it('says that the past cleans told nothing only where neither a time nor a usual setting is known', async () => {
+  it('says that the settings are basic only where the past cleans told nothing and all rooms get such ones', async () => {
     await start();
     await open();
     expect(advice.basic).toBe(false);
@@ -199,16 +199,23 @@ describe('opening a suggestion', () => {
     await open(none);
     expect(advice.basic).toBe(false);
     act(() => advice.close());
-    // Its room 1 is dry by its settings, room 2 is cleaned rarely.
+    // Room 2, without settings of its own, always gets basic ones; the others, which have some, as given.
     const because = (...reasons: AdviceReason[]): RoomAdviceAnswer => ({
       ...none,
       usual: {},
-      rooms: none.rooms.map((one) => ({ ...one, goals: { ...one.goals, usual: { ...one.goals.usual, reasons } } })),
+      rooms: none.rooms.map((one) => ({
+        ...one,
+        goals: { ...one.goals, usual: { ...one.goals.usual, reasons: one.id === 2 ? [{ code: 'basic' }] : reasons } },
+      })),
     });
     for (const [reasons, basic] of [
       [[{ code: 'basic' }], true],
       [[{ code: 'own', passes: 2 }, { code: 'basic' }], true],
       [[{ code: 'kind', fan: 104 }], true],
+      [[{ code: 'floor', water: 202 }], true],
+      // Without a reason it gets what other rooms have, also beside passes of its own.
+      [[], false],
+      [[{ code: 'own', passes: 2 }], false],
       // What a room keeps, dry or not, is no basic setting.
       [[{ code: 'own', fan: 101 }, { code: 'basic' }], false],
       [[{ code: 'own', water: 201 }, { code: 'basic' }], false],
@@ -220,10 +227,38 @@ describe('opening a suggestion', () => {
       expect([reasons, advice.basic]).toEqual([reasons, basic]);
       act(() => advice.close());
     }
-    // Only one of the two times, of one room.
-    const [first, ...others] = because({ code: 'basic' }).rooms!;
-    await open({ ...because(), rooms: [{ ...first, seconds: { dry: [60, 90], wet: null } }, ...others] });
+    // No room gets one: each has its settings already, or is moved for its kind.
+    const { rooms } = because({ code: 'basic' });
+    const [first, second, third] = rooms!;
+    await open(because({ code: 'basic' }), after({ ...ROOM_1, fan: 104 }));
     expect(advice.basic).toBe(false);
+    act(() => advice.close());
+    await open({ ...because({ code: 'kind', fan: 104 }), rooms: because({ code: 'kind', fan: 104 }).rooms!.filter(({ id }) => id !== 2) });
+    expect(advice.basic).toBe(false);
+    // Only one of the two times, of one room.
+    for (const seconds of [{ dry: [60, 90], wet: null }, { dry: null, wet: [60, 90] }] as AdvisedRoom['seconds'][]) {
+      act(() => advice.close());
+      await open({ ...because(), rooms: [{ ...first, seconds }, second, third] });
+      expect(advice.basic).toBe(false);
+    }
+  });
+
+  it('finds no goal like Usual before the past cleans told something, also where the settings are no basic ones', async () => {
+    await start();
+    const alike = (seconds: AdvisedRoom['seconds']) =>
+      ADVICE.rooms!.map((one) => {
+        const same = { ...one.goals.usual, reasons: [{ code: 'own', fan: one.goals.usual.fan }, { code: 'basic' }] };
+        return { ...one, seconds, goals: { quick: same, usual: same, thorough: same } };
+      });
+    for (const [usual, seconds, goals] of [
+      [{}, { dry: null, wet: null }, []],
+      [{ fan: 104 }, { dry: null, wet: null }, ['quick', 'thorough']],
+      [{}, { dry: null, wet: [60, 90] }, ['quick', 'thorough']],
+    ] as [RoomAdviceAnswer['usual'], AdvisedRoom['seconds'], string[]][]) {
+      await open({ ...ADVICE, usual, rooms: alike(seconds) });
+      expect([advice.basic, advice.sameAsUsual]).toEqual([false, goals]);
+      act(() => advice.close());
+    }
   });
 });
 

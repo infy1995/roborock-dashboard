@@ -42,9 +42,9 @@ export interface RoomAdvice {
   rooms: readonly DraftRoom[];
   /** How long all rooms take with each goal, null where that is not known. */
   minutes: Readonly<Record<AdviceGoal, number | null>>;
-  /** The goals that give every room what Usual gives it. */
+  /** The goals that give every room what Usual gives it; none before the past cleans told something. */
   sameAsUsual: readonly AdviceGoal[];
-  /** Whether the past cleans told nothing yet, and no room keeps settings of its own against the basic ones. */
+  /** Whether the past cleans told nothing yet and the rooms get basic settings, not what they or others have. */
   basic: boolean;
   /** What Save sends: the rooms that change, also those without settings of their own until now. */
   changes: ReadonlyMap<number, RoomValues>;
@@ -88,7 +88,8 @@ interface Draft {
   of: string;
   goal: AdviceGoal;
   advised: readonly AdvisedRoom[];
-  basic: boolean;
+  /** Whether the past cleans told anything: a usual setting or a time. */
+  told: boolean;
   choices: ReadonlyMap<number, Choice>;
   /** What the last Save sent. */
   sent: ReadonlyMap<number, RoomValues>;
@@ -109,12 +110,38 @@ const isDry = ({ mode, water }: RoomValues) => mode === 'vacuum' || water === NO
 const sameSet = (one: RoomValues, other: RoomValues, modes: readonly RoomModeSettings[]) =>
   roomText(one, modes) === roomText(other, modes);
 
-/** Whether a room gets basic settings, moved at most for its kind or its floor or with the passes it has. */
-const isBasic = ({ goals }: AdvisedRoom) =>
-  goals.usual.reasons.every(
-    ({ code, fan, water, route }) =>
-      code !== 'dry' && code !== 'often' && (code !== 'own' || (fan ?? water ?? route) === undefined),
+type Suggested = Pick<DraftRoom, 'values' | 'now' | 'reasons'>;
+
+/** The settings that a room has beside its passes, which the goal moves. */
+export const settingsOf = (values: RoomValues): readonly ('fan' | 'water' | 'route')[] =>
+  isDry(values) ? ['fan'] : values.route === null ? ['fan', 'water'] : ['fan', 'water', 'route'];
+
+/**
+ * Whether a room gets a basic setting: the suggestion says so, and not each of its settings is
+ * one that the room has already or keeps.
+ */
+export function getsBasic({ values, now, reasons }: Suggested): boolean {
+  const own = reasons.find(({ code }) => code === 'own');
+  return (
+    reasons.some(({ code }) => code === 'basic') &&
+    settingsOf(values).some((key) => own?.[key] === undefined && !(now.own && now[key] === values[key]))
   );
+}
+
+/**
+ * Whether the rooms get basic settings, moved at most for the kind or the floor of a room or
+ * with the passes it has. A room without such a reason gets something else.
+ */
+function areBasic(rooms: readonly Suggested[]): boolean {
+  const isMoved = ({ reasons }: Suggested) =>
+    reasons.some(({ code }) => code === 'kind' || code === 'floor') && !reasons.some(({ code }) => code === 'basic');
+  const isKept = ({ reasons }: Suggested) =>
+    reasons.some(
+      ({ code, fan, water, route }) =>
+        !['basic', 'kind', 'floor', 'own'].includes(code) || (code === 'own' && (fan ?? water ?? route) !== undefined),
+    );
+  return rooms.some(getsBasic) && rooms.every((room) => !isKept(room) && (getsBasic(room) || isMoved(room)));
+}
 
 /**
  * How long all the rooms take, to 5 minutes; null when one of them has no time as it is to be
@@ -294,9 +321,7 @@ export function useRoomAdvice(
       of: now.map_rooms_version,
       goal: 'usual',
       advised,
-      basic:
-        Object.keys(answer.usual!).length === 0 &&
-        advised.every((room) => !room.seconds.dry && !room.seconds.wet && isBasic(room)),
+      told: Object.keys(answer.usual!).length > 0 || advised.some(({ seconds }) => seconds.dry !== null || seconds.wet !== null),
       choices: new Map(),
       sent: new Map(),
       rows: now.rooms,
@@ -325,10 +350,18 @@ export function useRoomAdvice(
           GOALS.map((goal) => [goal, adviceMinutes(draftRooms(shown, goal, rows, modes), shown.advised)]),
         ) as Record<AdviceGoal, number | null>)
       : NO_MINUTES,
-    sameAsUsual: shown
+    sameAsUsual: shown?.told
       ? GOALS.filter((goal) => goal !== 'usual' && shown.advised.every(({ goals }) => sameSet(goals[goal], goals.usual, modes)))
       : [],
-    basic: shown?.basic ?? false,
+    basic:
+      shown !== null &&
+      !shown.told &&
+      areBasic(
+        shown.advised.flatMap(({ id, goals: { usual } }) => {
+          const now = rows.find((row) => row.id === id);
+          return now ? [{ now, values: usual, reasons: usual.reasons }] : [];
+        }),
+      ),
     changes,
     tooMany: table.freeRooms === null ? 0 : Math.max(0, added - table.freeRooms),
     open() {
