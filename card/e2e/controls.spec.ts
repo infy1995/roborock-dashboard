@@ -3,7 +3,7 @@
 // and what a choice sends is in the unit tests (src/ui/settings.test.tsx), and the
 // sheet of a phone, which needs a real modal dialog.
 import type { Locator, Page } from '@playwright/test';
-import { drawn, expect, keepLog, loadedMap, openDemo, openTab, resize, test, touchSession, swapped } from './card';
+import { chooseArea, drawn, expect, keepLog, loadedMap, openDemo, openTab, resize, test, touchSession, swapped } from './card';
 
 /**
  * Counts the controls the card sends, by its debug line at the moment it sends one
@@ -271,10 +271,17 @@ test('a tap inside a room chooses it, a tap on a pin still opens its photo', { t
       { x: readBox.x + readBox.width / 2, y: readBox.y + readBox.height / 2 },
     ),
   ).toBe(false);
-  await card.getByRole('radio', { name: 'Rooms' }).click();
+  await chooseArea(card, 'Rooms');
   const names = card.locator('.map-room');
   await expect(names).not.toHaveCount(0);
   await expect(card.locator('.map-hint')).toHaveText('Tap rooms to choose them');
+  // A tap a little above a tab, on the edge of its track, hits it too.
+  expect(
+    await card.getByRole('radio', { name: 'Rooms' }).evaluate((tab) => {
+      const { x, y, width } = tab.getBoundingClientRect();
+      return (tab.getRootNode() as ShadowRoot).elementFromPoint(x + width / 2, y - 3) === tab;
+    }),
+  ).toBe(true);
   // A spot of the picture beside a name, where the tap hits the map itself:
   // neither a name nor a pin.
   const name = names.first();
@@ -370,6 +377,7 @@ for (const [place, state] of [
         await card.getByRole('button', { name: /^Room settings/ }).tap();
         await expect(start).toBeVisible({ timeout: 1000 });
       }).toPass();
+      await swapped(page);
       await start.tap();
     }
     const cancel = card.getByRole('button', { name: 'Cancel', exact: true });
@@ -407,7 +415,7 @@ test('the rooms of a clean, chosen or running, do not widen the page where the p
     await loadedMap(card);
     if (state === 'past-map') {
       await expect(card.locator('.map-room.read')).not.toHaveCount(0);
-      await card.getByRole('radio', { name: 'Rooms' }).click();
+      await chooseArea(card, 'Rooms');
     }
     await expect(card.locator(layer)).toBeVisible();
     const measure = () => card.evaluate((host, layer) => {
@@ -595,7 +603,7 @@ test('a drag draws instead of panning in Zones mode', { tag: '@desktop' }, async
   await drag(middle, 60);
   await expect.poll(transform).not.toBe(zoomed);
   // In Zones the same drag draws a zone, and the map stays.
-  await card.getByRole('radio', { name: 'Zones' }).click();
+  await chooseArea(card, 'Zones');
   await expect(card.locator('.zone-layer.editing')).toBeVisible();
   const still = await transform();
   await drag(middle, 60);
@@ -655,10 +663,10 @@ test('an area drawn during a clean stays in its place of the home with a new gri
 test('drawing with a finger on the phone happens full screen and its handles are hit', { tag: '@phone' }, async ({ page }) => {
   const card = await openDemo(page, { state: 'long-clean' });
   await loadedMap(card);
-  await card.getByRole('radio', { name: 'Zones' }).click();
-  // On the tab's map the zones are read-only: Edit zones opens them full screen.
+  await chooseArea(card, 'Zones');
+  // On the tab's map the zones are read-only: Add zone, Edit zones once there is one, opens them full screen.
   await expect(card.locator('.zone-layer')).not.toHaveClass(/editing/);
-  await card.getByRole('button', { name: 'Edit zones' }).click();
+  await card.getByRole('button', { name: 'Add zone' }).click();
   const dialog = card.locator('dialog.zones-dialog');
   await expect(dialog).toBeVisible();
   const viewport = page.viewportSize()!;

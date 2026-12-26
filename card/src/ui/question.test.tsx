@@ -29,6 +29,14 @@ describe('a question before something that cannot be undone', () => {
     expect([onConfirm.mock.calls.length, onCancel.mock.calls.length]).toEqual([1, 1]);
   });
 
+  it('has the look of what is lost for good where it says so, else the tint', async () => {
+    const plain = await show();
+    const danger = await show({ danger: true, icon: 'delete' });
+    const look = ({ yes }: typeof plain) => [yes.classList.contains('part-reset'), yes.classList.contains('danger')];
+    expect([look(plain), look(danger)]).toEqual([[true, false], [false, true]]);
+    expect([plain.yes.querySelector('svg'), danger.yes.querySelector('svg')]).toEqual([null, expect.anything()]);
+  });
+
   it('gives Cancel the focus where asked to', async () => {
     const { no } = await show({ autoFocus: true });
     expect(document.activeElement).toBe(no);

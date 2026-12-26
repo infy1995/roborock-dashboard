@@ -254,7 +254,8 @@ test('a delete asks first, then the viewer shows the next photo', async ({ page 
   await question.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog.getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
-  await question.getByRole('button', { name: 'Delete' }).click();
+  // A key counts at once, where a tap right after the question came does not.
+  await question.getByRole('button', { name: 'Delete' }).press('Enter');
   // The next photo, in its place among those that are left, the focus on Close.
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('Pet');

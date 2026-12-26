@@ -553,7 +553,7 @@ for (const [theme, secondary] of [
           await dialog.getByRole('button', { name: 'Delete', exact: true }).press('Enter');
           await expect(dialog.locator('.viewer-question')).toBeVisible();
           expect(await dialog.evaluate(faint), `${state} ${name}: the question`).toEqual([]);
-          seen.questions += await dialog.locator('.viewer-question .pill.danger').filter({ visible: true }).count();
+          seen.questions += await dialog.locator('.viewer-question .danger').filter({ visible: true }).count();
           await page.keyboard.press('Escape');
           await expect(dialog).toBeHidden();
         }
@@ -667,6 +667,20 @@ test('five tabs keep their names whole on a phone of 320 px, in Polish', { tag: 
     };
   });
   expect(fit).toEqual({ wider: 0, out: [], broken: [], touching: [] });
+});
+
+// The names of the settings on a phone of 320 px, beside a long value ("Tryb" in the form of a
+// schedule): they wrap between words only.
+test('the names of the settings keep their words whole on a phone of 320 px, in Polish', { tag: '@phone' }, async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const card = await openDemo(page, { lang: 'pl', state: 'schedules' });
+  await openTab(card, 'Harmonogram');
+  await card.getByRole('button', { name: 'Dodaj', exact: true }).tap();
+  const labels = card.locator('.schedule-what .setting-label');
+  await expect(labels.filter({ hasText: 'Tryb' })).toBeVisible();
+  for (const label of await labels.all()) {
+    expect(await label.evaluate(brokenWords), (await label.textContent()) ?? '').toEqual([]);
+  }
 });
 
 // The titles of the sections beside their notes and actions: the note gives way. In

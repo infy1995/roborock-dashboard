@@ -1,12 +1,14 @@
-// Save and Cancel of what stands in the place of Clean: the editor of the cleaning order and
-// the suggestion for the rooms. As it goes, Clean may stand right where Cancel was: a second
+// Save and Cancel of a draft: the editor of the cleaning order and the suggestion for the rooms,
+// which stand in the place of Clean, and the form of a schedule. Cancel has no icon: the × closes
+// a view or removes a thing. As it goes, Clean may stand right where Cancel was: a second
 // tap on it is dropped by `useSwapGuard` (ui/press.ts) of the Clean section.
 import type { ComponentChildren } from 'preact';
-import type { Translate } from '../i18n';
+import type { MessageKey, Translate } from '../i18n';
 import { ActionButton } from './controls';
 
 export function SaveRow({
   class: name,
+  label = 'order.save',
   waits = false,
   saving,
   onSave,
@@ -15,7 +17,9 @@ export function SaveRow({
   t,
 }: {
   /** Of which one it is, for its layout. */
-  class: 'order-row' | 'suggest-row';
+  class: 'order-row' | 'suggest-row' | 'schedule-row';
+  /** What Save reads, where it does more. */
+  label?: MessageKey;
   /** Save cannot be sent now. */
   waits?: boolean;
   /** The save is on its way: both wait with it. */
@@ -26,14 +30,13 @@ export function SaveRow({
   children?: ComponentChildren;
   t: Translate;
 }) {
-  const row = (label: 'order.save' | 'order.cancel', off: boolean, act: () => void) => (
+  const row = (saves: boolean, off: boolean, act: () => void) => (
     <ActionButton
-      class={`control ${label === 'order.save' ? 'control-main' : 'control-secondary'}`}
-      // The boards draw Cancel of a suggestion without one.
-      icon={label === 'order.save' ? 'chosen' : name === 'order-row' ? 'close' : undefined}
-      label={t(label)}
+      class={`control ${saves ? 'control-main' : 'control-secondary'}`}
+      icon={saves ? 'chosen' : undefined}
+      label={t(saves ? label : 'order.cancel')}
       disabled={off || saving}
-      pending={label === 'order.save' && saving}
+      pending={saves && saving}
       onPress={() => {
         if (!off && !saving) {
           act();
@@ -43,9 +46,9 @@ export function SaveRow({
   );
   return (
     <div class={`control-row ${name}`}>
-      {row('order.save', waits, onSave)}
+      {row(true, waits, onSave)}
       {children}
-      {row('order.cancel', false, onCancel)}
+      {row(false, false, onCancel)}
     </div>
   );
 }

@@ -801,9 +801,10 @@ describe('the groups of settings', () => {
         expect(line.textContent).toBe(SAID);
         expect(line.previousElementSibling).toBe(root.querySelector('.group-list'));
         expect(line.nextElementSibling).toBe(root.querySelector('.zones'));
-        const rows = [...root.querySelectorAll('.setting-row')].filter((row) => row.matches('button:not(.unread)'));
-        expect(rows.length).toBeGreaterThan(0);
-        expect(rows.every((row) => row.classList.contains('dim') && row.ariaDisabled === 'true')).toBe(true);
+        // The values are read: neither dimmed (but a dash of one being read) nor a button, and no chevron promises more.
+        expect([...root.querySelectorAll('.setting-row.dim .setting-value')].every((value) => value.textContent === '–')).toBe(true);
+        expect(root.querySelectorAll('.setting-row').length).toBeGreaterThan(0);
+        expect(root.querySelector('.setting-row:is([aria-disabled], button:not(.unread)), .setting-row:not(.unread) > .icon')).toBeNull();
       }
       expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings: group %s: only an administrator may change it', 'carpet');
       // A group the user may change says nothing.

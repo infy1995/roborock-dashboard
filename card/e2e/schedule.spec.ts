@@ -3,7 +3,7 @@
 // keyboard, the question of Delete, and the columns of a wide card in the panel view. What the rows
 // say is in its unit tests.
 import type { Locator, Page } from '@playwright/test';
-import { expect, loadedMap, openDemo, openTab, RECORDED_AT, setNarrow, settled, sticking, test } from './card';
+import { expect, focusUnder, loadedMap, openDemo, openTab, RECORDED_AT, setNarrow, settled, sticking, swapped, test } from './card';
 
 async function openSchedule(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
   await page.clock.setFixedTime(RECORDED_AT);
@@ -189,12 +189,46 @@ test('Delete asks with the focus on Cancel, and gives it to the next row', { tag
   await expect(remove).toBeFocused();
   const count = await card.locator('.entries li').count();
   const next = await card.locator('.entries li').nth(2).getAttribute('data-entry');
+  await swapped(page);
   await page.keyboard.press('Enter');
   await expect(cancel).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Enter');
   await expect(card.locator('.entries li')).toHaveCount(count - 1);
   await expect(card.locator(`[data-entry="${next}"]`).getByRole('button')).toBeFocused();
+});
+
+test('on a medium card Save, Cancel and Delete stay in view under the long form', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 800 });
+  const card = await openSchedule(page);
+  await rooms(card).getByRole('button').click();
+  await loadedMap(card);
+  await page.evaluate(() => scrollTo(0, 0));
+  const actions = card.locator('.schedule-actions');
+  for (const name of ['Save', 'Cancel', 'Delete']) {
+    await expect(actions.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
+  // The question of Delete comes there too: nothing scrolls away under the user, also as it goes.
+  await actions.getByRole('button', { name: 'Delete', exact: true }).click();
+  const no = actions.locator('.schedule-delete').getByRole('button', { name: 'Cancel', exact: true });
+  await expect(no).toBeFocused();
+  await expect(no).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await expect(no).toHaveCount(0);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  // At the end of the tab they are its last thing and cover nothing of the form.
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  const what = (await card.locator('.schedule-what').boundingBox())!;
+  expect((await actions.boundingBox())!.y).toBeGreaterThanOrEqual(what.y + what.height);
+  // What the keyboard reaches comes into view above them, where the page scrolls and where the column does.
+  await page.setViewportSize({ width: 900, height: 500 });
+  expect(await focusUnder(card, card.locator('.schedule-when'), actions)).toEqual([]);
+  await page.setViewportSize({ width: 1100, height: 700 });
+  const panel = await openSchedule(page, { view: 'panel' });
+  await expect(panel.locator('.shell')).toHaveClass(/ fixed$/);
+  await rooms(panel).getByRole('button').click();
+  await loadedMap(panel);
+  expect(await focusUnder(panel, panel.locator('.schedule-when'), panel.locator('.schedule-actions'))).toEqual([]);
 });
 
 test('in the panel view the three columns stand side by side, and each scrolls on its own', { tag: '@desktop' }, async ({ page }) => {

@@ -2,7 +2,7 @@
 // the page does not; narrow, on a low window and in other views the page does.
 import type { Locator, Page } from '@playwright/test';
 import type { RoborockDashboardCard } from '../src/card/element';
-import { CORE_MAP, DRAWN_MAP, expect, loadedMap, openDemo, openTab, settled, sticking, test } from './card';
+import { CORE_MAP, DRAWN_MAP, expect, focusUnder, loadedMap, openDemo, openTab, settled, sticking, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the times.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -460,4 +460,26 @@ test('a narrow panel view scrolls the page', async ({ page }) => {
   await openTab(card, 'History');
   await expect(card.locator('.record')).toHaveCount(20);
   await expectPageScrolls(page, card, card.getByRole('button', { name: 'Show older' }));
+});
+
+test('Clean stays in view while the room settings are open, and the legend of When cleaned under the map', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let card = await openDemo(page, { state: 'room-settings', view: 'panel' });
+  await loadedMap(card);
+  await card.getByRole('button', { name: /^Room settings/ }).click();
+  await expect(card.locator('.room-rows')).toBeVisible();
+  await expect(card.locator('.zone-list .control-clean')).toBeInViewport({ ratio: 1 });
+  // What the keyboard reaches comes into view above it.
+  expect(await focusUnder(card, card.locator('.part-controls'), card.locator('.part-controls > .control-row'))).toEqual([]);
+  card = await openDemo(page, { state: 'when-cleaned', view: 'panel' });
+  await loadedMap(card);
+  await card.locator('.map-layers-button').click();
+  await card.getByRole('switch', { name: 'When cleaned' }).click();
+  const legend = card.locator('.when-cleaned');
+  await expect(legend).toBeVisible();
+  // Under the lower edge of the map's box, where its buttons stand, not at the end of a high column.
+  const buttons = (await card.locator('.map-controls').boundingBox())!;
+  const under = (await legend.boundingBox())!.y - (buttons.y + buttons.height);
+  expect(under).toBeGreaterThanOrEqual(0);
+  expect(under).toBeLessThan(40);
 });

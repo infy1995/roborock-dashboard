@@ -40,6 +40,7 @@ import { MapPicture } from '../../ui/map-picture';
 import { MapNote, NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { fitMap, PanelLayout } from '../../ui/panel-layout';
+import { useSwapGuard } from '../../ui/press';
 import { Question } from '../../ui/question';
 import { RoomLayer, tapRoom, type RoomChoice } from '../../ui/room-choice';
 import { sayOnChange } from '../../ui/said';
@@ -528,7 +529,7 @@ function What({ entry, looks, t }: { entry: ScheduleEntry; looks: Parameters<typ
   const reason = closedText(entry, looks, t);
   const block = changes ? blockText(entry, t) : null;
   return (
-    <Section class="schedule-what" title={t('schedule.what')} icon="start">
+    <Section class="schedule-what" title={t('schedule.what')} icon="cleaning">
       {kind !== 'patrol' && rooms !== null && (
         <FactList
           rows={[
@@ -558,6 +559,8 @@ function Delete({ entry: { id, kind }, controls, onDelete, t }: { entry: Schedul
   const open = asks || deleting;
   const wasDeleting = useRef(deleting);
   const held = holdsFocus(box.current);
+  // The question moves Save and Cancel of the form, and as it goes they come back: under its Cancel.
+  useSwapGuard(open ? 'question' : 'delete', () => box.current);
   useLayoutEffect(() => {
     if (wasDeleting.current && !deleting) {
       setAsks(false);
@@ -587,6 +590,7 @@ function Delete({ entry: { id, kind }, controls, onDelete, t }: { entry: Schedul
             confirm={t('schedule.delete')}
             cancel={t('schedule.cancel')}
             icon="delete"
+            danger
             busy={sending !== null}
             sending={deleting}
             autoFocus={!deleting}

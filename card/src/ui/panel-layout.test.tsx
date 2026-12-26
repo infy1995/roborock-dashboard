@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { mount } from '../testing/fake-hass';
 import type { Form } from './form';
-import { fitMap, PanelLayout, Zone, type ZoneScroll } from './panel-layout';
+import { fitMap, PanelLayout, tellFoot, Zone, type ZoneScroll } from './panel-layout';
 
 /** What the card keeps of the vacuum, with which what was logged is kept. */
 let memory: object;
@@ -310,5 +310,24 @@ describe('fitMap', () => {
       expect(fitMap(element)).toBeNull();
       expect(element.style.getPropertyValue('--map-floor')).toBe('');
     });
+  });
+});
+
+describe('the buttons that stay at the bottom of the view', () => {
+  const zones = (position: string) => {
+    const element = document.createElement('div');
+    element.innerHTML = `<div class="schedule-actions"><div class="schedule-save" style="position: ${position}"></div></div>`;
+    Object.defineProperty(element.querySelector('.schedule-save'), 'offsetHeight', { value: 85 });
+    document.body.append(element);
+    return element;
+  };
+
+  it('tell their height, and nothing once they stay there no longer', () => {
+    const element = zones('sticky');
+    tellFoot(element);
+    expect(element.style.getPropertyValue('--foot-room')).toBe('85px');
+    element.querySelector<HTMLElement>('.schedule-save')!.style.position = 'static';
+    tellFoot(element);
+    expect(element.style.getPropertyValue('--foot-room')).toBe('');
   });
 });

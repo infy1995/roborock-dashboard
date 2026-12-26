@@ -14,6 +14,7 @@ const place: OverlayPlace = {
   whole: null,
   scale: 1,
   seen: () => true,
+  taken: [],
   frame: document.body,
 };
 const obstacles: MapObstacles = {

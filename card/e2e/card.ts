@@ -260,6 +260,16 @@ export async function loadedMap(card: Locator): Promise<Locator> {
 }
 
 /**
+ * Chooses what to clean, once the card can: a click before the rooms of the map came is
+ * tried again by Playwright, which then scrolls the page, and a map out of view is not drawn.
+ */
+export async function chooseArea(card: Locator, name: 'Rooms' | 'Zones'): Promise<void> {
+  const area = card.getByRole('radio', { name });
+  await expect(area).toBeEnabled();
+  await area.click();
+}
+
+/**
  * Makes the photo of a tile a favorite, as a user would: the recordings have
  * none. From the keyboard, as a click right after the viewer opened is ignored.
  */
@@ -315,6 +325,43 @@ export function sticking(card: Locator): Promise<string[]> {
   });
 }
 
+/**
+ * Goes with Tab through `content` into the buttons that stay at the bottom of the view
+ * (`bar`) and back with Shift+Tab, and returns what had the focus under them, in part or
+ * whole. The first thing of `content` starts it.
+ */
+export async function focusUnder(card: Locator, content: Locator, bar: Locator): Promise<string[]> {
+  const { keyboard } = card.page();
+  const under: string[] = [];
+  /** Where the focus is, noted where the bar covers it. */
+  const step = async (way: string) => {
+    const part = await bar.evaluate((foot) => {
+      const at = (foot.getRootNode() as ShadowRoot).activeElement!;
+      const { bottom } = at.getBoundingClientRect();
+      const covered = bottom - foot.getBoundingClientRect().top;
+      return { inBar: foot.contains(at), covered, name: at.getAttribute('aria-label') ?? at.textContent! };
+    });
+    if (!part.inBar && part.covered > 0.5) {
+      under.push(`${way} ${part.name}: ${Math.round(part.covered)}px`);
+    }
+    return part.inBar;
+  };
+  await content.locator('button, input').first().focus();
+  let steps = 0;
+  while (!(await step('Tab'))) {
+    await keyboard.press('Tab');
+    steps += 1;
+    expect(steps).toBeLessThan(60);
+  }
+  // Else nothing was gone through.
+  expect(steps).toBeGreaterThan(5);
+  for (; steps > 0; steps -= 1) {
+    await keyboard.press('Shift+Tab');
+    await step('Shift+Tab');
+  }
+  return under;
+}
+
 /** Saves a picture of the card, to be looked at; nothing is compared with it. */
 export async function shot(card: Locator, testInfo: TestInfo, name: string): Promise<void> {
   await card.screenshot({ path: `e2e-screenshots/${testInfo.project.name}-${name}.png` });
@@ -368,7 +415,8 @@ export async function keepLog(page: Page): Promise<() => Promise<string[]>> {
 }
 
 /**
- * Waits until what just took the place of Clean, or Clean in its place, takes a tap: it drops
+ * Waits until what just took the place of Clean, or Clean in its place (or where Room settings
+ * opened, which moves it), takes a tap: it drops
  * one right after it came (`useSwapGuard` of src/ui/press.ts), which nothing on the page shows.
  */
 export const swapped = (page: Page): Promise<void> => page.waitForTimeout(600);

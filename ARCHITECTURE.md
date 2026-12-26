@@ -2809,7 +2809,10 @@ boards' phone state, the side column, three columns). Which box scrolls in a
 fixed view: List (the region "Now"), with the warnings sticky at its top;
 what the keyboard reaches in it has a `scroll-margin-top` of their height
 (`--warnings-room`; their own tint is opaque, so the list does not show through
-them), so that the focus is never hidden under them. Details's block (the
+them), so that the focus is never hidden under them. What stands above buttons that
+stay at the bottom of the view (Clean with the settings of the rooms open, Save of a
+schedule) has a `scroll-margin-bottom` of theirs, in any panel and also where the page
+scrolls (`--foot-room`, `tellFoot` of `card/src/ui/panel-layout.tsx`). Details's block (the
 section "Timeline", or the last clean) does not scroll itself: its head (title
 and note, the last clean's headline) stays in place and only the list of steps
 (`.steps-list`, `.last-steps`) below it is the region, never one in another. The next clean above it

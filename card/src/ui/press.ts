@@ -59,11 +59,12 @@ export function usePress<T>(look: (button: Element) => T) {
  * (`QUICK`). So the second tap of a double tap on Cancel starts nothing, nor does a tap
  * on Save that the answer overtook, nor a key still held. `stands` names what
  * is there; `part` gives any element of it, for the page to listen on, as the new
- * content may be other elements than the old one or the same ones. The sections and the
- * dialogs are guarded, as all of them may move; the map and the tabs stay where they are.
+ * content may be other elements than the old one or the same ones. The sections, the
+ * dialogs and the buttons under the form of a schedule are guarded, as all of them may move; the map and the tabs stay where they are.
  * What stops, pauses or sends the vacuum home (`data-halts`, from `halts` of `ActionButton`)
  * takes every tap at once; only the repeats of a key that is held are no tap on it.
- * A click of assistive technology, which presses nothing first, counts.
+ * A click of assistive technology, which presses nothing first, counts. The buttons of a
+ * question are left to it (`Question`).
  */
 export function useSwapGuard(stands: string, part: () => Element | null | undefined): void {
   const shown = useRef(stands);
@@ -92,8 +93,12 @@ function guard(root: Node, early: (at: number) => boolean): () => void {
   let pointer: number | null = null;
   let held: number | null = null;
   const drop = (event: Event, at: number | null) => {
-    const button = (event.target as Element).closest(':is(.section, .modal-dialog) button');
+    const button = (event.target as Element).closest(':is(.section, .modal-dialog, .schedule-actions, .schedule-delete) button');
     if (!button || !early(at ?? performance.now())) {
+      return;
+    }
+    // A question judges a tap on its buttons itself, and takes a key at once (ui/question.tsx).
+    if (button.closest('.part-question')) {
       return;
     }
     if (button.matches('[data-halts]') && !(event as Partial<KeyboardEvent>).repeat) {

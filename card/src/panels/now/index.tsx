@@ -453,6 +453,7 @@ function NowZones(
     phone ? (
       <ZoneTool
         kind="edit"
+        first={zoning.zones.length === 0}
         disabled={zoning.controls.choiceDisabled}
         onPress={() => {
           openings.current += 1;

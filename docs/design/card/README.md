@@ -14,7 +14,7 @@ borders. The card and every section have 16 px of padding. A warning is a block
 of the warning colour at 12% over the section, its text in the raw warning
 colour in the dark theme (`--rr-warning-ink-strong` in the light one), and has
 no `role="alert"`. Type sizes: 24 (the running room and its share, a record's
-title), 16 (the card's name, a headline), 14 (text and section titles), 13
+title, but on a phone), 16 (the card's name, a headline, a record's title on a phone), 14 (text and section titles), 13
 (small chrome) and 12 (labels, times, details).
 
 The state pill of the header has a radius of 13px and `4px 10px` of padding, so
@@ -296,7 +296,7 @@ All of it is built.
   wait as during a clean, with another sentence), one with two levels of fewer collisions
   (`settings-two-levels`: Thorough and Careful), Carpets on the medium card (Carpets
   beside Vacuuming carpets), a vacuum with one group (no list of groups) and a group that only
-  administrators may change (`settings-admins`: every row dimmed, one line above the columns).
+  administrators may change on a card of its own (`settings-admins`; its rows are on the boards of states of Vacuum and Camera: plain rows with their values, one line above the columns).
 - The heads: a rug (Carpets), a vacuum cleaner (Vacuuming carpets), a steering wheel
   (Driving and mops), sparkles (Thorough cleaning) and a shield (Avoiding obstacles).
 
@@ -312,7 +312,9 @@ All of it is built.
   its step alone ("water: 15"), as in the Settings line of a phone. The note about rooms not set, or
   that the settings were not read, stands under both buttons, as the card's other notes there. While the vacuum is not free
   the rooms are dimmed but keep their chevron, as they still open. In Zones the row is Zone
-  settings, one set for all the zones, with its summary in view.
+  settings, one set for all the zones, with its summary in view. On the panel, where the open list makes
+  the section higher than its column, Clean and To the dock stay at the bottom of the column while the rest scrolls behind
+  them, which no board draws, as these are as high as their content.
 - `now-room-settings-phone`: the same in the sheet How to clean, whose head and Clean stay
   while the rest scrolls between them; the note is under Clean there.
 - The rows keep the 1 px line of the card's setting rows between them, which the boards do not
@@ -362,7 +364,9 @@ while the card keeps their place, so that nothing of the form moves with the cho
 - `schedule-wide`, `schedule-medium`, `schedule-phone`: the list, the map and the form, where Now has
   its columns. A switch acts at once; the rest of a row opens the clean, whose changes wait for Save. In the medium
   layout When and What stand side by side under the map (under each other where a column would be
-  narrower than 260 px) and Delete stands beside Cancel. On a phone the form takes the place of
+  narrower than 260 px) and Delete stands beside Cancel. That row, over a line, stays at the bottom of the view while
+  the form scrolls behind it, once the form is in view: under a map that fills a low window it is below the fold.
+  The question of Delete stands in that row too, which then stays there only in a window of 650 px or more, in the panel view 780 px. On a phone the form takes the place of
   the list, with "‹ Schedule" as the way back, the map in What only for Rooms, and Save and Cancel at the bottom of
   the window, with the line that says what Save waits for under them. A clean that is only shown has its switch in the list there, one step back. A chosen room has a check, never a number: the order of
   the taps does not count. The boards draw the second clean, opened by a tap; by itself a wide card opens
@@ -446,7 +450,8 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol, the hin
   names hidden. They take two lines at most, and are cut where those are not enough. The steps are
   even in lightness, and the words have 4.5:1 or more on each, as on the hatching. On the two light steps the words are near-black without a shadow, on
   the others white as every name of the map. The room that no other board names is "Study" here.
-  The legend and "Select those not cleaned for 7 days (2)" stand right under the map, on a wide map in one line.
+  The legend and "Select those not cleaned for 7 days (2)" stand right under the map, on a wide map in one line;
+  in the panel view under the lower edge of the map's box, where its buttons stand, not at the end of a high column.
   The layer changes nothing else: Clean stays as it was, the pins stay. Select chooses Rooms and these rooms, each with a check;
   the other rooms are not dimmed, as their colours say something. The button is not there
   at 0. A room not cleaned once since the data began has the step of that time, and counts
@@ -637,14 +642,16 @@ redraws a board only for a state it adds.
   and What to clean offers Zones only where the map has a frame. Two names on
   almost one spot are cut,
   down to nothing where the gap leaves no room (their labels stay whole), so
-  that they never overlap; no board shows a cut-down name.
+  that they never overlap; no board shows a cut-down name. A name of two words that would be cut, or is
+  wider than its room, takes two lines, and names and ages keep clear of the zoom pill and the button of
+  the layers as they do of the pins, where their room has the place; the boards draw the names on one line in the middle of the rooms.
 - **Drawing zones** (`now-docked-zones-wide`, `now-docked-zones-phone`,
   `now-zones-fullscreen-phone`, demo state `long-clean` with Zones chosen and
   Add zone pressed twice; on a phone through Edit zones, then Done for the
   tab): Zones draws the zones on the map in its place on wide and medium
   screens, with the hint, the handles, the × and the number and size of each,
   and Add zone in the map's lower left corner; on a phone the map in the tab
-  shows them read-only with Edit zones, which opens the map full screen (Close,
+  shows them read-only with Edit zones (while there is none it reads "Add zone", with a plus, which no board draws), which opens the map full screen (Close,
   "Zones (n)", Done, the hint "Drag a finger to draw a zone", Add zone and the
   note) to draw them. The card draws them so, with these differences: the demo's
   zones are where Add zone puts them (2 m squares, the first in the middle of the
@@ -658,7 +665,7 @@ redraws a board only for a state it adds.
   bottom of the screen, and the zoom buttons stand at the picture's lower right
   corner as everywhere. As in the card, a room's name stays at its
   place under a zone and the number and size stand at the zone's upper left
-  corner, both with the dark text shadow; the boards draw zone 2 below the
+  corner, the size on a dark plate as the × has, so that it reads over the name; the boards draw zone 2 below the
   name "Living room", so that the name and the size stay apart.
 - **The rooms of a running room clean** (`now-cleaning-rooms-wide`, demo state
   `cleaning-rooms`): the rooms the robot reports for the clean keep the colours
@@ -757,10 +764,10 @@ redraws a board only for a state it adds.
 - **The bars** are the one new block: eight places without scrolling, the
   height is the area, the highest one 88 px. Each is a button, with its label
   108 px high and at 320 px 28.5 px wide, 4 px apart. The chosen one is the
-  primary colour (`#03a9f4`), the others 65% of it over the section
-  (`#0f7bac`, 3.2:1); the period that goes on is hatched, chosen or not. Months are
-  named by their short names, weeks by their first day under every second bar
-  counted from the last ("7 Dec"). A bar has its period and its area as its
+  primary ink (`#03a9f4`) on the tint, the others 75% of that ink over the section
+  (`#0c88c1`, 3.8:1; at least 3:1 in both themes); the period that goes on is hatched, chosen or not. Months are
+  named by their short names, weeks by their first day: always under the chosen bar, then not under the
+  two beside it, and else under every second one counted from the last ("7 Dec"). A bar has its period and its area as its
   accessible name. The bars stand above the heading, the tiles and the rows of
   the chosen period, so that they never move under the finger.
 - **States of the statistics** (`history-statistics-states-wide`): another week,
@@ -946,7 +953,9 @@ the photo, which no board draws. The strip shows at most seven
 photos of the shown filter around the shown one (four on a phone), without a
 label or a hint for keys. The full screen of the viewer follows the window (up
 to 600 px wide or 500 px high), not the card. `photos-wide-states` draws every
-state of the viewer and of the tab, and the overlay in a low window, where the
+state of the viewer and of the tab (the questions of Delete and of "Remove from
+favorites" alike, as both may lose the photo: the text at 14px, the first pill in
+the ink of an error with an outline and a 16px icon), and the overlay in a low window, where the
 dialog is the one box that scrolls and fades.
 
 The favorite yellow (`#fdd835`) is not a theme color, a named exception of rule

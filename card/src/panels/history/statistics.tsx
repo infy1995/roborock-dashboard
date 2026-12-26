@@ -87,6 +87,11 @@ function CleansOverTime({ figures, picked, onPick, ...words }: { figures: Statis
   const period = periods.find(({ start }) => start === picked.start) ?? newest;
   const range = periodRange(period, today, t, language);
   const rows = rowsOf(period, words);
+  // A week needs the room of two for its label: the chosen one has its label always, its two
+  // neighbours then none, and else every second one from the last.
+  const chosen = periods.indexOf(period);
+  const labelled = (index: number) =>
+    index === chosen || (Math.abs(index - chosen) > 1 && (periods.length - 1 - index) % 2 === 0);
   return (
     <>
       <RadioTabs
@@ -107,9 +112,7 @@ function CleansOverTime({ figures, picked, onPick, ...words }: { figures: Statis
         items={periods.map((one, index) => ({
           key: one.start,
           value: one.area,
-          // A week needs the room of two for its label: every second one from the last.
-          label:
-            unit === 'month' || (periods.length - 1 - index) % 2 === 0 ? periodLabel(unit, one, language) : null,
+          label: unit === 'month' || labelled(index) ? periodLabel(unit, one, language) : null,
           name: `${periodDates(unit, one, today, language)}: ${
             one.area === null ? t('statistics.no_data') : figure(one, 'area', words)
           }`,

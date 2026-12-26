@@ -211,6 +211,8 @@ function Settings({ data, t, form, live }: PanelProps & { live: LivePayload }) {
   }, [group, shown]);
   // Not with the controls hidden: nobody changes anything there.
   const locked = controls !== null && forAdminsOnly(all);
+  // Then the rows are read, not dimmed, as those of a card without the controls.
+  const plain = controls === null || locked;
   useEffect(() => {
     if (locked) {
       console.debug('roborock-dashboard-card: settings: group %s: only an administrator may change it', group);
@@ -235,13 +237,15 @@ function Settings({ data, t, form, live }: PanelProps & { live: LivePayload }) {
           <SettingList
             t={t}
             rows={rows.map((row) =>
-              listRow(row, all, reads, controls?.pendingSettings.get(rowKey({ group, key: row.key })) ?? null, controls === null, t),
+              listRow(row, all, reads, controls?.pendingSettings.get(rowKey({ group, key: row.key })) ?? null, plain, t),
             )}
             open={open}
             blocked={controls?.settingsBlocked(group)}
             line={controls ? blockLine(rows, t) : null}
             footer={controls && section === 'carpets' && !controls.settingsBlocked(group) ? carpetsLine(live, t) : null}
-            plain={controls === null}
+            plain={plain}
+            // One not read can still be asked for by whoever may not change it.
+            asks={controls !== null}
             onOpen={setOpen}
             onChoose={(key, option, time) => controls?.chooseDevice(group, key, option, time)}
             onRetry={reads.retry}

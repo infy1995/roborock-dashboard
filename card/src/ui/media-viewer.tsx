@@ -18,6 +18,7 @@ import { useWindowMatches } from './form';
 import { Icon } from './icon';
 import { colourOf } from './kinds';
 import { Notice } from './notice';
+import { Question } from './question';
 import { markMore } from './region';
 
 /**
@@ -126,7 +127,7 @@ const NOTHING: Pick<MediaActions, 'changes' | 'canDelete' | 'payload'> = {
   payload: null,
 };
 
-type Question = 'delete' | 'unstar';
+type Asked = 'delete' | 'unstar';
 
 /** The kind's glyph in white on a disc of its colour, as the pins of the map draw it. */
 function KindMark({ kind }: { kind: string | null }) {
@@ -212,13 +213,11 @@ export function MediaViewer({
   const dialog = useRef<HTMLDialogElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  const questionId = useId();
   const deniedId = useId();
   const closeButton = useRef<HTMLButtonElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
   const starButton = useRef<HTMLButtonElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
-  const cancelButton = useRef<HTMLButtonElement>(null);
 
   // The changes on their way and the refused ones: drawn anew as they change.
   const { changes, canDelete, payload } = actions ?? NOTHING;
@@ -265,11 +264,11 @@ export function MediaViewer({
 
   // The question asked, for the item it was asked of; and what asked it, which
   // gets the focus back when it is answered.
-  const [question, setQuestion] = useState<{ key: string; kind: Question } | null>(null);
+  const [question, setQuestion] = useState<{ key: string; kind: Asked } | null>(null);
   // What this user may not do with the item: to take the star that alone keeps a
   // photo is to delete it. A question open as the right goes is dropped.
   const saved = item?.photo;
-  const denied: Record<Question, boolean> = {
+  const denied: Record<Asked, boolean> = {
     delete: !canDelete,
     unstar:
       !canDelete && !!saved?.starred && payload !== null && deletedWithoutStar(saved, payload, Date.now(), 0),
@@ -286,7 +285,7 @@ export function MediaViewer({
     }
   }, [wanted, canDelete]);
   // The question shown at the last draw: the focus moves only when it comes or goes.
-  const lastAsked = useRef<Question | null>(null);
+  const lastAsked = useRef<Asked | null>(null);
   // The item shown last, to hear that it left the items.
   const lastKey = useRef<string | null>(null);
   const open = () => (overlay ? dialog.current!.open : wanted);
@@ -340,9 +339,7 @@ export function MediaViewer({
       return;
     }
     if (asked !== null && asked !== before) {
-      // The question gets the focus, also where a click does not focus the
-      // button (Safari).
-      cancelButton.current!.focus();
+      // The question took the focus as it came, on its Cancel.
       return;
     }
     if (exit && was !== null && was !== item!.key && !items.some((one) => one.key === was)) {
@@ -419,7 +416,7 @@ export function MediaViewer({
         changes.refuse(target.uid, code);
       }
     };
-    const ask = (kind: Question) => {
+    const ask = (kind: Asked) => {
       setQuestion({ key: item.key, kind });
     };
     /** Whether a change is on its way, which a click then waits for. */
@@ -438,7 +435,7 @@ export function MediaViewer({
       void run(target, 'delete', () => actions!.remove(target.uid), () => actions!.onDeleted(target));
     };
     /** Whether only an administrator may do it, which the row of the pills says. */
-    const refusedHere = (kind: Question) => {
+    const refusedHere = (kind: Asked) => {
       if (denied[kind]) {
         console.debug('roborock-dashboard-card: viewer: %s is for administrators; click ignored', kind);
       }
@@ -475,7 +472,7 @@ export function MediaViewer({
     };
     // Once: a refusal for the same reason, shown above the pills, says it already.
     const saysDenied = !canDelete && refused !== 'admins_only';
-    const blocked = (kind: Question) => ({
+    const blocked = (kind: Asked) => ({
       'aria-disabled': sending || denied[kind] ? ('true' as const) : undefined,
       'aria-describedby': denied[kind] && saysDenied ? deniedId : undefined,
     });
@@ -688,19 +685,23 @@ export function MediaViewer({
             )}
           </div>
         ) : (
-          // Named by its text, which a screen reader says as the focus enters it.
-          <div key="question" class="viewer-question" role="group" aria-labelledby={questionId}>
-            <p id={questionId}>
-              {t(asked === 'delete' ? 'photos.delete_question' : 'photos.unstar_question')}
-            </p>
-            <div class="viewer-actions">
-              <button type="button" class="pill danger" onClick={() => confirm(photo)}>
-                {t(asked === 'delete' ? 'photos.delete' : 'photos.unstar')}
-              </button>
-              <button ref={cancelButton} type="button" class="pill" onClick={() => setQuestion(null)}>
-                {t('photos.cancel')}
-              </button>
-            </div>
+          <div key="question" class="viewer-question">
+            <Question
+              about={`${item.key} ${asked}`}
+              // Named by its text, which a screen reader says as the focus enters it.
+              name={t(asked === 'delete' ? 'photos.delete_question' : 'photos.unstar_question')}
+              text={t(asked === 'delete' ? 'photos.delete_question' : 'photos.unstar_question')}
+              confirm={t(asked === 'delete' ? 'photos.delete' : 'photos.unstar')}
+              cancel={t('photos.cancel')}
+              icon={asked === 'delete' ? 'delete' : 'favorite'}
+              danger
+              // Its answer closes it, before anything is on its way.
+              busy={false}
+              sending={false}
+              autoFocus
+              onConfirm={() => confirm(photo)}
+              onCancel={() => setQuestion(null)}
+            />
           </div>
         )}
         {several && (

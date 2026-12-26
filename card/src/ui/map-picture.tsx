@@ -1,7 +1,7 @@
 // The picture of a map, requested only while the card can be seen, and the zoom
 // of it.
 import type { ComponentChildren, RefObject } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Translate } from '../i18n';
 import { Icon } from './icon';
 import { mapShape, type MapShape, type Whole } from './map-shape';
@@ -9,6 +9,7 @@ import { roomOf, useSize, type Size } from './room';
 import { useVisible } from './visible';
 import {
   clamp,
+  INSET,
   MAX_SCALE,
   movable,
   panBy,
@@ -69,9 +70,20 @@ export interface OverlayPlace {
    * the view cuts the map off, which it does only once the map can move.
    */
   seen(x: number, y: number): boolean;
+  /**
+   * The buttons over the whole map (those of the zoom, the one of the layers), in fractions
+   * of the picture: what is written on it keeps clear of them. None on a zoomed map, which
+   * can be moved from under them.
+   */
+  taken: readonly { x0: number; y0: number; x1: number; y1: number }[];
   /** The frame of the map, which holds its buttons. */
   frame: HTMLElement;
 }
+
+/** The pill of the three buttons of the zoom and the button of the layers, as the stylesheet sizes them, and how far they are from the edge. */
+const ZOOM_PILL: Size = { width: 124, height: 44 };
+const LAYERS_BUTTON: Size = { width: 44, height: 44 };
+const FROM_EDGE = 8;
 
 /** The middle of the map, and so of the view, which the buttons zoom at. */
 const MIDDLE: Point = { x: 0.5, y: 0.5 };
@@ -218,6 +230,16 @@ function Frame({
   // only changes what is seen of the zoom that is kept, which stays as it is.
   const viewSize = useSize(view);
   const room = roomOf(viewSize, shape.current?.box ?? FIRST_SHAPE);
+  // The button of the layers is wider where it says what is hidden.
+  const layersButton = useMemo(
+    () => ({
+      get current() {
+        return frame.current?.querySelector<HTMLElement>('.map-layers-button') ?? null;
+      },
+    }),
+    [],
+  );
+  const layersSize = useSize(layersButton);
   /** The zoom as it is seen, which every change starts from. */
   const current = () => clamp(readZoom(memory, entity), room);
   const set = (next: Zoom, store = true) => {
@@ -313,6 +335,13 @@ function Frame({
       width: viewSize.width / room.x,
       height: viewSize.height / room.y,
     };
+    /** A box at the right edge of the layer of the buttons, which is `1 / INSET` of the whole map. */
+    const atRight = (size: Size, top: boolean) => {
+      const across = (px: number) => (box.x + box.width * (0.5 + 0.5 / INSET - px / whole!.width)) / found.width;
+      const down = (px: number) => (box.y + box.height * (0.5 + (top ? -1 : 1) * (0.5 / INSET - px / whole!.height))) / found.height;
+      const [near, far] = [down(FROM_EDGE), down(FROM_EDGE + size.height)];
+      return { x0: across(FROM_EDGE + size.width), x1: across(FROM_EDGE), y0: Math.min(near, far), y1: Math.max(near, far) };
+    };
     return {
       natural: { width: loaded.naturalWidth, height: loaded.naturalHeight },
       shown: whole && {
@@ -321,6 +350,7 @@ function Frame({
       },
       whole,
       scale: zoom.scale,
+      taken: whole && zoom.scale === 1 ? [atRight(ZOOM_PILL, false), ...(layers ? [atRight(layersSize ?? LAYERS_BUTTON, true)] : [])] : [],
       seen: (x, y) => {
         // Nothing cuts a map off that can not move, however far it is larger.
         if (!canMove) {
@@ -339,7 +369,12 @@ function Frame({
     };
   };
   return (
-    <div class="map-frame" ref={frame}>
+    // The proportions here too, for a frame that is only as high as the map in it.
+    <div
+      class="map-frame"
+      ref={frame}
+      style={shape.current && { '--map-w': String(shape.current.box.width), '--map-h': String(shape.current.box.height) }}
+    >
       {picture !== 'held' && failed.has(picture.url) ? null : (
         // The shape of the last picture that loaded, also for the placeholder
         // that holds its room while the picture is not requested.
