@@ -587,6 +587,20 @@ describe('useDeviceSettings', () => {
     expect(sent()).toHaveLength(3);
   });
 
+  it('a retry stays out while the group is asked for once more', async () => {
+    await show({ live: {} });
+    await answer(0, { code: 'unavailable' });
+    await act(() => reads.retry('dry_time'));
+    expect(sent()).toHaveLength(2);
+    await again({ forgotten: true, live: {} });
+    expect(sent()).toHaveLength(3);
+    expect([...reads.retrying]).toEqual(['dry_time']);
+    await act(() => reads.retry('dry_time'));
+    expect(sent()).toHaveLength(3);
+    await answer(1, { code: 'ok' });
+    expect([...reads.retrying]).toEqual([]);
+  });
+
   it('a retry on a new connection does not wait for one of the old', async () => {
     await show();
     await act(() => reads.retry('dry_time'));
