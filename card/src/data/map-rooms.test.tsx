@@ -306,21 +306,54 @@ describe('useMapRooms', () => {
     expect(ws.calls).toHaveLength(2);
   });
 
-  it('asks only once more, not at every push, until the controls or the version ask anew', async () => {
+  it('asks again also when the push came before the answer, drawn already or in the same turn', async () => {
+    await show({ version: 'v1', live: {} });
+    // Drawn before the answer is there.
+    await show({ version: 'v1', live: {} });
+    expect(ws.calls).toHaveLength(1);
+    await settle(() => ws.calls[0].resolve(null));
+    expect(ws.calls).toHaveLength(2);
+    // The answer and the push in one turn.
+    await settle(() => {
+      ws.calls[1].resolve(null);
+      render(<Probe version="v1" live={{}} />, target);
+    });
+    expect(ws.calls).toHaveLength(3);
+    await settle(() => ws.calls[2].resolve(example));
+    expect(seen.status).toBe('ready');
+  });
+
+  it('gets the rooms after no such vacuum, a push of before, no rooms and the push of the new map', async () => {
+    await show({ version: 'v1', live: {} });
+    await settle(() => ws.calls[0].reject(NOT_THERE.reject));
+    await show({ version: 'v1', live: {} });
+    expect(ws.calls).toHaveLength(2);
+    // A push while that one is out asks nothing.
+    await show({ version: 'v1', live: {} });
+    expect(ws.calls).toHaveLength(2);
+    await settle(() => ws.calls[1].resolve(null));
+    expect(ws.calls).toHaveLength(3);
+    await settle(() => ws.calls[2].resolve(example));
+    expect(seen.status).toBe('ready');
+  });
+
+  it('asks three times at most, not at every push, until the controls or the version ask anew', async () => {
     await show({ version: 'v1', live: {} });
     await answer(0, null);
     await show({ version: 'v1', live: {} });
     await answer(1, null);
+    await show({ version: 'v1', live: {} });
+    await answer(2, null);
     for (let push = 0; push < 3; push += 1) {
       await show({ version: 'v1', live: {} });
     }
-    expect(ws.calls).toHaveLength(2);
+    expect(ws.calls).toHaveLength(3);
     // The next reload: the vacuum was away meanwhile.
     await show({ version: 'v1', on: false, live: {} });
     await show({ version: 'v1', live: {} });
-    await answer(2, null);
+    await answer(3, null);
     await show({ version: 'v1', live: {} });
-    expect(ws.calls).toHaveLength(4);
+    expect(ws.calls).toHaveLength(5);
   });
 
   it.each([

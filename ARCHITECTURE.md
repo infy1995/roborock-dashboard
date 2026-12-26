@@ -929,6 +929,8 @@ context, asks `async_user_may_change`, then runs `async_control` with `set_devic
 refusal is a `ServiceValidationError`, all else but `ok` a `HomeAssistantError`, each with a key
 of `exceptions` in `strings.json`.
 
+The card (`useDeviceSettings`) asks again when rows of the open group turn to `unasked`, as after a reload, and once when a request was not answered `ok` and a later live payload still has such rows.
+
 **The reads.** `async_read_device_settings` answers a client at once and puts the
 reads into a queue (`_device_queue`), which one background task works off
 (`_read_devices`):
@@ -1473,8 +1475,8 @@ robot marks as removed (the carpet block's flags) count as outside, as in the
 library's picture, so a room left with none has no label. The manager keeps
 the last result; the live payload carries only its `version`
 (`map_rooms_version`), never the grid. The card asks `map_rooms` when the
-version changes (`card/src/data/map-rooms.ts`), and once more after an answer without
-rooms, or that there is no such vacuum, when a later live payload still names that version: after a
+version changes (`card/src/data/map-rooms.ts`), and again, three times in all, after an answer without
+rooms, or that there is no such vacuum, when a live payload later than the one the request went with still names that version: after a
 reload the vacuum's manager answers before it has read the map, and then pushes the
 version the card holds already. It asks for the room choice on the map,
 the editor of the cleaning order (`card/src/data/order.ts` reads and keeps the

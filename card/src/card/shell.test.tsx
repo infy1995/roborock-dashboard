@@ -3360,6 +3360,18 @@ describe('shell and the settings of the vacuum', () => {
     expect(asked(calls)).toHaveLength(3);
   });
 
+  it('has the values asked for again when the tab was opened before the integration was back', async () => {
+    // The fake connection answers without an ok.
+    const rows = DOCK.device_settings!.dock!.rows.map((row) => (row.key === 'dry_status' ? { ...row, status: 'unasked' as const, value: null } : row));
+    const forgotten = () => ({ ...DOCK, device_settings: { dock: { ...DOCK.device_settings!.dock!, rows } } });
+    const { root, fake, calls } = await show(PANELS);
+    await settle(() => fake.latest('live').send(forgotten()));
+    await settle(() => button(root, 'Settings')!.click());
+    expect(asked(calls)).toHaveLength(1);
+    await settle(() => fake.latest('live').send(forgotten()));
+    expect(asked(calls)).toHaveLength(2);
+  });
+
   it('has nothing read while the page is hidden, and the values once more on each return', async () => {
     const { root, fake, calls } = await show(PANELS);
     await settle(() => fake.latest('live').send(DOCK));

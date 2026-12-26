@@ -1318,7 +1318,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   with the line "The rooms of the map are not known yet". There is no list or
   chip of rooms beside the map. The card asks `map_rooms` when it first shows
   the controls (also when they turn on), on every reconnect, when it switches
-  to another vacuum and when `map_rooms_version` changes, never on a timer; a grid whose version is not the
+  to another vacuum and when `map_rooms_version` changes, and again (three times in all) when a later live
+  payload still names a version that was answered with none, never on a timer; a grid whose version is not the
   live one is not used. Clean of chosen rooms sends the map flag, the
   version and the ids, and the passes only where the live payload says the
   rooms take them (`rooms_take_passes`) and the mode is not vac then mop;

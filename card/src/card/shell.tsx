@@ -550,7 +550,7 @@ export function Shell(props: {
     usePastMap: (recordId, past, ask) => usePastMap(hass, entityId, recordId, past, ask),
     useDeviceSettings: (group, visible) => {
       const unasked = ready?.device_settings?.[group]?.rows.some((row) => row.status === 'unasked');
-      return useDeviceSettings(hass, entityId, group, visible, epoch, unasked);
+      return useDeviceSettings(hass, entityId, group, visible, epoch, unasked, ready);
     },
     settingsGroups: memory.settingsGroups,
     useSchedules: (panel) =>
