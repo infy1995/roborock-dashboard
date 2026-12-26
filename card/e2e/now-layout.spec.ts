@@ -533,3 +533,37 @@ test('the header of a phone is as high in every state, in both languages @phone'
   }
   expect(seen).toEqual([]);
 });
+
+// Without what the browser remembers the frame is 4:3 until the picture is there, and all
+// below it moves as it comes.
+test('what stands below the map keeps its place as the picture of a known map loads', { tag: '@phone' }, async ({ page }) => {
+  await open(page);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/map-*.png*', async (route) => {
+    if (route.request().resourceType() === 'image') {
+      await held;
+    }
+    await route.continue();
+  });
+  const card = await openDemo(page);
+  const image = card.locator('img.map');
+  await card.locator('.map-view').scrollIntoViewIfNeeded();
+  await expect(image).toBeAttached();
+  /** Where the first section below the map stands under the top of the map. */
+  const below = () =>
+    card.evaluate((host) => {
+      const root = host.shadowRoot!;
+      const map = root.querySelector('.map-frame')!.getBoundingClientRect();
+      const tops = [...root.querySelectorAll('section')].map((one) => one.getBoundingClientRect().top).filter((top) => top >= map.bottom);
+      return { gap: Math.round(Math.min(...tops) - map.top), height: Math.round(map.height) };
+    });
+  const before = await below();
+  expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(0);
+  release();
+  await loadedMap(card);
+  expect(before.height).toBeGreaterThan(100);
+  expect(await below()).toEqual(before);
+});

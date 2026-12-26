@@ -262,6 +262,8 @@ export async function loadedMap(card: Locator): Promise<Locator> {
   const view = card.locator('.map-view');
   await expect(view).toHaveAttribute('style', new RegExp(`--map-w: ?${shown.width};`));
   await expect(view).toHaveAttribute('style', new RegExp(`--map-h: ?${shown.height};`));
+  // Not only the proportions, which the browser remembers of a map before its picture loaded.
+  await expect(view).toHaveAttribute('style', /--img-width: /);
   return card.locator('.map-frame');
 }
 

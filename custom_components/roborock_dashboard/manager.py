@@ -34,6 +34,7 @@ from roborock.exceptions import RoborockException
 from .activity import (
     CleanActivity,
     DockMapRefresh,
+    SavedMapRefresh,
     begin_matches,
     is_clean_open,
     is_cleaning,
@@ -62,6 +63,7 @@ from .const import (
     PATROL_MAP_SECONDS,
     PATROL_MAP_TIMEOUTS,
     ROBOROCK_DOMAIN,
+    SAVED_MAP_DELAY_SECONDS,
     SCHEDULE_TURN_SECONDS,
     SEQUENCE_FRESH_SECONDS,
     STATE_REFRESH_SPACING_SECONDS,
@@ -133,8 +135,10 @@ from .parsing.clean_modes import (
     CleanStatus,
     WaterModes,
     get_cleaning_settings,
+    has_smart_plan_code,
     has_vac_then_mop,
     is_unresolvable_water_level,
+    smart_plan_code,
 )
 from .parsing.dock_task import (
     DOCK_WORK_STATES,
@@ -255,7 +259,7 @@ type PastMapStatus = Literal["ready", "pending", "unavailable", "busy"]
 REASON_SAVING_OFF = "saving off"
 
 # Why a request of ours waits, or one on demand is told ``busy``: core's map is
-# being refreshed after a clean.
+# being refreshed after a clean or after a save of the map.
 REASON_DOCK_MAP = "current map refresh in flight"
 
 # Why a request of ours waits, or one on demand is told ``busy``: core's own
@@ -263,7 +267,7 @@ REASON_DOCK_MAP = "current map refresh in flight"
 REASON_CORE_REFRESH = "core's refresh in flight"
 
 # The requests of ours that hold the vacuum's one request slot on their own
-# (``VacuumManager._own_requests``): a live read, the map refresh after a clean,
+# (``VacuumManager._own_requests``): a live read, the refresh of the current map,
 # core's refresh when the dock is done, and a history request that a control
 # abandoned, until it really ends. The history, photo and past map requests are
 # checked by each gate on its own, since some of them yield.
@@ -279,6 +283,19 @@ _OWN_REQUEST_BUSY: Final[dict[OwnRequest, str]] = {
     "core refresh": REASON_CORE_REFRESH,
     "abandoned history": "abandoned history request in flight",
 }
+
+
+@dataclass(frozen=True)
+class _MapRefreshReason:
+    """Why core is asked to refresh its current map, in the words of the log."""
+
+    after: str
+    # What the seconds of the log count from.
+    since: str
+
+
+_AFTER_CLEAN = _MapRefreshReason("the clean", "charging was first seen")
+_AFTER_SAVE = _MapRefreshReason("a save of the map", "the last save was told")
 
 # The dock work after a clean, by the names of core's states, after which
 # charging is the dock done (``VacuumManager._observe_dock_done``). Returning
@@ -580,7 +597,7 @@ class VacuumManager:
             f"Cleaning order of {short}", self._order_rooms
         )
         self._room_settings: MapBound[RoomTable] = MapBound(
-            f"Room settings of {short}", self._order_rooms
+            f"Room settings of {short}", self._order_rooms, self._smart_plan_reason
         )
         self._control_features_logged: ActionFeatures | None = None
         # The refresh of core's state a client asked for: when it was last asked
@@ -608,8 +625,13 @@ class VacuumManager:
         # updates keep each, so a value the robot did not take shows for a
         # moment only.
         self._held: dict[int, _HeldCode] = {}
+        # SmartPlan's codes of a command of ours without an answer: the robot may be
+        # in SmartPlan (``may_be_in_smart_plan``). They end as those held do;
+        # our own answer sets them anew.
+        self._maybe_smart: dict[int, _HeldCode] = {}
         self._cleaning_logged: tuple[str | None, bool] | str | None = None
         self._rooms_passes_logged: bool | None = None
+        self._withheld_logged = False
         self._unknown_errors_logged: tuple[str, ...] = ()
         self._dock_tray_logged: bool | None = None
         # What the notes of Now were last logged with, or the error that hid them.
@@ -641,6 +663,7 @@ class VacuumManager:
         # only; taken again at the start.
         self._was_available = self.core_available
         self._unsubscribe_updates: Callable[[], None] | None = None
+        self._unsubscribe_map_saves: Callable[[], None] | None = None
         self._stopped = False
         # Set with it: ends at once a control's wait for the spacing.
         self._stopping = asyncio.Event()
@@ -724,12 +747,14 @@ class VacuumManager:
         self._maps_off_logged = False
         # The deletion of expired photos, while it runs.
         self._expire_task: asyncio.Task[None] | None = None
-        # The one refresh of core's current map after a clean (memory only: a
-        # reload in between forgets it), the request while it runs (in the one
-        # request slot of this vacuum) and why it last waited (logged on change).
+        # The one refresh of core's current map after a clean and the one after the
+        # vacuum saved its map (memory only: a reload in between forgets them), the
+        # request of either while it runs (in the one request slot of this vacuum)
+        # and why it last waited (logged on change).
         self._dock_map = DockMapRefresh()
+        self._saved_map = SavedMapRefresh()
         self._dock_map_task: asyncio.Task[None] | None = None
-        self._dock_map_waits: str | None = None
+        self._dock_map_waits: tuple[_MapRefreshReason, str] | None = None
         # The control slot: taken as a user's control arrives, before it waits
         # for a read in flight, so that no read of ours starts until it ends.
         self._control_pending = False
@@ -1223,7 +1248,13 @@ class VacuumManager:
         if take_passes != self._rooms_passes_logged:
             self._rooms_passes_logged = take_passes
             _LOGGER.debug("Room cleans of %s take passes: %s", short, take_passes)
-        return replace(shown, rooms_take_passes=take_passes)
+        withheld = self.may_be_in_smart_plan()
+        if withheld != self._withheld_logged:
+            self._withheld_logged = withheld
+            _LOGGER.debug("Room settings of %s withheld: %s", short, withheld)
+        return replace(
+            shown, rooms_take_passes=take_passes, room_settings_withheld=withheld
+        )
 
     def _shown_values(self) -> ShownCodes:
         """The codes the card shows; before any source was taken, core's now."""
@@ -1246,17 +1277,41 @@ class VacuumManager:
         the next one, normally core's read-back (core's next poll when no push
         came before it), shows core's codes.
         """
-        for held in self._held.values():
-            held.updates += 1
         # Our answer, or core's read-back has had its turn: the robot's own.
-        self._held = {
+        self._held = self._still_held(self._held, codes, answer=answer)
+        self._maybe_smart = (
+            self._told_smart_plan(codes)
+            if answer
+            else self._still_held(self._maybe_smart, codes, answer=False)
+        )
+        self._shown_codes = self._trusted_codes(self._with_held(codes), source)
+
+    def _told_smart_plan(self, codes: ShownCodes) -> dict[int, _HeldCode]:
+        """SmartPlan's suction and water of our own answer, to be kept for a while.
+
+        Core's next update may still be older than that answer.
+        """
+        core = cleaning_values(self.coordinator.properties_api.status)
+        return {
+            index: _HeldCode(code, core[index])
+            for key in ("fan", "water")
+            if (code := codes[index := _SHOWN_INDEX[key]]) is not None
+            and code == smart_plan_code(key)
+        }
+
+    def _still_held(
+        self, codes_held: dict[int, _HeldCode], codes: ShownCodes, *, answer: bool
+    ) -> dict[int, _HeldCode]:
+        """Those of the held codes that a newer source did not end."""
+        for held in codes_held.values():
+            held.updates += 1
+        return {
             index: held
-            for index, held in self._held.items()
+            for index, held in codes_held.items()
             if not answer
             and held.updates <= HELD_CORE_UPDATES
             and self._is_old_code(index, codes[index], held)
         }
-        self._shown_codes = self._trusted_codes(self._with_held(codes), source)
 
     def _is_old_code(self, index: int, code: int | None, held: _HeldCode) -> bool:
         """Whether core's code is no news since the command that set ``held``.
@@ -1297,16 +1352,49 @@ class VacuumManager:
             cleaning_values(self.coordinator.properties_api.status), unsure=unsure
         )
 
-    def note_unanswered(self, keys: Collection[str]) -> None:
+    def may_be_in_smart_plan(self) -> bool:
+        """Whether the robot is in SmartPlan, or may be, by anything known of it.
+
+        The suction or the water decides, sure or not, also beside custom mode's
+        (``has_smart_plan_code``), as does a command to SmartPlan that got no answer.
+        The robot then answers a plan of its own for the settings of each room.
+        """
+        now = self.known_codes()
+        maybe = list(now)
+        for index, held in self._maybe_smart.items():
+            if self._is_old_code(index, now[index], held):
+                maybe[index] = held.sent
+        known = [
+            now[:3],
+            self.known_codes(unsure=True)[:3],
+            (maybe[0], maybe[1], maybe[2]),
+        ]
+        if (answer := self.clean_status) is not None:
+            known.append((answer.fan_power, answer.water_box_mode, answer.mop_mode))
+        features = self._clean_mode_features()
+        has_water = features is None or features.is_support_water_mode
+        return any(has_smart_plan_code(*codes, has_water=has_water) for codes in known)
+
+    def _smart_plan_reason(self) -> str | None:
+        """Why the settings of each room are not the user's own now, if so."""
+        return "the robot may be in SmartPlan" if self.may_be_in_smart_plan() else None
+
+    def note_unanswered(self, sent: Mapping[str, int]) -> None:
         """A command that sets these got no answer: the robot may have done it.
 
         What an earlier control set there is not sure any more, until core shows
         a newer code or its update has had its turn, counted from now. The card
         shows core's code meanwhile. The caller then calls ``refresh_cleaning``.
+        Where it was SmartPlan's, the robot may be in it now, for as long, whatever
+        was set before (``may_be_in_smart_plan``).
         """
         shown = list(self._shown_values())
         core = cleaning_values(self.coordinator.properties_api.status)
-        unsure = [key for key in keys if _SHOWN_INDEX[key] in self._held]
+        for key, code in sent.items():
+            if code == smart_plan_code(key):
+                index = _SHOWN_INDEX[key]
+                self._maybe_smart[index] = _HeldCode(code, core[index])
+        unsure = [key for key in sent if _SHOWN_INDEX[key] in self._held]
         if not unsure:
             return
         for key in unsure:
@@ -1388,7 +1476,7 @@ class VacuumManager:
         shown = list(self._shown_values())
         core = cleaning_values(self.coordinator.properties_api.status)
         features = self._clean_mode_features()
-        for held in self._held.values():
+        for held in (*self._held.values(), *self._maybe_smart.values()):
             # The read-back comes after this control now: core may not have read
             # what the ones before it set (a route is never pushed).
             held.updates = 0
@@ -1396,6 +1484,7 @@ class VacuumManager:
         newer: list[str] = []
         for key, code in sent.items():
             index = _SHOWN_INDEX[key]
+            self._maybe_smart.pop(index, None)
             if core[index] not in (before[key], code) and not (
                 index == _SHOWN_INDEX["water"]
                 and features is not None
@@ -1430,6 +1519,7 @@ class VacuumManager:
 
     def _refresh_cleaning(self) -> None:
         """Build the settings again; the card hears of a change only."""
+        self._room_settings.forget_withheld()
         cleaning = self._cleaning()
         if cleaning != self.live.cleaning:
             self.live = replace(self.live, cleaning=cleaning)
@@ -1631,6 +1721,8 @@ class VacuumManager:
                 reason = "last core update failed"
             elif self._order_rooms() is None:
                 reason = "no rooms of the current map"
+            elif (why := bound.withheld()) is not None:
+                reason = why
             else:
                 recent = bound.recent()
                 if not isinstance(recent, str):
@@ -1717,7 +1809,8 @@ class VacuumManager:
     async def async_read_room_settings(self) -> RoomSettingsAnswer:
         """Read the settings of each room for the card.
 
-        On a client's request, by the rules of ``_read_map_bound``.
+        On a client's request, by the rules of ``_read_map_bound``. Not while the robot
+        may be in SmartPlan (``may_be_in_smart_plan``).
         """
         answer = await self._read_map_bound(
             self._room_settings,
@@ -3352,7 +3445,7 @@ class VacuumManager:
         if grid is None or self.source.current_map_flag() != grid.map:
             reason = "no rooms of the current map"
         elif kept is None:
-            reason = "no settings read for its rooms"
+            reason = self._room_settings.withheld() or "no settings read for its rooms"
         elif is_clean_open(status) or is_cleaning(status):
             reason = "a clean is open"
         else:
@@ -3600,6 +3693,7 @@ class VacuumManager:
         if not self._was_available:
             self._log_availability(False)
         self._unsubscribe_updates = self.coordinator.async_add_listener(self._on_update)
+        self._unsubscribe_map_saves = self.source.watch_map_saves(self._note_map_save)
         supports_live = self.source.supports_live
         rooms = self._read_room_names()
         map_entity = self._read_map_entity()
@@ -3881,6 +3975,7 @@ class VacuumManager:
         data = read_attr(self.coordinator, "data")
         self._core_data, self._core_data_new = data, data is not self._core_data
         self._core_status_is_newest()
+        self._room_settings.forget_withheld()
         self._follow_device_values()
         self._follow_camera_status()
         # Here too, so that nothing that fails below hides the end of a wash.
@@ -4587,11 +4682,11 @@ class VacuumManager:
     def _own_requests(self) -> list[tuple[OwnRequest, asyncio.Task[Any]]]:
         """The requests of ours in flight that hold the vacuum's request slot.
 
-        A live read, the map refresh after a clean, core's refresh when the dock
-        is done and a history request a control abandoned: every gate of a request
-        of this vacuum (live reads, the history, photos, taps, past maps,
-        controls, the diagnostics and the stop) takes them from here, so that
-        none of them misses one.
+        A live read, the refresh of the current map (after a clean or a save of the
+        map), core's refresh when the dock is done and a history request a control
+        abandoned: every gate of a request of this vacuum (live reads, the history,
+        photos, taps, past maps, controls, the diagnostics and the stop) takes them
+        from here, so that none of them misses one.
         """
         requests: tuple[tuple[OwnRequest, asyncio.Task[Any] | None], ...] = (
             ("live read", self._task),
@@ -6688,11 +6783,7 @@ class VacuumManager:
         """Forget the map refresh after a clean, if it was still to come."""
         if self._dock_map.disarm():
             self._dock_map_waits = None
-            _LOGGER.debug(
-                "Map of %s: refresh after the clean skipped: %s",
-                short_id(self.duid),
-                reason,
-            )
+            self._log_map_skipped(_AFTER_CLEAN, reason)
 
     def _dock_map_blocker(self) -> str | None:
         """Which request of this vacuum the map refresh waits for, if any.
@@ -6717,18 +6808,69 @@ class VacuumManager:
         )
         return next((why for why, task in requests if task is not None), None)
 
-    def _dock_map_skip(self, docked: datetime) -> str | None:
+    @callback
+    def _note_map_save(self) -> None:
+        """The vacuum told that its map was saved (a push; sends nothing)."""
+        if self._stopped:
+            return
+        if self._saved_map.note(time.monotonic()):
+            _LOGGER.debug(
+                "Map of %s: the vacuum saved its map; refresh due %d s after the "
+                "last save",
+                short_id(self.duid),
+                SAVED_MAP_DELAY_SECONDS,
+            )
+
+    def _saved_map_due(self, now: float) -> float | None:
+        """When the map was last saved, if the refresh after that is due.
+
+        While a clean is open or the robot patrols it is dropped: core reads the
+        map itself then, and once more after it.
+        """
+        saved = self._saved_map
+        if saved.saved is None:
+            return None
+        if self._activity.was_active:
+            reason = "a clean is open"
+        elif is_on_patrol(self.coordinator.properties_api.status):
+            reason = "the robot is on patrol"
+        else:
+            return saved.saved if saved.due(now) else None
+        saved.disarm()
+        self._dock_map_waits = None
+        self._log_map_skipped(_AFTER_SAVE, reason)
+        return None
+
+    def _saved_map_blocker(self) -> str | None:
+        """What the refresh after a save waits for, besides other requests."""
+        if self._dock_map.armed:
+            return "the refresh after the clean goes first"
+        # It stays due: the zones drawn meanwhile are shown once it is back.
+        return None if self.core_available else "the vacuum is unavailable"
+
+    def _log_map_skipped(self, why: _MapRefreshReason, reason: str) -> None:
+        _LOGGER.debug(
+            "Map of %s: refresh after %s skipped: %s",
+            short_id(self.duid),
+            why.after,
+            reason,
+        )
+
+    def _dock_map_skip(self, docked: datetime | None) -> str | None:
         """Why the due map refresh is not asked at all, if it is not.
 
         ``docked``: when the robot was first seen on the dock (UTC). Core's
         ``last_home_update`` is read here, before the request starts: the
-        request sets it itself.
+        request sets it itself. ``None`` for a refresh after a save of the map:
+        that time is the end of a read, which may have begun before the save.
         """
         if not self.core_available:
             return "the vacuum is unavailable"
         last = read_attr(self.coordinator, "last_home_update")
-        if isinstance(last, datetime) and last > docked + timedelta(
-            seconds=DOCK_MAP_DELAY_SECONDS
+        if (
+            docked is not None
+            and isinstance(last, datetime)
+            and last > docked + timedelta(seconds=DOCK_MAP_DELAY_SECONDS)
         ):
             return "core read it"
         # Else core's ``update_map`` could discover the home again, which
@@ -6738,48 +6880,67 @@ class VacuumManager:
         return None
 
     def _schedule_dock_map(self) -> None:
-        """Start the one map refresh after a clean, if it is due; never raises.
+        """Start the map refresh after a clean or a save, if due; never raises.
 
         Called on core updates (after a live read that is due) and at the end
-        of a live read that delivered, before photos and the history.
+        of a request of ours, before photos and the history. The one after a clean
+        goes first.
         """
+        if self._stopped or self._dock_map_task is not None:
+            return
+        now = time.monotonic()
+        docked = self._dock_map.docked if self._dock_map.due(now) else None
+        why = _AFTER_SAVE if docked is None else _AFTER_CLEAN
         try:
-            self._start_dock_map()
+            if docked is not None:
+                self._start_dock_map(why, now, *docked)
+            elif (saved := self._saved_map_due(now)) is not None:
+                self._start_dock_map(why, now, saved)
         except Exception as err:  # as in a core update: log, never raise
             _LOGGER.debug(
-                "Map of %s: refresh after the clean not started: %s",
+                "Map of %s: refresh after %s not started: %s",
                 short_id(self.duid),
+                why.after,
                 type(err).__name__,
             )
 
-    def _start_dock_map(self) -> None:
-        refresh = self._dock_map
-        if self._stopped or self._dock_map_task is not None:
-            return
-        if not refresh.due(time.monotonic()) or refresh.docked is None:
-            return
-        if (waits := self._dock_map_blocker()) is not None:
-            if waits != self._dock_map_waits:
-                self._dock_map_waits = waits
+    def _start_dock_map(
+        self,
+        why: _MapRefreshReason,
+        now: float,
+        since: float,
+        docked: datetime | None = None,
+    ) -> None:
+        """Start the refresh that is due, unless it must wait or is not asked.
+
+        ``since``: when the robot docked after the clean or last saved the map, on
+        the monotonic clock; ``docked``: the first of these in UTC.
+        """
+        waits = self._dock_map_blocker()
+        if waits is None and why is _AFTER_SAVE:
+            waits = self._saved_map_blocker()
+        if waits is not None:
+            if (why, waits) != self._dock_map_waits:
+                self._dock_map_waits = (why, waits)
                 _LOGGER.debug(
-                    "Map of %s: refresh after the clean waits: %s",
+                    "Map of %s: refresh after %s waits: %s",
                     short_id(self.duid),
+                    why.after,
                     waits,
                 )
             return
-        docked, docked_utc = refresh.docked
-        # Once per clean, whatever comes of it; first, so that the core update
-        # the request itself sets off does not start it again.
-        refresh.disarm()
+        # Once per clean or series of saves, whatever comes of it; first, so that
+        # the core update the request itself sets off does not start it again.
+        (self._dock_map if why is _AFTER_CLEAN else self._saved_map).disarm()
         self._dock_map_waits = None
-        if (reason := self._dock_map_skip(docked_utc)) is not None:
-            _LOGGER.debug(
-                "Map of %s: refresh after the clean skipped: %s",
-                short_id(self.duid),
-                reason,
-            )
+        if (reason := self._dock_map_skip(docked)) is not None:
+            self._log_map_skipped(why, reason)
             return
-        run = self._refresh_dock_map(docked)
+        if why is _AFTER_SAVE:
+            self._saved_map.began(now)
+        elif self._saved_map.covered_by(now):
+            self._log_map_skipped(_AFTER_SAVE, "the refresh after the clean reads it")
+        run = self._refresh_dock_map(why, since)
         try:
             # Not eager: the slot is taken before any of core's code runs, so
             # that every gate sees it in the core update the request sets off.
@@ -6795,7 +6956,7 @@ class VacuumManager:
         self._dock_map_task = task
         task.add_done_callback(self._dock_map_done)
 
-    async def _refresh_dock_map(self, docked: float) -> None:
+    async def _refresh_dock_map(self, why: _MapRefreshReason, since: float) -> None:
         """Ask core for one refresh of its current map; never raises.
 
         Core's own ``update_map`` (the map list, the current map and its
@@ -6805,26 +6966,30 @@ class VacuumManager:
         after a failure, and nothing of it counts for the photo and map pause.
         """
         short = short_id(self.duid)
-        seconds = round(time.monotonic() - docked)
+        seconds = round(time.monotonic() - since)
         _LOGGER.debug(
-            "Map of %s: refresh after the clean asked, %d s after charging was "
-            "first seen",
+            "Map of %s: refresh after %s asked, %d s after %s",
             short,
+            why.after,
             seconds,
+            why.since,
         )
         try:
             await self.coordinator.update_map()
         except Exception as err:
             _LOGGER.debug(
-                "Map of %s: refresh after the clean failed: %s",
+                "Map of %s: refresh after %s failed: %s",
                 short,
+                why.after,
                 type(err).__name__,
             )
             return
         _LOGGER.debug(
-            "Map of %s refreshed after the clean, %d s after charging was first seen",
+            "Map of %s refreshed after %s, %d s after %s",
             short,
+            why.after,
             seconds,
+            why.since,
         )
 
     def _dock_map_done(self, task: asyncio.Task[None]) -> None:
@@ -6837,6 +7002,8 @@ class VacuumManager:
         try:
             self._schedule()
             self._schedule_core_refresh()
+            # A save that was told while this one ran, if it is due already.
+            self._schedule_dock_map()
             try:
                 self._schedule_photos()
             except Exception as err:  # the history goes on
@@ -7027,12 +7194,16 @@ class VacuumManager:
             self._control_waiter.set_result(False)  # it answers at once
         self._activity.stop()
         self._dock_map.disarm()
+        self._saved_map.disarm()
         self._core_refresh_due = False
         action = self._action_task
         self._forget_action_read()
         unsubscribe, self._unsubscribe_updates = self._unsubscribe_updates, None
         if unsubscribe is not None:
             unsubscribe()
+        unwatch, self._unsubscribe_map_saves = self._unsubscribe_map_saves, None
+        if unwatch is not None:
+            unwatch()
         expire, self._expire_task = self._expire_task, None
         rows, self._rows_task = self._rows_task, None
         device_reads, schedule_reads = self._device_read_task, self._schedule_task

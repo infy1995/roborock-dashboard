@@ -9,6 +9,24 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-26
+
+### Changed
+
+- **Only administrators can delete the settings of all rooms**, whatever the options on who can change settings
+  say. For others the row "Delete the room settings…" is dimmed and says why.
+
+### Fixed
+
+- **No-go zones, no-mop zones and walls changed in the Roborock app** now show on the map within about a minute
+  also while the vacuum rests on its dock. Before, they showed only with the next clean.
+- **SmartPlan no longer replaces your room settings in the card.** In SmartPlan the vacuum tells SmartPlan's own
+  plan instead of your room settings, so the integration no longer reads them there and forgets what it read
+  before. They can be changed only while the vacuum is in Customize.
+- What stands below the map no longer jumps as the map loads. The browser remembers the shape of the map, so
+  the page may still move once, the first time it shows a map.
+- On a phone the page no longer moves sideways when a drawn zone reaches past the edge of the map.
+
 ## [0.21.0] - 2026-12-26
 
 ### Added

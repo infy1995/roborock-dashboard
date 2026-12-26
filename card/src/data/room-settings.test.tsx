@@ -2,11 +2,13 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import commands from '../../../tests/fixtures/websocket/commands.json';
+import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import { createTranslator } from '../i18n';
 import { fakeHass, mount, pendingWS, settle, VACUUM } from '../testing/fake-hass';
 import type { RoomGrid } from './map-rooms';
 import {
   asCleaning,
+  mayResetRooms,
   ROOM_SETTINGS,
   useRoomSettings,
   unsetRooms,
@@ -65,6 +67,35 @@ describe('useRoomSettings', () => {
   }
   const state = () => [shown.status, shown.version, shown.rooms.length];
   const KNOWN = ['ready', OK.version, 3];
+
+  it('is neither read nor told while it is withheld, and read once as that ends', async () => {
+    const { ws, set, answer } = await start();
+    await answer(OK);
+    expect(state()).toEqual(KNOWN);
+    await set({ withheld: true });
+    expect(state()).toEqual(['unknown', null, 0]);
+    expect([shown.now(), shown.freeRooms]).toEqual([null, null]);
+    // The zones still have theirs to choose from.
+    expect(shown.modes).toEqual(MODES);
+    await set({ epoch: 1 });
+    expect(ws.calls).toHaveLength(1);
+    await set({ withheld: false });
+    await set({});
+    expect(ws.calls).toHaveLength(2);
+    await answer(OK);
+    expect(state()).toEqual(KNOWN);
+    expect(ws.calls).toHaveLength(2);
+  });
+
+  it('is not told as failed where an answer without it came before', async () => {
+    const { ws, set, answer } = await start();
+    await answer({ code: 'unavailable', modes: MODES });
+    expect(shown.status).toBe('failed');
+    await set({ withheld: true });
+    expect(shown.status).toBe('unknown');
+    await set({ withheld: false });
+    expect(ws.calls).toHaveLength(2);
+  });
 
   it('reads once for each showing, and not on a render', async () => {
     const { ws, set, answer } = await start({ wanted: false });
@@ -468,5 +499,12 @@ describe('asCleaning', () => {
     ]);
     expect(choosable(cleaning, 'mode', 'mop')).toBe(true);
     expect(settingsSummary(cleaning, t)).toBe('–');
+  });
+});
+
+describe('whether the user may delete the settings of all rooms', () => {
+  it('goes by the integration, and an older one lets everybody', () => {
+    expect([mayResetRooms(liveIdle), mayResetRooms({})]).toEqual([true, true]);
+    expect([mayResetRooms(null), mayResetRooms({ can_reset_rooms: false })]).toEqual([true, false]);
   });
 });

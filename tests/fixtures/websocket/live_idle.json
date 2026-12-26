@@ -1,6 +1,7 @@
 {
   "has_photos_tab": false,
   "can_delete_photos": true,
+  "can_reset_rooms": true,
   "supports_live": true,
   "active": false,
   "state": "charging",
@@ -40,7 +41,8 @@
     "settings": [],
     "passes_stored": true,
     "editable": true,
-    "rooms_take_passes": false
+    "rooms_take_passes": false,
+    "room_settings_withheld": false
   },
   "device_settings": null,
   "schedules": null,

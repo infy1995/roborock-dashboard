@@ -4,7 +4,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settings.json';
 import { createTranslator } from '../i18n';
-import { fakeConnection, fakeHass, mount, pendingWS, VACUUM } from '../testing/fake-hass';
+import { fakeHass, mount, pendingWS, VACUUM } from '../testing/fake-hass';
 import { CONTROL, PENDING_MS, REFRESH, REFRESH_DELAY_MS, useControls, type Controls, type LiveState } from './controls';
 import type { StationSwitch } from './facts';
 import type { Hass } from './hass';
@@ -275,10 +275,6 @@ describe('the refresh after a job of the dock', () => {
 
   it.each<[string, () => Promise<unknown>]>([
     ['a reconnect', async () => again({ epoch: 1 })],
-    ['a new connection that was handed over ready', async () => {
-      hass = { ...hass, connection: fakeConnection().connection };
-      await again();
-    }],
     ['another vacuum', async () => again({ entityId: 'vacuum.other' })],
     ['the card gone', async () => act(() => render(null, root))],
   ])('is not asked after %s, before the answer or after it', async (_, change) => {
@@ -292,10 +288,6 @@ describe('the refresh after a job of the dock', () => {
 
   it.each<[string, () => Promise<unknown>]>([
     ['a reconnect', async () => again({ epoch: 1 })],
-    ['a new connection that was handed over ready', async () => {
-      hass = { ...hass, connection: fakeConnection().connection };
-      await again();
-    }],
     ['another vacuum', async () => again({ entityId: 'vacuum.other' })],
   ])('an answer that comes after %s does nothing', async (_, change) => {
     for (const code of ['ok', 'timeout']) {

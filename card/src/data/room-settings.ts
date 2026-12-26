@@ -9,7 +9,7 @@ import type { Hass } from './hass';
 import { requestOfMap, useMapRead, type MapOf, type ReadStatus } from './map-read';
 import type { RoomGrid } from './map-rooms';
 import { notSentText, type ShownCleaning } from './settings';
-import type { RoomModeSettings, RoomRow, RoomSettingsAnswer, RoomValues } from './types';
+import type { LivePayload, RoomModeSettings, RoomRow, RoomSettingsAnswer, RoomValues } from './types';
 
 export const ROOM_SETTINGS = 'roborock_dashboard/room_settings';
 
@@ -27,11 +27,13 @@ export interface RoomTable {
 export interface RoomSettingsInput {
   /** Whether something on screen shows them or needs them. */
   wanted: boolean;
+  /** Whether the integration does not tell them now (`room_settings_withheld`): neither read nor told till then, and read once after it. */
+  withheld?: boolean;
   /** Whether the robot keeps settings of each room. */
   supported: boolean;
   /** The grid of the map shown. */
   grid: RoomGrid | null;
-  /** How often the connection was ready again. */
+  /** How often the connection was ready again or replaced. */
   epoch: number;
 }
 
@@ -80,8 +82,10 @@ export function useRoomSettings(hass: Hass, entityId: string, input: RoomSetting
       setKnown({ entityId: vacuum, modes });
     }
   };
+  const withheld = input.withheld === true;
   const table = useMapRead<RoomTable, RoomSettingsAnswer>(hass, entityId, {
     ...input,
+    wanted: input.wanted && !withheld,
     name: 'the room settings',
     rereadOnReconnect: true,
     unread: 'failed',
@@ -93,12 +97,14 @@ export function useRoomSettings(hass: Hass, entityId: string, input: RoomSetting
     valueOf: tableOf,
     count: ({ rooms }) => rooms.length,
   });
+  const value = withheld ? null : table.value;
   return {
-    status: table.status,
-    version: table.value?.version ?? null,
-    rooms: table.value?.rooms ?? NO_ROWS,
+    // Not `failed`: nothing went wrong, and a tap could not read them.
+    status: withheld ? 'unknown' : table.status,
+    version: value?.version ?? null,
+    rooms: value?.rooms ?? NO_ROWS,
     modes: known?.entityId === entityId ? known.modes : NO_MODES,
-    freeRooms: table.value?.freeRooms ?? null,
+    freeRooms: value?.freeRooms ?? null,
     ask: table.ask,
     read: () => void table.ask(),
     take(answer) {
@@ -114,7 +120,7 @@ export function useRoomSettings(hass: Hass, entityId: string, input: RoomSetting
     },
     forget: table.forget,
     now() {
-      const at = table.now();
+      const at = withheld ? null : table.now();
       return at && { ...at.value, ...at.of };
     },
   };
@@ -269,6 +275,9 @@ export function roomText(values: RoomValues, modes: readonly RoomModeSettings[])
   return roomsOption(new Map([[0, passes?.options.length === 0 ? { ...values, passes: 0 } : values]]));
 }
 
+/** Whether this user may delete the settings of all rooms, as the integration says; it judges each request itself. */
+export const mayResetRooms = (live: Pick<LivePayload, 'can_reset_rooms'> | null): boolean => live?.can_reset_rooms !== false;
+
 /** What a map and a version of its rooms are held against, in a change that waits. */
 export const markOf = ({ map, map_rooms_version: version }: MapOf): string => `${map} ${version}`;
 
@@ -314,6 +323,8 @@ export function roomSettingsNotice(
           return [changedText(t, suggested), why];
         case 'robot_busy':
           return [t('controls.robot_busy'), why];
+        case 'not_custom':
+          return [t('settings.rooms_not_custom'), why];
         default:
           return [t('settings.not_changed', { setting: t(ROOMS) }), why];
       }

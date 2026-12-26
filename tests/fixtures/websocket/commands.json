@@ -441,7 +441,8 @@
       },
       "room_settings": {
         "settings_changed": { "code": "refused", "reason": "settings_changed" },
-        "not_custom": { "code": "refused", "reason": "not_custom" }
+        "not_custom": { "code": "refused", "reason": "not_custom" },
+        "admins_only": { "code": "refused", "reason": "admins_only" }
       },
       "schedule": {
         "settings_changed": { "code": "refused", "reason": "settings_changed" },
@@ -704,7 +705,8 @@
           ],
           "passes_stored": true,
           "editable": true,
-          "rooms_take_passes": true
+          "rooms_take_passes": true,
+          "room_settings_withheld": false
         }
       }
     }

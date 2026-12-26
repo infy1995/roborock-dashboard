@@ -1353,7 +1353,7 @@ async def test_a_start_of_ours_hides_the_next_clean_at_once(
     pushed: list[Any] = []
     world.manager.add_live_listener(
         lambda live, _events: pushed.append(
-            live_payload(live, photos_tab=False, locked=())
+            live_payload(live, photos_tab=False, locked=(), can_reset_rooms=True)
         )
     )
     assert world.view.next == NextClean(FIRST, RUN, 0)
@@ -1405,7 +1405,9 @@ async def test_the_day_is_the_one_of_the_vacuum(world: World) -> None:
 
     assert world.view.next == NextClean(FIRST, datetime(2026, 12, 8, 0, 10), 1)
     assert (world.view.zone, world.view.zone_differs) == ("Asia/Tokyo", True)
-    sent = live_payload(world.manager.live, photos_tab=False, locked=())["schedules"]
+    sent = live_payload(
+        world.manager.live, photos_tab=False, locked=(), can_reset_rooms=True
+    )["schedules"]
     assert (sent["zone"], sent["zone_differs"]) == ("Asia/Tokyo", True)
 
     await world.update(600)
@@ -1490,7 +1492,9 @@ async def test_the_example_of_the_live_payload_is_what_the_integration_sends(
     )
     await world.read()
 
-    sent = live_payload(world.manager.live, photos_tab=False, locked=())
+    sent = live_payload(
+        world.manager.live, photos_tab=False, locked=(), can_reset_rooms=True
+    )
 
     assert as_json(sent) == as_json(example)
     entries = example["schedules"]["entries"]

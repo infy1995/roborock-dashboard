@@ -9,7 +9,7 @@ import { controlState, mapName, roomShown, useControls, type LastValues, type Se
 import { useDeviceSettings, type SettingsGroup } from '../data/device-settings';
 import { useCleanOrder } from '../data/order';
 import { useRoomAdvice } from '../data/room-advice';
-import { useRoomSettings, zoneChoice, zoneValues } from '../data/room-settings';
+import { mayResetRooms, useRoomSettings, zoneChoice, zoneValues } from '../data/room-settings';
 import { rememberLast, useCleaningRead } from '../data/settings';
 import { daysSinceClean, isPatrol, recharging, vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
@@ -123,7 +123,7 @@ export const newCardMemory = (): CardMemory => ({
   mapShape: {},
   mapZoom: { places: new Map() },
   mapView: newMapViewMemory(),
-  pastMapShape: {},
+  pastMapShape: { volatile: true },
   pastMapZoom: { places: new Map(), volatile: true },
   photoChanges: new Map(),
   last: new Map(),
@@ -243,7 +243,15 @@ export function Shell(props: {
   }, [fixed]);
   const latest = useRef(hass);
   latest.current = hass;
-  const [epoch, reconnected] = useState(0);
+  // How often the connection was ready again or replaced. One that Home Assistant hands
+  // over ready says no `ready`, so it is counted as it is drawn: nothing of the one before
+  // it is shown or acts on it, not even once.
+  const [readies, reconnected] = useState(0);
+  const links = useRef({ connection: hass.connection, count: 0 });
+  if (links.current.connection !== hass.connection) {
+    links.current = { connection: hass.connection, count: links.current.count + 1 };
+  }
+  const epoch = readies + links.current.count;
   useEffect(() => {
     const onReady = () => {
       memory.stale = latest.current.states;
@@ -404,6 +412,8 @@ export function Shell(props: {
       cleaning?.mode === 'custom' &&
       ((settingsOnScreen && roomsShown) ||
         (offered.area !== 'whole' && position.panel === 'now' && customStart)),
+    // From the live data, whose end is pushed; an answer to a read of the mode may be older.
+    withheld: ready?.cleaning?.room_settings_withheld === true,
     supported: ready?.control_features?.room_settings === true,
     grid: choice.grid,
     epoch,
@@ -448,6 +458,7 @@ export function Shell(props: {
       cleaning,
       device: ready?.device_settings,
       rooms: roomSettings,
+      mayReset: mayResetRooms(ready),
       suggestionSaved: advice.close,
       dockActions: ready?.device_settings?.dock?.actions,
       dockTask: ready?.dock_task,
@@ -509,6 +520,7 @@ export function Shell(props: {
     roomsShown && cleaning.editable && cleaning.modes.includes('vacuum'),
     buttons,
     { names: choice.names, language: hass.language },
+    mayResetRooms(ready),
   );
   busy.current = buttons.busy;
   tell.current = buttons.tell;
@@ -602,7 +614,7 @@ export function Shell(props: {
                   language: hass.language,
                   starts: customStart,
                   suggest: { asking: advice.state === 'asking', failed: advice.state === 'failed', open: advice.open },
-                  reset: reset.offered ? { open: reset.open } : undefined,
+                  reset: reset.offered ? { open: reset.open, denied: !mayResetRooms(ready) } : undefined,
                 }
               : null,
             suggestion:

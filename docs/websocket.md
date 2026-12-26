@@ -5,7 +5,8 @@ Commands of the Home Assistant websocket API serve the live clean, the
 [obstacle photos](photos.md) of a vacuum. They exist for the
 [dashboard card](card.md). The API is unstable while the integration is at
 version 0.x. Like other websocket commands they need an authenticated
-connection. None needs an administrator, with two exceptions: with the option
+connection. None needs an administrator, with three exceptions: a
+[`reset_room_settings`](#reset_room_settings) of anybody else is always refused (`admins_only`); with the option
 "Who can change the settings of the vacuum" set to administrators only, the
 integration refuses a [`set_device_setting`](#set_device_setting), a [`switch_schedule`](#switch_schedule),
 a [`delete_schedule`](#delete_schedule) and a [`save_schedule`](#save_schedule) of anybody else
@@ -96,6 +97,7 @@ request of this vacuum finds that the library cannot ask for photos (for
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `has_photos_tab` | boolean | Whether there are obstacle photos to show, or they can come: at least one saved photo has its file, or the vacuum supports them (`supported` of the [photos](#roborock_dashboardphotos)) and either the list of saved photos cannot be read, or "Save obstacle photos" is on and they are not known to be off in the Roborock app (`capture_off`). |
+| `can_reset_rooms` | boolean | Whether the user of this connection may delete the settings of all rooms: administrators only, whatever the options say. Without it [`reset_room_settings`](#reset_room_settings) is refused. |
 | `can_delete_photos` | boolean | Whether the user of this connection may delete saved photos: an administrator, or anybody with the [option](entities.md#options) "Who can change the settings of the camera" set to all users. Without it [`photo_delete`](#roborock_dashboardphoto_delete) is refused, and `photo_update` where only its star keeps the photo. Worked out at each payload, as `admins_only` of the rows. |
 | `supports_live` | boolean | Whether the robot reports a live clean timeline. |
 | `active` | boolean | Whether a clean is in progress (see [When a clean starts](entities.md#when-a-clean-starts)). |
@@ -185,6 +187,7 @@ app plugin). Every value is the robot's own code; the card names them.
 | `passes_stored` | boolean | Whether the robot keeps the passes. Where it does not, the card keeps them and sends them with a room or zone clean. |
 | `editable` | boolean | Whether a [control](#roborock_dashboardcontrol) may change them: true on every model, which goes by its own rules (the options above): the single settings as the app sends them on the Saros 10R, the mode buttons by the app's and the library's rules. Only the Saros 10R was checked on a real robot; other models are unverified live. |
 | `rooms_take_passes` | boolean | Whether a clean of chosen [rooms](#rooms) takes passes (robot feature 114). Without it the robot cleans each room once. |
+| `room_settings_withheld` | boolean | Whether the robot is or may be in SmartPlan, where it does not tell the user's settings of each room: [`room_settings`](#roborock_dashboardroom_settings) is `unavailable` then. It can be true for a moment while `mode` is `custom` already. When it turns false, ask once. |
 
 Each item of `settings`:
 
@@ -1263,8 +1266,8 @@ A robot that refuses the order itself is `failed`. After `timeout` or `failed` a
 ```
 
 Changes the settings of the given rooms (1 to 32, each once), which the robot uses in the mode
-Customize, as the Roborock app does (compared with the app plugin, tried on the simulated
-vacuum only). `map`, `map_rooms_version` and `settings_version` are the `map`,
+Customize, as the Roborock app does (compared with the app plugin, tried on a Saros
+10R). `map`, `map_rooms_version` and `settings_version` are the `map`,
 `map_rooms_version` and `version` of [`room_settings`](#roborock_dashboardroom_settings).
 Each room comes with all its settings: a `mode` and values of its `modes`; `route` is
 null on a robot without routes.
@@ -1272,11 +1275,11 @@ null on a robot without routes.
 The robot takes only the settings of all rooms at once. So the integration first reads
 them from the robot, every time, and without an answer the control is `unavailable` and
 sends nothing. Then it sends `set_customize_clean_mode` with the whole table: the
-entries of the other rooms as they were read, and the changed ones after them. The mode the robot is in does
-not matter and does not change.
+entries of the other rooms as they were read, and the changed ones after them. The robot
+must be in Customize, and the mode does not change.
 
 It is `refused`, and sends nothing, with one of these reasons, the first that
-applies; those up to the first room not on the map before the robot is asked, too:
+applies; those before `settings_changed` before the robot is asked, too:
 
 | `reason` | When |
 | --- | --- |
@@ -1284,6 +1287,7 @@ applies; those up to the first room not on the map before the robot is asked, to
 | `robot_busy` | As for [`order`](#order). |
 | `map_changed` | As for `rooms`. |
 | `not_offered` | A room is not on the map, or is given twice. |
+| `not_custom` | The robot is not in Customize, as far as the integration knows, or it is not sure of it: a change of the mode got no answer, or its suction or water is SmartPlan's. |
 | `settings_changed` | The settings the robot has now are not those of `settings_version`: they were changed elsewhere, or the robot answered with others. |
 | `not_offered` | A mode the robot does not offer for a room, or a value that is neither one of its `options` (without options: its `default`) nor the one the room has already in that mode. |
 | `too_many` | More than 16 rooms would have settings of their own, on a robot that keeps no more (without feature 77). |
@@ -1297,7 +1301,11 @@ written: a number the robot has for the room all the same stays, and `room_setti
 
 The answer holds `room_settings`, with any `code`, when the integration knows the settings after the
 control for the rooms as they are now: the same object as the answer `ok` of
-[`room_settings`](#roborock_dashboardroom_settings). After `settings_changed` these are the settings to go on
+[`room_settings`](#roborock_dashboardroom_settings). When SmartPlan shows while the settings
+are read, the control is `unavailable`. SmartPlan chosen in the Roborock app that core has not read yet is not
+seen: the robot then answers with SmartPlan's plan, and a change of settings read in that same time stores the
+plan for the other rooms. The same can happen after a change to SmartPlan without an answer: the doubt ends with
+the second successful update of core, also when that told something else. After `settings_changed` these are the settings to go on
 with. It is missing when they are not known.
 
 ```json
@@ -1312,10 +1320,14 @@ with. It is missing when they are not known.
 {"id": 26, "type": "roborock_dashboard/control", "entity_id": "vacuum.my_vacuum", "action": "reset_room_settings", "map": 0, "map_rooms_version": "208732d03d5584ab", "settings_version": "124f0f3c4b17af30"}
 ```
 
-Deletes the settings of all rooms, which cannot be undone (compared with the app plugin, tried on the
-simulated vacuum only): the robot gets `set_customize_clean_mode` with an empty list, over the cloud and in no case twice. Without
+Deletes the settings of all rooms, which cannot be undone (compared with the app plugin, the command
+tried on a Saros 10R): the robot gets `set_customize_clean_mode` with an empty list, over the cloud and in no case twice. Without
 a connection to the cloud nothing is sent, and the control is a `timeout`. Ask the
 user before you send it. The fields are those of [`set_room_settings`](#set_room_settings).
+
+Only an administrator may do it, whatever the options say (`can_reset_rooms` of the
+[live payload](#live-payload)); anybody else is `refused` with `admins_only`. It is judged first, as the request
+arrives: nothing is read, and it waits for nothing.
 
 The robot must have left the mode Customize: change the mode with [`set_setting`](#set_setting) first, and send this
 only after its `ok`. The integration counts that change at once, also while core still shows Customize.
@@ -1324,7 +1336,7 @@ control is `unavailable`, and when no room has any it is `ok`. Both send nothing
 
 It is `refused`, and sends nothing, with `not_offered`, `robot_busy`, `map_changed` and `settings_changed` as
 `set_room_settings` is, but for what is said there of single rooms, and with `not_offered` while the robot is in
-Customize or the integration is not sure that it left it (the change of the mode got no answer).
+Customize or SmartPlan or the integration is not sure that it left it (the change of the mode got no answer).
 
 After the write the integration reads the settings again. The control is `ok` only when no room has any
 then, whatever the robot answered. With settings still there, or without that read, or when the current map or its
@@ -1338,8 +1350,7 @@ gone all the same. The answer holds `room_settings` as that of `set_room_setting
 ```
 
 A clean of the chosen rooms in the mode Customize, each with its own settings, as the
-Roborock app starts one (compared with the app plugin, tried on the simulated vacuum
-only). `settings_version` is the `version` of the
+Roborock app starts one (compared with the app plugin, tried on a Saros 10R). `settings_version` is the `version` of the
 [`room_settings`](#roborock_dashboardroom_settings) the user saw.
 
 The integration first reads the settings of all rooms from the robot, every time, and
@@ -1659,7 +1670,7 @@ message:
 | `not_allowed` | The action is not in the allowlist, or its row built no command it may send (a mistake of the row). Nothing was sent. |
 | `refused` | The allowlist's row refused it, or the user may not do it (`admins_only`); `reason` says why: `map_changed`, `not_offered`, `custom_per_room`, `robot_busy`, `too_many`, `too_small`, `outside_map`, `place_changed`, `nothing_to_resume`, `not_docked`, `dock_busy`, `dirty_tank`, `map_not_saved`, `recognition_off`, `task_running`, `settings_changed`, `not_custom`, `admins_only` or `time_passed` (those of each action above). Nothing was sent. |
 | `busy` | Another control of this vacuum is in flight (a `set_setting`, `set_device_setting` or `set_room_settings` waits for it first, below), a read of the integration (a live timeline read, core's refresh after dock work, the refresh of the map after a clean, a photo, a past map, a record asked on demand, or a read for a client: the cleaning sequence, the cleaning order, the settings of the rooms or a setting of the vacuum or the dock) was still in flight after 5 seconds (these include the wait for another control and the one after the last control, below), or the control needs the cleaning sequence, which was asked less than 10 seconds ago and is not known (no answer, none in it, or a sequence command that did not go through). Nothing was sent. |
-| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited, and while it read the cleaning sequence), the robot's features or its cleaning sequence cannot be read, the read before a `skip`, a `back_to_clean`, a `clean_tray`, a `drain_tank`, a `set_room_settings`, a `reset_room_settings`, a `custom_rooms`, a `switch_schedule`, a `delete_schedule`, a `save_schedule`, a change of the dock's drying or of a [setting that a clean holds back](#set_device_setting) got no answer (for `skip` also none to its end, for the drying also no complete one, for the jobs of the dock also none with a state, for `set_room_settings`, `reset_room_settings` and `custom_rooms` also none with settings of rooms of the map), or the integration is stopping or failed before anything was sent. |
+| `unavailable` | The vacuum is not loaded or `entity_id` matches none, the last update of the core Roborock integration failed (also while the control waited, and while it read the cleaning sequence), the robot's features or its cleaning sequence cannot be read, the read before a `skip`, a `back_to_clean`, a `clean_tray`, a `drain_tank`, a `set_room_settings`, a `reset_room_settings`, a `custom_rooms`, a `switch_schedule`, a `delete_schedule`, a `save_schedule`, a change of the dock's drying or of a [setting that a clean holds back](#set_device_setting) got no answer (for `skip` also none to its end, for the drying also no complete one, for the jobs of the dock also none with a state, for `set_room_settings`, `reset_room_settings` and `custom_rooms` also none with settings of rooms of the map, or SmartPlan showed meanwhile), or the integration is stopping or failed before anything was sent. |
 | `timeout` | A command was not answered in time, or the library could not tell whether it reached the robot (a publish that failed, say), or the integration stopped after it was sent, or the settings read after a `set_room_settings` are not as asked, or a `reset_room_settings` was not seen to have deleted them all, or the change of a schedule was not seen: it may have been carried out. It is not sent again. Core is asked to read the vacuum again, once, only after `custom_rooms` and `custom_zones`. `whole_home`, `reset_room_settings`, `custom_rooms`, `custom_zones`, `skip`, `add_area`, `back_to_clean`, `clean_tray`, `drain_tank`, `switch_schedule`, `delete_schedule`, `save_schedule` and each command of a change of the dock's drying or of a [setting that a clean holds back](#set_device_setting) are given up after 9 seconds without an answer, before the library would send them a second time over the cloud. |
 | `partial` | The first of two or three commands went through and a later one was not confirmed. Core is asked to read the vacuum again, once. The answer also holds `applied` and `unconfirmed`: the settings (`fan`, `water`, `route`) the commands that went through wrote, and those of the one that was not confirmed (it failed or timed out, and may still have been carried out) and of the ones not sent. They come from what each command carries, so a route that the button does not send is never named: `{"code": "partial", "applied": ["fan"], "unconfirmed": ["water", "route"]}`. For a `set_device_setting` (`carpet_mode` only) `applied` is empty and `unconfirmed` holds its `key`, `{"code": "partial", "applied": [], "unconfirmed": ["carpet_mode"]}`, and the integration reads the setting back itself instead of core. |
 | `failed` | The robot answered with an error. |
@@ -1771,6 +1782,10 @@ After the first read that succeeds since Home Assistant started, on a robot with
 `control_features.custom_start`, the robot's region is asked once
 (`app_get_init_status`, read-only), unless it was asked already; the answer does not wait for it.
 
+In SmartPlan the robot answers with a plan of SmartPlan's own instead of the user's settings. So while it
+is or may be in SmartPlan nothing is asked, the settings read before are forgotten and the answer is
+`unavailable`. The first request after that asks the robot at once.
+
 ```json
 {"code": "ok", "map": 0, "map_rooms_version": "208732d03d5584ab", "version": "124f0f3c4b17af30",
  "free_rooms": 14,
@@ -1801,7 +1816,7 @@ any.
 | `busy` | As for `clean_order`, also behind a read of the order. |
 | `timeout` | The robot did not answer. |
 | `failed` | The robot answered with an error or with anything else than settings of rooms, or the request failed. |
-| `unavailable` | As for `clean_order`: also when the robot has settings, but none of a room of the current map. |
+| `unavailable` | As for `clean_order`: also when the robot has settings, but none of a room of the current map, and while it is or may be in SmartPlan. |
 
 ## `roborock_dashboard/room_advice`
 
@@ -1854,7 +1869,7 @@ send it with [`set_room_settings`](#set_room_settings). It is not pushed.
 | --- | --- |
 | `ok` | There is a suggestion. |
 | `unsupported` | The robot keeps no settings of each room. |
-| `unavailable` | The vacuum is not loaded or `entity_id` matches none, its features cannot be read, the rooms of the current map are not known, their settings were not read for this map and this version of its rooms (ask [`room_settings`](#roborock_dashboardroom_settings) first), or a clean is open. |
+| `unavailable` | The vacuum is not loaded or `entity_id` matches none, its features cannot be read, the rooms of the current map are not known, their settings were not read for this map and this version of its rooms (ask [`room_settings`](#roborock_dashboardroom_settings) first), the robot is or may be in SmartPlan, or a clean is open. |
 
 ## `roborock_dashboard/device_settings`
 

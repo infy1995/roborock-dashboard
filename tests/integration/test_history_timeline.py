@@ -722,6 +722,9 @@ class LiveRobot(FakeRobot):
     async def live_timeline(self, current: CleanTimeline | None) -> CleanTimeline:
         return self.current
 
+    def watch_map_saves(self, callback: object) -> None:
+        return None
+
     def room_names(self) -> dict[int, str]:
         return {}
 

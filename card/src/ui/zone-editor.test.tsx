@@ -4,6 +4,7 @@ import { act } from 'preact/test-utils';
 import { gridOf } from '../data/map-rooms';
 import type { CleaningPayload, MapFrame, MapRoomsPayload } from '../data/types';
 import { createTranslator } from '../i18n';
+import { STYLES } from '../styles/styles';
 import { mount, texts } from '../testing/fake-hass';
 import { EMPTY_ZONE, HOUSE, HOUSE_FRAME, houseGrid, ROOM_ZONE, THIN_ZONE } from '../testing/zones';
 import {
@@ -272,6 +273,24 @@ const shownZones = (root: ParentNode) =>
   [...root.querySelectorAll<HTMLElement>('.map-zone')].map((one) =>
     ['--x1', '--y1', '--x2', '--y2'].map((name) => Number(one.style.getPropertyValue(name))),
   );
+
+it('is cut a little beyond the map, but not once the map is zoomed or moved, which the view cuts', async () => {
+  const root = await field();
+  expect(layer(root).closest('.map-zoom > .map-cut.zones-cut')).not.toBeNull();
+  expect(STYLES).toContain('.map-view.zoomed .zones-cut {\n  overflow: visible;');
+});
+
+it('writes the size of a zone in the right half of the map from its right corner, also while it is dragged', async () => {
+  const atRight = (root: ParentNode) => [...root.querySelectorAll('.map-zone')].map((one) => one.classList.contains('at-right'));
+  const root = await field({ start: [ROOM_ZONE, EMPTY_ZONE] });
+  expect(atRight(root)).toEqual([false, true]);
+  await pointer(zone(root, 0), 'pointerdown', 80, 80);
+  await pointer(zone(root, 0), 'pointermove', 280, 80);
+  expect(atRight(root)).toEqual([true, true]);
+  // The half of the map, not of its picture: here its rooms are in the left half of it.
+  const narrow = gridOf({ ...PAYLOAD, cells: 'b80a80'.repeat(120) })!;
+  expect(atRight(await field({ start: [ROOM_ZONE, [0.3, 0.1, 0.4, 0.5]], on: narrow }))).toEqual([false, true]);
+});
 
 const fire = (target: Element, event: Event) =>
   act(() => {

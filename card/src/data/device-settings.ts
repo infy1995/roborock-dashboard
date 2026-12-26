@@ -354,8 +354,6 @@ export function useDeviceSettings(
   const [answered, setAnswered] = useState<string | null>(null);
   const retries = useRef(new Set<string>());
   const [, redraw] = useState(0);
-  // A connection that Home Assistant hands over ready says no `ready`, so no `epoch` tells of it.
-  const { connection } = hass;
   const [attempt, setAttempt] = useState(0);
   // Rows that are `unasked` as the group opens belong to that request.
   const before = useRef({ wanted, open, unasked });
@@ -408,13 +406,13 @@ export function useDeviceSettings(
       setAnswered(null);
       setMissed(null);
     };
-  }, [wanted, open, connection, attempt]);
+  }, [wanted, open, attempt]);
   // A repeated request of the group leaves the retries that wait for their answer.
   useEffect(
     () => () => {
       retries.current = new Set();
     },
-    [wanted, open, connection],
+    [wanted, open],
   );
   return {
     // Also before it is seen: it asks then, so until then nothing is said to have failed.

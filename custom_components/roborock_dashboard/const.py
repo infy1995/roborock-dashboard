@@ -48,6 +48,12 @@ START_WATCH_SECONDS = 120
 # The integration asks core for one more map at the first core update at least
 # this long after the robot was first seen charging after the clean.
 DOCK_MAP_DELAY_SECONDS = 20
+# The vacuum tells when its map was saved (zones or walls changed in the app, for
+# one). The integration then asks core for one map at the first core update at
+# least this long after the last such word, as the app saves step by step, and
+# this long after the previous refresh for a save began.
+SAVED_MAP_DELAY_SECONDS = 10
+SAVED_MAP_SPACING_SECONDS = 30
 # A failed clean record or timeline request: how long to wait before asking for
 # it again, and how many times it is asked again before it is given up.
 RECORD_RETRY_SECONDS = 1800

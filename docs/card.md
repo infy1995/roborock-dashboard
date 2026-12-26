@@ -370,8 +370,8 @@ the sheet is open, as it does while the rows are on screen.
 
 In **Customize** the vacuum cleans each room with settings of its own. On a vacuum that has
 them, the card shows a row **Room settings** under Mode (on a phone in the sheet How to
-clean). They were tried on a simulated vacuum only, not on a real one yet: after your first
-change, compare the rooms in the Roborock app.
+clean). Changing them and cleaning rooms with them were tried on one real vacuum, a Saros 10R; the
+settings of zones on a simulated one only.
 
 ![Settings of each room, one room open, wide layout](images/card-room-settings-wide-light.png)
 
@@ -401,7 +401,8 @@ change, compare the rooms in the Roborock app.
   - A clean that begins, another mode, choosing Zones, another map or changed rooms on it close the suggestion without
     saving. If the settings were changed elsewhere meanwhile, the card says so and you save again.
 - **Delete the room settings…**, the last row of the list, deletes the settings of all rooms, which cannot be
-  undone; every signed-in user may do it, whatever the options on who can change settings say. A page names the rooms, and its red button works only once you turned on the switch
+  undone. Only administrators of Home Assistant can do it, whatever the options on who can change settings say; for
+  others the row is dimmed, with a line that says so. A page names the rooms, and its red button works only once you turned on the switch
   "I understand that this cannot be undone".
   - The vacuum first switches to **Vacuum**, then the settings are deleted. You can choose another mode afterwards.
     Schedules and routines that use Customize then clean these rooms with the defaults.
@@ -514,7 +515,8 @@ the vacuum's own coordinates), "What to clean" also offers **Zones**. In Zones:
   keyboard. Zones snap to the vacuum's 5 cm
   grid, so the size shown is the size the vacuum gets. While you draw, a drag of
   the mouse no longer moves the map, nor does one finger on it; two fingers still move and zoom it, and one
-  finger beside a map that you moved or zoomed moves it.
+  finger beside a map that you moved or zoomed moves it. A zone dragged onto the
+  empty margin beside the map can be partly or completely hidden; zoom out to see all of it.
 - On a phone the zones stand on the map, and **Edit zones** ("Add zone" while there is none) opens the map full
   screen to draw them with a finger. **Done** keeps them, the close button drops
   the changes.
@@ -762,7 +764,9 @@ clean the robot's own map may still show it where the clean ended. So once
 per clean, from about 20 seconds to a minute after the robot starts charging
 on its dock, Roborock Dashboard asks the core integration to read the map once
 more, so that it shows the robot on its dock (see
-[Troubleshooting](troubleshooting.md), the lines that start with `Map of`).
+[Troubleshooting](troubleshooting.md), the lines that start with `Map of`). It does the same when the vacuum says that it
+saved its map, for example after you changed a zone in the Roborock app or as its dock
+starts to dry the mop.
 
 Where the map stands goes by the width of the card, see
 [Where things stand](#where-things-stand). In a card the map is as high as its
@@ -778,6 +782,10 @@ If the picture has empty, transparent margins around the map, the card cuts them
 off, all but a small border, so the map is drawn as large as its room allows. A
 picture without such margins, or one that the browser does not let the card
 read, is shown whole.
+
+The browser remembers the shape of each map (not that of a past clean), so that nothing below the map moves while
+its picture loads. The first time it shows a map, and when the map has a new shape, the
+page may still move once.
 
 The whole map is drawn a little smaller than its place on the card holds it
 (four fifths of it), in the middle, with a margin all round. Zooming starts from
@@ -865,9 +873,11 @@ The button in the upper right corner of the map opens a menu with a switch for e
   screen has no sign. One that reaches past the map is drawn on beside it, as far as the frame goes; zoom out or
   move the map to see the rest. Under the map stands how many there are of each; "no data" means that the
   map did not tell that kind, not that there are none. The card only shows them: you
-  change them in the Roborock app, and the map shows the change once Home Assistant has read the map
-  again. The switch is there only when the map has any, or did not tell one of the kinds; without it, there
-  are none or the map told nothing of them. If you turned on the no-go zones, no mopping zones or virtual walls in the map
+  change them in the Roborock app. While the vacuum rests, the map usually shows the change within 10 to 40
+  seconds, or up to 70 seconds when Home Assistant reaches the vacuum only over the Roborock
+  cloud. A second change right after one that is already shown, or one made while the dock still works after a
+  clean, takes longer. During a clean, it shows with the next map that Home Assistant reads. The switch is there only when the map
+  has any, or did not tell one of the kinds; without it, there are none or the map told nothing of them. If you turned on the no-go zones, no mopping zones or virtual walls in the map
   options of Home Assistant's Roborock integration (they are off by default), they are already in the picture
   of the map: this layer then draws them a second time, and its switch does not remove those of the picture.
 

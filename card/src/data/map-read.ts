@@ -29,7 +29,7 @@ export interface MapReadInput<T, A extends MapAnswer> {
   supported: boolean;
   /** The grid of the map shown. */
   grid: RoomGrid | null;
-  /** How often the connection was ready again. */
+  /** How often the connection was ready again or replaced. */
   epoch: number;
   /** Whether a new connection reads once more while it is on screen; else only a tap does. */
   rereadOnReconnect: boolean;

@@ -432,6 +432,16 @@ describe('the demo that starts rooms and zones with settings of their own', () =
     expect(fake.hass('en').states['vacuum.robot'] ?? Object.values(fake.hass('en').states).find((one) => one?.entity_id.startsWith('vacuum.'))).toMatchObject({ state: 'cleaning' });
   });
 
+  it('lets a user who is no administrator not delete them all', async () => {
+    const hass = createFakeHass('room-settings-admins', () => {}).hass('en');
+    const pushes: LivePayload[] = [];
+    void hass.connection.subscribeMessage((payload) => pushes.push(payload as LivePayload), ask(SUBSCRIBE_LIVE));
+    await vi.waitFor(() => expect(pushes).toHaveLength(1));
+    expect([pushes[0].cleaning!.mode, pushes[0].can_reset_rooms]).toEqual(['custom', false]);
+    const answer = await hass.callWS(ask('roborock_dashboard/control', { action: 'reset_room_settings' }));
+    expect(answer).toEqual({ code: 'refused', reason: 'admins_only' });
+  });
+
   it('tells the modes also where the settings of the rooms are not read', async () => {
     const answer = await createFakeHass('room-settings-unread', () => {}).hass('en').callWS<RoomSettingsAnswer>(ask('roborock_dashboard/room_settings'));
     expect(answer.code).toBe('unavailable');

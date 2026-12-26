@@ -858,6 +858,7 @@
      "event": {
       "has_photos_tab": true,
       "can_delete_photos": true,
+      "can_reset_rooms": true,
       "supports_live": true,
       "active": true,
       "state": "segment_cleaning",
@@ -912,7 +913,8 @@
        "settings": [{"key": "fan", "current": 102, "options": [101, 102, 103, 104, 108]}, {"key": "passes", "current": null, "options": [1, 2]}],
        "passes_stored": false,
        "editable": true,
-       "rooms_take_passes": true
+       "rooms_take_passes": true,
+       "room_settings_withheld": false
       },
       "device_settings": {
        "dock": {
@@ -1485,6 +1487,7 @@
      "event": {
       "has_photos_tab": true,
       "can_delete_photos": true,
+      "can_reset_rooms": true,
       "supports_live": true,
       "active": false,
       "state": "charging",
@@ -1551,7 +1554,8 @@
        "settings": [{"key": "fan", "current": 102, "options": [101, 102, 103, 104, 108]}, {"key": "passes", "current": null, "options": [1, 2]}],
        "passes_stored": false,
        "editable": true,
-       "rooms_take_passes": true
+       "rooms_take_passes": true,
+       "room_settings_withheld": false
       },
       "device_settings": {
        "dock": {
@@ -1968,6 +1972,7 @@
      "event": {
       "has_photos_tab": true,
       "can_delete_photos": true,
+      "can_reset_rooms": true,
       "supports_live": true,
       "active": true,
       "state": "segment_cleaning",
@@ -2022,7 +2027,8 @@
        "settings": [{"key": "fan", "current": 102, "options": [101, 102, 103, 104, 108]}, {"key": "passes", "current": null, "options": [1, 2]}],
        "passes_stored": false,
        "editable": true,
-       "rooms_take_passes": true
+       "rooms_take_passes": true,
+       "room_settings_withheld": false
       },
       "device_settings": {
        "dock": {

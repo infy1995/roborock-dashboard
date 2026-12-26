@@ -14,17 +14,17 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 
 | Module | What it does |
 | --- | --- |
-| `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo and past map views once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later), retries while no core entry is loaded (and shows a repair issue while none is set up or all are disabled), reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map and layer stores, and deletes the histories, photos, maps, layers and clean rows when the integration is removed. |
-| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean for a refresh of its current map (see [Live clean](#live-clean)), runs core's own refresh of the vacuum on a client's request (`async_refresh_state`, see [Writes to the vacuum](#writes-to-the-vacuum)) and once per clean when the dock is done (`_schedule_core_refresh`, see [Live clean](#live-clean)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`) and `LayerStore` (`layers`): it prunes both to the history's records at the start, keeps the layers of a kept map from the same answer and reads them back once for a map kept without them, and flushes both and tells the history's change listeners of a kept map. It also holds the vacuum's `CleanRowStore` (`clean_rows`) and keeps it up in the background (`_request_rows_sync`, see [Clean rows storage](#clean-rows-storage)). It also reads the settings of the vacuum and the dock that core does not have, for a client (`async_read_device_settings`), holds what our controls set of them, tells whether a clean runs (`task_running`) and keeps what is learned of a robot once per run (`ROBOT_RUNS`; see [Settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock)). It reads the schedules of the vacuum for a client (`async_read_schedules`) and around a control of one (`async_find_timer`, `async_timer_ids`, `async_robot_now`), and takes what a control found (`note_timer`, `note_timer_ids`, `doubt_schedules`, for a save also `note_save` and `forget_save`; `schedule_entry` shows it in the answer; see [Schedules of the vacuum](#schedules-of-the-vacuum)). It says which job of its own the dock does (`_follow_dock_task`, see [Live clean](#live-clean)) and watches one that we started (`note_dock_action`, see [Jobs of the dock](#jobs-of-the-dock)). |
+| `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo and past map views once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later) and stops it with the entry, also when the setup fails or is cancelled (`async_on_unload`), retries while no core entry is loaded (and shows a repair issue while none is set up or all are disabled), reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map and layer stores, and deletes the histories, photos, maps, layers and clean rows when the integration is removed. |
+| `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean, and after the vacuum saved its map, for a refresh of its current map (see [Live clean](#live-clean)), runs core's own refresh of the vacuum on a client's request (`async_refresh_state`, see [Writes to the vacuum](#writes-to-the-vacuum)) and once per clean when the dock is done (`_schedule_core_refresh`, see [Live clean](#live-clean)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`) and `LayerStore` (`layers`): it prunes both to the history's records at the start, keeps the layers of a kept map from the same answer and reads them back once for a map kept without them, and flushes both and tells the history's change listeners of a kept map. It also holds the vacuum's `CleanRowStore` (`clean_rows`) and keeps it up in the background (`_request_rows_sync`, see [Clean rows storage](#clean-rows-storage)). It also reads the settings of the vacuum and the dock that core does not have, for a client (`async_read_device_settings`), holds what our controls set of them, tells whether a clean runs (`task_running`) and keeps what is learned of a robot once per run (`ROBOT_RUNS`; see [Settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock)). It reads the schedules of the vacuum for a client (`async_read_schedules`) and around a control of one (`async_find_timer`, `async_timer_ids`, `async_robot_now`), and takes what a control found (`note_timer`, `note_timer_ids`, `doubt_schedules`, for a save also `note_save` and `forget_save`; `schedule_entry` shows it in the answer; see [Schedules of the vacuum](#schedules-of-the-vacuum)). It says which job of its own the dock does (`_follow_dock_task`, see [Live clean](#live-clean)) and watches one that we started (`note_dock_action`, see [Jobs of the dock](#jobs-of-the-dock)). |
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, the photo failures counted for the Home Assistant run, and the vacuum's pause of photo and map requests as the requests and core's map show it (`may_send`, `note_timeout`, `note_answer`, `observe_core_map`). |
 | `patrol_photos.py` | `PatrolPhotos`, one per vacuum: the request for the photos of one place of a recorded patrol, its failures, and the pictures in memory, those of one patrol ([The photos of a patrol](#the-photos-of-a-patrol)). |
 | `quiet_replies.py` | `QuietReplies`: a filter that keeps the answers about the photos of a patrol out of the log of the library's device, while a request runs and a while after ([The photos of a patrol](#the-photos-of-a-patrol)). |
 | `request_pause.py` | `RequestPause`, one per vacuum in `PhotoRun`: the row of timeouts, the steps of the pause and its probe, the signs that MQTT works, the map timeouts per record and the photos asked again after a timeout (`retry_delay`). Pure state with the time passed in; it sends and logs nothing. |
-| `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, and `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`). It sends nothing and does not log. |
+| `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`), and `SavedMapRefresh`, when the one after a save of the map is. It sends nothing and does not log. |
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), the no-go zones, no-mop zones and walls of the map (`map_limits`), what the card's buttons and warnings need of core's status (`clean_open`, core's open clean, which `active` may run ahead of; `returning`; `unknown_errors`; `dock_tray`, whether the dock has a cleaning tray, from the library's dock features on `source.py`'s `dock_has_tray`; `back_type`, why the robot goes to its dock; `control_features`, which actions the robot has), the rows of the settings of the vacuum and the dock (`DeviceRow`, which the manager fills), the job the dock does (`dock_task`) and those it can be told to do (`DockAction`, both from the manager), the schedules of the vacuum with the clean it starts next (`ScheduleView`, from `schedules.py`), and which timeline events are new. |
 | `notes.py` | `StatusNotes`, what Now says that is no fault (when a paused clean may end, the hours of do not disturb, what the robot reports of its map, the wait for off-peak hours), and `status_notes`, which works it out from core's status trait and what `source.py` tells of core's timers; pure, a fact that is not known gives none. |
 | `schedules.py` | `ScheduleBook`, the schedules of one vacuum as last read, in memory only: whether a client's request may have them read (`may_ask`), what a series of reads brought (`begin`, `expect`, `add`, then `read`, `in_app` or `failed`), what a control read of one meanwhile (`note`, `gone`), when they are in doubt (`observe`, `doubt`), the ids of the patrols (`patrols`), and what the card shows of them with the next clean (`view`) or of one (`entry`). No request, no Home Assistant import |
-| `map_bound.py` | `MapBound`, a value of the robot kept in memory for one map and the version of its rooms (the cleaning order, the settings of each room): what answers a client without a request within `MAP_READ_FRESH_SECONDS`, the one read that keeps or drops an answer, and what a control stored. No Home Assistant import |
+| `map_bound.py` | `MapBound`, a value of the robot kept in memory for one map and the version of its rooms (the cleaning order, the settings of each room): what answers a client without a request within `MAP_READ_FRESH_SECONDS`, the one read that keeps or drops an answer, what a control stored, and a reason not to trust the robot's answer now (`withheld`), with which nothing is asked, kept or given. No Home Assistant import |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, the switch "Keep maps of past cleans", on unless it is false, and who may change the settings of the vacuum (`change_device_settings`), everybody unless it is set to administrators, and those of the camera with deleting photos (`change_camera_settings`), administrators unless it is set to all; `may_change` takes the one of the group, and `async_user_may_change` asks it for the user of a call of an action: a call without a user (an automation, HomeKit) may, and a user that is not found may not. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`), and for the settings of each room the read of their table (`room_settings`), and for the settings of the vacuum and the dock what the two can do (`device_facts`), the values core has (`core_device_values`) and our own reads of the others (`async_read_device`) and of the robot's status before a change (`async_robot_status`), and the reads of the schedules the robot keeps (`async_robot_init`, where it keeps them, `async_timezone`, `async_timer_ids`, `async_timer`), with `RobotRun`, what is read once per run of Home Assistant (the robot's region, and whether it was asked, and from the same answer whether the robot itself keeps its schedules, `schedules_on_robot`). |
 | `control.py` | The control command of the second path of the writes: the allowlist `RULES`, that is `COMMANDS` (the rows by action: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, `zones`, a clean of drawn zones, `reset_part`, a part's counter, `order`, the cleaning order of the rooms, `set_room_settings` and `reset_room_settings`, the settings of some rooms, or of all of them deleted, `custom_rooms` and `custom_zones`, a clean of rooms or zones with settings of their own, `whole_home`, a clean of the whole home, `clean_tray` and `drain_tank`, the jobs of the dock, `switch_schedule`, `delete_schedule` and `save_schedule`, a schedule that the vacuum keeps, and during a clean `skip`, `add_area` and `back_to_clean`) and `DEVICE_RULES` (a row for each setting of the vacuum and the dock, for the action `set_device_setting`), its rows (`CommandRule`, found by `rule_of`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
@@ -250,7 +250,7 @@ go through the same queue as one row of it: `useControls().chooseRoom` merges th
 the rooms into the one change that waits, which `set_room_settings` carries with the version
 of the table shown. The card reads `room_settings` in Customize only, while the settings are
 on screen or while Clean would start chosen rooms or zones with settings of their own
-(`control_features.custom_start`). An answer that brings the table takes the place of the one
+(`control_features.custom_start`), and not while `cleaning.room_settings_withheld` is true. An answer that brings the table takes the place of the one
 shown; one that may have changed it without saying how forgets it (`takeRooms`). A change that
 waits remembers what each of its rooms was (`built`) and is dropped as `settings_changed`
 where a room is neither that nor what the write before it left.
@@ -755,7 +755,7 @@ split is seen by the rule of the [statistics of the rooms](#statistics-of-the-ro
 In the mode custom the robot cleans each room with settings of its own. It keeps them as
 one table, an entry per room that has some, which it gives with
 `get_customize_clean_mode` and takes only whole with `set_customize_clean_mode`
-(compared with the app plugin, tried on the simulated vacuum only).
+(compared with the app plugin, tried on a robot, a Saros 10R).
 `parsing/room_settings.py` holds what an entry means and how a table is changed;
 `ControlFeatures.room_settings` says which robot has it.
 
@@ -769,6 +769,23 @@ request -> memory (10 s, this map and version of its rooms), else the control sl
         -> websocket: each room of the map, `own` false without an entry; the table's version
 ```
 
+In SmartPlan the robot answers this command with a plan of SmartPlan's own, not with the
+user's table. So `MapBound` gets `withheld` (`_smart_plan_reason`): while the robot is or may be in SmartPlan
+(`may_be_in_smart_plan`: the suction or the water is SmartPlan's in core's status with what our controls set, a held
+value and the unsure one alike, or in our own recent `get_status`; the route, which is not pushed, counts only
+where one of the two is not known), it asks nothing, drops an answer that came meanwhile and gives nothing from
+memory. A command to SmartPlan without an answer counts too: `note_unanswered` keeps its codes in
+`_maybe_smart`, also when nothing was held before, and they end as a held code does (core shows a newer one, its
+update had its turn, or a later control sets that setting); our own `get_status` sets them anew: kept for as long
+when it tells SmartPlan's, else gone. The start of zones with settings of their own does not look at them; that of
+rooms reads the table first, so it is `unavailable`. `forget_withheld`, at each update of core's and as the settings are built again after a control
+(`_refresh_cleaning`), forgets the table, so that the
+first read after SmartPlan goes to the robot at once. Clients, `room_advice` and the controls that need the
+table get `unavailable`. `_cleaning` puts the same doubt into `CleaningSettings.room_settings_withheld`, so its
+change is pushed. One code of custom mode is enough for `mode` `custom`, while the other may still be SmartPlan's. The card
+does not read the settings while it is true (`withheld` of `useRoomSettings`): the row is a dimmed dash and
+chosen rooms cannot be started. When it ends the card reads them once.
+
 A failed read, a malformed answer and a table of other rooms have codes of their own and no
 rooms, so they never look like rooms without settings; an empty table is one.
 After a read that succeeded `_ask_location` queues the robot's region (`robot_location`, in the series
@@ -780,7 +797,8 @@ set as that read goes, whoever asked for it).
 some rooms:
 
 ```text
-request -> check: feature, robot waiting (as `order`), map and grid, rooms (no request)
+request -> check: feature, robot waiting (as `order`), map and grid, rooms, surely custom and
+                  not maybe SmartPlan (no request)
         -> before: the table, always asked (`async_read_room_table`)
         -> build: check again; same version, values, at most 16 rooms without feature 77
         -> forget the table, send all of it once from here (`changed_table`)
@@ -812,11 +830,21 @@ request -> check: feature, robot waiting (as `order`), map and grid, rooms (no r
   longer when the MQTT connection itself hangs;
 - `CommandRule.table` adds the settings known after the control to its answer, whatever its code, so a
   client whose version was old has the new one. Core is not asked for a refresh, as it
-  holds nothing of the table.
+  holds nothing of the table;
+- known limit: SmartPlan chosen in the app is not known until core shows it (usually a push within
+  seconds, else its next poll). When the user's read and that of
+  the change both fall in that time, the versions agree and SmartPlan's plan of the other rooms is stored as
+  the user's. One more read of the status before each change would close it; it is left out;
+- known limit: the doubt after a SmartPlan without an answer ends with core's second successful update, also when
+  pushes of something else made them. If the robot took it, its plan can pass for the user's settings until core
+  reads the mode.
 
 **Deleting them** (`reset_room_settings`) is the same way with a table of none, and differs in this:
 
-- the check also refuses in Customize (`_is_custom`: by any reading of the mode, `not_offered`). The card
+- it is for administrators only, whatever the options say (`may_reset_rooms` of `websocket.py`): `ws_control`
+  refuses anybody else with `admins_only` before `async_control`, and the live payload has `can_reset_rooms`;
+- the check refuses in Customize (`_is_custom`: by any reading of the mode, `not_offered`) and
+  while the robot is or may be in SmartPlan, instead of wanting custom mode. The card
   leaves that mode right before it, which core's status does not show yet, so the codes that our
   controls set count, never core's alone;
 - an empty table read before it is `ok` without a write, whatever version the user saw;
@@ -827,8 +855,8 @@ request -> check: feature, robot waiting (as `order`), map and grid, rooms (no r
 - `_async_run_reset_rooms` judges the read after it: `ok` only for an empty table. The robot's
   ok without that read is a `timeout`.
 
-**A start with them** (`custom_rooms`, and `custom_zones` for drawn zones; compared with
-the app plugin, tried on the simulated vacuum only):
+**A start with them** (`custom_rooms`, tried on a robot, a Saros 10R, and `custom_zones` for drawn zones,
+tried on the simulated vacuum only; compared with the app plugin):
 
 ```text
 rooms: request -> check: robot waiting (as `rooms`), `custom_start`, surely custom, map and
@@ -1388,6 +1416,29 @@ clean (`DockMapRefresh` of `activity.py`, the job in `manager.py`):
   [pause of photo and map requests](#the-pause-of-photo-and-map-requests) and is
   a sign that MQTT works (which may let a past map that times out give up its
   record). The pause itself neither holds the request back nor counts it.
+
+The robot also tells when its map was saved, as after a change of the no-go zones or walls in the app: a push
+of data point 128 (`ADDITIONAL_PROPS`) with the value 4, over MQTT only (1 is cleaning, 2 and 3 returning, 16
+and 24 a patrol, 0 rest; a 4 comes also as the drying starts and after a write of the settings of the rooms).
+Core reads the map only during a clean and at a change of state, so a change made while the robot rests would
+not show. `watch_map_saves` of the source listens to that push, and the manager asks for the same refresh of
+the map (`SavedMapRefresh` of `activity.py`):
+
+- the push (`_note_map_save`) only notes the time; a further one moves it, so a series of steps in the app
+  gives one refresh;
+- it is due `SAVED_MAP_DELAY_SECONDS` (10 s) after the last push and `SAVED_MAP_SPACING_SECONDS` (30 s) after
+  the previous refresh of this kind began, and goes from `_schedule_dock_map`, so at a core update or as a
+  request that held it back ends: no timer;
+- it shares everything with the refresh after a clean: `_dock_map_task` and so every gate,
+  `_dock_map_blocker`, the request, the done callback, the rule that core holds every map and what its new map
+  means for the pause. Only the words of the log differ (`_MapRefreshReason`);
+- it is dropped (logged) while a clean is open or the robot patrols, unless core holds every map, and by
+  `async_stop`. While the vacuum is unavailable it stays due;
+- while the refresh after a clean is armed that one goes first. It replaces this one only when it begins 10 s
+  or more after the last push (`covered_by`). Core's `last_home_update` does not count here: it is the end of
+  a read that may have begun before the save. The cost is at most one read too many;
+- a push while the refresh runs makes one more due, 30 s after that one began;
+- the update of core's home trait inside the request runs `_on_update`, which reads the new `map_limits`.
 
 On a dock that washes the mop or empties the bin, the robot closes its clean as
 the dock work ends, while core's status still reports it until core's next poll
@@ -2588,14 +2639,14 @@ history only through `CleanDataSource`: `supports_live`, `supports_history`,
 `room_names`, `rooms_of_map`, `current_map_flag`, `known_map_flags` and `map_name`, and for the
 obstacles and their photos `supports_photos`, `obstacle_photos`,
 `map_obstacles`, `photo` and `photos_enabled`, and for the map of a past clean
-`supports_past_maps` and `record_map`, and for the map refresh after a clean
-`core_holds_every_map` (sends nothing), and for the settings of the vacuum
+`supports_past_maps` and `record_map`, and for the map refresh after a clean or a
+save of the map `core_holds_every_map` and `watch_map_saves` (both send nothing), and for the settings of the vacuum
 and the dock `device_facts`, `core_device_values` (both send nothing), `async_read_device` and
 `async_robot_status`, and for the schedules `schedules_on_robot` (sends nothing),
 `async_robot_init`, `async_timezone`, `async_timer_ids` and `async_timer`. The seam does not cover the rest:
 `manager.py` reads core's status trait (through `activity.py` and `live.py`) and
 the coordinator's `last_update_success` and `last_home_update` itself, calls the
-coordinator's `update_map` once after a clean (see
+coordinator's `update_map` once after a clean or after a save of the map (see
 [Live clean](#live-clean)), subscribes to the coordinator for its updates, and
 creates the `RawCommandSource`.
 
@@ -2679,6 +2730,12 @@ raw one). `tests/integration/test_core_compat.py` pins them, and a channel of
 another shape raises `PhotosUnsupported` before anything is sent. An answer the
 decoder refuses is logged there and then ends as a timeout. All of this goes
 away once python-roborock joins the frames itself (their issue 991).
+
+`watch_map_saves` listens to the robot's pushes for a save of the map. The library hands them out nowhere
+publicly, so it uses one more private attribute, `_add_dps_listener` of `PropertiesApi` (the channel's
+`add_dps_listener`), pinned in the same test. Without it, or when the library refuses the listener, it returns
+`None` with a debug line and the map is refreshed as before. It goes away once the library offers the push
+publicly. The library's own remover raises when called twice, so the source's calls it once.
 
 `current_map_flag` and `map_name` read the current map flag and a map's name from
 core's map traits, also without sending anything. The manager turns them into
@@ -3047,8 +3104,8 @@ Rules of the card:
   the photos list, also one saved after the record was read) or "No photo" and
   never calls `obstaclePhoto`. The map has memories of its own in
   `CardMemory`,
-  apart from those of "Now": `pastMapShape` and `pastMapZoom`, the latter
-  `volatile` (`card/src/ui/zoom-store.ts`: kept in memory only, `localStorage`
+  apart from those of "Now": `pastMapShape` and `pastMapZoom`, both
+  `volatile` (`card/src/ui/map-shape-store.ts`, `card/src/ui/zoom-store.ts`: kept in memory only, `localStorage`
   is neither read nor written, as there is a map for each clean), so a clean
   opened again in the same session returns as it was zoomed, and a reload
   forgets it. The floor map of a fallback is the one of "Now" (same entity,
@@ -3092,7 +3149,13 @@ Rules of the card:
   that same image on a canvas and the view shows the opaque area with a small
   margin; a picture that cannot be read or has no such margins is shown whole,
   with a logged reason. `MapPicture` gives the sizes to the stylesheet as custom
-  properties only. The view (`.map-view`, which clips a zoomed map; the whole
+  properties only. The proportions of that area are also kept in the browser, by the
+  entity id of the map (`card/src/ui/map-shape-store.ts`, written as a picture loads and
+  only when they changed), so that the frame has them from the first draw and nothing
+  below the map moves as the picture comes (`proportionsOf`): those of the loaded picture
+  of this map go first, then the stored ones, then those of the map shown before it, then
+  4:3. The stored ones size the frame only: what needs the loaded picture (the
+  layers over it, a tap, `usePictureOfGrid`) asks `ShapeMemory.current`. The view (`.map-view`, which clips a zoomed map; the whole
   one is clipped by `.map-clip` around the image, so that pins at its edges are
   not cut off) is as wide as its frame,
   as high as the map's proportions allow under `--map-max-height` and, where the
@@ -3158,7 +3221,7 @@ Rules of the card:
   its size since), every other change at once. What changes nothing writes nothing, so
   that it does not undo what a second card or tab of the map stored. The storage
   is read once for each map, and where it fails the zoom stays in memory. The switches of the map's
-  layers are kept the same way, by vacuum (`card/src/data/map-view.ts`; both through
+  layers are kept the same way, by vacuum (`card/src/data/map-view.ts`; these and the proportions through
   `card/src/data/browser-store.ts`); When cleaned is kept in memory only, so it is off at each load.
 - The card's tests build on the payload examples in `tests/fixtures/websocket/`,
   which the integration's tests compare with what it sends.

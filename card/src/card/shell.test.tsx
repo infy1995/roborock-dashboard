@@ -1658,7 +1658,7 @@ describe('shell and the map of a past clean', () => {
     expect(data.mapZoom.volatile).toBeUndefined();
     const memory = newCardMemory();
     expect(memory.pastMapZoom).toEqual({ places: new Map(), volatile: true });
-    expect(memory.pastMapShape).toEqual({});
+    expect(memory.pastMapShape).toEqual({ volatile: true });
     expect(memories.every((one) => one.pastMapShape === data.pastMapShape)).toBe(true);
   });
 });
@@ -3522,6 +3522,8 @@ describe('the settings of the rooms in the shell', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     document.body.replaceChildren();
+    control = null;
+    others = false;
   });
 
   const example = commands.answers.map_rooms.example;
@@ -3531,22 +3533,28 @@ describe('the settings of the rooms in the shell', () => {
   /** What `room_settings` answers beside the example, and `control` in its place. */
   let table: object = {};
   let control: Promise<object> | null = null;
+  /** Whether the panel has the schedules and the settings of the dock read too. */
+  let others = false;
   const panels: PanelDef[] = [
     {
       id: 'now', titleKey: 'panel.now', icon: 'now',
       component: (props: PanelProps) => {
         data = props.data;
+        if (others) {
+          data.useSchedules('now');
+          data.useDeviceSettings('dock', true);
+        }
         return <div />;
       },
     },
     { id: 'history', titleKey: 'panel.history', icon: 'history', component: () => <div /> },
   ];
 
-  async function showRooms(options: { mode?: string; controls?: boolean; features?: object; grid?: null | object; order?: number[]; modes?: object[]; cleaningModes?: string[]; editable?: boolean } = {}) {
-    const fake = fakeConnection();
+  async function showRooms(options: { mode?: string; controls?: boolean; features?: object; grid?: null | object; order?: number[]; modes?: object[]; cleaningModes?: string[]; editable?: boolean; live?: object } = {}) {
+    let fake = fakeConnection();
     const sent: { type: string; action?: string }[] = [];
     let held: Promise<void> | null = null;
-    const hass = fakeHass({
+    let hass = fakeHass({
       connection: fake.connection,
       callWS: <T,>(message: object) => {
         const { type } = message as { type: string };
@@ -3596,13 +3604,31 @@ describe('the settings of the rooms in the shell', () => {
           map_rooms_version: version,
           cleaning: { ...liveActive.cleaning, mode, settings: [], ...(options.cleaningModes && { modes: options.cleaningModes }), editable: options.editable ?? true },
           control_features: { order: false, skip: false, add_area: false, room_settings: true, custom_start: true, ...options.features },
+          ...options.live,
         }),
       );
     await send();
     await settle();
+    /** Home Assistant hands over another `hass`, with another connection that is ready already or with the same one. */
+    const swap = async (another: boolean) => {
+      if (another) {
+        fake = fakeConnection();
+      }
+      hass = { ...hass, connection: fake.connection };
+      await inState('docked');
+      if (another) {
+        await send();
+        await settle();
+      }
+    };
+    const reconnect = async () => {
+      await settle(() => fake.reconnect());
+      await send();
+      await settle();
+    };
     const count = (type: string) => sent.filter((one) => one.type === `roborock_dashboard/${type}`).length;
     const tab = (name: string) => act(() => button(root, name)!.click());
-    return { fake, sent, send, tab, inState, vacuum, newRooms, reads: () => count('room_settings'), grids: () => count('map_rooms') };
+    return { fake, sent, send, tab, inState, vacuum, newRooms, swap, reconnect, reads: () => count('room_settings'), grids: () => count('map_rooms'), orders: () => count('clean_order'), count };
   }
   /** As the rows of the settings, or the open sheet, do. */
   const rowsShown = async () => {
@@ -3621,6 +3647,31 @@ describe('the settings of the rooms in the shell', () => {
     await send();
     await settle();
     expect(reads()).toBe(2);
+  });
+
+  it('counts a connection that replaces the one before once, also without a word from it: what was of that one goes and each read is asked once', async () => {
+    others = true;
+    const { swap, reconnect, reads, grids, orders, count } = await showRooms({ features: { order: true }, order: [2, 1] });
+    await settle(() => data.controls!.rooms.choose('rooms'));
+    await settle();
+    await act(() => data.controls!.rooms.toggle(1));
+    // A change that the connection before never answers.
+    control = new Promise(() => {});
+    await settle(() => data.controls!.chooseRoom(3, 'fan', '104'));
+    const seen = () => [grids(), reads(), orders(), count('schedules'), count('device_settings')];
+    const held = () => [data.controls!.rooms.chosen, data.controls!.roomPending(3, 'fan')];
+    const [chosen, pending] = held();
+    expect([seen(), chosen]).toEqual([[1, 1, 1, 1, 1], [1]]);
+    expect(pending).not.toBeNull();
+    await swap(false);
+    expect([seen(), held()]).toEqual([[1, 1, 1, 1, 1], [chosen, pending]]);
+    await swap(true);
+    expect([seen(), held()]).toEqual([[2, 2, 2, 2, 2], [[], null]]);
+    await swap(false);
+    expect(seen()).toEqual([2, 2, 2, 2, 2]);
+    // The order is read anew on a tap only.
+    await reconnect();
+    expect(seen()).toEqual([3, 3, 2, 3, 3]);
   });
 
   it('reads none in another mode, until it changes, nor on a robot without them', async () => {
@@ -3788,6 +3839,47 @@ describe('the settings of the rooms in the shell', () => {
     await settle();
     expect(actions()).toEqual(['set_setting', 'reset_room_settings']);
     expect([data.controls!.reset, data.controls!.roomSettings]).toEqual([null, null]);
+  });
+
+  it('reads them once as the integration tells them again, with no start of rooms before', async () => {
+    const options: { live?: object } = {};
+    const { reads, send } = await showRooms(options);
+    await rowsShown();
+    expect(reads()).toBe(1);
+    const cleaning = { ...liveActive.cleaning, mode: 'custom', settings: [], room_settings_withheld: true };
+    options.live = { cleaning };
+    await send();
+    expect(reads()).toBe(1);
+    expect(data.controls!.roomSettings).toMatchObject({ status: 'unknown', version: null, rooms: [] });
+    await act(() => data.controls!.rooms.choose('rooms'));
+    await act(() => data.controls!.rooms.toggle(1));
+    expect(data.controls!.buttons.main).toMatchObject({ kind: 'clean', disabled: true });
+    options.live = { cleaning: { ...cleaning, room_settings_withheld: false } };
+    await send();
+    await settle();
+    await send();
+    expect(reads()).toBe(2);
+    expect(data.controls!.roomSettings!.status).toBe('ready');
+    expect(data.controls!.buttons.main).toMatchObject({ kind: 'clean', disabled: false });
+  });
+
+  it('deletes nothing, and leaves the mode, for a user who may not', async () => {
+    const options: { live?: object } = {};
+    const { sent, send } = await showRooms(options);
+    await rowsShown();
+    // The page is open as the right goes, and a tap on what was drawn before comes after it.
+    await act(() => data.controls!.roomSettings!.reset!.open());
+    await act(() => data.controls!.reset!.agree(true));
+    const old = data.controls!.reset!;
+    options.live = { can_reset_rooms: false };
+    await send();
+    await act(() => {
+      old.confirm();
+    });
+    await settle();
+    expect(sent.filter(({ action }) => action !== undefined)).toEqual([]);
+    expect(data.controls!.reset).toBeNull();
+    expect(data.controls!.roomSettings!.reset!.denied).toBe(true);
   });
 
   it.each([

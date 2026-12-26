@@ -2,7 +2,8 @@
 
 When a clean is in progress (as core reports it, or as the state shows before
 core does), the dock tail after it, the gate that lets records be read early
-in that tail, and when the one map refresh after a clean is due. Nothing here
+in that tail, and when the map refresh after a clean or after a save of the
+map is due. Nothing here
 sends a request or logs; the caller passes the time in.
 """
 
@@ -17,6 +18,8 @@ from .const import (
     DOCK_MAP_DELAY_SECONDS,
     LIVE_TAIL_MAX_SECONDS,
     LIVE_TAIL_QUIET_SECONDS,
+    SAVED_MAP_DELAY_SECONDS,
+    SAVED_MAP_SPACING_SECONDS,
     START_WATCH_SECONDS,
     STATE_CLEAN_PAUSE_MAX_SECONDS,
 )
@@ -230,6 +233,55 @@ class DockMapRefresh:
             and self.docked is not None
             and now - self.docked[0] >= DOCK_MAP_DELAY_SECONDS
         )
+
+
+class SavedMapRefresh:
+    """The refresh of the current map after the vacuum saved it: noted, due, begun.
+
+    Due ``SAVED_MAP_DELAY_SECONDS`` after the last save noted, so a series of
+    them gives one refresh, and ``SAVED_MAP_SPACING_SECONDS`` after the previous
+    refresh of this kind began. All times are on the caller's clock. Memory only:
+    a reload in between forgets it.
+    """
+
+    def __init__(self) -> None:
+        # The last save that no refresh covers yet; ``None``: none.
+        self.saved: float | None = None
+        self._began: float | None = None
+
+    def note(self, now: float) -> bool:
+        """The vacuum saved its map; returns whether it is the first of a series."""
+        first = self.saved is None
+        self.saved = now
+        return first
+
+    def disarm(self) -> bool:
+        """Forget the refresh; returns whether one was to come."""
+        armed, self.saved = self.saved is not None, None
+        return armed
+
+    def due(self, now: float) -> bool:
+        """Whether the refresh is due."""
+        return (
+            self.saved is not None
+            and now - self.saved >= SAVED_MAP_DELAY_SECONDS
+            and (self._began is None or now - self._began >= SAVED_MAP_SPACING_SECONDS)
+        )
+
+    def began(self, now: float) -> None:
+        """The refresh starts: only a save after this makes another one due."""
+        self.saved = None
+        self._began = now
+
+    def covered_by(self, now: float) -> bool:
+        """Another refresh of the map starts; returns whether it replaces this one.
+
+        Only when it starts ``SAVED_MAP_DELAY_SECONDS`` or more after the last
+        save: a map read sooner may lack it.
+        """
+        if self.saved is None or now - self.saved < SAVED_MAP_DELAY_SECONDS:
+            return False
+        return self.disarm()
 
 
 def _no_task_end(timeline: CleanTimeline, before: tuple[int | None, int]) -> str | None:

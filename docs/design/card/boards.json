@@ -329,7 +329,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "Nothing: all is built. Compared by hand with the demo state `room-settings`; only the mode changed on a made answer.",
+      "later": "Nothing: all is built. Compared by hand with the demo states `room-settings` and `room-settings-admins`; only the mode changed on a made answer.",
       "demo": null
     },
     {
@@ -337,9 +337,9 @@
       "title": "Now, deleting the room settings on a phone",
       "width": 1800,
       "height": null,
-      "screens": "Four phone screens of 390×844 px: the last row of the list, the question, its switch turned on, and only the mode changed.",
+      "screens": "Five phone screens of 390×844 px: the last row of the list, the question, its switch turned on, only the mode changed, and the last row for a user who is no administrator.",
       "stage": "now",
-      "later": "Nothing: all is built. Compared by hand with the demo state `room-settings`; only the mode changed on a made answer.",
+      "later": "Nothing: all is built. Compared by hand with the demo states `room-settings` and `room-settings-admins`; only the mode changed on a made answer.",
       "demo": null
     },
     {

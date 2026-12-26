@@ -716,9 +716,9 @@ async def test_the_payload_tells_why_not_by_core_s_status(
 ) -> None:
     await dock.poll(CORE_FREE | core)
 
-    payload = live_payload(dock.manager.live, photos_tab=False, locked=())[
-        "device_settings"
-    ]
+    payload = live_payload(
+        dock.manager.live, photos_tab=False, locked=(), can_reset_rooms=True
+    )["device_settings"]
 
     # A robot with the jobs and no setting has them all the same.
     assert payload == {
@@ -772,7 +772,9 @@ async def test_a_robot_without_them_has_none_in_the_payload(
     await core_shows(dock, CHARGING)
 
     assert dock.manager.live.dock_actions == ()
-    payload = live_payload(dock.manager.live, photos_tab=False, locked=())
+    payload = live_payload(
+        dock.manager.live, photos_tab=False, locked=(), can_reset_rooms=True
+    )
     assert payload["device_settings"] is None
     assert known.dock_tasks == ("clean_tray", "drain_tank")
 

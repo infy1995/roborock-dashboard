@@ -76,12 +76,14 @@ __all__ = [
     "get_supported_settings",
     "get_water_mode_name",
     "get_water_modes",
+    "has_smart_plan_code",
     "has_vac_then_mop",
     "is_mode_customized",
     "is_smart_mode_set",
     "is_unresolvable_water_level",
     "parse_clean_status",
     "product_nickname",
+    "smart_plan_code",
 ]
 
 
@@ -804,6 +806,35 @@ def _rules_mode(mode: AppMode | None) -> CleaningMode | None:
     return CleaningMode(mode)
 
 
+def has_smart_plan_code(
+    fan: int | None, water: int | None, route: int | None, *, has_water: bool
+) -> bool:
+    """Whether these codes may be those of SmartPlan.
+
+    One of SmartPlan's for the suction or the water is enough, also beside one of
+    custom mode, which ``get_reported_special_mode`` tells first. The route counts only
+    where the suction or the water is not known: the robot pushes those two but not the
+    route, so beside two others an old route says that SmartPlan was just left.
+    ``has_water``: whether the model has a water setting; else the suction decides.
+    """
+    if fan == VacuumModes.SMART_MODE.code:
+        return True
+    if has_water and water == WaterModes.SMART_MODE.code:
+        return True
+    known = fan is not None and (water is not None or not has_water)
+    return not known and route == CleanRoutes.SMART_MODE.code
+
+
+def smart_plan_code(key: str) -> int | None:
+    """SmartPlan's code of a setting of the cleaning; ``None`` for the passes."""
+    codes = {
+        "fan": VacuumModes.SMART_MODE.code,
+        "water": WaterModes.SMART_MODE.code,
+        "route": CleanRoutes.SMART_MODE.code,
+    }
+    return codes.get(key)
+
+
 def has_vac_then_mop(features: CleanModeFeatures) -> bool:
     """Whether the app shows the vac then mop tab for the model.
 
@@ -1059,7 +1090,9 @@ class CleaningSettings:
     ``editable``: whether a setting may be changed from the card at all; on
     every model, by its own rules. ``rooms_take_passes``: a clean of chosen
     rooms carries passes (robot feature 114); not one of the settings, set by
-    the caller, which knows the robot's features.
+    the caller, which knows the robot's features. ``room_settings_withheld``: the
+    robot is or may be in SmartPlan, where it does not tell the user's settings of
+    each room; set by the caller too, as ``mode`` can say custom meanwhile.
     """
 
     mode: AppMode | None
@@ -1068,6 +1101,7 @@ class CleaningSettings:
     passes_stored: bool
     editable: bool = True
     rooms_take_passes: bool = False
+    room_settings_withheld: bool = False
 
 
 def _shown_while_unknown(

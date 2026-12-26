@@ -56,7 +56,7 @@ export interface OrderInput {
   supported: boolean;
   /** The grid of the map shown. */
   grid: RoomGrid | null;
-  /** How often the connection was ready again. */
+  /** How often the connection was ready again or replaced. */
   epoch: number;
   /** Whether the editor may be open: the robot is free and Clean is offered. */
   allowed: boolean;

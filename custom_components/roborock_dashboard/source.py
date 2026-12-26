@@ -31,7 +31,11 @@ from roborock.protocols.v1_protocol import (
     V1RpcChannel,
     decode_rpc_response,
 )
-from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
+from roborock.roborock_message import (
+    RoborockDataProtocol,
+    RoborockMessage,
+    RoborockMessageProtocol,
+)
 from roborock.roborock_typing import RoborockCommand
 from roborock.util import RoborockLoggerAdapter
 
@@ -126,6 +130,10 @@ RECOGNITION_BIT = 1
 # Bit of the feature text: several periods of do not disturb. No field of the library
 # has it, so it is taken from the account's copy of the text.
 DND_LIST_BIT = 140
+# What the vacuum pushes in ``ADDITIONAL_PROPS`` when its map was saved: after a change
+# of the zones or walls in the app, but also as the drying starts. Seen in the logs of
+# a Saros; the other values there tell that it cleans, returns, patrols or rests.
+MAP_SAVED = 4
 LIVE_COMMAND = "get_rt_clean_detail"
 MAX_PAGES = 20
 NO_MAP = 63  # The map flag of "no map".
@@ -524,6 +532,17 @@ class CleanDataSource(Protocol):
         ``home.home_map_info`` and ``home.home_map_content``. Only a completed
         discovery of the home or its loaded cache fills every flag, so that
         core's ``update_map`` then switches no map (``load_multi_map``).
+        """
+        ...
+
+    def watch_map_saves(
+        self, callback: Callable[[], None]
+    ) -> Callable[[], None] | None:
+        """Call back whenever the vacuum tells that its map was saved.
+
+        It listens to what the vacuum pushes anyway and sends nothing. Returns
+        what ends it, which may be called more than once; ``None`` when the
+        library does not let us listen.
         """
         ...
 
@@ -1605,6 +1624,40 @@ class RawCommandSource:
         return all(
             type(flag) is int and flag in info and flag in content for flag in flags
         )
+
+    def watch_map_saves(
+        self, callback: Callable[[], None]
+    ) -> Callable[[], None] | None:
+        # A private attribute: the library hands out this push nowhere else.
+        add = getattr(self._api, "_add_dps_listener", None)
+        if not callable(add):
+            _LOGGER.debug(
+                "Saves of the map are not followed: the library has no listener "
+                "for them any more"
+            )
+            return None
+
+        def pushed(values: dict[RoborockDataProtocol, Any]) -> None:
+            try:
+                if values.get(RoborockDataProtocol.ADDITIONAL_PROPS) == MAP_SAVED:
+                    callback()
+            except Exception as err:  # never raise into the library
+                _LOGGER.debug("Save of the map not noted: %s", type(err).__name__)
+
+        try:
+            remove = add(pushed)
+        except Exception as err:  # as without the attribute
+            _LOGGER.debug("Saves of the map are not followed: %s", type(err).__name__)
+            return None
+        removed = False
+
+        def stop() -> None:
+            nonlocal removed
+            if not removed:  # the library's own raises the second time
+                removed = True
+                remove()
+
+        return stop
 
     def obstacle_photos(self) -> list[ObstaclePhotoRef]:
         """Return the photos of the current map core holds; sends nothing.

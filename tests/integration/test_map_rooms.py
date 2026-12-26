@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.components.roborock.coordinator import RoborockCoordinators
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
@@ -47,6 +47,21 @@ from tests.parsing.test_map_rooms import CELLS, HEIGHT, LEFT, TOP, WIDTH, the_fi
 
 SECRET = b"SECRETBYTES"
 ROOM_CLEAN = RoborockInCleaning.segment_clean_not_complete
+
+
+def told_managers(hass: HomeAssistant, entry: MockConfigEntry) -> list[VacuumManager]:
+    """The managers announced from now on, in their order.
+
+    A callback: the dispatcher runs any other function in threads, in no order.
+    """
+    told: list[VacuumManager] = []
+
+    @callback
+    def tell(manager: VacuumManager) -> None:
+        told.append(manager)
+
+    async_dispatcher_connect(hass, f"{DOMAIN}_manager_added_{entry.entry_id}", tell)
+    return told
 
 
 def another_file() -> bytes:
@@ -464,10 +479,7 @@ async def test_a_vacuum_that_is_ready_only_after_an_unload_takes_over_no_card(
     caplog.set_level(logging.DEBUG)
     core = make_roborock_entry([])
     entry = await setup_ours(hass)
-    told: list[VacuumManager] = []
-    async_dispatcher_connect(
-        hass, f"{DOMAIN}_manager_added_{entry.entry_id}", told.append
-    )
+    told = told_managers(hass, entry)
     starting, go_on = asyncio.Event(), asyncio.Event()
     load = VacuumManager._async_load_map_stores
 
@@ -509,10 +521,7 @@ async def test_a_setup_that_failed_announces_nothing_also_not_after_the_next_one
 ) -> None:
     make_roborock_entry([coordinator("a"), coordinator("b")])
     entry = await setup_ours(hass)
-    told: list[VacuumManager] = []
-    async_dispatcher_connect(
-        hass, f"{DOMAIN}_manager_added_{entry.entry_id}", told.append
-    )
+    told = told_managers(hass, entry)
     with monkeypatch.context() as broken:
         broken.setattr(
             hass.config_entries,
@@ -690,7 +699,10 @@ async def test_the_live_push_holds_the_rooms_of_a_room_clean(
     api.status.state = RoborockStateCode.charging
     manager._on_update()
     assert manager.live.task_rooms is None
-    assert live_payload(manager.live, False, locked=())["task_rooms"] is None
+    assert (
+        live_payload(manager.live, False, locked=(), can_reset_rooms=True)["task_rooms"]
+        is None
+    )
 
 
 ZONE = (300, 200, 400, 200, 400, 300, 300, 300)
@@ -745,14 +757,19 @@ async def test_the_live_push_holds_the_zones_and_walls_of_the_map(
     # One block that cannot be read: only its kind is not known.
     hold(api, drawn(rest=block(10) + block(12, bytes(5))))
     manager._on_update()
-    told = live_payload(manager.live, False, locked=())["map_limits"]
+    told = live_payload(manager.live, False, locked=(), can_reset_rooms=True)[
+        "map_limits"
+    ]
     assert (len(told["no_go"]), told["no_mop"], told["walls"]) == (1, None, [])
 
     # No kind can be read: nothing is told, and the rooms stay.
     hold(api, the_file())
     manager._on_update()
     assert manager.live.map_limits is None
-    assert live_payload(manager.live, False, locked=())["map_limits"] is None
+    assert (
+        live_payload(manager.live, False, locked=(), can_reset_rooms=True)["map_limits"]
+        is None
+    )
     assert manager.live.map_rooms_version == version
     api.command.send.assert_not_called()
 

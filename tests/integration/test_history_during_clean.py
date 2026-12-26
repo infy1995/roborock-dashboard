@@ -78,6 +78,9 @@ class Robot:
     def record_ids(self) -> list[int]:
         return sorted(self.ids, reverse=True)
 
+    def watch_map_saves(self, callback: object) -> None:
+        return None
+
     def lists_no_cleans(self) -> bool:
         return False
 
