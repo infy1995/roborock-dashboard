@@ -432,7 +432,7 @@ async def test_a_reload_with_two_vacuums_tells_of_one_only_when_it_can_be_asked(
     monkeypatch.setattr(VacuumManager, "_async_load_map_stores", held)
     reload = hass.async_create_task(hass.config_entries.async_reload(entry.entry_id))
     await second.wait()
-    # The first vacuum is ready, but nothing was pushed: the next message is this answer.
+    # The first vacuum is ready, yet nothing was pushed: this answer comes next.
     await ask()
     early = await client.receive_json()
     go_on.set()
