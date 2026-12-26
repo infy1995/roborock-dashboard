@@ -5,7 +5,7 @@
 // zooms; a tap on a pin hits the pin. Conditions of what it shows (which map,
 // which reason) are unit tests.
 import type { Locator, Page } from '@playwright/test';
-import { CORE_MAP, drawn, expect, openDemo, RECORDED_AT, setNarrow, sticking, test } from './card';
+import { CORE_MAP, drawn, expect, openDemo, openTab, RECORDED_AT, setNarrow, sticking, test } from './card';
 
 /**
  * The row of the demo, newest first, of the clean with obstacles on its map: the
@@ -25,7 +25,7 @@ async function openClean(page: Page, where: Where) {
   if (where === 'narrow') {
     await setNarrow(page, card);
   }
-  await card.getByRole('button', { name: 'History', exact: true }).click();
+  await openTab(card, 'History');
   await card.locator('.record').nth(ROW).click();
   await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', CORE_MAP.width);
   // Its seven obstacles, three of which lie close enough to share a pin.
@@ -103,7 +103,7 @@ for (const size of [
     // Not by its pins: on a map that does not fill Stage they join into fewer.
     await page.clock.setFixedTime(RECORDED_AT);
     const card = await openDemo(page, { state: 'past-map', view: 'panel' });
-    await card.getByRole('button', { name: 'History', exact: true }).click();
+    await openTab(card, 'History');
     await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', CORE_MAP.width);
     await drawn(page);
     const stage = (await card.locator('.zone-stage').boundingBox())!;
@@ -121,7 +121,7 @@ for (const size of [
     // A clean without a kept map nor a floor map: only the line, at the top.
     await page.clock.setFixedTime(RECORDED_AT);
     const none = await openDemo(page, { state: 'no-map', view: 'panel' });
-    await none.getByRole('button', { name: 'History', exact: true }).click();
+    await openTab(none, 'History');
     await expect(none.locator('.clean-facts')).toBeVisible();
     const line = (await none.locator('.zone-stage > .past-map').boundingBox())!;
     const lineZone = (await none.locator('.zone-stage').boundingBox())!;

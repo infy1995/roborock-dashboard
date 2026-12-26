@@ -5,6 +5,7 @@ import {
   expect,
   expectColumns,
   openDemo,
+  openTab,
   RECORDED_AT,
   resize,
   setWidth,
@@ -28,7 +29,7 @@ const CLEAR = 'rgba(0, 0, 0, 0)';
 async function openHistory(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
   await page.clock.setFixedTime(RECORDED_AT);
   const card = await openDemo(page, params);
-  await card.getByRole('button', { name: 'History', exact: true }).click();
+  await openTab(card, 'History');
   return card;
 }
 
@@ -196,10 +197,10 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     const row = card.locator('.record').nth(15);
     await row.click();
     await expect(row).toHaveAttribute('aria-current', 'true');
-    await card.getByRole('button', { name: 'Now', exact: true }).click();
+    await openTab(card, 'Now');
     await expect(list).toHaveCount(0);
     await page.evaluate(() => window.scrollTo(0, 0));
-    await card.getByRole('button', { name: 'History', exact: true }).click();
+    await openTab(card, 'History');
     await expect(row).toHaveAttribute('aria-current', 'true');
     const frame = (await list.boundingBox())!;
     const box = (await row.boundingBox())!;
@@ -215,7 +216,7 @@ test.describe('in columns', { tag: '@desktop' }, () => {
     const card = await openDemo(page);
     await setWidth(page, 280);
     await expect(card.locator('.shell')).toHaveClass('shell narrow');
-    await card.getByRole('button', { name: 'History', exact: true }).click();
+    await openTab(card, 'History');
     await expect(card.locator('.record')).toHaveCount(20);
     for (const [width, columns] of [
       [732, false],

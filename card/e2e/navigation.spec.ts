@@ -1,12 +1,12 @@
 // Using the card: the focus when a clean opens and closes in place of the list,
 // the map after another tab, the colours of the theme and the bar of the tabs.
 import type { Locator } from '@playwright/test';
-import { expect, loadedMap, openDemo, resize, setNarrow, setWidth, tabNames, test } from './card';
+import { expect, loadedMap, openDemo, openTab, resize, setNarrow, setWidth, tabNames, test } from './card';
 
 test('a clean opens with the map of that clean and gives the focus back', async ({ page }) => {
   const card = await openDemo(page);
   await setNarrow(page, card);
-  await card.getByRole('button', { name: 'History', exact: true }).click();
+  await openTab(card, 'History');
   // Not the first row, so that giving just any row the focus back is not enough.
   const row = card.locator('.record').nth(3);
   const id = await row.getAttribute('data-record');
@@ -22,9 +22,9 @@ test('the map is back after a look at the history', async ({ page }) => {
   const card = await openDemo(page);
   const frame = await loadedMap(card);
   const before = (await frame.boundingBox())!.height;
-  await card.getByRole('button', { name: 'History', exact: true }).click();
+  await openTab(card, 'History');
   await expect(card.locator('.record').first()).toBeVisible();
-  await card.getByRole('button', { name: 'Now', exact: true }).click();
+  await openTab(card, 'Now');
   await loadedMap(card);
   expect((await frame.boundingBox())!.height).toBeCloseTo(before, 0);
 });

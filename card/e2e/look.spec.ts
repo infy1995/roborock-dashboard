@@ -9,6 +9,7 @@ import {
   expect,
   expectWarningInk,
   openDemo,
+  openTab,
   RECORDED_AT,
   resize,
   setWidth,
@@ -158,7 +159,6 @@ for (const [state, theme] of [
 ] as const) {
   test(`every section of every tab has the shared frame: ${state}, ${theme}`, async ({ page }) => {
     const card = await openDemo(page, { view: 'panel', state, theme });
-    const tabs = card.locator('nav button');
     const found = await tabNames(card);
     if (state === 'photos') {
       expect(found).toContain('Photos');
@@ -166,7 +166,7 @@ for (const [state, theme] of [
     const names = found.length === 0 ? [''] : found;
     for (const name of names) {
       if (name) {
-        await tabs.filter({ hasText: name }).click();
+        await openTab(card, name);
       }
       const panel = card.locator('.panel');
       await expect(panel.locator('section').first()).toBeVisible();
@@ -480,9 +480,8 @@ for (const [theme, secondary] of [
           document.documentElement.style.setProperty('--secondary-text-color', colour);
         }, secondary);
       }
-      const tabs = card.locator('nav button');
       for (const name of await tabNames(card)) {
-        await tabs.filter({ hasText: name }).click();
+        await openTab(card, name);
         const panel = card.locator('.panel');
         await expect(panel.locator('section').first()).toBeVisible();
         await expect(panel).not.toContainText('Loading');
@@ -711,10 +710,10 @@ test('the section heads and the rows of Settings keep their words whole on a nar
   const [, history, photos] = await tabNames(card);
   await expect(card.locator('.last-clean .section-action')).toBeVisible();
   await heads(card, 'Now, idle');
-  await card.getByRole('button', { name: photos, exact: true }).click();
+  await openTab(card, photos);
   await expect(card.locator('.photo-tile').first()).toBeVisible();
   await heads(card, 'Photos');
-  await card.getByRole('button', { name: history, exact: true }).click();
+  await openTab(card, history);
   await expect(card.locator('.record').first()).toBeVisible();
   await heads(card, 'History');
   await card.locator('.record').first().click();
@@ -722,7 +721,7 @@ test('the section heads and the rows of Settings keep their words whole on a nar
   await heads(card, 'a clean');
 
   const dock = await openDemo(page, { lang: 'pl', state: 'device-settings' });
-  await dock.locator('nav button').nth(3).click();
+  await openTab(dock, (await tabNames(dock))[3]!);
   await expect(dock.locator('.settings-drying')).toBeVisible();
   await heads(dock, 'Settings');
   await dock.locator('.settings-drying .setting-row').first().click();
@@ -761,13 +760,12 @@ for (const [width, height] of [
         // Resting: the steps of the last clean come with its record.
         await expect(card.locator('.last-steps .step').first()).toBeVisible();
       }
-      const tabs = card.locator('nav button');
       const names = await tabNames(card);
       if (state !== 'cleaning') {
         expect(names).toContain(state === 'photos' ? 'Photos' : 'Settings');
       }
       for (const name of names) {
-        await tabs.filter({ hasText: name }).click();
+        await openTab(card, name);
         await expect(card.locator('.panel section').first()).toBeVisible();
         const scan = () =>
           card.evaluate((host) => {

@@ -8,6 +8,7 @@ import {
   drawn,
   expect,
   openDemo,
+  openTab,
   RECORDED_AT,
   settled,
   setWidth,
@@ -30,7 +31,7 @@ async function openPhotos(page: Page, params: Parameters<typeof openDemo>[1] = {
   if (!three && (params.view ?? 'card') === 'card' && page.viewportSize()!.width > 1100) {
     await setWidth(page, 1100);
   }
-  await card.getByRole('button', { name: params.lang === 'pl' ? 'Zdjęcia' : 'Photos' }).click();
+  await openTab(card, params.lang === 'pl' ? 'Zdjęcia' : 'Photos');
   return card;
 }
 
