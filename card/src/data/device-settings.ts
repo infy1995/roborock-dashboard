@@ -318,6 +318,9 @@ export function deviceRowStands(row: DeviceSettingRow, reads: DeviceReads): 'val
   return row.status === 'reading' || asked ? 'reading' : 'unread';
 }
 
+/** How often a request that brought nothing is made again: the first push after a reload can still be that of before. */
+const MAX_MISSED = 2;
+
 /**
  * Has the integration read the values of the open group that core does not have,
  * once as the group comes on screen (`open`: the tab is there and can be seen), on every
@@ -325,8 +328,9 @@ export function deviceRowStands(row: DeviceSettingRow, reads: DeviceReads): 'val
  * vacuum. The integration reads a group at most once every 10 s, however often it is
  * asked. Another group, or leaving the screen, ends the retries of the one before.
  * Once more when rows of the open group turn to `unasked`, as after a reload of the
- * integration, which forgets what it read; and once, when a request was not answered `ok`
- * (the integration was not there yet), as a later live payload still has such rows. No timer, and nothing on any other push.
+ * integration, which forgets what it read; and, when a request was not answered `ok` (the
+ * integration was not there yet), as a later live payload still has such rows, at most
+ * `MAX_MISSED` times. No timer, and nothing on any other push.
  * The values come with the live payload.
  */
 export function useDeviceSettings(
@@ -352,9 +356,12 @@ export function useDeviceSettings(
   const [attempt, setAttempt] = useState(0);
   // Rows that are `unasked` as the group opens belong to that request.
   const before = useRef({ wanted, open, unasked });
-  // The live payload that a request went with that was not answered `ok`; asked again once for each `wanted`.
+  // The live payload that a request went with that was not answered `ok`.
   const [missed, setMissed] = useState<{ live: object | null } | null>(null);
-  const askedAgain = useRef<string | null>(null);
+  const askedAgain = useRef(0);
+  useEffect(() => {
+    askedAgain.current = 0;
+  }, [wanted, open]);
   useEffect(() => {
     const last = before.current;
     before.current = { wanted, open, unasked };
@@ -363,10 +370,12 @@ export function useDeviceSettings(
     }
     const forgotten = !last.unasked;
     if (!forgotten) {
-      if (missed === null || live === null || live === missed.live || askedAgain.current === wanted) {
+      if (missed === null || live === null || live === missed.live || askedAgain.current >= MAX_MISSED) {
         return;
       }
-      askedAgain.current = wanted;
+      askedAgain.current += 1;
+    } else {
+      askedAgain.current = 0;
     }
     console.debug(
       forgotten

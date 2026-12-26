@@ -351,7 +351,9 @@ describe('useMapRooms', () => {
     // The next reload: the vacuum was away meanwhile.
     await show({ version: 'v1', on: false, live: {} });
     await show({ version: 'v1', live: {} });
+    expect(ws.calls).toHaveLength(4);
     await answer(3, null);
+    expect(ws.calls).toHaveLength(4);
     await show({ version: 'v1', live: {} });
     expect(ws.calls).toHaveLength(5);
   });

@@ -317,6 +317,8 @@ export function useMapRooms(
   const asks = useRef(0);
   useEffect(() => {
     asks.current = 0;
+    // An answer from before the controls went off and on again asks for nothing more.
+    setState((last) => (last.early ? { key: last.key, value: last.value } : last));
   }, [key]);
   useEffect(() => {
     if (key === null) {

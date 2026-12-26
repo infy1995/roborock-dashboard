@@ -410,10 +410,21 @@ describe('useDeviceSettings', () => {
     expect(sent()).toHaveLength(3);
     expect(deviceRowStands(unasked, reads)).toBe('reading');
     expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings of %s: asked once more, the first request brought nothing', 'dock');
-    // Once, whatever the answer.
+    // The first push can still be that of before the reload: once more, then no longer.
     await answer(2, { code: 'unavailable' });
     await again({ epoch: 1, forgotten: true, live: {} });
-    expect(sent()).toHaveLength(3);
+    expect(sent()).toHaveLength(4);
+    await answer(3, { code: 'unavailable' });
+    await again({ epoch: 1, forgotten: true, live: {} });
+    await again({ epoch: 1, forgotten: true, live: {} });
+    expect(sent()).toHaveLength(4);
+    // Closed and opened again, as in a second reload.
+    await again({ epoch: 1, open: false, forgotten: true, live: {} });
+    await again({ epoch: 1, forgotten: true, live: {} });
+    expect(sent()).toHaveLength(5);
+    await answer(4, { code: 'unavailable' });
+    await again({ epoch: 1, forgotten: true, live: {} });
+    expect(sent()).toHaveLength(6);
   });
 
   it('asks once more also when the push came before the answer, and not after an ok', async () => {

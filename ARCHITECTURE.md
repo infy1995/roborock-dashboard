@@ -929,7 +929,7 @@ context, asks `async_user_may_change`, then runs `async_control` with `set_devic
 refusal is a `ServiceValidationError`, all else but `ok` a `HomeAssistantError`, each with a key
 of `exceptions` in `strings.json`.
 
-The card (`useDeviceSettings`) asks again when rows of the open group turn to `unasked`, as after a reload, and once when a request was not answered `ok` and a later live payload still has such rows.
+The card (`useDeviceSettings`) asks again when rows of the open group turn to `unasked`, as after a reload, and at most twice when a request was not answered `ok` and a later live payload still has such rows.
 
 **The reads.** `async_read_device_settings` answers a client at once and puts the
 reads into a queue (`_device_queue`), which one background task works off
