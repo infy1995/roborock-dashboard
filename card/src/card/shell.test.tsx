@@ -311,7 +311,7 @@ describe('shell', () => {
     // The icon beside it is decoration, filled to the level.
     expect(root.querySelector('.battery svg')?.getAttribute('aria-hidden')).toBe('true');
     expect(root.querySelector('.battery .battery-level')).not.toBeNull();
-    expect(root.querySelector('.battery .battery-bolt')).toBeNull();
+    expect(root.querySelector('.battery .battery-charging')).toBeNull();
     await settle(() => fake.latest('live').send({ ...liveIdle, battery: null }));
     expect(root.querySelector('.battery')?.textContent).toBe('Battery –');
     expect(root.querySelector('.battery .battery-level')).toBeNull();
@@ -496,7 +496,7 @@ describe('shell', () => {
       },
     });
     await settle(() => fake.latest('live').send({ ...liveIdle, battery: 82 }));
-    expect(root.querySelector('.battery .battery-bolt')).not.toBeNull();
+    expect(root.querySelector('.battery .battery-charging')).not.toBeNull();
   });
 });
 

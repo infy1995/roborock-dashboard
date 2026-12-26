@@ -88,8 +88,10 @@ export function stepIcon(event: TimelineEvent): IconName {
       return 'mopWash';
     case 'dust_collection_start':
       return 'dustEmpty';
+    case 'segment_skipped':
+      return 'skip';
     default:
-      return 'step';
+      return stateStep(event) === 'paused' ? 'pause' : 'step';
   }
 }
 

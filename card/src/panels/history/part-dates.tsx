@@ -4,7 +4,7 @@
 import type { Part } from '../../data/facts';
 import type { StatisticsPayload } from '../../data/types';
 import { dueText, partDue } from '../../format/statistics';
-import { FigureList, isCleaned, PART_ICONS, PART_NAMES } from '../../ui/blocks';
+import { FigureList, isCleaned, partLook } from '../../ui/blocks';
 import { Icon } from '../../ui/icon';
 import { Section } from '../../ui/section';
 import type { StatisticsPart, Words } from './statistics-part';
@@ -19,11 +19,13 @@ export function partDatesPart({ pace, today }: StatisticsPayload, parts: Part[],
     .sort((a, b) => a.left - b.left)
     .map((part) => {
       const when = dueText(partDue(part.left, pace, today), today, t, language);
+      // Never the strainer, whose place a tray may take: it has no hours (above).
+      const { name, icon } = partLook(part.key, false);
       return {
         key: part.key,
-        label: t(PART_NAMES[part.key]),
+        label: t(name),
         notes: [isCleaned(part.key) ? t('statistics.to_clean', { when }) : when],
-        icon: <Icon name={PART_ICONS[part.key]} />,
+        icon: <Icon name={icon} />,
       };
     });
   if (rows.length === 0) {

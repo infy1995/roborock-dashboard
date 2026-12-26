@@ -212,12 +212,15 @@ describe('PartRow', () => {
   });
 
   it.each([
-    ['main_brush', 'mainBrush'],
-    ['sensor', 'sensor'],
-    ['dock_brush', 'dockBrush'],
-    ['strainer', 'strainer'],
-  ] as const)('draws %s with its own icon', async (key, icon) => {
-    const root = await show({ key });
+    ['filter', false, 'filter'],
+    ['main_brush', false, 'mainBrush'],
+    ['side_brush', false, 'sideBrush'],
+    ['sensor', false, 'sensor'],
+    ['dock_brush', true, 'dockBrush'],
+    ['strainer', false, 'strainer'],
+    ['strainer', true, 'tray'],
+  ] as const)('draws %s (a dock with a tray: %s) with its own icon', async (key, tray, icon) => {
+    const root = await show({ key }, t, tray);
     expect(path(root.querySelector('.part')!)).toBe(ICONS[icon]);
   });
 

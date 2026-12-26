@@ -120,7 +120,7 @@ the pill stays plain, as it does while the vacuum returns or is docked, once
 the clean has ended (even while the state still reads cleaning, or paused on
 the way to the dock), and without a room. A pause within an open clean, also on
 the way to the dock, still names its room. At 20% and below the battery takes your theme's
-warning colour, and it shows a bolt while the core Roborock integration's
+warning colour, and it has a bolt beside it while the core Roborock integration's
 "Charging" sensor says the vacuum charges. Without a level it shows "–" and an
 empty icon. Each tab has an icon before its name; on a phone the icon is above it and
 the tabs share the row equally.
@@ -650,7 +650,7 @@ The robot reports far more steps than are worth reading, so the card follows
 what the Roborock app shows. It also points out problems, marked in your theme's
 warning colour (darker in a light theme, so that it can be read): a robot error
 by name, and a mop wash that did not finish with the reason. A skipped room, zone
-or added area is a plain step ("Skipped: Kitchen"), as the robot does not say
+or added area has the icon of Skip ("Skipped: Kitchen") and is no warning, as the robot does not say
 who skipped it. An area added during a clean reads "Added area" in the header,
 in "This clean" and in the timelines. Some steps carry a second line, such as the mop wash
 mode or the settings of a clean or a room. The mop water of a room shows as its
@@ -880,7 +880,7 @@ and walls.
 The map shows a pin where the robot saw each obstacle, its tip on the spot,
 while the vacuum cleans and between cleans, but not while you choose rooms or their order. A pin has the colour and symbol of
 its kind, for example orange with a paw for a pet, brown for pet waste and blue
-for a cable; a red warning sign is an obstacle without a more precise kind. Pins
+for a cable; red with a traffic cone is an obstacle without a more precise kind. Pins
 are larger on a larger map and keep their size when you zoom.
 
 Pins that would cover each other become one pin with their count (more than 99

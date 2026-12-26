@@ -2171,6 +2171,8 @@ describe('adding an area to a clean', () => {
     expect(root.querySelector('.zone-layer.editing')).not.toBeNull();
     expect(texts(root, '.this-clean .control-note')).toEqual(['The vacuum cleans this area right away, then goes on with the rest.']);
     expect(names(root)).toEqual(['Clean this area', 'Cancel']);
+    // Cancel has no icon: an × closes or removes.
+    expect([...root.querySelectorAll('.this-clean .station-action')].map((one) => one.querySelector('svg') !== null)).toEqual([true, false]);
     expect([off(pills(root)[0]), pills(root)[0].matches('.station-stop')]).toEqual([true, false]);
     await act(() => pills(root)[0].click());
     expect(area.send).not.toHaveBeenCalled();
@@ -2406,6 +2408,7 @@ describe('adding an area to a clean', () => {
         'The new area replaces the one being cleaned now.',
       ]);
       expect(texts(dialog, '.area-foot button')).toEqual(['Clean this area', 'Cancel']);
+      expect(at(dialog, 'Cancel').querySelector('svg')).toBeNull();
       expect(off(at(dialog, 'Clean this area'))).toBe(true);
       // The tab under it keeps its actions, and draws no area.
       expect(names(root)).toEqual(['Skip the added area', 'Add an area']);

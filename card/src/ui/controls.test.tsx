@@ -5,6 +5,7 @@ import { createTranslator } from '../i18n';
 import type { Hass } from '../data/hass';
 import { fakeHass, mount } from '../testing/fake-hass';
 import { finger, guardTaps } from '../testing/finger';
+import { ICONS } from './icons';
 import { QUICK } from './press';
 import { CleanPills, ControlsSection, DockJobs, StationButtons } from './controls';
 import type { CleaningPayload, DockTask, LivePayload } from '../data/types';
@@ -145,12 +146,18 @@ describe('what stops, pauses or sends the vacuum home', () => {
 });
 
 describe('controls section', () => {
+  it('draws End and go to the dock as the way to the dock, not as the dock itself', async () => {
+    const root = await show(controlsOf('cleaning', { state: 'cleaning', active: true }));
+    expect(root.querySelector('.control-end path')!.getAttribute('d')).toBe(ICONS.toDock);
+  });
+
   it('draws Clean with what it cleans and To the dock, which is off at the dock', async () => {
     const root = await show(controlsOf('docked'), 'Clean: whole home, Attic');
     expect(labels(root)).toEqual(['Clean: whole home, Attic', 'To the dock']);
     const [main, dock] = root.querySelectorAll<HTMLButtonElement>('.control');
     expect(main.getAttribute('aria-disabled')).toBeNull();
     expect(dock.getAttribute('aria-disabled')).toBe('true');
+    expect(dock.querySelector('path')!.getAttribute('d')).toBe(ICONS.toDock);
     // To the dock is its icon alone on a phone: it has a name of its own.
     expect(dock.getAttribute('aria-label')).toBe('To the dock');
     expect(root.querySelector('.section-title')?.textContent).toBe('Clean');

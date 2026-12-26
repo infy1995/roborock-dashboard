@@ -96,6 +96,12 @@ These boards show the changes that the owner accepted after a review of the whol
 - one filter Cables in Photos;
 - new wording of notes, warnings and names, also "How to clean" for the row that opens the settings on a phone.
 
+The icons are new too, on every board that has them: the dock (a dock with the vacuum on its plate, while To the dock and End and go to
+the dock keep the house with an arrow), emptying the bin, washing and drying the mop, the parts, Settings (a cog), Carpets, Floors,
+Avoiding obstacles, Obstacle recognition, the timeline, the route, the area, a zone without mopping and furniture that can trap the vacuum.
+A vacuum on its dock has the bolt beside its battery. A room skipped has the icon of Skip among the steps
+(`now-clean-actions-wide`). No board draws a clean paused there (the icon of Pause), the row of a cleaning tray among the parts, nor an obstacle of an unknown kind (a red pin with a traffic cone).
+
 ## The group Maintenance
 
 Parts stand in Settings and not on Now, which has one row that leads there. Every other board of Now and Settings follows these:
@@ -337,7 +343,7 @@ All of it is built.
   beside Vacuuming carpets), and a group that only
   administrators may change on a card of its own (`settings-admins`; its rows are on the boards of states of Vacuum and Camera: plain rows with their values, one line above the columns).
 - The heads: a rug (Carpets), a vacuum cleaner (Vacuuming carpets), a steering wheel
-  (Driving and mops), sparkles (Thorough cleaning) and a shield (Avoiding obstacles).
+  (Driving and mops), sparkles (Thorough cleaning) and an arrow over a dot (Avoiding obstacles).
 
 ## The 0.17.0 boards
 
@@ -392,7 +398,7 @@ every `settings-*` board has all five.
   Recognition alone, On or Off as text, with no line over it.
 - The heads: a robot vacuum (Vacuum), a loudspeaker (Sound and voice), a finger on a button
   (Buttons and lights), a battery with a clock (Battery) and a moon (Quiet hours);
-  a camera (Camera), a cube in a frame (Obstacle recognition) and the pictures of the tab (Photos).
+  a camera (Camera), a traffic cone (Obstacle recognition) and the pictures of the tab (Photos).
 
 ## The 0.19.0 boards
 

@@ -117,6 +117,16 @@ describe('timeline', () => {
     expect(svg.getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('a skipped room and a pause have the icons of Skip and Pause, a step without its own the dot', async () => {
+    const small: StepGroup = {
+      head: living.head,
+      steps: [event('segment_skipped', { '2': 16 }), event('state_change', { '111': 18, '112': 10 }), event('mop_attach', { '7': 1 })],
+    };
+    const root = await mount(<Timeline groups={[small]} rooms={rooms} t={t} />);
+    const drawn = [...root.querySelectorAll('.step .node path')].map((path) => path.getAttribute('d'));
+    expect(drawn).toEqual([ICONS.start, ICONS.skip, ICONS.pause, ICONS.step]);
+  });
+
   it('a warning step is marked by colour, not underlined', async () => {
     const root = await mount(<Timeline groups={[kitchen]} rooms={rooms} t={t} />);
     const warnings = [...root.querySelectorAll('.step.warning')];
