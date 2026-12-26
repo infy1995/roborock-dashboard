@@ -776,8 +776,9 @@ value and the unsure one alike, or in our own recent `get_status`; the route, wh
 where one of the two is not known), it asks nothing, drops an answer that came meanwhile and gives nothing from
 memory. A command to SmartPlan without an answer counts too: `note_unanswered` keeps its codes in
 `_maybe_smart`, also when nothing was held before, and they end as a held code does (core shows a newer one, its
-update had its turn, our own answer, or a later control sets that setting). The starts with settings of their own do not look at
-them. `forget_withheld`, at each update of core's and as the settings are built again after a control
+update had its turn, or a later control sets that setting); our own `get_status` sets them anew: kept for as long
+when it tells SmartPlan's, else gone. The start of zones with settings of their own does not look at them; that of
+rooms reads the table first, so it is `unavailable`. `forget_withheld`, at each update of core's and as the settings are built again after a control
 (`_refresh_cleaning`), forgets the table, so that the
 first read after SmartPlan goes to the robot at once. Clients, `room_advice` and the controls that need the
 table get `unavailable`.

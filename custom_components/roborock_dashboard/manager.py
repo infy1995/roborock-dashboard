@@ -626,7 +626,8 @@ class VacuumManager:
         # moment only.
         self._held: dict[int, _HeldCode] = {}
         # SmartPlan's codes of a command of ours without an answer: the robot may be
-        # in SmartPlan (``may_be_in_smart_plan``). They end as those held do.
+        # in SmartPlan (``may_be_in_smart_plan``). They end as those held do;
+        # our own answer sets them anew.
         self._maybe_smart: dict[int, _HeldCode] = {}
         self._cleaning_logged: tuple[str | None, bool] | str | None = None
         self._rooms_passes_logged: bool | None = None
@@ -1271,8 +1272,25 @@ class VacuumManager:
         """
         # Our answer, or core's read-back has had its turn: the robot's own.
         self._held = self._still_held(self._held, codes, answer=answer)
-        self._maybe_smart = self._still_held(self._maybe_smart, codes, answer=answer)
+        self._maybe_smart = (
+            self._told_smart_plan(codes)
+            if answer
+            else self._still_held(self._maybe_smart, codes, answer=False)
+        )
         self._shown_codes = self._trusted_codes(self._with_held(codes), source)
+
+    def _told_smart_plan(self, codes: ShownCodes) -> dict[int, _HeldCode]:
+        """SmartPlan's suction and water of our own answer, to be kept for a while.
+
+        Core's next update may still be older than that answer.
+        """
+        core = cleaning_values(self.coordinator.properties_api.status)
+        return {
+            index: _HeldCode(code, core[index])
+            for key in ("fan", "water")
+            if (code := codes[index := _SHOWN_INDEX[key]]) is not None
+            and code == smart_plan_code(key)
+        }
 
     def _still_held(
         self, codes_held: dict[int, _HeldCode], codes: ShownCodes, *, answer: bool

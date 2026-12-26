@@ -833,6 +833,23 @@ async def test_smart_plan_that_only_our_own_answer_told_counts(robot: Setup) -> 
 
     assert robot.manager.may_be_in_smart_plan()
 
+    # One update of core's may still be older than that answer, a second not.
+    await robot.poll(DOCKED, seconds=0)
+    assert robot.manager.may_be_in_smart_plan()
+    await robot.poll(DOCKED, seconds=0)
+    await robot.poll(DOCKED, seconds=0)
+    assert not robot.manager.may_be_in_smart_plan()
+
+
+async def test_our_own_answer_without_smart_plan_ends_it(robot: Setup) -> None:
+    """Also what an earlier answer told."""
+    robot.robot.status_values = SMART_PLAN
+    await robot.manager.async_read_clean_status()
+    robot.robot.status_values = CUSTOM
+    await robot.manager.async_read_clean_status()
+
+    assert not robot.manager.may_be_in_smart_plan()
+
 
 def test_the_suction_alone_decides_on_a_model_without_water() -> None:
     assert has_smart_plan_code(110, None, None, has_water=False)
