@@ -215,22 +215,31 @@
       "demo": null
     },
     {
-      "file": "now-parts-states-wide.html",
-      "title": "Now, the Parts section: resetting a counter",
+      "file": "now-maintenance-states-wide.html",
+      "title": "The row Maintenance on Now",
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "Nothing: all is built. The Parts rows as buttons with a chevron, the amber row at 20% or less with \"Replace soon\" or \"Clean soon\" on its own line, the hint of each part at the top of the tile, the sentence about the counter and the question under it, sending, the notice after no answer, in the warnings and under the row, and controls: false, where the tile has the hint alone.",
+      "later": "All of it: Parts moves from Now to the group Maintenance of Settings.",
+      "demo": null
+    },
+    {
+      "file": "now-parts-states-wide.html",
+      "title": "Settings, the parts in Maintenance: resetting a counter",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "later": "The place in the group Maintenance of Settings (the card has Parts on Now) and the notice said once. Built: the rows as buttons with a chevron, the amber row at 20% or less with \"Replace soon\" or \"Clean soon\" on its own line, the hint of each part at the top of the tile, the sentence about the counter and the question under it, sending, the notice after no answer under the row, and controls: false, where the tile has the hint alone.",
       "demo": null
     },
     {
       "file": "now-parts-phone.html",
-      "title": "Now, the hints on the parts on a phone",
+      "title": "Settings, the hints on the parts on a phone",
       "width": 1330,
       "height": null,
       "screens": "Three phone screens of 390×844 px, scrolled to Parts: the filter opened, the strainer of the dock opened, and without the controls.",
       "stage": "now",
-      "later": "Nothing: all is built.",
+      "later": "The place in the group Maintenance of Settings (the card has Parts on Now).",
       "demo": null
     },
     {
@@ -886,6 +895,42 @@
       "height": null,
       "stage": "now",
       "later": "Nothing: all is built.",
+      "demo": null
+    },
+    {
+      "file": "settings-maintenance-wide.html",
+      "title": "Settings, maintenance",
+      "width": 1440,
+      "height": 900,
+      "stage": "now",
+      "later": "All of it: Parts moves from Now to the group Maintenance of Settings.",
+      "demo": null
+    },
+    {
+      "file": "settings-maintenance-medium.html",
+      "title": "Settings, maintenance on a medium card",
+      "width": 900,
+      "height": 1000,
+      "stage": "now",
+      "later": "All of it: Parts moves from Now to the group Maintenance of Settings.",
+      "demo": null
+    },
+    {
+      "file": "settings-maintenance-phone.html",
+      "title": "Settings, maintenance on a phone",
+      "width": 390,
+      "height": null,
+      "stage": "now",
+      "later": "All of it: Parts moves from Now to the group Maintenance of Settings.",
+      "demo": null
+    },
+    {
+      "file": "settings-maintenance-states-wide.html",
+      "title": "Settings, the states of maintenance",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "later": "All of it: Parts moves from Now to the group Maintenance of Settings.",
       "demo": null
     },
     {
