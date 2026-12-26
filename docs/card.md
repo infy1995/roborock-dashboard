@@ -510,7 +510,7 @@ the vacuum's own coordinates), "What to clean" also offers **Zones**. In Zones:
   keyboard. Zones snap to the vacuum's 5 cm
   grid, so the size shown is the size the vacuum gets. While you draw, a drag no
   longer moves a zoomed map; two fingers still move and zoom it.
-- On a phone the zones stand on the map, and **Edit zones** opens the map full
+- On a phone the zones stand on the map, and **Edit zones** ("Add zone" while there is none) opens the map full
   screen to draw them with a finger. **Done** keeps them, the close button drops
   the changes.
 - Each zone shows its number and its size in metres. At most five zones go in
@@ -1372,7 +1372,8 @@ off:
 - Where only administrators may delete photos and you are none, "Delete" is dimmed,
   with "Only an administrator can delete photos." beside it. "Remove from favorites"
   is dimmed too for a photo that would be deleted at once.
-- "Delete" asks "Delete this photo?" and then removes it for good. From Photos
+- "Delete" asks "Delete this photo?" and then removes it for good. In the first half second a question takes no tap
+  on its first button, so that a double tap deletes nothing. From Photos
   the viewer then shows the next photo, else the one before, and closes after
   the last one; beside the list the next photo is shown and its tile gets the
   focus, and after the last one of Favorites nothing is shown there and the focus
@@ -1508,7 +1509,7 @@ offline. Some rows wait, dimmed with their values, and the card says why:
 "Only a Home Assistant administrator can change these settings.", above the sections: the
 [option](entities.md#options) "Who can change the settings of the vacuum" is set to
 administrators, and you are not signed in as one. For Camera it is "Who can change the settings of the camera",
-which is set to administrators from the start. You see the values, and the jobs of
+which is set to administrators from the start. You see the values as plain rows, and the jobs of
 Maintenance and everything outside this tab work as before.
 
 When the vacuum does not confirm a change, a notice at the top of the tab

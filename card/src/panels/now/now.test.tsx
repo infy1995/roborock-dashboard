@@ -1445,13 +1445,16 @@ describe('the controls in Now', () => {
           const root = await withMap({ ...withControls('docked', null, inRooms()), mapView: mapViewOf(view) }, 'wide', { ...idle, obstacles: at });
           return root.querySelector<HTMLElement>('.map-room[data-room="1"]')!.style.getPropertyValue('--spot-dy') !== '';
         };
-        // Every element is 400 x 300: only a map with a size moves a name.
+        // Every element is 400 x 300 but the button of the layers: only a map with a size moves a name.
         vi.stubGlobal('ResizeObserver', class {
           observe() {}
           disconnect() {}
         });
-        vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400);
-        vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+        const sized = (size: number) => function (this: Element) {
+          return this.matches('.map-layers-button') ? 44 : size;
+        };
+        vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(sized(400));
+        vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(sized(300));
         const seen = [await moved({}), await moved({ obstacles: false })];
         vi.unstubAllGlobals();
         expect(seen).toEqual([true, false]);
@@ -1619,6 +1622,13 @@ describe('the controls in Now', () => {
         const root = await withMap(withControls('docked', null, inZones({ zones: Array(5).fill(ROOM_ZONE) })));
         expect(texts(root, '.map-hint')).toEqual(['Up to 5 zones; remove one to draw another']);
         expect(root.querySelector('.map-tool-add')!.getAttribute('aria-disabled')).toBe('true');
+      });
+
+      it('says on a phone that a zone is added while there is none, and only then that they are edited', async () => {
+        const tool = async (zones: (typeof ROOM_ZONE)[]) =>
+          (await withMap(withControls('docked', null, inZones({ zones })), 'narrow')).querySelector('.map-tool-edit')!.textContent;
+        expect(await tool([])).toBe('Add zone');
+        expect(await tool([ROOM_ZONE])).toBe('Edit zones');
       });
 
       it('shows the zones read-only on a phone, and Edit zones opens them full screen; Done keeps them', async () => {

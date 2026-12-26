@@ -528,7 +528,7 @@ function What({ entry, looks, t }: { entry: ScheduleEntry; looks: Parameters<typ
   const reason = closedText(entry, looks, t);
   const block = changes ? blockText(entry, t) : null;
   return (
-    <Section class="schedule-what" title={t('schedule.what')} icon="start">
+    <Section class="schedule-what" title={t('schedule.what')} icon="cleaning">
       {kind !== 'patrol' && rooms !== null && (
         <FactList
           rows={[
@@ -587,6 +587,7 @@ function Delete({ entry: { id, kind }, controls, onDelete, t }: { entry: Schedul
             confirm={t('schedule.delete')}
             cancel={t('schedule.cancel')}
             icon="delete"
+            danger
             busy={sending !== null}
             sending={deleting}
             autoFocus={!deleting}

@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { act } from 'preact/test-utils';
 import { mapPicture } from '../data/hass';
 import { createTranslator } from '../i18n';
@@ -850,13 +851,14 @@ describe('map picture overlay', () => {
     );
   });
 
-  const element = () => (
+  const element = (layers?: ComponentChildren) => (
     <MapPicture
       picture={picture()}
       failed={failed}
       shape={shapeMemory}
       {...zoomProps()}
       overlay={overlay}
+      layers={layers}
       t={t}
     />
   );
@@ -954,6 +956,24 @@ describe('map picture overlay', () => {
     // Nothing cuts off the whole map, whatever is left of the area.
     expect(place.seen(0.1, 0.5)).toBe(true);
     expect(place.seen(0.5, 0.95)).toBe(true);
+  });
+
+  it('tells where the buttons of the zoom and of the layers stand over the whole map', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    size = { width: 500, height: 375 };
+    const root = await mount(element(<button type="button" />));
+    await loaded(root, 400, 300);
+    const boxes = () => places.at(-1)!.taken.map((box) => [box.x0, box.x1, box.y0, box.y1].map((at) => Number(at.toFixed(3))));
+    // The picture has 400 x 300 px in the middle of the view, 50 and 37.5 px from its edges;
+    // the pill of the zoom is 124 x 44 px, the other button 44 x 44 px, each 8 px from its corner.
+    expect(boxes()).toEqual([
+      [318 / 400, 442 / 400, 285.5 / 300, 329.5 / 300],
+      [398 / 400, 442 / 400, -29.5 / 300, 14.5 / 300],
+    ].map((box) => box.map((at) => Number(at.toFixed(3)))));
+    // Zoomed, the map can be moved from under them.
+    await act(() => root.querySelector<HTMLElement>('.map-controls button')!.click());
+    expect(places.at(-1)!.scale).toBeGreaterThan(1);
+    expect(boxes()).toEqual([]);
   });
 
   it('draws nothing while the picture has another size than the shape it knows', async () => {

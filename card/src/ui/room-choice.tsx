@@ -407,7 +407,8 @@ const NAME_SHARE = 0.4;
  * height two of them are on one, by their ids; half on each side, as
  * much for that one), less a little air, and at most a share of the map. Two
  * names closer than a short name get as little as the gap leaves, even none:
- * cut, never over each other. `width` and `height` are the size the picture is
+ * cut, never over each other. With `needs`, how wide each has to be to be whole, a
+ * name that needs less than its half of the gap leaves the rest to the other. `width` and `height` are the size the picture is
  * shown at, zoom included (the names keep their size).
  */
 export function nameWidths(
@@ -415,13 +416,15 @@ export function nameWidths(
   width: number,
   height: number,
   line: (one: number, other: number) => number = () => NAME_LINE,
+  needs: (id: number) => number = () => Infinity,
 ): Map<number, number> {
   const widths = new Map<number, number>();
   for (const one of labels) {
     let room = width * NAME_SHARE;
     for (const other of labels) {
       if (other !== one && Math.abs((other.y - one.y) * height) < line(one.id, other.id)) {
-        room = Math.min(room, Math.abs(other.x - one.x) * width - 4);
+        const gap = Math.abs(other.x - one.x) * width - 4;
+        room = Math.min(room, Math.max(gap, 2 * gap - needs(other.id)));
       }
     }
     widths.set(one.id, Math.max(0, Math.floor(room)));
@@ -438,6 +441,17 @@ const NONE: readonly number[] = [];
  */
 const NAME_HEIGHT = 28;
 const NAME_HEIGHT_NARROW = 24;
+/** How wide a room is where its name stands, as far as that is the middle of it, in fractions of the picture. */
+function widthInRoom(grid: RoomGrid, id: number): number {
+  const { x, y } = grid.payload.labels.find((one) => one.id === id)!;
+  const cell = 1 / grid.payload.width;
+  let half = 0;
+  while (roomAt(grid, x - half - cell, y) === id && roomAt(grid, x + half + cell, y) === id) {
+    half += cell;
+  }
+  return 2 * half + cell;
+}
+
 /** A name's width when nothing measures it: a pixel count per letter, and its padding. */
 const LETTER = 7;
 const PADDING = 12;
@@ -446,68 +460,162 @@ const CHECK = 24;
 /** The width a name needs, in pixels. */
 const textWidth = (text: string, check = false) => text.length * LETTER + PADDING + (check ? CHECK : 0);
 /**
- * With When cleaned, in pixels: the height of the name (or its check), of a line of the words
- * under it, and the padding above and below both; the stylesheet draws the same (.map-room.aged).
+ * In pixels: a line of a name of two lines or of the words under a name, the padding above and
+ * below both, and the name (or its check) with When cleaned; the stylesheet draws the same
+ * (.map-room.aged, .map-room-name.long).
  */
+const TEXT_LINE = 16;
+const BOX_PADDING = 4;
 const AGED_NAME = 20;
-const WORDS_LINE = 16;
-const AGED_PADDING = 4;
 /**
- * What a letter of the name and of those words, which are bold, takes in width, and the padding
- * at both sides: smaller on a phone (.narrow, .split).
+ * What a letter of the name and of the words of When cleaned, which are bold, takes in width,
+ * and the padding at both sides: smaller on a phone (.narrow, .split).
  */
-export const AGED_TEXT = { name: LETTER, words: 7, padding: PADDING };
-export const AGED_TEXT_NARROW = { name: 6, words: 6.5, padding: 0 };
+interface TextSizes {
+  name: number;
+  words: number;
+  padding: number;
+  /** The width of a text in the font of the card, where the browser tells it; else it is counted by its letters. */
+  measure?(text: string, kind: 'name' | 'words'): number | null;
+}
+export const AGED_TEXT: TextSizes = { name: LETTER, words: 7, padding: PADDING };
+export const AGED_TEXT_NARROW: TextSizes = { name: 6, words: 6.5, padding: 0 };
+const NAME_TEXT_NARROW: TextSizes = { name: 6.5, words: 6.5, padding: 8 };
 
-/** A room with words under its name. */
-interface AgedLabel {
+const pen = { context: undefined as CanvasRenderingContext2D | null | undefined };
+/** The widths of texts in a font, remembered: the names are placed at every push. */
+const measured = new Map<string, number>();
+
+/** How wide a text of a weight and size is in the font of the card; null where no canvas tells. */
+function measuredWidth(text: string, weight: number, size: number, frame: HTMLElement): number | null {
+  if (pen.context === undefined) {
+    pen.context = document.createElement('canvas').getContext('2d');
+  }
+  if (!pen.context?.measureText) {
+    return null;
+  }
+  const font = `${weight} ${size}px ${getComputedStyle(frame).fontFamily}`;
+  const key = `${font} ${text}`;
+  let width = measured.get(key);
+  if (width === undefined) {
+    pen.context.font = font;
+    width = Math.ceil(pen.context.measureText(text).width);
+    measured.set(key, width);
+  }
+  return width;
+}
+
+/** What the names of a map take in width, in the weights and sizes of the stylesheet. */
+function sizesOf(frame: HTMLElement, narrow: boolean, aged: boolean): TextSizes {
+  const sizes = !narrow ? AGED_TEXT : aged ? AGED_TEXT_NARROW : NAME_TEXT_NARROW;
+  return {
+    ...sizes,
+    measure: (text, kind) => measuredWidth(text, kind === 'words' ? 700 : aged ? 400 : 500, narrow ? 12 : 13, frame),
+  };
+}
+
+/** How wide a text is on one line, or on two, broken between words where they are the most even. */
+function lineWidth(text: string, kind: 'name' | 'words', sizes: TextSizes, long: boolean): number {
+  const widthOf = (part: string) => sizes.measure?.(part, kind) ?? part.length * sizes[kind];
+  if (!long) {
+    return widthOf(text);
+  }
+  const parts = text.split(' ');
+  return Math.min(
+    ...parts.slice(1).map((_, at) => Math.max(widthOf(parts.slice(0, at + 1).join(' ')), widthOf(parts.slice(at + 1).join(' ')))),
+  );
+}
+
+/** A room's name with what stands under it. */
+interface NameLabel {
   id: number;
   x: number;
   y: number;
   /** Its name; null while the names are hidden. */
   name: string | null;
-  words: string;
+  /** When it was cleaned, with that layer. */
+  words?: string;
   /** Whether a check or a number stands before the name. */
   check?: boolean;
 }
 
+/** How a name is drawn: the lines of it and of its words, how high and wide its box may be, and how wide it has to be to be whole. */
+export interface NameBox {
+  nameLines: 1 | 2;
+  lines: 1 | 2;
+  tall: number;
+  width: number;
+  needs: number;
+}
+
 /**
- * How many lines the words of each room take, how high its box is then and how wide it may be
- * (`nameWidths`). One line, and two (never more) where one would be cut, unless the higher box
+ * How many lines each name and its words take, how high its box is then and how wide it may be
+ * (`nameWidths`). One line, and two (never more) where one would be cut or wider than its room (`roomWidth`), unless the higher box
  * would then share a line with another name and leave one of the two less room than it needs.
+ * A name takes two only between its words, and only where both are whole then. `single` is the
+ * height of a name of one line without words.
  */
-export function agedBoxes(
-  labels: readonly AgedLabel[],
+export function nameBoxes(
+  labels: readonly NameLabel[],
   width: number,
   height: number,
-  text = AGED_TEXT,
-): Map<number, { lines: 1 | 2; tall: number; width: number }> {
-  const long = new Set<number>();
+  text: TextSizes = AGED_TEXT,
+  single = NAME_HEIGHT,
+  roomWidth: (id: number) => number = () => Infinity,
+): Map<number, NameBox> {
   const byId = new Map(labels.map((one) => [one.id, one]));
-  const tall = (id: number) =>
-    (byId.get(id)!.name === null ? 0 : AGED_NAME) + (long.has(id) ? 2 : 1) * WORDS_LINE + AGED_PADDING;
-  const place = () => nameWidths(labels, width, height, (one, other) => (tall(one) + tall(other)) / 2);
-  const wordsWidth = ({ words }: AgedLabel) => words.length * text.words + text.padding;
-  const nameWidth = ({ name, check }: AgedLabel) =>
-    name === null ? 0 : name.length * text.name + text.padding + (check ? CHECK : 0);
-  let widths = place();
-  for (const one of labels) {
-    if (!one.words.includes(' ') || widths.get(one.id)! >= wordsWidth(one)) {
-      continue;
+  const longWords = new Set<number>();
+  const longNames = new Set<number>();
+  const wordsWidth = ({ id, words = '' }: NameLabel) =>
+    words === '' ? 0 : lineWidth(words, 'words', text, longWords.has(id)) + text.padding;
+  const nameWidth = ({ id, name, check }: NameLabel) =>
+    name === null ? 0 : lineWidth(name, 'name', text, longNames.has(id)) + text.padding + (check ? CHECK : 0);
+  const needs = (one: NameLabel) => Math.max(nameWidth(one), wordsWidth(one));
+  const tall = (id: number) => {
+    const { name, words } = byId.get(id)!;
+    const long = longNames.has(id);
+    if (words === undefined) {
+      return long ? 2 * TEXT_LINE + BOX_PADDING : single;
     }
+    return (name === null ? 0 : long ? 2 * TEXT_LINE : AGED_NAME) + (longWords.has(id) ? 2 : 1) * TEXT_LINE + BOX_PADDING;
+  };
+  const place = () =>
+    nameWidths(labels, width, height, (one, other) => (tall(one) + tall(other)) / 2, (id) => needs(byId.get(id)!));
+  let widths = place();
+  const fold = (one: NameLabel, long: Set<number>, whole: boolean) => {
+    const before = new Map(labels.map((other) => [other.id, Math.min(widths.get(other.id)!, needs(other))]));
     long.add(one.id);
     const next = place();
-    const cuts = labels.some((other) => {
-      const needs = Math.max(nameWidth(other), wordsWidth(other));
-      return Math.min(next.get(other.id)!, needs) < Math.min(widths.get(other.id)!, needs);
-    });
+    const cuts =
+      labels.some((other) => {
+        // The one that folds needs less now: it is judged by what it has.
+        const least = Math.min(before.get(other.id)!, needs(other));
+        return Math.min(next.get(other.id)!, needs(other)) < least;
+      }) || (whole && next.get(one.id)! < nameWidth(one));
     if (cuts) {
       long.delete(one.id);
     } else {
       widths = next;
     }
+  };
+  const mayTake = ({ id }: NameLabel) => Math.min(widths.get(id)!, roomWidth(id));
+  for (const one of labels) {
+    if (one.words?.includes(' ') && mayTake(one) < wordsWidth(one)) {
+      fold(one, longWords, false);
+    }
+    if (one.name?.includes(' ') && mayTake(one) < nameWidth(one)) {
+      fold(one, longNames, true);
+    }
   }
-  return new Map(labels.map(({ id }) => [id, { lines: long.has(id) ? 2 : 1, tall: tall(id), width: widths.get(id)! }]));
+  return new Map(
+    labels.map((one) => {
+      const { id } = one;
+      const folded = longWords.has(id) || longNames.has(id);
+      // A box of two lines is as wide as it may be, so it gets no more than its lines need.
+      const room = folded ? Math.min(widths.get(id)!, Math.ceil(needs(one) * 1.1)) : widths.get(id)!;
+      return [id, { nameLines: longNames.has(id) ? 2 : 1, lines: longWords.has(id) ? 2 : 1, tall: tall(id), width: room, needs: needs(one) }];
+    }),
+  );
 }
 
 /** The pixels of the grid (one for each cell) on canvases of these classes, stretched over the picture. */
@@ -686,6 +794,12 @@ export function TaskRoomLayer({
   );
 }
 
+/** The step of the search for the least a name moves, in pixels: fine, as the place between a name above and a button below may be a pixel high. */
+const FINE = 0.5;
+
+/** A box over the map, in fractions of the picture. */
+export type Taken = OverlayPlace['taken'][number];
+
 /** What `clearOfPins` needs to know of the map as shown. */
 export interface Clearing {
   /** The size the picture is shown at, zoom included, in pixels. */
@@ -702,23 +816,26 @@ export interface Clearing {
    */
   inRoom?: (id: number, x: number, y: number) => boolean;
   cells?: { width: number; height: number };
+  /** The buttons on the map, which cover a name as a pin does. */
+  taken?: readonly Taken[];
 }
 
 /**
  * How far, in pixels of the shown map, each name moves down or up to stand
  * clear of the pins (as they are drawn: the markers of `shownPins`), in steps of
- * the height of a name (down, up, then two steps down or up). Only a name that a pin
- * would cover moves, and only to a spot where its whole box is in its own room,
- * clear of every pin and of the box of every other name; else it stays. A pin
+ * the height of a name (down, up, then two steps down or up), and where none of these does it by the least that does. Only a name that a pin
+ * or a button of the map (`taken`) would cover moves, or one that its neighbour cuts (`cut`)
+ * to where it is whole, and only to a spot where its whole box is in its own room,
+ * clear of every pin and button and of the box of every other name; else it stays. A pin
  * is a box of its width above its tip, as the obstacles draw it.
  */
 export function clearOfPins(
-  labels: readonly { id: number; x: number; y: number; name: string; check?: boolean; letters?: number; tall?: number }[],
+  labels: readonly { id: number; x: number; y: number; name: string; check?: boolean; needs?: number; cut?: boolean; tall?: number }[],
   pins: readonly { x: number; y: number }[],
   widths: ReadonlyMap<number, number> | null,
   clearing: Clearing,
 ): Map<number, number> {
-  const { width, height, pin, nameHeight, inRoom, cells } = clearing;
+  const { width, height, pin, nameHeight, inRoom, cells, taken = [] } = clearing;
   const tall = pin * PIN_RATIO;
   interface Box {
     id: number;
@@ -727,10 +844,10 @@ export function clearOfPins(
     y0: number;
     y1: number;
   }
-  const boxOf = (one: (typeof labels)[number], dy: number): Box => {
+  const boxOf = (one: (typeof labels)[number], dy: number, whole = false): Box => {
     // As rendered: the text and padding, and the check of a chosen room.
-    const own = Math.max(textWidth(one.name, one.check), textWidth(' '.repeat(one.letters ?? 0)));
-    const half = Math.min(widths?.get(one.id) ?? Infinity, own) / 2;
+    const own = one.needs ?? textWidth(one.name, one.check);
+    const half = Math.min((whole ? null : widths?.get(one.id)) ?? Infinity, own) / 2;
     const middle = one.y * height + dy;
     const high = one.tall ?? nameHeight;
     return {
@@ -741,7 +858,10 @@ export function clearOfPins(
       y1: middle + high / 2,
     };
   };
+  const underButton = (box: Box) =>
+    taken.some((at) => at.x0 * width < box.x1 && at.x1 * width > box.x0 && at.y0 * height < box.y1 && at.y1 * height > box.y0);
   const covered = (box: Box) =>
+    underButton(box) ||
     pins.some((at) => {
       const tipX = at.x * width;
       const tipY = at.y * height;
@@ -768,15 +888,25 @@ export function clearOfPins(
   const boxes = labels.map((one) => boxOf(one, 0));
   const moves = new Map<number, number>();
   labels.forEach((one, index) => {
-    if (!covered(boxes[index])) {
-      return;
-    }
-    for (const dy of [nameHeight, -nameHeight, 2 * nameHeight, -2 * nameHeight]) {
-      const box = boxOf(one, dy);
-      const meets = boxes.some(
+    const meets = (box: Box) =>
+      boxes.some(
         (other, at) => at !== index && box.x0 < other.x1 && box.x1 > other.x0 && box.y0 < other.y1 && box.y1 > other.y0,
       );
-      if (!covered(box) && inside(box) && !meets) {
+    // Not one cut by a name that moved away before it.
+    const cut = !!one.cut && meets(boxOf(one, 0, true));
+    if (!covered(boxes[index]) && !cut) {
+      return;
+    }
+    const steps = [nameHeight, -nameHeight, 2 * nameHeight, -2 * nameHeight];
+    for (let dy = FINE; dy < 2 * nameHeight; dy += FINE) {
+      steps.push(dy, -dy);
+    }
+    // A name wider than its room stands over the walls beside it already: to clear a button only its middle has to stay.
+    const wide = underButton(boxes[index]) && !inside(boxes[index]);
+    const kept = (box: Box) => inside(wide ? { ...box, x0: one.x * width, x1: one.x * width + 1 } : box);
+    for (const dy of steps) {
+      const box = boxOf(one, dy, cut);
+      if (!covered(box) && !meets(box) && kept(box)) {
         moves.set(one.id, dy);
         boxes[index] = box;
         return;
@@ -793,8 +923,9 @@ export function clearOfPins(
  * and the rooms not chosen dimmed while some are; in the editor of the cleaning
  * order ('order') such buttons too, none dimmed, with `choice.chosen` the rooms
  * that have a number; else ('read') plain text, white, that takes no focus
- * and no tap. A name is cut with an ellipsis where it would reach the next one,
- * and stands clear of a pin where a step up or down does it. With `ages` (the layer
+ * and no tap. A name takes two lines, or a step up or down, before it is cut with an
+ * ellipsis where it would reach the next one, and stands clear of a pin and of the
+ * buttons of the map where a step does it. With `ages` (the layer
  * When cleaned) each has under it when the room was cleaned, and nothing is dimmed; with
  * `bare` that stands without the name, in 'read' only. `under` is drawn over the dimmed
  * rooms and under the names. Under the pins,
@@ -849,42 +980,33 @@ export function RoomLayer({
   // Smaller names on a phone, where the map is narrow (the one source of the height).
   const narrow = place.frame.closest('.narrow, .split') !== null;
   const nameHeight = narrow ? NAME_HEIGHT_NARROW : NAME_HEIGHT;
-  const aged =
-    ages &&
-    grid.payload.labels.map(({ id, x, y }) => ({
-      id,
-      x,
-      y,
-      name: bare ? null : roomName(id, choice.names, t)!,
-      check: chosen.includes(id),
-      words: ageText(ages.get(id) ?? null, today, t, language),
-    }));
+  const labels = grid.payload.labels.map(({ id, x, y }) => ({
+    id,
+    x,
+    y,
+    name: bare ? null : roomName(id, choice.names, t)!,
+    check: chosen.includes(id),
+    words: ages ? ageText(ages.get(id) ?? null, today, t, language) : undefined,
+  }));
+  const text = sizesOf(place.frame, narrow, ages !== null);
   // Not measured yet: as if there were room for all.
-  const boxes = aged && agedBoxes(aged, width || Infinity, height || Infinity, narrow ? AGED_TEXT_NARROW : AGED_TEXT);
+  const boxes = nameBoxes(labels, width || Infinity, height || Infinity, text, nameHeight, (id) => widthInRoom(grid, id) * (width || Infinity));
   const words = new Map(
-    (aged ?? []).map(({ id, words: text }) => {
-      const age = ages!.get(id) ?? null;
-      const { lines, tall } = boxes!.get(id)!;
-      return [id, { text, long: lines > 1, tall, light: age !== null && LIGHT_STEPS.has(ageStep(age.days)) }];
+    labels.flatMap(({ id, words: said }) => {
+      const age = ages?.get(id) ?? null;
+      return said === undefined
+        ? []
+        : [[id, { text: said, long: boxes.get(id)!.lines > 1, light: age !== null && LIGHT_STEPS.has(ageStep(age.days)) }] as const];
     }),
   );
-  const widths = !place.shown
-    ? null
-    : boxes
-      ? new Map([...boxes].map(([id, box]) => [id, box.width]))
-      : nameWidths(grid.payload.labels, width, height);
   const moves = place.shown
     ? clearOfPins(
-        grid.payload.labels.map((one) => ({
-          ...one,
-          name: bare ? '' : roomName(one.id, choice.names, t)!,
-          // A box with two lines is as wide as it may be.
-          letters: words.get(one.id)?.text.length,
-          tall: words.get(one.id)?.tall,
-          check: chosen.includes(one.id),
-        })),
+        labels.map((one) => {
+          const { tall, needs, width: may } = boxes.get(one.id)!;
+          return { ...one, name: one.name ?? '', tall, needs, cut: may < needs };
+        }),
         pins,
-        widths,
+        new Map([...boxes].map(([id, box]) => [id, box.width])),
         {
           width,
           height,
@@ -892,9 +1014,22 @@ export function RoomLayer({
           nameHeight,
           inRoom: (id, x, y) => roomAt(grid, x, y) === id,
           cells: grid.payload,
+          taken: place.taken,
         },
       )
     : null;
+  // A name that moved may have left a line, and the others on it their room.
+  const widths = !place.shown
+    ? null
+    : !moves!.size
+      ? new Map([...boxes].map(([id, box]) => [id, box.width]))
+      : nameWidths(
+          labels.map((one) => ({ ...one, y: one.y + (moves!.get(one.id) ?? 0) / height })),
+          width,
+          height,
+          (one, other) => (boxes.get(one)!.tall + boxes.get(other)!.tall) / 2,
+          (id) => boxes.get(id)!.needs,
+        );
   return (
     <>
       {mode === 'choose' && !ages && (
@@ -907,18 +1042,20 @@ export function RoomLayer({
         const on = chosen.includes(id);
         const name = roomName(id, choice.names, t)!;
         const word = words.get(id);
+        const { tall, nameLines } = boxes.get(id)!;
+        const long = nameLines > 1;
         const look = word ? (word.light ? ' aged on-light' : ' aged') : '';
         const style = {
           ...spotStyle(x, y),
           ...(widths ? { '--name-width': `${widths.get(id)}px` } : {}),
           // In the pixels of the layer, which is zoomed with the map.
-          '--name-height': `${word?.tall ?? nameHeight}px`,
+          '--name-height': `${tall}px`,
           ...(moves?.has(id) ? { '--spot-dy': `${moves.get(id)! / place.scale}px` } : {}),
         };
         if (mode === 'read') {
           return (
             <span key={id} class={`map-spot map-room read${look}${lit && !ages && !lit.includes(id) ? ' dim' : ''}`} data-room={id} style={style}>
-              <RoomText name={bare ? null : name} words={word} />
+              <RoomText name={bare ? null : name} long={long} words={word} />
             </span>
           );
         }
@@ -927,6 +1064,7 @@ export function RoomLayer({
             key={id}
             id={id}
             name={name}
+            long={long}
             words={word}
             aged={look}
             number={on ? numbers?.get(id) : undefined}
@@ -955,11 +1093,11 @@ interface Words {
 }
 
 /** The name of a room, after the check of a chosen one, and, with the layer When cleaned, its words under both. */
-function RoomText({ name, words, check }: { name: string | null; words: Words | undefined; check?: ComponentChildren }) {
+function RoomText({ name, long, words, check }: { name: string | null; long: boolean; words: Words | undefined; check?: ComponentChildren }) {
   const head = (
     <>
       {check}
-      {name !== null && <span class="map-room-name">{name}</span>}
+      {name !== null && <span class={long ? 'map-room-name long' : 'map-room-name'}>{name}</span>}
     </>
   );
   return (
@@ -980,6 +1118,7 @@ function RoomText({ name, words, check }: { name: string | null; words: Words | 
 function RoomName({
   id,
   name,
+  long,
   words,
   aged,
   number,
@@ -992,6 +1131,8 @@ function RoomName({
 }: {
   id: number;
   name: string;
+  /** It takes two lines. */
+  long: boolean;
   /** When it was cleaned, with that layer; said after the name too. */
   words: Words | undefined;
   /** The classes of a name with such words. */
@@ -1025,6 +1166,7 @@ function RoomName({
     >
       <RoomText
         name={name}
+        long={long}
         words={words}
         check={look === 'chosen' && <span class="map-room-check">{number ?? <Icon name="chosen" size={14} />}</span>}
       />

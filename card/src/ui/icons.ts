@@ -62,6 +62,7 @@ import {
   mdiSigma,
   mdiSkipNext,
   mdiSofaOutline,
+  mdiSprayBottle,
   mdiStar,
   mdiStarOutline,
   mdiSteering,
@@ -100,6 +101,9 @@ export const ICONS = {
   routines: mdiPlaylistPlay,
   // What a clean has.
   currentClean: mdiPlayCircleOutline,
+  // What a clean does: the section Clean, and What of a scheduled one. The triangle of
+  // `start` stands only on what starts the vacuum, and at the step of a start.
+  cleaning: mdiSprayBottle,
   start: mdiPlay,
   pause: mdiPause,
   area: mdiFloorPlan,

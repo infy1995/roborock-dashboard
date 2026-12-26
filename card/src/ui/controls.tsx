@@ -647,7 +647,7 @@ export function ControlsSection({
   const settings = (line || (tabs && phone)) && (
     <Section
       class="controls-settings part-settings"
-      icon="start"
+      icon="cleaning"
       title={t('controls.title')}
       action={phone ? action : undefined}
       sectionRef={settingsSection}
@@ -665,7 +665,7 @@ export function ControlsSection({
   }
   // On a phone the section of the Settings line carries the title, where there is one:
   // the hidden one of the buttons would be read as a second section of the same name.
-  const head = phone && settings ? {} : ({ icon: 'start', title: t('controls.title') } as const);
+  const head = phone && settings ? {} : ({ icon: 'cleaning', title: t('controls.title') } as const);
   if (controls.note === 'patrol' || controls.note === 'by_hand') {
     return (
       <>
@@ -686,7 +686,7 @@ export function ControlsSection({
   );
   if (!main && !dock) {
     return note ? (
-      <Section class="controls part-controls" icon="start" title={t('controls.title')} sectionRef={section}>
+      <Section class="controls part-controls" icon="cleaning" title={t('controls.title')} sectionRef={section}>
         {note}
       </Section>
     ) : null;

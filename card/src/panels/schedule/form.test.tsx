@@ -456,7 +456,7 @@ describe('the form of a clean of the list', () => {
     const { root, again, answer, memory } = await show({ open: ROOMS.id });
     await press(day(root, 'Tuesday'));
     await press(named(root, 'Delete'));
-    await press(root.querySelector('.part-question .part-reset'));
+    await press(root.querySelector('.part-question .danger'));
     // The list says it before the answer.
     await again({ entries: [WHOLE] });
     expect(field(root)!.value).toBe('10:15');

@@ -77,7 +77,11 @@ beforeEach(() => {
     'ResizeObserver',
     class {
       constructor(report: () => void) {
-        resized = report;
+        const before = resized;
+        resized = () => {
+          before();
+          report();
+        };
       }
       observe() {}
       disconnect() {}

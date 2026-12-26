@@ -48,8 +48,18 @@ changes bump the minor version.
   the brushes the card also says not to reset the counter after cleaning only, as it shows how worn the
   part is. With `controls: false` a part opens too, without the reset.
 
+### Changed
+
+- **Easier to read and to hit.** The names of the rooms keep clear of the buttons on the map where the room is
+  large enough, and a long name of two words takes two lines. The size of a drawn zone, the bars of the statistics and settings that you may only
+  look at stand out better.
+- **The main buttons stay in view.** Save and Cancel of a schedule do on a tablet, and Clean does while the
+  settings of the rooms are open in the panel view.
+- On a small phone the names of settings no longer break inside a word, and all five tabs fit, also in Polish.
+
 ### Fixed
 
+- A quick double tap on "Delete" or "Remove from favorites" can no longer delete a photo without your answer.
 - Saving the settings of the rooms or the order of the rooms usually takes about a second
   instead of more than ten. The vacuum usually does not answer these two over the local
   connection, so they now go over the cloud at once.

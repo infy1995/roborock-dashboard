@@ -220,7 +220,7 @@ does today.
 - How a clean ended has one look wherever its headline stands (the last clean
   of "Now", a clean in History): its icon and its word, 13px, beside the
   headline (`ResultMark` and `CleanHeadline` of `ui/blocks.tsx`), never a pill.
-  History's heading is 24px; its facts are one section without a title, the
+  History's heading is 24px, on a phone 16px as that of an opened schedule; its facts are one section without a title, the
   tiles (Area, Time "15 min, until 09:00", Mop washes, Dust emptying, a dash
   where not reported) and then the rows (Started from, Type, Finish reason,
   Passes, Error), the tiles in one row and the rows in two columns under the map
@@ -281,10 +281,14 @@ does today.
   (`tabs-phone`). From the medium form they are 44px high, with
   14px of padding, 4px between them and 6px between the icon and the label. The
   current tab's icon and label are in the primary ink with a 2px line under it.
-- The type has five sizes: 24px for the running room and its share, 16px (the
-  name, a headline), 14px (the body, a
+- The type has five sizes: 24px for the running room and its share and the title of an opened clean on a wide or
+  medium card, 16px (the name, a headline, on a phone that title), 14px (the body, a
   section's title), 13px (the small chrome: the pill, the battery, an action
-  link) and 12px (labels, times, notes, detail lines).
+  link) and 12px (labels, times, notes, detail lines). An action that is text alone has one look: the primary ink,
+  13px.
+- What is chosen among the values of a setting has the tint and the ink of the primary colour, as a chosen day, a
+  pressed chip and an opened row. What waits for a moment is dimmed by one variable, `--rr-waiting`; what this user
+  may only read is not dimmed at all.
 - The photo viewer (`MediaViewer`, `ui/media-viewer.tsx`) is one look for every
   photo, from a pin of a map or from Photos: a header with the kind's glyph in
   white on a disc of the kind's colour (as the pins draw it), the name (16px)
@@ -386,7 +390,8 @@ Checking) and does not renumber this rule as 6. -->
    before its label, on a phone above it; the icon is decoration and the label names the tab. The
    battery keeps its drawn icon, which fills to the level. "A room or a clean
    started" (a play triangle) and "this clean, now running" (a play triangle in a
-   circle) are two meanings; a step of the timeline without an icon of its own
+   circle) are two meanings; the triangle stands else only on what starts the vacuum. What a clean does (the section
+   Clean, What of a schedule) is a spray bottle (`cleaning`). A step of the timeline without an icon of its own
    has a small neutral dot, and the zoom buttons of a map are a plus and a minus.
    The outline star (`star`) is the action "Add to favorites"; the filled star
    (`favorite`) marks a starred photo, the pill "Remove from favorites" and the
@@ -409,8 +414,9 @@ Checking) and does not renumber this rule as 6. -->
     warnings and notices `WarningList` (`ui/warnings.tsx`, with `TabNotices` for the notices above
     the zones of a tab), the way back of what opens in place of a list on a phone `Back` (`ui/back.tsx`), the row of a
     thing that opens and has a switch of its own `EntryRow` (`ui/setting-list.tsx`), the question before
-    what cannot be undone `Question` (`ui/question.tsx`: a part's counter, Delete of a schedule), Save and Cancel in the place of Clean
-    `SaveRow` (`ui/save-row.tsx`: the order, the suggestion for the rooms), what a button of Room settings opens over them
+    what cannot be undone `Question` (`ui/question.tsx`: a part's counter, Delete of a schedule, and in the photo viewer Delete and the
+    star that alone keeps a photo; `danger` for what is deleted), Save and Cancel of a draft
+    `SaveRow` (`ui/save-row.tsx`: the order, the suggestion for the rooms, the form of a schedule; Cancel has no icon, as the × closes or removes), what a button of Room settings opens over them
     `RoomPage` (`ui/room-page.tsx`: the suggestion and the deletion, in the place of the Clean section or in the sheet of a phone), the choice of one of a
     few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History shows, weeks or months, the goals of a suggestion with a `note` under each; its arrow keys are `onRadioKey`), a value as a level that a list compares `Level` (`ui/level.tsx`: an icon and a few bars, with the value in words as its name), one figure over time as bars of which one is chosen `Bars` (`ui/bars.tsx`: the statistics), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
@@ -568,7 +574,8 @@ What the card does today, in every panel:
 
 ## Interaction
 
-- **Tap targets:** buttons are at least 40px high. Exceptions today: the zoom
+- **Tap targets:** buttons are at least 40px high; what draws smaller (the 36px of a choice in its track) reaches over the
+  padding round it, and the days of a schedule, 4px apart, touch each other. Exceptions today: the zoom
   buttons and pins of the map (at least 32px). A zone's corner handle and its ×
   are targets of 40px at any zoom, though each draws smaller (a dot of 14px, a
   disc of 26px).
@@ -755,7 +762,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   question, whose `role="group"` holds neither. Cancel, Esc and a second
   tap close the tile, the focus back on the row. As a tile that closes moves the rows under the
   finger, `Question` takes no tap on its first pill in the 500 ms after it appeared or came to ask about
-  something else (`about`), here and in Schedule; the pill looks as always, and a key counts at once. "Reset the counter" sends
+  something else (`about`), here, in Schedule and in the photo viewer; the pill looks as always, and a key counts at once. "Reset the counter" sends
   `reset_part` once: the ring stands in its pill, the question stays and Cancel
   waits until the answer, which closes it. After an `ok` the row waits, with the
   ring in the place of its chevron, until the part's share changes or 10 s after the
@@ -1025,7 +1032,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   wide card and under it on others, and no section repeats it; the jobs of the dock stay open. Under "On
   carpets" a line says that another choice hides the rows of vacuuming carpets, while
   they are there and the row can be changed. With `controls: false` there are no switches (On and Off as
-  text), no dimmed rows and none of these lines. While the vacuum updates or is offline
+  text), no dimmed rows and none of these lines. Who may only read a group reads it in the same plain rows, in full contrast and
+  without chevrons, under that one line; a row that was not read can still be asked for. While the vacuum updates or is offline
   the rows keep their values, dimmed, neither open nor ask, and an open one closes;
   the header says why.
 - **Next clean** (the `now-docked-*` boards, its states on `schedule-states-wide`; `NextClean` of
@@ -1083,7 +1091,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   the vacuum has now ("On the vacuum now: …"), where it differs from what was set; it comes with the notice, so nothing moves later. Cancel drops the changes: a new clean gives back what was open before it and the focus
   to Add; on a phone the list comes back. On the map the rooms of the draft have checks, no
   numbers, and never touch what Clean cleans; the hint to tap them is not there while no tap is taken. On a phone Save and Cancel stick to the bottom of the
-  window as the last thing of the tab, so that nothing stays under them.
+  window as the last thing of the tab, so that nothing stays under them; under the map of a medium card they stay, with Delete, at the bottom of the view,
+  but not while Delete asks its question.
 - **How often a clean of the schedule runs** (When of the form; `RadioTabs`). "Chosen days" and "Once" are a change like
   any other, and going there and back loses no day. Once has no date to choose: the line of the nearest date says it, the
   first that is at least 2 minutes away, worked out by the vacuum's clock at every drawing, never by the browser's. The form draws itself anew as each minute begins, so the
@@ -1206,7 +1215,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   the names hidden. The words have 4.5:1 on every colour, over any place of the picture. They take a second
   line where one would cut them and no name loses by it, never a third, and end in an ellipsis where that is
   not enough; no word is broken. The boxes of two rooms never meet, as each takes the taps of its room
-  (`agedBoxes`). While it is on no room is dimmed, as the colours say something: a chosen room has its check, the
+  (`nameBoxes`). While it is on no room is dimmed, as the colours say something: a chosen room has its check, the
   room of a clean its ring. While the figures load, could not be asked for (the shared
   `ErrorNotice`, with its reason) or cannot be read, a line under the map says so and the map stays as it was,
   never "no data". The words are of days only: never clean, dirty, fresh or overdue.
@@ -1238,7 +1247,10 @@ are the rules of the controls, which the pull requests that add them keep; where
   would cover moves one or two of its own heights down or up where that clears
   every pin and stays in its own room and off another name (`clearOfPins`), else it
   stays; it does not avoid the robot marker or the ring, which the boards keep
-  clear (a named difference). A chosen room's check and name are not
+  clear (a named difference). In the same way names and ages keep clear of the zoom pill and the button of the
+  layers while the map is whole (`taken` of the overlay's place); zoomed, the map can be moved. A name of two or more
+  words that would be cut, or is wider than its room, takes two lines, as long as no other name loses by it; the map is
+  never made smaller for a name. Texts are measured in the card's font. A chosen room's check and name are not
   slid sideways into the room where they would cross a wall (a difference from
   the board). In Rooms each room's name is a
   control (Tab, Enter or Space, its name as its label, the ring of a
@@ -1355,7 +1367,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   that starts, Zones left, the full screen closed) gives it to Zones of What to
   clean, else the Clean section, else the map (`useChoiceFocusFallback` of
   `ui/focus.ts`, as a room's name gives it to Rooms). On a phone the zones stand read-only on the tab's map,
-  with Edit zones in its corner, which opens the map over the whole window in the
+  with Edit zones in its corner (Add zone while there is none), which opens the map over the whole window in the
   card's one modal (Close, "Zones (n)", Done; the hint "Drag a finger to draw a
   zone", Add zone, and the note "Up to 5 zones. Two fingers move and zoom the
   map."): Done keeps what was drawn there, Close drops it, and another map, a
@@ -1471,7 +1483,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   so a new panel is checked by them without editing them.
   `card/e2e/settings.spec.ts` holds the columns of Settings at each form, its groups and
   a switch, `card/e2e/schedule.spec.ts` the columns of Schedule, its way back,
-  Save at the bottom of a phone, rooms by touch, the form by keyboard and the two targets of a row on a phone, and the focus of the question of Delete.
+  Save at the bottom of a phone and of a medium card, rooms by touch, the form by keyboard and the two targets of a row on a phone, and the focus of the question of Delete.
 - `scripts/wsl_mockup_guard.sh` (rule 10) puts each board beside the demo; it
   does not fail on a difference, so whoever runs it looks at the pictures. Which demo
   state, panel and width belong to each board is in the table of the boards'

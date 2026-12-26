@@ -20,8 +20,9 @@ import {
   RoomTint,
   AGE_COLOURS,
   AGE_COVER,
+  AGED_TEXT,
   AGED_TEXT_NARROW,
-  agedBoxes,
+  nameBoxes,
   NO_AGE_COLOURS,
   tapRoom,
   TaskRoomLayer,
@@ -44,6 +45,7 @@ const place = (more: Partial<OverlayPlace> = {}): OverlayPlace => ({
   whole: { width: 400, height: 300 },
   scale: 1,
   seen: () => true,
+  taken: [],
   frame: document.body,
   ...more,
 });
@@ -586,11 +588,16 @@ describe('the rooms on the map', () => {
   it('names a room in full in its label and cuts the name before the next one on its line', async () => {
     await inRooms();
     expect(room(2).getAttribute('aria-label')).toBe('Living room');
-    // Rooms 1 and 2 share a line, 150 px apart (the gap less 4 px of air); 3 is alone: a share of the map.
-    expect([1, 2, 3].map((id) => room(id).style.getPropertyValue('--name-width'))).toEqual(['146px', '146px', '160px']);
+    const widths = () => [1, 2, 3].map((id) => room(id).style.getPropertyValue('--name-width'));
+    // Rooms 1 and 2 share a line, 150 px apart, enough for both; the most is a share of the map.
+    // The names of 2 and 3 are wider than their rooms: they take two lines and no more than those need.
+    expect(widths()).toEqual(['160px', '60px', '44px']);
+    // 37.5 px apart, less 4 px of air; 3 is alone.
+    await show({ rooms: ready(), at: place({ shown: { width: 100, height: 300 } }) });
+    expect(widths()).toEqual(['33px', '33px', '40px']);
     // Zoomed, the names keep their size and get the room between them.
-    await show({ rooms: ready(), at: place({ scale: 2 }) });
-    expect(room(1).style.getPropertyValue('--name-width')).toBe('296px');
+    await show({ rooms: ready(), at: place({ shown: { width: 100, height: 300 }, scale: 2 }) });
+    expect(widths()[0]).toBe('80px');
     expect(room(1).style.getPropertyValue('--x')).toBe('0.3125');
     await show({ rooms: ready(), at: place({ shown: null }) });
     expect(room(1).style.getPropertyValue('--name-width')).toBe('');
@@ -738,7 +745,8 @@ describe('when the rooms were cleaned, on the map', () => {
   });
 
   it('stands in words under the names, said with them, and a chosen room keeps its check while none is dimmed', async () => {
-    const root = await layer({ numbers: new Map([[1, 2]]) }, [1]);
+    // Of 380 px a name may have 152: not enough for the longest words on one line.
+    const root = await layer({ numbers: new Map([[1, 2]]), place: place({ shown: { width: 380, height: 300 } }) }, [1]);
     expect(texts(root, '.map-room-words')).toEqual(['3 days', 'not once since 30 Nov', 'no data']);
     expect(['1', '2', '3'].map((id) => label(root, Number(id)).getAttribute('aria-label'))).toEqual([
       'Bedroom, number 2 in the order, 3 days',
@@ -749,8 +757,8 @@ describe('when the rooms were cleaned, on the map', () => {
     expect(root.querySelector('.dim, canvas')).toBeNull();
     // Dark words on the light colours only.
     expect([1, 2, 3].map((id) => label(root, id).matches('.on-light'))).toEqual([false, true, false]);
-    // As high as its lines: a long line of words takes two.
-    expect([1, 2, 3].map((id) => label(root, id).style.getPropertyValue('--name-height'))).toEqual(['40px', '56px', '40px']);
+    // As high as its lines: a name and words wider than the room take two each.
+    expect([1, 2, 3].map((id) => label(root, id).style.getPropertyValue('--name-height'))).toEqual(['40px', '68px', '68px']);
     // A chosen room's check and name are one line, cut together.
     expect(label(root, 1).querySelector('.map-room-head')!.children).toHaveLength(2);
     expect(label(root, 2).querySelector('.map-room-words')!.matches('.long')).toBe(true);
@@ -778,24 +786,50 @@ describe('when the rooms were cleaned, on the map', () => {
     const at = (id: number, x: number, y: number, words: string, name: string | null = 'Bedroom') => ({ id, x, y, name, words });
     const long = 'not once since 30 Nov';
     // 21 letters of 7 px and 12 px of padding: more than 40 % of 300 px, less than that of 400 px.
-    expect(agedBoxes([at(1, 0.5, 0.5, long)], 300, 300).get(1)).toEqual({ lines: 2, tall: 56, width: 120 });
-    expect(agedBoxes([at(1, 0.5, 0.5, long)], 400, 300).get(1)).toEqual({ lines: 1, tall: 40, width: 160 });
+    expect(nameBoxes([at(1, 0.5, 0.5, long)], 300, 300).get(1)).toMatchObject({ lines: 2, tall: 56, width: 106 });
+    expect(nameBoxes([at(1, 0.5, 0.5, long)], 400, 300).get(1)).toMatchObject({ lines: 1, tall: 40, width: 160 });
     // Smaller letters without padding on a phone.
-    expect(agedBoxes([at(1, 0.5, 0.5, long)], 350, 300).get(1)!.lines).toBe(2);
-    expect(agedBoxes([at(1, 0.5, 0.5, long)], 350, 300, AGED_TEXT_NARROW).get(1)!.lines).toBe(1);
+    expect(nameBoxes([at(1, 0.5, 0.5, long)], 350, 300).get(1)!.lines).toBe(2);
+    expect(nameBoxes([at(1, 0.5, 0.5, long)], 350, 300, AGED_TEXT_NARROW).get(1)!.lines).toBe(1);
     // A single word has nowhere to break, and the names may be hidden.
-    expect(agedBoxes([at(1, 0.5, 0.5, 'yesterday')], 100, 300).get(1)!.lines).toBe(1);
-    expect(agedBoxes([at(1, 0.5, 0.5, 'no data', null)], 100, 300).get(1)).toEqual({ lines: 2, tall: 36, width: 40 });
+    expect(nameBoxes([at(1, 0.5, 0.5, 'yesterday')], 100, 300).get(1)!.lines).toBe(1);
+    expect(nameBoxes([at(1, 0.5, 0.5, 'no data', null)], 100, 300).get(1)).toMatchObject({ lines: 2, tall: 36, width: 40 });
   });
 
   it('gives no second line that would take from a name the room it needs', () => {
     const long = 'not once since 30 Nov';
     const both = (dy: number) =>
-      agedBoxes([{ id: 1, x: 0.5, y: 0.5, name: 'Bedroom', words: long }, { id: 2, x: 0.45, y: 0.5 + dy / 300, name: 'Hallway', words: 'today' }], 300, 300);
+      nameBoxes([{ id: 1, x: 0.5, y: 0.5, name: 'Bedroom', words: long }, { id: 2, x: 0.45, y: 0.5 + dy / 300, name: 'Hallway', words: 'today' }], 300, 300);
     // 56 px and 40 px high, they need 48 px between their middles.
-    expect(both(48).get(1)).toMatchObject({ lines: 2, width: 120 });
+    expect(both(48).get(1)).toMatchObject({ lines: 2, width: 106 });
     expect(both(47).get(1)).toMatchObject({ lines: 1, width: 120 });
     expect(both(47).get(2)!.width).toBe(120);
+  });
+
+  it('gives a name of two words a second line between them where one would cut it', () => {
+    const two = (gap: number, name = 'Living room', text = AGED_TEXT) =>
+      nameBoxes([{ id: 1, x: 0.5, y: 0.5, name }, { id: 2, x: 0.5 + gap / 1000, y: 0.5, name: 'Dining room' }], 1000, 300, text);
+    // 11 letters of 7 px and 12 px of padding: 89 px each. They have a line both from 94 px on.
+    expect(two(94).get(1)).toMatchObject({ nameLines: 1, tall: 28, needs: 89 });
+    // One fold is enough: the other gets what it leaves (6 letters, 54 px, and a tenth).
+    expect(two(92).get(1)).toEqual({ nameLines: 2, lines: 1, tall: 36, width: 60, needs: 54 });
+    expect(two(92).get(2)).toMatchObject({ nameLines: 1, needs: 89 });
+    // Both, and where even its longer word would be cut it stays on one line.
+    expect([1, 2].map((id) => two(60).get(id)!.nameLines)).toEqual([2, 2]);
+    expect(two(50).get(1)!.nameLines).toBe(1);
+    // Also where it is wider than its room, as long as nothing else is cut by it.
+    const inRoom = (room: number) => nameBoxes([{ id: 1, x: 0.5, y: 0.5, name: 'Living room' }], 1000, 300, AGED_TEXT, 28, () => room).get(1)!.nameLines;
+    expect([inRoom(89), inRoom(88)]).toEqual([1, 2]);
+    // A single word has nowhere to break.
+    expect(two(60, 'Schlafzimmer').get(1)!.nameLines).toBe(1);
+  });
+
+  it('gives a name the rest of the gap that a short neighbour does not need', () => {
+    const labels = [{ id: 1, x: 0.5, y: 0.5 }, { id: 2, x: 0.56, y: 0.5 }];
+    const widths = (short: number) => nameWidths(labels, 1000, 300, undefined, (id) => (id === 1 ? 90 : short));
+    // 60 px apart, 56 px without the air: half each, and twice what the other leaves of it.
+    expect([...widths(90).values()]).toEqual([56, 56]);
+    expect([...widths(30).values()]).toEqual([82, 56]);
   });
 
   it('keeps clear of a pin with the real height and width of the words', async () => {
@@ -869,7 +903,8 @@ describe('the names of the rooms outside Rooms', () => {
     // Their places and widths are the buttons' (the same layer).
     expect(target.querySelector('button.map-room')).toBeNull();
     expect(names()[0].style.getPropertyValue('--x')).toBe('0.3125');
-    expect(names()[0].style.getPropertyValue('--name-width')).toBe('146px');
+    // More than the 146 px of the gap to the next name, which needs less.
+    expect(names()[0].style.getPropertyValue('--name-width')).toBe('160px');
     // A tap on one does nothing: it is not a button, and the stylesheet gives it no pointer.
     await click(names()[0]);
     expect(choice.chosen).toEqual([]);
@@ -950,6 +985,32 @@ describe('clearOfPins', () => {
     expect(move(pins)).toEqual({ 1: 28 });
     expect(Object.fromEntries(clearOfPins(one, pins, new Map([[1, 20]]), clearing))).toEqual({});
     expect(move(pins, [{ ...one[0], name: 'Hi' }])).toEqual({});
+  });
+});
+
+describe('clearOfPins, of the buttons of the map and of a neighbour', () => {
+  const clearing = { width: 400, height: 300, pin: 32, nameHeight: 28 };
+  const name = (id: number, x: number, more = {}) => ({ id, x, y: 0.5, name: 'Bedroom', ...more });
+
+  it('moves a name that a button covers, by the edge of its box', () => {
+    // One wider than its room (180 to 220 px) keeps only its middle in it.
+    const at = { ...clearing, taken: [{ x0: 215 / 400, x1: 1, y0: 160 / 300, y1: 1 }], cells: { width: 400, height: 300 } };
+    const room = (bottom: number) => (_id: number, x: number, y: number) => Math.abs(x * 400 - 200) < 20 && y * 300 > bottom;
+    expect(clearOfPins([name(1, 0.5)], [], null, { ...at, inRoom: room(80) }).size).toBe(1);
+    expect(clearOfPins([name(1, 0.5)], [], null, { ...at, inRoom: room(149) }).size).toBe(0);
+    // The name is 61 px wide and 28 px high, centred at (200, 150).
+    const under = (x0: number) => clearOfPins([name(1, 0.5)], [], null, { ...clearing, taken: [{ x0: x0 / 400, x1: 1, y0: 160 / 300, y1: 1 }] });
+    expect(under(230)).toEqual(new Map([[1, -28]]));
+    expect(under(231)).toEqual(new Map());
+  });
+
+  it('moves one of two names that cut each other to where it is whole, and leaves the other', () => {
+    const widths = new Map([[1, 40], [2, 40]]);
+    const both = [name(1, 0.5, { cut: true }), name(2, 0.61, { cut: true })];
+    expect(clearOfPins(both, [], widths, clearing)).toEqual(new Map([[1, 28]]));
+    // Not where that would leave its room.
+    const inRoom = (_id: number, _x: number, y: number) => y * 300 >= 135 && y * 300 <= 165;
+    expect(clearOfPins(both, [], widths, { ...clearing, inRoom, cells: { width: 400, height: 300 } })).toEqual(new Map());
   });
 });
 

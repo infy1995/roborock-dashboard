@@ -17,6 +17,7 @@ const place = (more: Partial<OverlayPlace> = {}): OverlayPlace => ({
   whole: { width: 400, height: 300 },
   scale: 1,
   seen: () => true,
+  taken: [],
   frame: document.createElement('div'),
   ...more,
 });

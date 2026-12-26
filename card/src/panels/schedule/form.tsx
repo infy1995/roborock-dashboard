@@ -18,7 +18,7 @@ import type { ScheduleEntry } from '../../data/types';
 import { DAYS_FROM_MONDAY, dayName, daysText, dayText, goneText, modeText, nearestText, refusedText, repeatText } from '../../format/schedules';
 import type { Translate } from '../../i18n';
 import { FactList } from '../../ui/blocks';
-import { ActionButton } from '../../ui/controls';
+import { SaveRow } from '../../ui/save-row';
 import { Icon } from '../../ui/icon';
 import { RadioTabs } from '../../ui/radio-tabs';
 import { RoomTabs, type RoomChoice } from '../../ui/room-choice';
@@ -125,23 +125,15 @@ export function ScheduleForm({
   };
   const save = (
     <div key="save" class="schedule-save">
-      <div class="control-row schedule-save-row">
-        <ActionButton
-          class="control control-main"
-          icon="chosen"
-          label={t(off ? 'schedule.save_on' : 'schedule.save')}
-          disabled={problem !== null || waits}
-          pending={saving}
-          onPress={onSave}
-        />
-        <ActionButton
-          class="control control-secondary"
-          label={t('schedule.cancel')}
-          disabled={saving}
-          pending={false}
-          onPress={() => !saving && onCancel()}
-        />
-      </div>
+      <SaveRow
+        class="schedule-row"
+        label={off ? 'schedule.save_on' : 'schedule.save'}
+        waits={problem !== null || waits}
+        saving={saving}
+        onSave={onSave}
+        onCancel={onCancel}
+        t={t}
+      />
       <p class="control-note" aria-live="polite">
         {line}
       </p>
@@ -217,7 +209,7 @@ export function ScheduleForm({
         </div>
         <p class="control-note schedule-nearest">{nearest !== null && nearestText(nearest, showsPassed, t, language)}</p>
       </Section>
-      <Section class="schedule-what" title={t('schedule.what')} icon="start">
+      <Section class="schedule-what" title={t('schedule.what')} icon="cleaning">
         {draft.only === 'time' ? (
           <>
             <FactList
