@@ -765,7 +765,7 @@ describe('shell and the photos', () => {
     const { root, fake } = await show(PANELS);
     await settle(() => fake.latest('live').send({ ...liveSchedules, schedules: { ...liveSchedules.schedules, next } }));
     const link = root.querySelector<HTMLElement>('.next-clean .section-action')!;
-    link.focus();
+    // Without a focus, as after a tap in Safari on an iPhone.
     await settle(() => link.click());
     expect(root.querySelector(place)).not.toBeNull();
     expect(document.activeElement).toBe(root.querySelector(place));
@@ -3443,11 +3443,12 @@ describe('shell and the settings of the vacuum', () => {
     );
   });
 
-  it('the row Maintenance of Now opens its group with the focus, and asks the vacuum for nothing', async () => {
+  // Safari on an iPhone gives a tapped button no focus.
+  it.each([['with the keyboard', true], ['by a tap that gave it no focus', false]])('the row Maintenance of Now opens its group with the focus, %s, and asks the vacuum for nothing', async (_how, focused) => {
     const { root, fake, calls } = await show(PANELS);
     await settle(() => fake.latest('live').send(DOCK));
     const row = root.querySelector<HTMLElement>('.maintenance')!;
-    row.focus();
+    if (focused) row.focus();
     await settle(() => row.click());
     expect(root.querySelector('nav [aria-current]')!.textContent).toBe('Settings');
     const group = root.querySelector('.group-button[aria-current]')!;

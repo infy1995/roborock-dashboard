@@ -225,6 +225,14 @@ describe('the question before a part counter starts again', () => {
     expect(questions()).toEqual(['Część wyczyszczona? Licznik zacznie od nowa i nie da się tego cofnąć.']);
   });
 
+  it('shows on the row that its reset is sent after the group was left, as its question is closed then', async () => {
+    root = await mount(view(stationControls([], { busy: true, pendingPart: 'filter', partSending: true })));
+    expect(questions()).toEqual([]);
+    expect(row('Filter').getAttribute('aria-busy')).toBe('true');
+    expect(row('Filter').querySelector(':scope > .control-spinner')).not.toBeNull();
+    expect(row('Sensors').getAttribute('aria-busy')).toBeNull();
+  });
+
   it('stays while the reset is sent, then closes and the row waits for its value', async () => {
     root = await mount(view(stationControls()));
     await tap(row('Filter'));
@@ -233,6 +241,7 @@ describe('the question before a part counter starts again', () => {
     await again(sending);
     expect(pills()[0].getAttribute('aria-busy')).toBe('true');
     expect(pills()[0].querySelector('.control-spinner')).not.toBeNull();
+    expect(row('Filter').getAttribute('aria-busy')).toBeNull();
     expect(pills()[0].getAttribute('aria-disabled')).toBeNull();
     expect(pills()[1].getAttribute('aria-disabled')).toBe('true');
     // Neither Cancel, Esc, the row nor another row takes it away.

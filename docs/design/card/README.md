@@ -115,6 +115,7 @@ Parts stand in Settings and not on Now, which has one row that leads there. Ever
 - **While a clean is open** the Dock section holds the row alone: after This clean, on a phone and a narrow card after
   the timeline. With `controls: false` there is the row, and a line of the dock such as the drying, without the buttons.
 - **The group** (`settings-maintenance-wide`, `-medium`, `-phone`): the last one of the list, with the same toolbox.
+  They draw four parts and, on a phone, two lines of groups; the demo has a fifth part, the tray, and three lines.
   The section Parts (`settings-parts-states-wide`), then Cleaning the dock with the two jobs, the tray and the tank, which leave the
   group Dock; side by side from the medium form.
 - **Its states** (`settings-maintenance-states-wide`): with `controls: false` the parts alone; on a vacuum without
@@ -339,7 +340,7 @@ All of it is built.
 - No board draws a vacuum that saves no map (`settings-no-map`: the rows of the carpets
   wait as during a clean, with another sentence), one with two levels of fewer collisions
   (`settings-two-levels`: Thorough and Careful), Carpets on the medium card (Carpets
-  beside Vacuuming carpets), a vacuum with one group (no list of groups) and a group that only
+  beside Vacuuming carpets), and a group that only
   administrators may change on a card of its own (`settings-admins`; its rows are on the boards of states of Vacuum and Camera: plain rows with their values, one line above the columns).
 - The heads: a rug (Carpets), a vacuum cleaner (Vacuuming carpets), a steering wheel
   (Driving and mops), sparkles (Thorough cleaning) and an arrow over a dot (Avoiding obstacles).

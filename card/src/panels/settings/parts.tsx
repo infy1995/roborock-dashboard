@@ -126,7 +126,8 @@ export function Parts({
               language={language}
               tray={tray}
               expanded={expanded}
-              waiting={waiting && !sending}
+              // Its ring stands in the question while that is open.
+              waiting={waiting && !(sending && expanded)}
               // The question of a reset on its way stays until the answer.
               disabled={sending || waiting}
               buttonRef={(element) => {
