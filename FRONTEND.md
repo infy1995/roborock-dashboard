@@ -163,8 +163,8 @@ does today.
   map, and the notices of the settings stay above the columns. "Schedule": List and Details, each on
   its own; the map stays, and on the side column keeps its floor as in History.
 - The whole map is drawn at 0.8 of the size its view fits it in, in the middle,
-  with a margin (a tenth of that box) on every side; zooming in goes on from
-  there, and the largest magnification on screen is 5 times that box (6.25
+  with a margin (a tenth of that box) on every side; zooming goes on from
+  there, out to half of it and in, and the largest magnification on screen is 5 times that box (6.25
   times the map as drawn). A remembered zoom is a fraction of the whole map as
   drawn. Pins keep their size, a twentieth of that box, from 32 to 56px, and
   pins that lie close join into groups. Where a pin lies at the edge of the map
@@ -189,10 +189,23 @@ does today.
   anywhere in the card (but where something nearer or an open dialog takes the key) and by a press on the map,
   which then does nothing else, whether it is a tap, a drag or a double click. A layer that the browser remembers is one more field of
   `USUAL` in `data/map-view.ts`. Only Now has it, not on patrol, nor the full screens where zones or an area are drawn.
-- Nothing can be moved while the map is larger than the view in neither
-  direction (it needs a scale above the smaller room), so before then there is
-  no drag, no grab cursor, no tab stop for the arrow keys, and one finger
-  scrolls the page.
+- The map moves freely in every direction at any size, also whole or smaller and past
+  its edges, until half of it, or of the view where that is smaller, is left on each
+  axis, so at least a quarter of the smaller of the two stays in sight (`clamp` of
+  `ui/zoom.ts`). Downwards the view counts only to the top of the zoom buttons: the middle of a map
+  that is smaller than the view never goes below it, so the upper half is not under them; a larger map keeps their height in view above the middle in
+  the same way. A map that is
+  not enlarged keeps its corners of 8px. A mouse drags it at any size, the whole map only once the press
+  strays, and nothing while zones are edited. One finger scrolls the page while the map is whole in the middle, and moves the
+  map once it was zoomed or moved, as do the arrow keys (the tab stop is there only then);
+  two fingers always zoom and move it. "Show the whole map" is on whenever the map is not
+  exactly whole in the middle, plus and minus are off only at the limits, and a press of them that
+  reaches or passes the whole map stops there, in the middle. Fingers that made the map
+  another size and bring it back to within 5% of the whole one leave it whole in the
+  middle; fingers or a mouse that only moved the whole map leave it where it is, but in the middle when
+  it lies less than 24px from there. A press of the mouse on a name or a pin of the whole map moves it only
+  from 24px on, so a shaky click still counts. The wheel stops at the whole map
+  on the way out, and goes further once it rested for a quarter of a second.
 
 ## Look
 
@@ -1257,7 +1270,10 @@ are the rules of the controls, which the pull requests that add them keep; where
   every pin and stays in its own room and off another name (`clearOfPins`), else it
   stays; it does not avoid the robot marker or the ring, which the boards keep
   clear (a named difference). In the same way names and ages keep clear of the zoom pill and the button of the
-  layers while the map is whole (`taken` of the overlay's place); zoomed, the map can be moved. A name of two or more
+  layers while the map is whole in the middle (`taken` of the overlay's place); zoomed or moved, it can be moved
+  from under them. On a map drawn smaller than whole no name is cut: one that is not whole in its room is hidden, and
+  with When cleaned the days stay where only they fit, else the name (`wholeNames`). A chosen room keeps its check or its number, its
+  button its label, and a name that is only read its text for a screen reader. A name of two or more
   words that would be cut, or is wider than its room, takes two lines, as long as no other name loses by it; the map is
   never made smaller for a name. Texts are measured in the card's font. A chosen room's check and name are not
   slid sideways into the room where they would cross a wall (a difference from

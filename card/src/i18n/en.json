@@ -93,7 +93,7 @@
   "map.zoom_in": "Zoom in",
   "map.zoom_out": "Zoom out",
   "map.zoom_reset": "Show the whole map",
-  "map.zoomed": "Map, zoomed",
+  "map.zoomed": "Map, view changed",
   "map.obstacle": "{name}, accuracy {accuracy}%",
   "map.obstacles": "{count} obstacles",
   "map.layers": "Map layers",

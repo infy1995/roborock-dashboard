@@ -1,9 +1,11 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { createTranslator } from '../i18n';
+import { STYLES } from '../styles/styles';
 import { mount } from '../testing/fake-hass';
 import { MapPicture, type Picture, type ShapeMemory } from './map-picture';
 import { MAX_SCALE, WHOLE, type Zoom } from './zoom';
+import { WHEEL_REST } from './zoom-gestures';
 import type { ZoomMemory } from './zoom-store';
 
 const t = createTranslator('en');
@@ -143,14 +145,36 @@ describe('map zoom with the wheel', () => {
     }
   });
 
-  it('zooms out as far as the whole map', async () => {
-    const root = await shown({ at: TWICE });
-    await wheel(image(root), { ctrlKey: true, deltaY: 100 });
-    expect(zoom().scale).toBeCloseTo(2 * Math.exp(-0.25));
-    // From just above it, a full turn ends exactly there, wherever it was.
-    memory.places.set('image.map', { scale: 1.1, x: 0.46, y: 0.53 });
-    await wheel(image(root), { ctrlKey: true, deltaY: 100 });
+  it('stops at the whole map in the middle on the way out, until the wheel rested', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    const root = await shown({ at: { scale: 1.1, x: 0.3, y: 0.5 } });
+    const out = () => wheel(image(root), { ctrlKey: true, deltaY: 100, clientX: 100, clientY: 50 });
+    await out();
     expect(zoom()).toEqual(WHOLE);
+    // The same turn goes on, for longer than the rest, and is still not the page's.
+    for (const at of [1200, 1400]) {
+      clock.mockReturnValue(at);
+      expect(await out()).toBe(true);
+      expect(zoom()).toEqual(WHOLE);
+    }
+    clock.mockReturnValue(1400 + WHEEL_REST);
+    await out();
+    expect(zoom().scale).toBeCloseTo(Math.exp(-0.25));
+    // It stops there only on the way out, and a turn back in does not wait.
+    await wheel(image(root), { ctrlKey: true, deltaY: -100, clientX: 100, clientY: 50 });
+    await wheel(image(root), { ctrlKey: true, deltaY: -100, clientX: 100, clientY: 50 });
+    expect(zoom().scale).toBeCloseTo(Math.exp(0.25));
+    await out();
+    await wheel(image(root), { ctrlKey: true, deltaY: -100, clientX: 100, clientY: 50 });
+    expect(zoom().scale).toBeCloseTo(Math.exp(0.25));
+  });
+
+  it('zooms out past the whole map, as far as half of it', async () => {
+    const root = await shown();
+    for (let count = 0; count < 4; count += 1) {
+      await wheel(image(root), { ctrlKey: true, deltaY: 100, clientX: 100, clientY: 50 });
+    }
+    expect(zoom()).toEqual({ scale: 0.5, x: 0.5, y: 0.5 });
   });
 
   it('leaves a wheel without Ctrl to the page', async () => {
@@ -170,10 +194,11 @@ describe('map zoom with the wheel', () => {
   });
 
   it('takes Ctrl and the wheel also where they change nothing', async () => {
-    const root = await shown();
+    const least = { scale: 0.5, x: 0.5, y: 0.5 };
+    const root = await shown({ at: least });
     // Else the browser would zoom the page.
     expect(await wheel(image(root), { ctrlKey: true, deltaY: 100 })).toBe(true);
-    expect(zoom()).toEqual(WHOLE);
+    expect(zoom()).toEqual(least);
   });
 
   it.each<[string, WheelEventInit]>([
@@ -241,7 +266,7 @@ describe('map zoom by dragging with the mouse', () => {
     expect(zoom()).toEqual(TWICE);
   });
 
-  it('does not start with another button, a finger, a button of the card or on the whole map', async () => {
+  it('does not start with another button, a finger, or on a button of the card', async () => {
     const root = await shown({ at: TWICE });
     await pointer(image(root), 'pointerdown', { button: 2, buttons: 2 });
     await pointer(image(root), 'pointerdown', { pointerType: 'touch' });
@@ -251,12 +276,29 @@ describe('map zoom by dragging with the mouse', () => {
     await pointer(view(root), 'pointermove', { x: 100 });
     expect(zoom()).toEqual(TWICE);
     expect(capture).not.toHaveBeenCalled();
-    memory.places.set('image.map', WHOLE);
-    await pointer(image(root), 'pointerdown');
-    expect(capture).not.toHaveBeenCalled();
   });
 
-  it('has the cursor of a map that can be dragged only while it is zoomed', async () => {
+  it('drags the whole map too, once the press strays', async () => {
+    const root = await shown();
+    await pointer(image(root), 'pointerdown', { x: 100, y: 50, pointerId: 7 });
+    // A click that shakes shifts nothing.
+    await pointer(view(root), 'pointermove', { x: 103, y: 52, pointerId: 7 });
+    expect(capture).not.toHaveBeenCalled();
+    expect(zoom()).toEqual(WHOLE);
+    await pointer(view(root), 'pointermove', { x: 150, y: 50, pointerId: 7 });
+    expect(capture.mock.calls).toEqual([[7]]);
+    expect(zoom()).toEqual({ scale: 1, x: 0.25, y: 0.5 });
+    // Back through the middle and on: still the same drag.
+    await pointer(view(root), 'pointermove', { x: 100, y: 50, pointerId: 7 });
+    expect(zoom()).toEqual(WHOLE);
+    await pointer(view(root), 'pointermove', { x: 60, y: 50, pointerId: 7 });
+    expect(zoom().x).toBeCloseTo(0.7);
+    await pointer(view(root), 'pointerup', { pointerId: 7 });
+    const kept = JSON.parse(localStorage.getItem('roborock-dashboard-card:map-zoom:image.map')!) as Zoom;
+    expect(kept).toEqual(zoom());
+  });
+
+  it('is marked as zoomed, for one finger and the keyboard, only while it is not whole', async () => {
     const root = await shown();
     expect(view(root).classList.contains('zoomed')).toBe(false);
     await wheel(image(root), { ctrlKey: true, deltaY: -100 });
@@ -404,6 +446,20 @@ describe('map zoom and the zones being edited', () => {
     // Nor a double click, nor a tap of the map.
     await doubleClick(zone);
     expect(zoom()).toEqual(TWICE);
+  });
+
+  it('moves nothing with the mouse beside the map either, whole or not', async () => {
+    // Nor does the pointer promise it.
+    expect(STYLES).toContain('.map-view:has(.map-zoom):not(:has(.zone-layer.editing)) {\n  cursor: grab;');
+    expect(STYLES).toContain('.map-view:has(.map-zoom):not(:has(.zone-layer.editing)):active {\n  cursor: grabbing;');
+    const { root } = await withZones();
+    for (const at of [WHOLE, TWICE]) {
+      memory.places.set('image.map', at);
+      await pointer(view(root), 'pointerdown', { x: 10, y: 10 });
+      await pointer(view(root), 'pointermove', { x: 110, y: 10 });
+      await pointer(view(root), 'pointerup', { x: 110, y: 10 });
+      expect(zoom()).toEqual(at);
+    }
   });
 
   it('leaves one finger to the zones and two to the map', async () => {
@@ -628,11 +684,89 @@ describe('map zoom by touch', () => {
     expect(zoom()).toEqual(WHOLE);
   });
 
-  it('waits for the last finger before it does', async () => {
+  it('does so with the first finger that is lifted, and then the other moves nothing', async () => {
     const root = await shown();
     await spread(root, 102);
     await touch(image(root), 'touchend', [[1, 49, 50]], { rest: [[2, 151, 50]] });
-    expect(zoom().scale).toBeCloseTo(1.02);
+    expect(zoom()).toEqual(WHOLE);
+    await touch(image(root), 'touchmove', [[2, 100, 50]]);
+    expect(zoom()).toEqual(WHOLE);
+  });
+
+  it('keeps a pinch that makes the map smaller than whole', async () => {
+    const root = await shown();
+    await spread(root, 60);
+    await touch(image(root), 'touchend', both);
+    expect(zoom().scale).toBeCloseTo(0.6);
+    expect(zoom().x).toBeCloseTo(0.5);
+  });
+
+  it('moves the whole map with two fingers, and leaves it whole where they left it', async () => {
+    const root = await shown();
+    await touch(image(root), 'touchstart', [
+      [1, 50, 50],
+      [2, 150, 50],
+    ]);
+    const moved: Finger[] = [
+      [1, 99, 50],
+      [2, 201, 50],
+    ];
+    await touch(image(root), 'touchmove', moved);
+    await touch(image(root), 'touchend', moved);
+    expect(zoom().scale).toBe(1);
+    expect(zoom().x).toBeCloseTo(0.255);
+    // Then one finger moves it, and is not the page's.
+    const start = await touch(image(root), 'touchstart', [[3, 100, 50]]);
+    expect(start.defaultPrevented).toBe(true);
+    await touch(image(root), 'touchmove', [[3, 80, 50]]);
+    expect(zoom().x).toBeCloseTo(0.355);
+  });
+
+  it('goes on with one finger through the exact middle', async () => {
+    const root = await shown({ at: { scale: 1, x: 0.25, y: 0.5 } });
+    await touch(image(root), 'touchstart', [[1, 100, 50]]);
+    await touch(image(root), 'touchmove', [[1, 50, 50]]);
+    expect(zoom()).toEqual(WHOLE);
+    const move = await touch(image(root), 'touchmove', [[1, 20, 50]]);
+    expect(move.defaultPrevented).toBe(true);
+    expect(zoom().x).toBeCloseTo(0.65);
+  });
+
+  it('shows the whole map after a pinch out and back in one go, wherever it ended', async () => {
+    const root = await shown();
+    await spread(root, 200);
+    const back: Finger[] = [
+      [1, 90, 50],
+      [2, 190, 50],
+    ];
+    await touch(image(root), 'touchmove', back);
+    expect(zoom().x).not.toBeCloseTo(0.5);
+    await touch(image(root), 'touchend', back);
+    expect(zoom()).toEqual(WHOLE);
+  });
+
+  it('shows the whole map after a pinch back to about its size, wherever the fingers ended', async () => {
+    const root = await shown({ at: { scale: 2, x: 0.2, y: 0.2 } });
+    await touch(image(root), 'touchstart', [
+      [1, 0, 50],
+      [2, 200, 50],
+    ]);
+    const back: Finger[] = [
+      [1, 80, 50],
+      [2, 180, 50],
+    ];
+    await touch(image(root), 'touchmove', back);
+    expect(zoom().x).not.toBeCloseTo(0.5);
+    await touch(image(root), 'touchend', back);
+    expect(zoom()).toEqual(WHOLE);
+  });
+
+  it('leaves the little zoom of a wheel alone at a tap', async () => {
+    const at = { scale: 1.02, x: 0.5, y: 0.5 };
+    const root = await shown({ at });
+    await touch(image(root), 'touchstart', [[1, 50, 50]]);
+    await touch(image(root), 'touchend', [[1, 50, 50]]);
+    expect(zoom()).toEqual(at);
   });
 
   it('keeps a zoom that can be seen', async () => {
@@ -884,17 +1018,17 @@ describe('map zoom gestures and what is stored', () => {
     fire(view(root), new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: name }));
 
   it.each<[string, Zoom, (root: HTMLElement) => Promise<unknown>]>([
-    ['"Zoom out" on the whole map', WHOLE, (root) => press(root, 'Zoom out')],
-    ['"Show the whole map" on it', WHOLE, (root) => press(root, 'Show the whole map')],
+    ['"Zoom out" at the least', { scale: 0.5, x: 0.5, y: 0.5 }, (root) => press(root, 'Zoom out')],
+    ['"Show the whole map" on the whole map', WHOLE, (root) => press(root, 'Show the whole map')],
     [
-      'Ctrl and the wheel down on it',
-      WHOLE,
+      'Ctrl and the wheel down at the least',
+      { scale: 0.5, x: 0.5, y: 0.5 },
       (root) => wheel(image(root), { ctrlKey: true, deltaY: 100 }),
     ],
     ['a double click on it', WHOLE, (root) => doubleClick(image(root))],
     ['a two-finger tap on it', WHOLE, twoFingerTap],
     ['"Zoom in" at the most', { scale: MAX_SCALE, x: 0.5, y: 0.5 }, (root) => press(root, 'Zoom in')],
-    ['an arrow key at the edge', { scale: 2, x: 0.25, y: 0.5 }, (root) => key(root, 'ArrowLeft')],
+    ['an arrow key where the map goes no further', { scale: 2, x: 0, y: 0.5 }, (root) => key(root, 'ArrowLeft')],
   ])('leaves what another card stored alone with %s', async (_, at, change) => {
     const root = await shown({ at });
     // As stored since by a second card or tab of the same map.
@@ -1134,56 +1268,14 @@ describe('map zoom gestures in a view with room to spare', () => {
     y: zoom().y + ((y - 10) / 80 - 0.5) / zoom().scale,
   });
 
-  // The view holds the map at 0.8, so the room is 3.75 across and 1.25 down: the
-  // map is no larger than the view in height until its scale passes 1.25, and
-  // nothing can move before that, although the scale is above 1.
-  describe('while the map is still smaller than the view', () => {
-    const SMALL: Zoom = { scale: 1.2, x: 0.5, y: 0.5 };
-    const LARGER: Zoom = { scale: 1.3, x: 0.5, y: 0.5 };
-
-    it('is not zoomed, has no tab stop and starts no drag', async () => {
-      const root = await shown({ at: SMALL });
-      expect(view(root).classList.contains('zoomed')).toBe(false);
-      expect(view(root).hasAttribute('tabindex')).toBe(false);
-      await pointer(image(root), 'pointerdown', { x: 150, y: 50 });
-      await pointer(view(root), 'pointermove', { x: 100, y: 50 });
-      expect(capture).not.toHaveBeenCalled();
-      expect(zoom()).toEqual(SMALL);
-    });
-
-    it('is zoomed and can be dragged once it is larger than the view', async () => {
-      const root = await shown({ at: LARGER });
-      expect(view(root).classList.contains('zoomed')).toBe(true);
-      expect(view(root).getAttribute('tabindex')).toBe('0');
-      await pointer(image(root), 'pointerdown', { x: 150, y: 50 });
-      expect(capture).toHaveBeenCalled();
-    });
-
-    it('leaves one finger to the page, and takes it once the map can move', async () => {
-      const root = await shown({ at: SMALL });
-      const start = await touch(image(root), 'touchstart', [[1, 150, 50]]);
-      const move = await touch(image(root), 'touchmove', [[1, 150, 10]]);
-      await touch(image(root), 'touchend', [[1, 150, 10]]);
-      expect(start.defaultPrevented).toBe(false);
-      expect(move.defaultPrevented).toBe(false);
-      expect(zoom()).toEqual(SMALL);
-      memory.places.set('image.map', LARGER);
-      await act(() => {});
-      const taken = await touch(image(root), 'touchstart', [[2, 150, 50]]);
-      await touch(image(root), 'touchend', [[2, 150, 50]]);
-      expect(taken.defaultPrevented).toBe(true);
-    });
-
-    it('hands the focus to the button when a zoom leaves nothing to move', async () => {
-      const root = await shown({ at: { scale: 1.5, x: 0.5, y: 0.5 } });
-      view(root).focus();
-      expect(view(root).matches(':focus')).toBe(true);
-      // To 1.17: not whole, but the view has nothing to move any more.
-      await wheel(image(root), { ctrlKey: true, deltaY: 25 });
-      expect(zoom().scale).toBeCloseTo(1.5 * Math.exp(-0.25));
-      expect(view(root).hasAttribute('tabindex')).toBe(false);
-      expect(document.activeElement).toBe(root.querySelector('button.map-reset'));
-    });
+  it('hands the focus to the button when the map is whole again', async () => {
+    const root = await shown({ at: { scale: 1.2, x: 0.5, y: 0.5 } });
+    expect(view(root).getAttribute('tabindex')).toBe('0');
+    view(root).focus();
+    expect(view(root).matches(':focus')).toBe(true);
+    await doubleClick(image(root));
+    expect(view(root).hasAttribute('tabindex')).toBe(false);
+    expect(document.activeElement).toBe(root.querySelector('button.map-reset'));
   });
 
   it('zooms around the pointer, in fractions of the map', async () => {
@@ -1195,30 +1287,30 @@ describe('map zoom gestures in a view with room to spare', () => {
     expect(under(100, 0).y).toBeCloseTo(before.y);
   });
 
-  it('zooms with the pointer beside the map, which stays in the middle', async () => {
+  it('zooms with the pointer beside the map, around it', async () => {
     const root = await shown();
-    const taken = await wheel(view(root), { ctrlKey: true, deltaY: -100, clientX: 10, clientY: 0 });
+    // Below: in so low a view the buttons bound how far down the map goes.
+    const before = under(10, 100);
+    const taken = await wheel(view(root), { ctrlKey: true, deltaY: -100, clientX: 10, clientY: 100 });
     expect(taken).toBe(true);
     expect(zoom().scale).toBeCloseTo(Math.exp(0.25));
-    // Narrower than the view: in its middle. Just higher: it reaches its top edge.
-    expect(zoom().x).toBe(0.5);
-    expect(zoom().y).toBeCloseTo(1.25 / (2 * Math.exp(0.25)));
+    expect(under(10, 100).x).toBeCloseTo(before.x);
+    expect(under(10, 100).y).toBeCloseTo(before.y);
   });
 
-  it('drags the map by as much as the pointer, until its edge meets that of the view', async () => {
+  it('drags the map by as much as the pointer, until its edge is in the middle of the view', async () => {
     const root = await shown({ at: { scale: 4, x: 0.5, y: 0.5 } });
     await pointer(image(root), 'pointerdown', { x: 150, y: 50 });
     // An eighth of the map (10 px of 80), which is a thirty-second of it at 4 times.
     await pointer(view(root), 'pointermove', { x: 160, y: 50 });
     expect(zoom().x).toBeCloseTo(0.46875);
-    // Far to the right: the left edge of the map at that of the view.
     await pointer(view(root), 'pointermove', { x: 900, y: 50 });
-    expect(zoom()).toEqual({ scale: 4, x: 0.46875, y: 0.5 });
+    expect(zoom()).toEqual({ scale: 4, x: 0, y: 0.5 });
   });
 
   it('keeps a place the view cannot show after a drag that moves nothing', async () => {
-    // Closer to the edge than the view lets the map come.
-    const at = { scale: 4, x: 0.2, y: 0.5 };
+    // Further than this view lets the map go.
+    const at = { scale: 4, x: -0.2, y: 0.5 };
     const root = await shown({ at });
     const written = vi.spyOn(Storage.prototype, 'setItem');
     await pointer(image(root), 'pointerdown', { x: 150, y: 50 });
@@ -1240,23 +1332,24 @@ describe('map zoom gestures in a view with room to spare', () => {
         disconnect() {}
       },
     );
-    const root = await shown({ at: { scale: 4, x: 0.5, y: 0.5 } });
+    const root = await shown({ at: { scale: 0.5, x: 0.5, y: 0.5 } });
     await pointer(image(root), 'pointerdown', { x: 150, y: 50 });
-    await pointer(view(root), 'pointermove', { x: 140, y: 50 });
-    const moved = { scale: 4, x: 0.53125, y: 0.5 };
+    // In a wide view a small map goes further from the middle than in a narrow one.
+    await pointer(view(root), 'pointermove', { x: 20, y: 50 });
+    const moved = { scale: 0.5, x: 3.75, y: 0.5 };
     expect(zoom().x).toBeCloseTo(moved.x);
-    // Five times as wide as the map: at 4 times it is narrower, so in the middle.
     vi.mocked(Element.prototype.getBoundingClientRect).mockReturnValue(
-      new DOMRect(0, 0, 500, 100),
+      new DOMRect(0, 0, 100, 100),
     );
-    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(500);
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(100);
     await act(() => resized());
+    // Its middle at the edge of the view: 1.75 from the middle of the map, half of it on the screen.
     expect(root.querySelector<HTMLElement>('.map-zoom')!.style.transform).toBe(
-      'translate(-150%, -150%) scale(4)',
+      'translate(-37.5%, 25%) scale(0.5)',
     );
     await pointer(view(root), 'pointerup');
     const kept = JSON.parse(localStorage.getItem('roborock-dashboard-card:map-zoom:image.map')!) as Zoom;
-    expect(kept.scale).toBe(4);
+    expect(kept.scale).toBe(0.5);
     expect(kept.x).toBeCloseTo(moved.x);
     expect(kept.y).toBe(0.5);
   });
@@ -1339,7 +1432,7 @@ describe('map zoom and a marker on the map', () => {
     expect(away.defaultPrevented).toBe(true);
     expect(zoom()).toEqual({ scale: 2, x: 0.375, y: 0.5 });
     await touch(view(root), 'touchmove', [[1, 110, 10]]);
-    expect(zoom()).toEqual({ scale: 2, x: 0.25, y: 0.5 });
+    expect(zoom().x).toBeCloseTo(0.25);
     await touch(pin, 'touchend', [[1, 110, 10]]);
     // The next touch on the map moves it at once.
     const next = await touch(image(root), 'touchstart', [[2, 10, 10]]);
@@ -1401,6 +1494,30 @@ describe('map zoom where a tap chooses a room', () => {
     const away = await touch(image(root), 'touchmove', [[1, 60, 10]]);
     expect(away.defaultPrevented).toBe(true);
     expect(zoom()).toEqual({ scale: 2, x: 0.375, y: 0.5 });
+  });
+
+  it('leaves a shaky click on a name of the whole map a click, and the map in the middle', async () => {
+    const { root, name } = await withRooms();
+    await pointer(name, 'pointerdown', { x: 100, y: 50, pointerId: 3 });
+    await pointer(name, 'pointermove', { x: 106, y: 50, pointerId: 3 });
+    // Captured, the click would go to the map instead of the name; moved, the map would be
+    // cut off at the view, and with it a pin that stands out of it.
+    expect(capture).not.toHaveBeenCalled();
+    expect(zoom()).toEqual(WHOLE);
+    expect(view(root).matches('.zoomed')).toBe(false);
+    await pointer(name, 'pointerup', { x: 106, y: 50, pointerId: 3 });
+    expect(zoom()).toEqual(WHOLE);
+    expect(localStorage.getItem('roborock-dashboard-card:map-zoom:image.map')).toBeNull();
+    // Further it is a drag, which is heard outside the map too.
+    await pointer(name, 'pointerdown', { x: 100, y: 50, pointerId: 3 });
+    await pointer(name, 'pointermove', { x: 106, y: 50, pointerId: 3 });
+    await pointer(name, 'pointermove', { x: 124, y: 50, pointerId: 3 });
+    expect(capture.mock.calls).toEqual([[3]]);
+    // It starts from there, without a jump.
+    expect(zoom()).toEqual(WHOLE);
+    await pointer(view(root), 'pointermove', { x: 164, y: 50, pointerId: 3 });
+    await pointer(view(root), 'pointerup', { x: 164, y: 50, pointerId: 3 });
+    expect(zoom().x).toBeCloseTo(0.3);
   });
 
   it('lets a mouse click a room name of a zoomed map, as a marker', async () => {

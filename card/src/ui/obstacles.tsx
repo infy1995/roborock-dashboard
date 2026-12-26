@@ -244,10 +244,9 @@ export function ObstaclePins({
             aria-label={
               several ? t('map.obstacles', { count: group.keys.length }) : obstacleLabel(first, t)
             }
-            // Only those whose head is in what the view shows of a map that can
-            // move are in the tab order (`seen` says all of one that cannot, which
-            // nothing cuts off).
-            tabIndex={scale > 1 && !place.seen(group.x, group.y - lift) ? -1 : 0}
+            // Only those whose head is in what the view shows are in the tab order
+            // (`seen` says all of the whole map, which nothing cuts off).
+            tabIndex={!place.seen(group.x, group.y - lift) ? -1 : 0}
             style={{
               // Fractions of the picture; the stylesheet places them in its box.
               ...spotStyle(group.x, group.y),
@@ -318,7 +317,7 @@ function Pin({ glyph, count }: { glyph: string | null; count: number }) {
 
 /**
  * Focuses, without scrolling, the pin in `scope` that holds one of these
- * obstacles, if it is in the tab order (not cut off by a zoomed map), else the
+ * obstacles, if it is in the tab order (not cut off by the view), else the
  * button that shows the whole map, else the map, else the current tab. Says
  * which, or null if none.
  */
