@@ -13,6 +13,7 @@ import { AreaDialog, AreaPills, useAreaView, usePictureOfGrid } from '../../ui/a
 import { ControlsSection } from '../../ui/controls';
 import { Routines } from '../../ui/routines';
 import { MapLayers, type MapLayer } from '../../ui/map-layers';
+import { hasLimits, LimitsLayer, LimitsLegend, limitsSaid } from '../../ui/map-limits';
 import { MapPicture, type ShapeMemory } from '../../ui/map-picture';
 import { MapNote, NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
@@ -326,13 +327,21 @@ function NowZones(
   useEffect(() => {
     sayOnChange(data.photoChanges, 'roborock-dashboard-card: when cleaned on the map: %s', agesSaid);
   }, [agesSaid, data.photoChanges]);
+  // The no-go zones and the walls need only the picture; without any their switch is not there.
+  const found = layered && !noMap && hasLimits(live.map_limits) ? live.map_limits : null;
+  const limits = mapView.limits ? found : null;
+  const limitsNow = layered ? limitsSaid(live.map_limits) : 'none on patrol';
+  useEffect(() => {
+    sayOnChange(data.photoChanges, 'roborock-dashboard-card: no-go zones and walls of the map: %s', limitsNow);
+  }, [limitsNow, data.photoChanges]);
   // In Rooms and in the editor of the order the names are the buttons: they stay.
   const names = mapView.names || !!choosing || !!ordered;
   const layers: MapLayer[] = [
     { key: 'names', label: t('map.layer_names'), on: mapView.names, set: mapView.setNames },
     { key: 'obstacles', label: t('map.layer_obstacles'), on: mapView.obstacles, set: mapView.setObstacles },
     { key: 'cleaned', label: t('map.layer_cleaned'), on: mapView.cleaned, extra: true, set: mapView.setCleaned },
-  ].filter(({ key }) => layerGrid || key === 'obstacles');
+    { key: 'limits', label: t('map.layer_limits'), on: mapView.limits, extra: true, set: mapView.setLimits },
+  ].filter(({ key }) => (key === 'limits' ? found : layerGrid || key === 'obstacles'));
   const hidden = [
     ...(layerGrid && !names ? [t('map.layer_names')] : []),
     ...(mapView.obstacles ? [] : [t('map.layer_obstacles')]),
@@ -358,6 +367,8 @@ function NowZones(
   const roomsOverlay: typeof overlay = (place) => {
     // What is drawn of the obstacles (not the raw items), which the names keep clear of.
     const { pins, width: pin } = shownPins(mapView.obstacles || !layered ? live.obstacles : null, place, !!props.preview);
+    // Over the colours of the rooms, under their names.
+    const under = limits && <LimitsLayer limits={limits} place={place} />;
     return (
       <>
         {ages ? <RoomTint grid={layerGrid!} ages={ages} /> : null}
@@ -373,6 +384,7 @@ function NowZones(
             language={language}
             pins={pins}
             pin={pin}
+            under={under}
             t={t}
           />
         ) : ordered ? (
@@ -387,6 +399,7 @@ function NowZones(
             language={language}
             pins={pins}
             pin={pin}
+            under={under}
             t={t}
           />
         ) : named && (names || ages) ? (
@@ -402,9 +415,12 @@ function NowZones(
             language={language}
             pins={pins}
             pin={pin}
+            under={under}
             t={t}
           />
-        ) : null}
+        ) : (
+          under
+        )}
         {areaHere ? areaHere.layer : zoneLayer(!phone)}
         {overlay?.(place)}
       </>
@@ -421,6 +437,7 @@ function NowZones(
       fixed
       overlay={(place) => (
         <>
+          {limits && <LimitsLayer limits={limits} place={place} />}
           {named && mapView.names && <RoomLayer choice={named} place={place} disabled mode="read" t={t} />}
           {layer}
         </>
@@ -615,6 +632,7 @@ function NowZones(
             t={t}
           />
           {!noMap && <MapNote live={live} t={t} />}
+          {limits && <LimitsLegend limits={limits} t={t} />}
           {cleanedOn && (
             <WhenCleaned
               figures={figures}

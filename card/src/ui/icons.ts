@@ -77,6 +77,7 @@ import {
   mdiVectorSquare,
   mdiVolumeHigh,
   mdiWater,
+  mdiWaterOffOutline,
   mdiWaterOutline,
   mdiWeatherNight,
   mdiWeatherWindy,
@@ -197,6 +198,8 @@ export const ICONS = {
   chosen: mdiCheck,
   // The layers of the map (ui/map-layers.tsx).
   layers: mdiLayersOutline,
+  // Where the vacuum may not mop (ui/map-limits.tsx).
+  noMop: mdiWaterOffOutline,
   // A new thing of a list; the thin plus is that of the zoom.
   add: mdiPlusThick,
   // The cleaning order of the rooms (ui/order-section.tsx), and starting it over.

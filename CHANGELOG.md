@@ -23,6 +23,8 @@ changes bump the minor version.
 - **When each room was cleaned, on the map.** In the same menu, "When cleaned" colours the rooms by
   the days since their last clean and says the days under each name. One tap selects the rooms not
   cleaned for 7 days, ready for Clean.
+- **No-go zones, no-mop zones and walls on the map.** Turn them on in the same menu; the card
+  remembers it in that browser. It only shows them: you still change them in the Roborock app.
 - **How many patrols there were.** Patrols in History shows the number and the total time of the
   patrols that Home Assistant has recorded, and since when.
 - **The map of a patrol.** A patrol opened in History shows its map with the route the vacuum drove, also

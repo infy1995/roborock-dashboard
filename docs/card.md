@@ -882,6 +882,16 @@ The button in the upper right corner of the map opens a menu with a switch for e
   tell which rooms it cleaned, or the room was split or merged on the map. After such a later clean
   Statistics still tells the last day that is known, while the map says no data. No data never means
   "long ago". On a narrow map names and words can be cut off; zoom in on the map to read them in full.
+- **No-go zones and walls** is off until you turn it on, and is then kept in the browser like the first
+  two. It draws the no-go zones (red, with a no-entry sign), the no-mop zones (violet and dashed, with a
+  crossed drop) and the virtual walls (a red line with a bar at each end). A zone that is small on the
+  screen has no sign. Under the map stands how many there are of each; "no data" means that the
+  map did not tell that kind, not that there are none. The card only shows them: you
+  change them in the Roborock app, and the map shows the change once Home Assistant has read the map
+  again. The switch is there only when the map has any, or did not tell one of the kinds; without it, there
+  are none or the map told nothing of them. If you turned on the no-go zones, no mopping zones or virtual walls in the map
+  options of Home Assistant's Roborock integration (they are off by default), they are already in the picture
+  of the map: this layer then draws them a second time, and its switch does not remove those of the picture.
 
 While When cleaned is on, the button under the map **Select those not cleaned for 7 days** chooses
 Rooms and exactly those rooms; nothing is sent until you tap Clean. It is there only when there are such
@@ -890,7 +900,8 @@ the vacuum for nothing: the days come from the cleans that Home Assistant has re
 
 A tap on the map closes the menu and does nothing else; so do Escape, wherever the focus is in the card, and the button. The maps of
 History and Schedule, and the map during a patrol, have no such menu. While the rooms of the map are not
-known, or with `controls: false`, the menu has only Obstacles.
+known, or with `controls: false`, the menu has only Obstacles and, where the map has any, No-go zones
+and walls.
 
 ### Obstacles on the map
 

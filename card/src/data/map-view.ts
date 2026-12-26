@@ -1,10 +1,10 @@
-// Which layers the map of "Now" shows, by vacuum: what the user hid stays hidden in this
-// browser, also after a reload; When cleaned is on for as long as the page is open.
+// Which layers the map of "Now" shows, by vacuum: what the user hid or turned on stays so in
+// this browser, also after a reload; When cleaned is on for as long as the page is open.
 import { useState } from 'preact/hooks';
 import { inStorage, storeKey, type StoreMemory } from './browser-store';
 
 /** The layers whose switch the browser keeps, and how each is until the user says otherwise. */
-const USUAL = { names: true, obstacles: true };
+const USUAL = { names: true, obstacles: true, limits: false };
 
 type Kept = typeof USUAL;
 type KeptLayer = keyof Kept;
@@ -24,6 +24,8 @@ export interface MapView extends Readonly<Kept> {
   cleaned: boolean;
   setNames(on: boolean): void;
   setObstacles(on: boolean): void;
+  /** The no-go zones, the no-mop zones and the walls. */
+  setLimits(on: boolean): void;
   setCleaned(on: boolean): void;
 }
 
@@ -94,6 +96,7 @@ export function useMapView(entityId: string, memory: MapViewMemory): MapView {
     cleaned: memory.cleaned.has(entityId),
     setNames: (on) => set('names', on),
     setObstacles: (on) => set('obstacles', on),
+    setLimits: (on) => set('limits', on),
     setCleaned: (on) => {
       if (on) {
         memory.cleaned.add(entityId);

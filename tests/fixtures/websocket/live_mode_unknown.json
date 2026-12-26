@@ -18,6 +18,11 @@
   "obstacles": null,
   "map_rooms_version": null,
   "task_rooms": null,
+  "map_limits": {
+    "no_go": [],
+    "no_mop": null,
+    "walls": [[[0.5, 0.75], [0.5, 1.0]]]
+  },
   "clean_open": false,
   "returning": false,
   "dock_tray": false,

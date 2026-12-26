@@ -636,11 +636,12 @@ export function RoomTint({ grid, ages }: { grid: RoomGrid; ages: ReadonlyMap<num
 
 /**
  * Cuts what has the box of the picture (`.map`) to the whole map, so that the
- * margins of the picture do not widen the page (styles.ts: .map-cut).
+ * margins of the picture do not widen the page (styles.ts: .map-cut): a little beyond
+ * its edge, or right at it with `flush`.
  */
-function MapCut({ children }: { children: ComponentChildren }) {
+export function MapCut({ flush = false, children }: { flush?: boolean; children: ComponentChildren }) {
   return (
-    <div class="map-cut">
+    <div class={flush ? 'map-cut flush' : 'map-cut'}>
       <div>{children}</div>
     </div>
   );
@@ -795,7 +796,8 @@ export function clearOfPins(
  * and no tap. A name is cut with an ellipsis where it would reach the next one,
  * and stands clear of a pin where a step up or down does it. With `ages` (the layer
  * When cleaned) each has under it when the room was cleaned, and nothing is dimmed; with
- * `bare` that stands without the name, in 'read' only. Under the pins,
+ * `bare` that stands without the name, in 'read' only. `under` is drawn over the dimmed
+ * rooms and under the names. Under the pins,
  * which are drawn over the names and so take a tap first.
  */
 export function RoomLayer({
@@ -811,6 +813,7 @@ export function RoomLayer({
   language = 'en',
   pins = [],
   pin = 32,
+  under,
   t,
 }: {
   choice: RoomChoice;
@@ -831,12 +834,14 @@ export function RoomLayer({
   pins?: readonly { x: number; y: number }[];
   /** The width of a pin, in pixels. */
   pin?: number;
+  /** What lies between the dimmed rooms and the names (the no-go zones); also without a grid. */
+  under?: ComponentChildren;
   t: Translate;
 }) {
   const { grid } = choice;
   const chosen = mode === 'read' ? NONE : choice.chosen;
   if (!grid) {
-    return null;
+    return <>{under}</>;
   }
   const some = mode === 'choose' && !ages && chosen.length > 0;
   const width = place.shown ? place.shown.width * place.scale : 0;
@@ -897,6 +902,7 @@ export function RoomLayer({
           <RoomDim grid={grid} bright={chosen} />
         </MapCut>
       )}
+      {under}
       {grid.payload.labels.map(({ id, x, y }) => {
         const on = chosen.includes(id);
         const name = roomName(id, choice.names, t)!;

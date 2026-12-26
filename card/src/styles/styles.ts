@@ -792,6 +792,10 @@ dt {
   position: absolute;
   inset: 8px;
 }
+/* What has no such ring ends with the map (ui/map-limits.tsx). */
+.map-cut.flush, .map-cut.flush > div {
+  inset: 0;
+}
 /* The layer of the buttons: the full box the view holds the map in, which the
    whole map is drawn ${INSET} of (the formula of .map-zoom's without that
    factor, the two must stay in step), at least as large as the buttons with their
@@ -1185,6 +1189,67 @@ dt {
   color: var(--primary-text-color);
   font-size: 13px;
   pointer-events: none;
+}
+/* The no-go zones, the no-mop zones and the walls (ui/map-limits.tsx), over the colours of
+   the rooms and under the names. Their colours are the same in every theme, as the map's
+   are, with a dark edge that parts them from light and dark rooms; the widths of the lines
+   are in the markup, as they undo the size and the zoom of the map. They are cut off at the
+   edge of the map (.map-cut.flush). */
+.map-limits {
+  pointer-events: none;
+}
+.limit path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.limit > .limit-edge {
+  stroke: #0b0b0b;
+  stroke-opacity: 0.6;
+}
+.limit > .limit-line {
+  stroke: #ff5a52;
+}
+.limit.no_mop > .limit-line {
+  stroke: #b388ff;
+}
+.limit.no_go > .limit-line {
+  fill: rgba(229, 57, 53, 0.22);
+}
+.limit.no_mop > .limit-line {
+  fill: rgba(142, 78, 224, 0.22);
+}
+.limit-disc {
+  fill: #e53935;
+  stroke: #fff;
+}
+.limit-disc.no_mop {
+  fill: #8e4ee0;
+}
+path.limit-mark {
+  fill: #fff;
+}
+/* Their legend under the map. */
+.map-legend {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.limits-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.limits-kinds > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.limits-kinds svg {
+  flex: none;
 }
 /* Under the map with When cleaned: what its colours mean, and the button that selects. */
 .when-cleaned {

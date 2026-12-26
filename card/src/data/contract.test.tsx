@@ -67,6 +67,7 @@ import type {
   DockAction,
   LiveNotes,
   LivePayload,
+  MapLimits,
   MapRoomsPayload,
   PastMapPayload,
   PhotosPayload,
@@ -757,6 +758,12 @@ describe('the control command', () => {
     const active: LivePayload['task_rooms'] = liveActive.task_rooms;
     expect(active).toEqual([16, 17]);
     expect(liveIdle.task_rooms).toBeNull();
+    const limits: MapLimits = liveActive.map_limits;
+    expect([limits.no_go![0].length, limits.no_mop![0].length, limits.walls![0].length]).toEqual([4, 4, 2]);
+    expect(liveIdle.map_limits).toBeNull();
+    // One kind that is not known, beside those that are.
+    const partly: MapLimits = liveModeUnknown.map_limits;
+    expect([partly.no_go, partly.no_mop, partly.walls!.length]).toEqual([[], null, 1]);
     expect(liveModeUnknown.task_rooms).toBeNull();
   });
 

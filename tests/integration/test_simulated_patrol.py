@@ -75,6 +75,9 @@ async def test_the_last_map_stays_on_patrol_and_nothing_else_of_it(
     assert before.map_entity is not None
     assert before.map_rooms_version is not None
     assert before.obstacles is not None
+    limits = before.map_limits
+    assert limits is not None
+    assert [len(limits.no_go), len(limits.no_mop), len(limits.walls)] == [2, 1, 1]
 
     await script.patrol()
 
@@ -84,6 +87,7 @@ async def test_the_last_map_stays_on_patrol_and_nothing_else_of_it(
     assert live.map_entity == before.map_entity
     assert (before.map_before_patrol, live.map_before_patrol) == (False, True)
     assert (live.map_rooms_version, live.obstacles, live.rooms) == (None, None, {})
+    assert live.map_limits is None
     # Nobody else is told a current map.
     assert manager.source.current_map_flag() is None
     assert told(caplog) == [KEPT]
@@ -98,6 +102,7 @@ async def test_the_last_map_stays_on_patrol_and_nothing_else_of_it(
     )
     assert live.obstacles is not None
     assert not live.map_before_patrol
+    assert live.map_limits == limits
     # A push tells the new state before the poll that tells the map again: it stays.
     assert told(caplog) == [KEPT, FOUND]
     assert not simulated.vacuum.unknown_commands()

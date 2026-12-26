@@ -38,6 +38,9 @@ _PATH = 3
 _ROBOT = 8
 _FLOORS = 24
 _TASK_ROOMS = 11
+_NO_GO = 9
+_WALLS = 10
+_NO_MOP = 12
 
 # The length of a photo's id on the robot's map, in ASCII characters.
 PHOTO_ID_LENGTH = 16
@@ -124,6 +127,10 @@ class House:
     obstacles: tuple[Obstacle, ...] = ()
     moving: str | None = None
     moved_to: Point | None = None
+    # What the user drew in the app, by corners: no-go zones, no-mop zones, walls.
+    no_go: tuple[tuple[Point, ...], ...] = ()
+    no_mop: tuple[tuple[Point, ...], ...] = ()
+    walls: tuple[tuple[Point, ...], ...] = ()
     # The picture's place on the robot's map and its size, in cells.
     left: int = 400
     top: int = 400
@@ -238,6 +245,18 @@ class House:
             ),
             block(_ROBOT, struct.pack("<iii", *robot, state.angle)),
             *task,
+            *(
+                block(
+                    kind,
+                    b"".join(struct.pack("<HH", *p) for shape in shapes for p in shape),
+                    count=len(shapes),
+                )
+                for kind, shapes in (
+                    (_NO_GO, self.no_go),
+                    (_WALLS, self.walls),
+                    (_NO_MOP, self.no_mop),
+                )
+            ),
             # One byte for each room number, 0 where the robot tells nothing.
             block(_FLOORS, bytes(self.floors.get(room, 0) for room in range(32))),
         )
@@ -326,4 +345,12 @@ HOUSE = House(
     moving=WIRE,
     # Seen again in the living room, near the top of the picture.
     moved_to=_corner(60, 112),
+    # Two no-go zones (the second too small for its sign
+    # on a phone), a no-mop zone that is turned and a wall across the dining room.
+    no_go=(
+        (_corner(148, 101), _corner(168, 101), _corner(168, 120), _corner(148, 120)),
+        (_corner(4, 4), _corner(10, 4), _corner(10, 10), _corner(4, 10)),
+    ),
+    no_mop=((_corner(60, 75), _corner(80, 73), _corner(82, 93), _corner(62, 95)),),
+    walls=((_corner(53, 14), _corner(95, 18)),),
 )

@@ -61,6 +61,12 @@ export interface LivePayload {
    */
   task_rooms?: number[] | null;
   /**
+   * The no-go zones, the no-mop zones and the walls of the current map, on its picture.
+   * Null while they are not known, which is not the same as none. Missing in an older
+   * integration, which counts as null.
+   */
+  map_limits?: MapLimits | null;
+  /**
    * Whether core reports a clean that is not finished (also on the dock or in an
    * error), which Resume continues; not true for a clean that only the robot's
    * state or a room start shows so far, as `active` is. Missing in an older
@@ -321,6 +327,18 @@ export interface MapObstacle {
   /** Where it is, in fractions of the width and the height of the picture. */
   x: number;
   y: number;
+}
+
+/**
+ * Where the vacuum may not go or not mop: each a list of its corners `[x, y]`, four of
+ * a zone (which may be turned) and two of a wall, in fractions of the picture from its
+ * top left corner. A corner may lie outside the picture, below 0 or above 1. A kind that
+ * is not known is null, never an empty list; at least one is known.
+ */
+export interface MapLimits {
+  no_go: number[][][] | null;
+  no_mop: number[][][] | null;
+  walls: number[][][] | null;
 }
 
 export interface MapObstacles {

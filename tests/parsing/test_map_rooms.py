@@ -1,5 +1,6 @@
 """The rooms of a map as a compact grid over its picture, and its frame."""
 
+import dataclasses
 import hashlib
 import importlib
 import time
@@ -14,6 +15,7 @@ from custom_components.roborock_dashboard.parsing import (
     frame_of,
     map_rooms,
     read_floors,
+    read_map_limits,
     read_map_rooms,
     read_selected_rooms,
     room_cells,
@@ -571,3 +573,151 @@ def test_the_floors_are_the_codes_by_room(
 @pytest.mark.parametrize("data", [the_file(), b"SECRETBYTES", b""])
 def test_a_map_that_tells_no_floors_has_none(data: bytes) -> None:
     assert read_floors(data) == {}
+
+
+# A zone that is turned, one that reaches out of the picture, and a wall.
+TURNED = (300, 200, 420, 240, 380, 360, 260, 320)
+OUTSIDE = (0, 0, 5000, 0, 5000, 5000, 0, 5000)
+WALL = (300, 400, 555, 210)
+
+
+def limits_file(*blocks: bytes, grid: bool = True) -> bytes:
+    cells = [grid_block(WIDTH, HEIGHT, CELLS, origin=(TOP, LEFT))] if grid else []
+    return map_file(*cells, *blocks)
+
+
+def shapes(block_type: int, *records: tuple[int, ...]) -> bytes:
+    payload = b"".join(le(value, 2) for record in records for value in record)
+    return block(block_type, payload, count=len(records))
+
+
+NO_LIMITS = (block(9), block(10), block(12))
+
+
+def test_the_zones_and_walls_stand_where_the_library_puts_them() -> None:
+    data = limits_file(
+        shapes(9, TURNED, OUTSIDE), shapes(10, WALL), shapes(12, TURNED[::-1])
+    )
+    theirs = library_parse(data)
+    dimensions = theirs.image.dimensions
+
+    def placed(area: object, corners: int) -> tuple[tuple[float, float], ...]:
+        places = []
+        for n in range(corners):
+            point = Point(getattr(area, f"x{n}"), getattr(area, f"y{n}"))
+            seen = dimensions.to_img(point)
+            places.append(
+                (
+                    round(seen.x / dimensions.width, 4),
+                    round(seen.y / dimensions.height, 4),
+                )
+            )
+        return tuple(places)
+
+    found = read_map_limits(data, frame_of(the_grid()))
+
+    assert found.no_go is not None
+    assert found.no_mop is not None
+    assert found.walls is not None
+    assert found.no_go == tuple(placed(area, 4) for area in theirs.no_go_areas)
+    assert found.no_mop == tuple(placed(area, 4) for area in theirs.no_mopping_areas)
+    assert found.walls == tuple(placed(wall, 2) for wall in theirs.walls)
+    assert [len(found.no_go), len(found.no_mop), len(found.walls)] == [2, 1, 1]
+    # Its four corners stay where they are, none of them on the side of another.
+    assert len({x for x, _ in found.no_go[0]} | {y for _, y in found.no_go[0]}) == 8
+    # Neither cut nor moved to the edge of the picture.
+    assert min(found.no_go[1])[0] < 0
+    assert max(found.no_go[1])[0] > 1
+
+
+def test_empty_blocks_are_a_map_without_zones_and_walls() -> None:
+    # Without the count too, which the robot leaves out of some blocks.
+    data = limits_file(block(9, count=0), block(10), block(12, count=0))
+
+    found = read_map_limits(data, frame_of(the_grid()))
+
+    assert (found.no_go, found.no_mop, found.walls) == ((), (), ())
+
+
+@pytest.mark.parametrize(
+    ("data", "reason"),
+    [
+        (b"SECRETBYTES", "unreadable"),
+        # No kind is known, never none.
+        (limits_file(), "no block 9, no block 12, no block 10"),
+        (
+            limits_file(shapes(9, TURNED[:6]), shapes(10, WALL[:3])),
+            "block 9 unreadable, no block 12, block 10 unreadable",
+        ),
+        # The end of the file is gone: a newer block may have been there.
+        (limits_file(*NO_LIMITS) + b"\0", "truncated"),
+        (
+            limits_file(shapes(9, *[TURNED] * 60), shapes(10, *[WALL] * 41), block(12)),
+            "over 100",
+        ),
+        # Counted by the length alone, before a fault of the block is seen.
+        (
+            limits_file(shapes(9, *[TURNED] * 101, (1,)), block(10), block(12)),
+            "over 100",
+        ),
+    ],
+)
+def test_what_cannot_be_read_is_not_known(data: bytes, reason: str) -> None:
+    with pytest.raises(MapRoomsError) as raised:
+        read_map_limits(data, frame_of(the_grid()))
+
+    assert raised.value.reason == reason
+
+
+@pytest.mark.parametrize(
+    ("kind", "blocks", "reason"),
+    [
+        ("no_go", (shapes(10, WALL), shapes(12, TURNED)), "no block 9"),
+        ("no_mop", (shapes(9, TURNED), shapes(10, WALL)), "no block 12"),
+        ("walls", (shapes(9, TURNED), shapes(12, TURNED)), "no block 10"),
+        # A corner short, and two zones counted for one.
+        (
+            "no_go",
+            (shapes(9, TURNED[:6]), shapes(10, WALL), shapes(12, TURNED)),
+            "block 9 unreadable",
+        ),
+        (
+            "no_mop",
+            (shapes(9, TURNED), shapes(10, WALL), block(12, bytes(16), count=2)),
+            "block 12 unreadable",
+        ),
+        (
+            "walls",
+            (shapes(9, TURNED), shapes(10, WALL[:3]), shapes(12, TURNED)),
+            "block 10 unreadable",
+        ),
+    ],
+)
+def test_a_kind_that_cannot_be_read_hides_no_other(
+    kind: str, blocks: tuple[bytes, ...], reason: str
+) -> None:
+    whole = limits_file(shapes(9, TURNED), shapes(10, WALL), shapes(12, TURNED))
+    frame = frame_of(the_grid())
+
+    found = read_map_limits(limits_file(*blocks), frame)
+
+    # Not known, never none, and the others as in the whole file.
+    assert found == dataclasses.replace(
+        read_map_limits(whole, frame), **{kind: None}, unknown=(reason,)
+    )
+
+
+def test_a_hundred_zones_and_walls_are_read() -> None:
+    data = limits_file(shapes(9, *[TURNED] * 60), shapes(10, *[WALL] * 40), block(12))
+
+    found = read_map_limits(data, frame_of(the_grid()))
+
+    assert found.no_go is not None
+    assert found.walls is not None
+    assert (len(found.no_go), len(found.walls)) == (60, 40)
+
+
+def test_the_zones_and_walls_are_not_of_the_version_of_the_rooms() -> None:
+    drawn = limits_file(shapes(9, TURNED), shapes(10, WALL), shapes(12, TURNED))
+
+    assert read_map_rooms(drawn, 1) == read_map_rooms(the_file(), 1)

@@ -15,6 +15,7 @@ from .parsing import (
     CleanTimeline,
     CleanTimelineEvent,
     CleanTimelineEventType,
+    MapLimits,
     MapObstacles,
 )
 from .parsing.clean_modes import CleaningSettings
@@ -173,6 +174,9 @@ class LiveClean:
     # The rooms of a room clean that runs, on those rooms (block 11 of the same
     # map), sorted; ``None`` for any other clean or none.
     task_rooms: tuple[int, ...] | None = None
+    # The no-go zones, the no-mop zones and the walls of the same map; ``None`` when
+    # they are not known, which is not the same as none.
+    map_limits: MapLimits | None = None
     # Whether core reports a clean that is not complete. Unlike ``active``, never
     # for a clean seen from the state or our start only: core's start resumes it.
     clean_open: bool = False

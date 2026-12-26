@@ -104,6 +104,7 @@ from .parsing import (
     DeviceSetting,
     DeviceValues,
     DndSetting,
+    MapLimits,
     MapObstacles,
     MapRooms,
     MapRoomsError,
@@ -118,6 +119,7 @@ from .parsing import (
     other_option,
     photo_uid,
     read_floors,
+    read_map_limits,
     read_selected_rooms,
     robot_settings,
     setting_groups,
@@ -860,6 +862,10 @@ class VacuumManager:
         # The raw code of the floor of each room, from the same bytes.
         self._floors: dict[int, int] = {}
         self._task_rooms_logged: str | None = None
+        # The no-go zones, the no-mop zones and the walls in the same bytes; ``None``
+        # when they are not known.
+        self._map_limits: MapLimits | None = None
+        self._map_limits_logged: str | None = None
         _LOGGER.debug("Manager created for vacuum %s", short_id(self.duid))
         _LOGGER.debug(
             "Vacuum %s reports a count of dust emptyings: %s",
@@ -3237,19 +3243,18 @@ class VacuumManager:
                 return self._map_rooms
             found = self.source.map_rooms()
         except MapRotated:
-            note = "none (rotated map)"
+            why = "rotated map"
         except MapRoomsError as err:
-            note = f"none ({err.reason})"
+            why = err.reason
         except Exception as err:
+            why = f"unavailable: {type(err).__name__}"
             self._map_rooms, self._map_rooms_key = None, None
             self._selected_rooms, self._floors = frozenset(), {}
-            self._log_map_rooms(f"none (unavailable: {type(err).__name__})")
+            self._log_map_rooms(f"none ({why})")
+            self._read_map_limits(None, None, why)
             return None
         else:
-            if found is None:
-                note = "none (no map bytes)"
-            else:
-                note = f"version {found.version}"
+            why = "no map bytes"
         self._map_rooms, self._map_rooms_key = found, key
         self._selected_rooms, self._floors = frozenset(), {}
         if found is not None and isinstance(raw, bytes):
@@ -3260,8 +3265,42 @@ class VacuumManager:
                 self._selected_rooms = read_selected_rooms(raw)
             except MapRoomsError:
                 self._selected_rooms = None
-        self._log_map_rooms(note)
+        self._log_map_rooms(f"version {found.version}" if found else f"none ({why})")
+        self._read_map_limits(raw, found, why)
         return found
+
+    def _read_map_limits(
+        self, raw: object, map_rooms: MapRooms | None, why: str
+    ) -> None:
+        """Read the no-go zones, the no-mop zones and the walls of the current map.
+
+        From the very bytes of its rooms, whose frame places them; ``why`` there are
+        no rooms. What cannot be read is not known, each kind on its own, and changes
+        nothing of the rooms.
+        """
+        found: MapLimits | None = None
+        if map_rooms is not None and isinstance(raw, bytes):
+            try:
+                found = read_map_limits(raw, map_rooms.frame)
+            except MapRoomsError as err:
+                why = err.reason
+        self._map_limits = found
+        if found is None:
+            note = f"not known ({why})"
+        else:
+            note = ", ".join(
+                f"{kind} not known" if shapes is None else f"{len(shapes)} {kind}"
+                for kind, shapes in (
+                    ("no-go zones", found.no_go),
+                    ("no-mop zones", found.no_mop),
+                    ("walls", found.walls),
+                )
+            )
+            if found.unknown:
+                note += f" ({', '.join(found.unknown)})"
+        if note != self._map_limits_logged:
+            self._map_limits_logged = note
+            _LOGGER.debug("Map limits of %s: %s", short_id(self.duid), note)
 
     def _known_maps(self) -> list[KnownMap]:
         """The maps core knows, the current one first and with its cells."""
@@ -3586,6 +3625,7 @@ class VacuumManager:
             obstacles=obstacles,
             map_rooms_version=map_rooms.version if map_rooms else None,
             task_rooms=self._task_rooms(map_rooms),
+            map_limits=self._map_limits,
             dock_tray=self._dock_tray(),
             control_features=self._control_features(),
             device_settings=self._device_rows(),
@@ -3870,6 +3910,7 @@ class VacuumManager:
                 "obstacles": self._read_obstacles(map_entity),
                 "map_rooms_version": map_rooms.version if map_rooms else None,
                 "task_rooms": self._task_rooms(map_rooms),
+                "map_limits": self._map_limits,
                 "dock_tray": self._dock_tray(),
                 "control_features": self._control_features(),
                 "dock_actions": self._dock_actions(),

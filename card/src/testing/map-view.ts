@@ -6,8 +6,10 @@ export const mapViewOf = (more: Partial<MapView> = {}): MapView => ({
   names: true,
   obstacles: true,
   cleaned: false,
+  limits: false,
   setNames: vi.fn(),
   setObstacles: vi.fn(),
   setCleaned: vi.fn(),
+  setLimits: vi.fn(),
   ...more,
 });
