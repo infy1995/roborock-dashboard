@@ -1089,6 +1089,13 @@ dt {
 :is(.narrow, .split) .map-room.aged {
   padding-inline: 0;
 }
+/* On a small map its text may be left out (ui/room-choice.tsx: wholeNames): still something
+   to press and to focus. */
+.map-room.textless {
+  justify-content: center;
+  width: 24px;
+  padding-inline: 0;
+}
 .map-room.dim {
   color: #bdbdbd;
 }

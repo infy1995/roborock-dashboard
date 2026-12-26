@@ -14,6 +14,7 @@ import {
   choiceTarget,
   clearOfPins,
   nameWidths,
+  wholeNames,
   RoomLayer,
   roomsLabel,
   RoomTabs,
@@ -1092,6 +1093,89 @@ describe('clearOfPins, as rendered and over every cell', () => {
     const inRoom = (hole: number) => (_id: number, x: number) => Math.floor(x * 100) !== hole;
     expect(clearOfPins([label], pins, null, { ...clearing, inRoom: inRoom(-1) })).toEqual(new Map([[1, 28]]));
     expect(clearOfPins([label], pins, null, { ...clearing, inRoom: inRoom(55) })).toEqual(new Map());
+  });
+});
+
+describe('the names of a map drawn smaller than whole', () => {
+  const at = (id: number, x: number, name: string | null, words?: string, check = false) => ({ id, x, y: 0.5, name, words, check });
+  const kept = (labels: ReturnType<typeof at>[], room: { width: number; height: number }, single = 28) =>
+    wholeNames(labels, 1000, 300, AGED_TEXT, single, () => room).map(({ name, words }) => [name, words]);
+
+  it('are drawn whole or not at all', () => {
+    // 7 letters of 7 px and 12 px of padding; a line is 16 px high.
+    expect(kept([at(1, 0.5, 'Bedroom')], { width: 61, height: 16 })).toEqual([['Bedroom', undefined]]);
+    expect(kept([at(1, 0.5, 'Bedroom')], { width: 60, height: 16 })).toEqual([[null, undefined]]);
+    expect(kept([at(1, 0.5, 'Bedroom')], { width: 61, height: 15 })).toEqual([[null, undefined]]);
+    // On two lines where the room is high enough for them.
+    expect(kept([at(1, 0.5, 'Living room')], { width: 60, height: 32 })).toEqual([['Living room', undefined]]);
+    expect(kept([at(1, 0.5, 'Living room')], { width: 60, height: 31 })).toEqual([[null, undefined]]);
+    // A check takes 24 px of it.
+    expect(kept([at(1, 0.5, 'Bedroom', undefined, true)], { width: 84, height: 30 })).toEqual([[null, undefined]]);
+    expect(kept([at(1, 0.5, 'Bedroom', undefined, true)], { width: 85, height: 30 })).toEqual([['Bedroom', undefined]]);
+  });
+
+  it('give way to the days since the clean, which give way to the name where only that fits', () => {
+    const both = at(1, 0.5, 'Bedroom', '3 days');
+    expect(kept([both], { width: 61, height: 36 })).toEqual([['Bedroom', '3 days']]);
+    expect(kept([both], { width: 61, height: 35 })).toEqual([[null, '3 days']]);
+    expect(kept([both], { width: 60, height: 36 })).toEqual([[null, '3 days']]);
+    expect(kept([at(1, 0.5, 'Bad', 'yesterday')], { width: 60, height: 36 })).toEqual([['Bad', undefined]]);
+    // Its longer word needs 40 px.
+    expect(kept([both], { width: 39, height: 36 })).toEqual([[null, undefined]]);
+  });
+
+  it('may be wider than the share of the map that a name has on a whole one', () => {
+    const one = (width: number) => wholeNames([at(1, 0.5, 'Bedroom')], 100, 100, AGED_TEXT, 28, () => ({ width, height: 30 }))[0].name;
+    expect([one(61), one(60)]).toEqual(['Bedroom', null]);
+  });
+
+  it('give way, one of two, where they would meet', () => {
+    // 61 px each, and 4 px of air between them.
+    const two = (gap: number) => kept([at(1, 0.5, 'Bedroom'), at(2, 0.5 + gap / 1000, 'Kitchen')], { width: 200, height: 30 });
+    expect(two(66)).toEqual([['Bedroom', undefined], ['Kitchen', undefined]]);
+    expect(two(60)).toEqual([[null, undefined], ['Kitchen', undefined]]);
+  });
+
+  /** The rooms 34 px wide and high at most: no name fits. */
+  const tiny = place({ scale: 0.5, shown: { width: 60, height: 60 } });
+
+  it('stay the labels of their buttons, and a chosen room keeps its check', async () => {
+    await show({ rooms: ready(), at: tiny });
+    await click(tab('rooms'));
+    await click(room(1));
+    expect(target.querySelector('.map-room-name')).toBeNull();
+    expect(room(1).getAttribute('aria-label')).toBe('Bedroom');
+    expect(room(1).getAttribute('aria-pressed')).toBe('true');
+    expect(room(1).querySelector('.map-room-check')).not.toBeNull();
+    expect(room(2).getAttribute('aria-label')).toBe('Living room');
+    expect(room(2).querySelector('.map-room-check')).toBeNull();
+    expect(room(2).tabIndex).toBe(0);
+    // Whole, and larger, the names are there as before, cut where they do not fit.
+    for (const scale of [1, 1.5]) {
+      await show({ rooms: ready(), at: { ...tiny, scale } });
+      expect(target.querySelectorAll('.map-room-name')).toHaveLength(3);
+    }
+  });
+
+  it('take no place from the others where they are hidden', () => {
+    const rooms: Record<number, { width: number; height: number }> = { 1: { width: 70, height: 30 }, 2: { width: 200, height: 10 } };
+    const [one, other] = wholeNames([at(1, 0.5, 'Bedroom'), at(2, 0.53, 'Hallway')], 1000, 300, AGED_TEXT, 28, (id) => rooms[id]!);
+    expect([one.name, other.name]).toEqual(['Bedroom', null]);
+  });
+
+  it('are drawn as wide as they were judged', async () => {
+    // One room, 70 px wide. 'Bad' needs 33 px: more than 40 % of 80 px.
+    const one = ready({ ...example, cells: 'b48', labels: [{ id: 1, x: 0.4375, y: 0.5 }] });
+    const at = place({ scale: 0.5, shown: { width: 80, height: 60 } });
+    await show({ rooms: one, always: true, names: { '1': 'Bad' }, at });
+    expect(target.querySelector('[data-room="1"] .map-room-name')!.textContent).toBe('Bad');
+    expect(parseInt(room(1).style.getPropertyValue('--name-width'))).toBeGreaterThanOrEqual(33);
+  });
+
+  it('stay for a screen reader where they are only read', async () => {
+    await show({ rooms: ready(), always: true, at: tiny });
+    expect([...target.querySelectorAll('.map-room.read')].map((one) => one.textContent)).toEqual(['Bedroom', 'Living room', 'Room 3']);
+    expect(target.querySelectorAll('.map-room.read > .visually-hidden')).toHaveLength(3);
   });
 });
 

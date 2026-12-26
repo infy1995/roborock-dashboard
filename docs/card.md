@@ -821,7 +821,7 @@ Tab key reaches the map as well, before its pins (if it has any) and its buttons
 of the frame. Zooming enlarges the picture the card already has and asks Home
 Assistant for nothing. Pins keep their size, so on the smaller whole map they lie
 closer together, and more of them join into groups until you zoom in. On a map made
-still smaller the names of the rooms are cut, too, or left out where they no longer fit.
+still smaller a name, or the days since the last clean, is left out where it does not fit its room.
 
 The zoom is remembered: it stays when the map is redrawn, when you look at the
 history and back and when the page is loaded again. It is kept in the browser,

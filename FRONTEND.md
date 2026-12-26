@@ -1265,7 +1265,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   stays; it does not avoid the robot marker or the ring, which the boards keep
   clear (a named difference). In the same way names and ages keep clear of the zoom pill and the button of the
   layers while the map is whole in the middle (`taken` of the overlay's place); zoomed or moved, it can be moved
-  from under them. On a map made smaller than whole the names are cut by the same rule, down to nothing. A name of two or more
+  from under them. On a map drawn smaller than whole no name is cut: one that is not whole in its room is hidden, and
+  with When cleaned the days stay where only they fit, else the name (`wholeNames`). A chosen room keeps its check or its number, its
+  button its label, and a name that is only read its text for a screen reader. A name of two or more
   words that would be cut, or is wider than its room, takes two lines, as long as no other name loses by it; the map is
   never made smaller for a name. Texts are measured in the card's font. A chosen room's check and name are not
   slid sideways into the room where they would cross a wall (a difference from
