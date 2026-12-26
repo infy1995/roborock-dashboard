@@ -7,11 +7,12 @@ import { PhotoChanges } from '../../data/photo-changes';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import type { Part, PartKey } from '../../data/facts';
+import { stationControls } from '../../testing/controls';
 import { awayFromPlace, type CleanActionKind } from '../../data/clean-actions';
 import { mount, noFacts, texts } from '../../testing/fake-hass';
 import { ICONS } from '../../ui/icons';
-import { controlState, stationState, type Controls, type StationAction } from '../../data/controls';
-import { cleanHeadline, offPeakText, Parts, Station, ThisClean, Warnings } from './tiles';
+import type { Controls } from '../../data/controls';
+import { cleanHeadline, maintenance, MaintenanceRow, offPeakText, Station, ThisClean, Warnings } from './tiles';
 
 const active = liveActive as unknown as LivePayload;
 const NO_NOTES = active.notes!;
@@ -34,6 +35,8 @@ const ALL: VacuumFacts = {
     // A part in a unit without a bar keeps the words of Home Assistant.
     { key: 'sensor', percent: null, used: null, life: 30, left: null, hoursLeft: null, text: '3 weeks', overdue: false, soon: false },
   ],
+  partsUnknown: false,
+  partsUnread: [],
   totals: { count: '321', area: '4567 m²', time: '89 h', hours: 89 },
   currentRoom: null,
 };
@@ -52,451 +55,11 @@ afterEach(() => {
 
 const title = (root: ParentNode) => root.querySelector('h3')?.textContent;
 const rows = (root: ParentNode) =>
-  [...root.querySelectorAll('.part, dl > div')].map((row) => [...row.children].map((cell) => cell.textContent));
+  [...root.querySelectorAll('dl > div')].map((row) => [...row.children].map((cell) => cell.textContent));
 const lines = (): string[] => debug.mock.calls.map((call: unknown[]) => call.join(' '));
 
-describe('the parts', () => {
-  const parts = (facts: VacuumFacts, language = 'en') =>
-    mount(<Parts parts={facts.parts} controls={null} t={createTranslator(language)} language={language} />);
-
-  it('show each part with what is left, as the app does', async () => {
-    const root = await parts(ALL);
-    expect(title(root)).toBe('Parts');
-    // As the app: name and share left, the hours used, and a bar; an overdue part
-    // says so and has an empty bar; the dock's parts count uses, not hours.
-    expect(rows(root)).toEqual([
-      // The one that is due comes first.
-      ['', 'Side brushused 210 h of 200 h', 'Replace', '', ''],
-      ['', 'Filter14,586 of 15,820 h left', '93%', '', ''],
-      ['', 'Dock brush', '71%', '', ''],
-      ['', 'Sensors3 weeks left', ''],
-    ]);
-    const bars = [...root.querySelectorAll<HTMLElement>('.part-bar')];
-    expect(bars.map((bar) => bar.style.getPropertyValue('--left'))).toEqual(['0', '0.922', '0.704']);
-    expect(bars.every((bar) => bar.getAttribute('aria-hidden') === 'true')).toBe(true);
-    expect(root.querySelector('.part-left.replace')?.textContent).toBe('Replace');
-    // Nothing that changes anything.
-    expect(root.querySelector('button:not(.part)')).toBeNull();
-    expect(root.querySelector('.parts')!.classList.contains('part-parts')).toBe(true);
-  });
-
-  it('name the strainer a tray when the dock has one', async () => {
-    const strainer = { ...ALL.parts[0], key: 'strainer' as const };
-    const plain = await mount(<Parts parts={[strainer]} controls={null} t={createTranslator('en')} language="en" />);
-    expect(texts(plain, '.part-name')).toEqual(['Dock strainer']);
-    const tray = await mount(<Parts parts={[strainer]} controls={null} tray t={createTranslator('en')} language="en" />);
-    expect(texts(tray, '.part-name')).toEqual(['Cleaning tray']);
-  });
-
-  it('speak Polish', async () => {
-    const root = await parts(ALL, 'pl');
-    expect(title(root)).toBe('Części');
-    expect(rows(root).map((row) => row.slice(1, 3))).toEqual([
-      ['Szczotka bocznazużycie 210 h z 200 h', 'Wymień'],
-      ['Filtrzostało 14\u00a0586 z 15\u00a0820 h', '93%'],
-      ['Szczotka stacji', '71%'],
-      ['Czujnikizostało 3 weeks', ''],
-    ]);
-  });
-
-  it('name every part', async () => {
-    const root = await parts({
-      ...noFacts(),
-      parts: (['filter', 'main_brush', 'side_brush', 'sensor', 'dock_brush', 'strainer'] as const).map(
-        (key) => ({ key, percent: 25, used: null, life: 100, left: 0.25, hoursLeft: null, text: null, overdue: false, soon: false }),
-      ),
-    });
-    expect(texts(root, '.part-name')).toEqual([
-      'Filter',
-      'Main brush',
-      'Side brush',
-      'Sensors',
-      'Dock brush',
-      'Dock strainer',
-    ]);
-    expect(texts(root, '.part-left')).toEqual(Array(6).fill('25%'));
-  });
-
-  it('are left out with nothing to say: none, or a dock part without a bar alone', async () => {
-    expect((await parts(noFacts())).innerHTML).toBe('');
-    expect((await parts({ ...noFacts(), parts: [ALL.parts[3]] })).innerHTML).toBe('');
-  });
-});
-
-/** The controls of a docked vacuum whose switches are on or off as given (by action). */
-function stationControls(on: StationAction[] = [], more: Partial<Controls> = {}): Controls {
-  const live = { state: null, active: false };
-  const switches = (['empty', 'wash', 'dry'] as const).map((action) => ({
-    action,
-    entityId: `switch.${action}`,
-    on: on.includes(action),
-  }));
-  return {
-    buttons: controlState('docked', live),
-    station: stationState('docked', live, switches),
-    pending: new Set(),
-    busy: false,
-    blocked: false,
-    note: null,
-    notices: [],
-    press: vi.fn(),
-    stop: vi.fn(), justStopped: () => false, dockTask: null, dockActions: [], runDockAction: vi.fn(), pendingSettings: new Map(), disabledSettings: new Set(),
-    settingsBlocked: () => false, choiceDisabled: false,
-    choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), chooseRooms: vi.fn(), roomValues: new Map(), roomPending: () => null,
-    pendingPart: null,
-    partSending: false,
-    resetNotice: null,
-    resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(),
-    saveOrder: vi.fn(),
-    savingOrder: false, resetRooms: vi.fn(), resettingRooms: false,
-    tell: vi.fn(),
-    routines: 'hidden',
-    pendingRoutine: null,
-    pressRoutine: vi.fn(),
-    ...more,
-  };
-}
 const actions = (root: ParentNode) =>
   [...root.querySelectorAll<HTMLElement>('.station-action')].map((node) => node.textContent);
-
-describe('the question before a part counter starts again', () => {
-  const ask = 'Part replaced? The counter starts again, and this cannot be undone.';
-  const made = (key: PartKey, percent = 50): Part => ({
-    key, percent, used: 10, life: 100, left: percent / 100, hoursLeft: null, text: null, overdue: false, soon: percent <= 20,
-  });
-  const PARTS = [made('filter'), made('main_brush', 18), made('sensor'), made('strainer')];
-  let root: HTMLElement;
-  const view = (controls: Controls | null, parts: readonly Part[] = PARTS, language = 'en') => (
-    <Parts parts={parts} controls={controls} t={createTranslator(language)} language={language} />
-  );
-  const again = (controls: Controls | null, parts?: readonly Part[]) => act(() => render(view(controls, parts), root));
-  const row = (name: string) =>
-    [...root.querySelectorAll<HTMLElement>('button.part')].find((one) => one.textContent!.startsWith(name))!;
-  const tap = (node: HTMLElement) =>
-    act(() => {
-      node.focus();
-      node.click();
-    });
-  const questions = () => texts(root, '.part-question p');
-  const pills = () => [...root.querySelectorAll<HTMLElement>('.part-question button')];
-  const open = () =>
-    [...root.querySelectorAll('button.part[aria-expanded="true"] .part-name')].map((one) => one.textContent);
-
-  it('opens under the row that was tapped, and says what it does', async () => {
-    root = await mount(view(stationControls()));
-    expect(root.querySelectorAll('button.part[aria-expanded="false"]')).toHaveLength(4);
-    expect(questions()).toEqual([]);
-    await tap(row('Filter'));
-    expect(open()).toEqual(['Filter']);
-    expect(questions()).toEqual([ask]);
-    expect(row('Filter').parentElement!.querySelector('.part-question')).not.toBeNull();
-    const group = root.querySelector('.part-question')!;
-    expect([group.getAttribute('role'), group.getAttribute('aria-label')]).toEqual(['group', 'Reset the counter']);
-    expect(pills().map((one) => one.textContent)).toEqual(['Reset the counter', 'Cancel']);
-    // Opening asks the vacuum for nothing.
-    expect(row('Main brush').classList.contains('soon')).toBe(true);
-  });
-
-  it.each([
-    ['Cancel', () => tap(pills()[1])],
-    ['a second tap', () => act(() => row('Sensors').click())],
-    [
-      'Esc',
-      () => act(() => void pills()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))),
-    ],
-  ])('closes by %s, the focus back on the row, and nothing is sent', async (_, close) => {
-    const controls = stationControls();
-    root = await mount(view(controls));
-    // Not the first row, which takes a focus that got lost.
-    await tap(row('Sensors'));
-    pills()[0].focus();
-    await close();
-    expect(questions()).toEqual([]);
-    expect(open()).toEqual([]);
-    expect(document.activeElement).toBe(row('Sensors'));
-    expect(controls.resetPart).not.toHaveBeenCalled();
-  });
-
-  it('keeps an Esc that closed it to itself, and leaves any other key and a closed list alone', async () => {
-    root = await mount(view(stationControls()));
-    const outside = vi.fn();
-    document.body.addEventListener('keydown', outside);
-    const key = (name: string) =>
-      act(() => void row('Filter').dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })));
-    await key('Escape');
-    expect(outside).toHaveBeenCalledTimes(1);
-    await tap(row('Filter'));
-    await key('a');
-    expect(outside).toHaveBeenCalledTimes(2);
-    expect(open()).toEqual(['Filter']);
-    await key('Escape');
-    expect(outside).toHaveBeenCalledTimes(2);
-    document.body.removeEventListener('keydown', outside);
-  });
-
-  it('is open for one part at a time', async () => {
-    root = await mount(view(stationControls()));
-    await tap(row('Filter'));
-    await tap(row('Main brush'));
-    expect(open()).toEqual(['Main brush']);
-    expect(questions()).toHaveLength(1);
-  });
-
-  it.each([
-    ['Sensors', 'sensor'],
-    ['Dock strainer', 'strainer'],
-  ] as const)('asks whether the %s were cleaned', async (name, key) => {
-    const controls = stationControls();
-    root = await mount(view(controls));
-    await tap(row(name));
-    expect(questions()).toEqual(['Part cleaned? The counter starts again, and this cannot be undone.']);
-    await tap(pills()[0]);
-    expect(vi.mocked(controls.resetPart).mock.calls).toEqual([[key]]);
-  });
-
-  it('speaks Polish', async () => {
-    root = await mount(view(stationControls(), PARTS, 'pl'));
-    await tap(row('Filtr'));
-    expect(questions()).toEqual(['Część wymieniona? Licznik zacznie od nowa i nie da się tego cofnąć.']);
-    expect(pills().map((one) => one.textContent)).toEqual(['Wyzeruj licznik', 'Anuluj']);
-    await tap(row('Czujniki'));
-    expect(questions()).toEqual(['Część wyczyszczona? Licznik zacznie od nowa i nie da się tego cofnąć.']);
-  });
-
-  it('stays while the reset is sent, then closes and the row waits for its value', async () => {
-    root = await mount(view(stationControls()));
-    await tap(row('Filter'));
-    pills()[0].focus();
-    const sending = stationControls([], { busy: true, pendingPart: 'filter', partSending: true });
-    await again(sending);
-    expect(pills()[0].getAttribute('aria-busy')).toBe('true');
-    expect(pills()[0].querySelector('.control-spinner')).not.toBeNull();
-    expect(pills()[0].getAttribute('aria-disabled')).toBeNull();
-    expect(pills()[1].getAttribute('aria-disabled')).toBe('true');
-    // Neither Cancel, Esc, the row nor another row takes it away.
-    await act(() => pills()[1].click());
-    await act(() => void pills()[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    await act(() => row('Filter').click());
-    await act(() => row('Sensors').click());
-    expect(open()).toEqual(['Filter']);
-    await again(stationControls([], { busy: true, pendingPart: 'filter' }));
-    expect(questions()).toEqual([]);
-    expect(document.activeElement).toBe(row('Filter'));
-    expect(row('Filter').getAttribute('aria-busy')).toBe('true');
-    // The ring stands in the place of the chevron, so that nothing moves.
-    expect(row('Filter').querySelector('.part-left .control-spinner')).toBeNull();
-    const ring = row('Filter').querySelector(':scope > .control-spinner')!;
-    expect([ring.getAttribute('width'), row('Filter').querySelectorAll(':scope > .icon').length]).toEqual(['20', 2]);
-    await act(() => row('Filter').click());
-    expect(questions()).toEqual([]);
-    await again(stationControls());
-    expect(row('Filter').getAttribute('aria-busy')).toBeNull();
-    expect(row('Filter').querySelector('.control-spinner')).toBeNull();
-  });
-
-  it('is back with its row, when that was gone for a moment while the reset is sent', async () => {
-    const sending = () => stationControls([], { busy: true, pendingPart: 'sensor', partSending: true });
-    root = await mount(view(stationControls()));
-    await tap(row('Sensors'));
-    await again(sending());
-    await again(sending(), PARTS.slice(0, 2));
-    expect(questions()).toEqual([]);
-    await again(sending());
-    expect(open()).toEqual(['Sensors']);
-    // Gone again as the answer comes: closed for good.
-    await again(sending(), []);
-    await again(stationControls(), []);
-    await again(stationControls());
-    expect(open()).toEqual([]);
-  });
-
-  it('closes on an answer without taking the focus from elsewhere', async () => {
-    root = await mount(view(stationControls()));
-    await tap(row('Filter'));
-    await again(stationControls([], { busy: true, pendingPart: 'filter', partSending: true }));
-    row('Sensors').focus();
-    await again(stationControls());
-    expect(questions()).toEqual([]);
-    expect(document.activeElement).toBe(row('Sensors'));
-  });
-
-  it('waits while another control does: Reset is dimmed, Cancel is not', async () => {
-    root = await mount(view(stationControls([], { busy: true })));
-    await tap(row('Filter'));
-    expect(pills().map((one) => one.getAttribute('aria-disabled'))).toEqual(['true', null]);
-    expect(pills()[0].getAttribute('aria-busy')).toBeNull();
-  });
-
-  it('goes with its part, and a focus in it goes to the first row', async () => {
-    root = await mount(view(stationControls()));
-    await tap(row('Sensors'));
-    pills()[1].focus();
-    await again(stationControls(), PARTS.slice(0, 2));
-    expect(questions()).toEqual([]);
-    expect(document.activeElement).toBe(row('Main brush'));
-    expect(lines()).toEqual(['roborock-dashboard-card: parts: the focused row went; focus to the first one']);
-    await again(stationControls());
-    expect(questions()).toEqual([]);
-  });
-
-  it('keeps the focus on its row, or in its question, as the row moves in the order', async () => {
-    // Due soon now, it moves over the filter, under the main brush.
-    const moved = [made('filter'), made('main_brush', 18), made('sensor', 15), made('strainer')];
-    root = await mount(view(stationControls()));
-    row('Sensors').focus();
-    await again(stationControls(), moved);
-    expect(texts(root, '.part-name')).toEqual(['Main brush', 'Sensors', 'Filter', 'Dock strainer']);
-    expect(document.activeElement).toBe(row('Sensors'));
-    expect(lines()).toEqual(['roborock-dashboard-card: parts: the focused row moved; it keeps the focus']);
-    await tap(row('Sensors'));
-    pills()[1].focus();
-    await again(stationControls());
-    expect(document.activeElement).toBe(pills()[1]);
-  });
-
-  it('gives its focus back to its row, when that moves with the answer', async () => {
-    const others = [made('filter'), made('main_brush'), made('strainer')];
-    const due = [...others, { ...made('sensor', 0), overdue: true, soon: false }];
-    root = await mount(view(stationControls(), due));
-    await tap(row('Sensors'));
-    pills()[0].focus();
-    await again(stationControls([], { busy: true, pendingPart: 'sensor', partSending: true }), due);
-    await again(stationControls(), [...others, made('sensor', 100)]);
-    expect(questions()).toEqual([]);
-    expect(texts(root, '.part-name')).toEqual(['Filter', 'Main brush', 'Dock strainer', 'Sensors']);
-    expect(document.activeElement).toBe(row('Sensors'));
-  });
-
-  it('is no place for the focus of another row that went: that goes to the first row', async () => {
-    root = await mount(view(stationControls()));
-    await tap(row('Main brush'));
-    row('Sensors').focus();
-    await again(stationControls(), PARTS.slice(0, 2));
-    expect(open()).toEqual(['Main brush']);
-    expect(document.activeElement).toBe(row('Main brush'));
-    expect(lines()).toEqual(['roborock-dashboard-card: parts: the focused row went; focus to the first one']);
-  });
-
-  it('says under its own row that the reset failed, and leaves the name and the focus of the row alone', async () => {
-    const text = "The vacuum didn't confirm the reset. Check whether the value changed.";
-    const failed = stationControls([], { notices: [text], resetNotice: { part: 'sensor', text } });
-    root = await mount(view(stationControls()));
-    await tap(row('Sensors'));
-    pills()[0].focus();
-    await again(stationControls([], { busy: true, pendingPart: 'sensor', partSending: true }));
-    const name = row('Sensors').textContent;
-    await again(failed);
-    // Where the question stood, once, with the warning's icon.
-    expect(questions()).toEqual([]);
-    expect(texts(root, '.part-notice')).toEqual([text]);
-    const notice = root.querySelector('.part-notice')!;
-    expect(notice.previousElementSibling).toBe(row('Sensors'));
-    expect(notice.querySelectorAll('.icon')).toHaveLength(1);
-    expect(row('Sensors').textContent).toBe(name);
-    expect(document.activeElement).toBe(row('Sensors'));
-    // The warnings announce it, not the row.
-    expect(root.querySelector('[role="status"], [role="alert"], [aria-live]')).toBeNull();
-    // Gone with the notice.
-    await again(stationControls());
-    expect(root.querySelector('.part-notice')).toBeNull();
-  });
-
-  it('shows the question in the place of the notice of its row, and the notice of another row beside it', async () => {
-    const failed = stationControls([], { resetNotice: { part: 'sensor', text: 'It failed.' } });
-    root = await mount(view(failed));
-    await tap(row('Sensors'));
-    expect([questions().length, texts(root, '.part-notice')]).toEqual([1, []]);
-    // Cancel gives the place back while the notice lasts.
-    await act(() => pills()[1].click());
-    expect([questions(), texts(root, '.part-notice')]).toEqual([[], ['It failed.']]);
-    await tap(row('Filter'));
-    expect([questions().length, texts(root, '.part-notice')]).toEqual([1, ['It failed.']]);
-  });
-
-  it('has no notice where the row of the part is gone', async () => {
-    root = await mount(view(stationControls([], { resetNotice: { part: 'sensor', text: 'It failed.' } }), PARTS.slice(0, 2)));
-    expect(root.querySelectorAll('button.part')).toHaveLength(2);
-    expect(root.querySelector('.part-notice')).toBeNull();
-  });
-
-  it('takes no focus as a row goes that did not have it', async () => {
-    root = await mount(view(stationControls()));
-    expect(document.activeElement).toBe(document.body);
-    await again(stationControls(), PARTS.slice(0, 2));
-    expect(root.querySelectorAll('button.part')).toHaveLength(2);
-    expect(document.activeElement).toBe(document.body);
-  });
-
-  it.each([
-    ['Filter', 'filter', 'Tap the dust out of the filter. Rinse it only if the manual of your vacuum allows it, and put it back only when fully dry.', true],
-    ['Main brush', 'main_brush', 'Take the brush out, remove hair and clean its ends.', true],
-    ['Side brush', 'side_brush', 'Take the brush off and remove the hair.', true],
-    ['Sensors', 'sensor', 'Wipe the sensors with a dry cloth.', false],
-    ['Dock brush', 'dock_brush', 'Remove hair and dirt from the brush.', true],
-    ['Dock strainer', 'strainer', 'Remove dirt and hair. If this part comes out, rinse it and seat it firmly again.', false],
-  ] as const)('comes after how to clean the %s, and on what wears after why not to reset it then', async (name, key, hint, wears) => {
-    root = await mount(view(stationControls(), [made(key)]));
-    expect(root.textContent).not.toContain(hint);
-    await tap(row(name));
-    const tile = row(name).nextElementSibling!;
-    expect(texts(tile, ':scope > p')).toEqual([
-      hint,
-      ...(wears ? ["Don't reset the counter after cleaning only: it shows how worn the part is."] : []),
-    ]);
-    // Not of the question, which is about the counter.
-    expect(tile.lastElementChild!.getAttribute('role')).toBe('group');
-    expect(tile.lastElementChild!.textContent).not.toContain(hint);
-  });
-
-  it('is not there without the controls: a row opens its hint alone, and closes by a second tap and Esc', async () => {
-    root = await mount(view(null));
-    expect(root.querySelectorAll('button.part[aria-expanded="false"]')).toHaveLength(4);
-    expect(root.querySelector('.part.soon .part-soon')!.textContent).toBe('Replace soon');
-    const tiles = () => texts(root, 'button.part + *');
-    await tap(row('Main brush'));
-    expect([open(), tiles()]).toEqual([['Main brush'], ['Take the brush out, remove hair and clean its ends.']]);
-    await tap(row('Sensors'));
-    expect([open(), tiles()]).toEqual([['Sensors'], ['Wipe the sensors with a dry cloth.']]);
-    // Nothing here that could send anything.
-    expect(root.querySelectorAll('button:not(.part)')).toHaveLength(0);
-    expect(root.querySelector('[role="group"]')).toBeNull();
-    await tap(row('Sensors'));
-    expect(tiles()).toEqual([]);
-    await tap(row('Sensors'));
-    await act(() => void row('Sensors').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    expect([open(), tiles()]).toEqual([[], []]);
-    expect(document.activeElement).toBe(row('Sensors'));
-  });
-
-  it('goes with the controls, the hint and the focus stay with the row', async () => {
-    root = await mount(view(stationControls()));
-    await tap(row('Sensors'));
-    pills()[1].focus();
-    await again(null);
-    expect([open(), questions()]).toEqual([['Sensors'], []]);
-    expect(document.activeElement).toBe(row('Sensors'));
-    expect(lines()).toEqual(['roborock-dashboard-card: parts: the focused question went; focus to its row']);
-  });
-
-  it('tells how to clean each part in Polish', async () => {
-    const all = (['filter', 'main_brush', 'side_brush', 'sensor', 'dock_brush', 'strainer'] as const).map((key) => made(key));
-    root = await mount(view(stationControls(), all, 'pl'));
-    const hints = [];
-    for (const one of [...root.querySelectorAll<HTMLElement>('button.part')]) {
-      await tap(one);
-      hints.push(texts(one.nextElementSibling!, ':scope > p'));
-    }
-    const worn = 'Po samym czyszczeniu nie zeruj licznika: pokazuje zużycie części.';
-    expect(hints).toEqual([
-      ['Wytrzep kurz z filtra. Płucz go tylko wtedy, gdy pozwala na to instrukcja robota, i włóż dopiero całkiem suchy.', worn],
-      ['Wyjmij szczotkę, usuń włosy i oczyść jej końce.', worn],
-      ['Zdejmij szczotkę i usuń z niej włosy.', worn],
-      ['Przetrzyj czujniki suchą szmatką.'],
-      ['Usuń ze szczotki włosy i brud.', worn],
-      ['Usuń brud i włosy. Jeśli ta część się wyjmuje, opłucz ją i dobrze osadź z powrotem.'],
-    ]);
-  });
-});
 
 describe('the station', () => {
   it('has a button for each switch of core, and Stop for the one that runs', async () => {
@@ -528,9 +91,11 @@ describe('the station', () => {
     ]);
   });
 
-  it('is left out with no button and no drying, or where the controls are hidden', async () => {
-    expect((await mount(<Station fluidEmpty={null} drying={null} controls={stationControls([], { station: [] })} t={createTranslator('en')} />)).innerHTML).toBe('');
-    expect((await mount(<Station fluidEmpty={null} drying={null} controls={null} t={createTranslator('en')} />)).innerHTML).toBe('');
+  it('has what stands under them alone with no button and no drying, or where the controls are hidden', async () => {
+    for (const controls of [stationControls([], { station: [] }), null]) {
+      const root = await mount(<Station fluidEmpty={null} drying={null} controls={controls} t={createTranslator('en')}><i /></Station>);
+      expect([...root.querySelector('.station')!.children].map((one) => one.localName)).toEqual(['div', 'i']);
+    }
     const hidden = await mount(<Station fluidEmpty={null} drying="1.5 h" controls={null} t={createTranslator('en')} />);
     expect(actions(hidden)).toEqual([]);
     expect(rows(hidden)).toEqual([['Mop drying', '1.5 h left']]);
@@ -588,9 +153,47 @@ describe('the station', () => {
     expect(offPeakText({ ...NO_NOTES, off_peak_from: '22:00' }, t)).toBeNull();
     expect(offPeakText(undefined, t)).toBeNull();
   });
+});
 
-  it('is left out while the mop does not dry', async () => {
-    expect((await mount(<Station fluidEmpty={null} drying={null} controls={null} t={createTranslator('en')} />)).innerHTML).toBe('');
+describe('the row Maintenance', () => {
+  const made = (key: PartKey, more: Partial<Part> = {}): Part => ({
+    key, percent: 50, used: 10, life: 100, left: 0.5, hoursLeft: null, text: null, overdue: false, soon: false, ...more,
+  });
+  const due = { overdue: true, percent: 0 };
+  const soon = { soon: true, percent: 18 };
+  const facts = (parts: Part[], partsUnknown = false) => ({ ...noFacts(), parts, partsUnknown });
+
+  it.each<[string, Part[], boolean, string, string, string]>([
+    ['one to replace', [made('side_brush', due), made('filter')], false, 'due', 'To replace: 1', 'Do wymiany: 1'],
+    ['two to clean, over what is due soon and what is not known', [made('sensor', due), made('strainer', due), made('filter', soon)], true, 'due', 'To clean: 2', 'Do czyszczenia: 2'],
+    ['both kinds', [made('sensor', due), made('filter', due), made('main_brush', due)], false, 'due', 'To replace: 2, to clean: 1', 'Do wymiany: 2, do czyszczenia: 1'],
+    ['one to replace soon', [made('dock_brush', soon)], false, 'soon', 'To replace soon: 1', 'Wkrótce do wymiany: 1'],
+    ['one to clean soon', [made('strainer', soon)], false, 'soon', 'To clean soon: 1', 'Wkrótce do czyszczenia: 1'],
+    ['both kinds soon, over what is not known', [made('sensor', soon), made('filter', soon)], true, 'soon', 'Soon to replace: 1, to clean: 1', 'Wkrótce do wymiany: 1, do czyszczenia: 1'],
+    ['one not known', [made('filter')], true, 'unknown', 'State of the parts unknown', 'Stan części nieznany'],
+    ['none', [], true, 'unknown', 'State of the parts unknown', 'Stan części nieznany'],
+    ['nothing to do', [made('filter'), made('sensor')], false, 'fine', 'Everything is fine', 'Wszystko w porządku'],
+  ])('tells the first that applies: %s', (_, parts, unknown, state, english, polish) => {
+    expect(maintenance(facts(parts, unknown), createTranslator('en'))).toEqual({ state, text: english });
+    expect(maintenance(facts(parts, unknown), createTranslator('pl')).text).toBe(polish);
+  });
+
+  it('stands out only while a part is due, and opens what it leads to', async () => {
+    const onOpen = vi.fn();
+    const row = async (parts: Part[], language = 'en') => {
+      const root = await mount(<MaintenanceRow facts={facts(parts)} onOpen={onOpen} t={createTranslator(language)} />);
+      return root.querySelector<HTMLButtonElement>('button.maintenance')!;
+    };
+    const icon = (button: Element) => button.querySelector('.icon path')!.getAttribute('d');
+    const overdue = await row([made('sensor', due)]);
+    expect([overdue.classList.contains('due'), icon(overdue)]).toEqual([true, ICONS.warning]);
+    expect(overdue.querySelector('.setting-label')!.firstChild!.textContent).toBe('Maintenance');
+    expect(texts(overdue, '.setting-option-note')).toEqual(['To clean: 1']);
+    const quiet = await row([made('sensor', soon)], 'pl');
+    expect([quiet.classList.contains('due'), icon(quiet)]).toEqual([false, ICONS.maintenance]);
+    expect(quiet.querySelector('.setting-label')!.firstChild!.textContent).toBe('Konserwacja');
+    quiet.click();
+    expect(onOpen).toHaveBeenCalledOnce();
   });
 });
 

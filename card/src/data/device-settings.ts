@@ -35,7 +35,10 @@ export function requestDeviceSettings(
   );
 }
 
-/** The groups, in the order of their list. */
+/** The groups of the tab Settings: those with settings of the vacuum, and Maintenance, which asks it for nothing. */
+export type SettingsGroup = DeviceSettingsGroup | 'maintenance';
+
+/** The groups with settings, in the order of their list. */
 export const DEVICE_GROUPS: readonly DeviceSettingsGroup[] = ['dock', 'carpet', 'floor', 'robot', 'camera'];
 
 /** The rows the card knows, by section, in their order; a row of a newer integration is not shown. */

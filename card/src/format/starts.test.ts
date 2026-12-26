@@ -194,6 +194,15 @@ describe('startSettings', () => {
     expect(lines([begin({}), only], only)).toEqual([null, null]);
   });
 
+  it('takes what only a step of changed settings told as told', () => {
+    const pack = (suction: number, water: number) => (1 << 16) | (water << 4) | suction;
+    const change = step('parameter_set', { '211': 1, '212': pack(4, 25), '213': pack(2, 35) });
+    const [now, smart] = [enter({}), enter({ '3': 10 })];
+    expect(lines([begin({}), change, enter({}), now], now)).toEqual([null, 'Settings not known', 'Settings not known']);
+    const twice = step('parameter_set', { '211': 1, '6': 2 });
+    expect(lines([begin(max), twice, smart, enter(max)])).toEqual([MAX, 'SmartPlan', `${MAX}, passes: 1`]);
+  });
+
   it('reads a change of a vacuum without Mop by its own suction', () => {
     const pack = (suction: number, water: number) => (1 << 16) | (water << 4) | suction;
     const gentle = enter({ '3': 5, '4': 25, '5': 0, '6': 1 });

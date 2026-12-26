@@ -552,14 +552,14 @@ describe('shell and the photos', () => {
     const tabs = () => texts(root, 'nav button');
     expect(tabs()).toEqual(['Now', 'History']);
     await live(fake, false);
-    expect(tabs()).toEqual(['Now', 'History']);
+    expect(tabs()).toEqual(['Now', 'History', 'Settings']);
     // An older integration does not send it.
     await live(fake);
-    expect(tabs()).toEqual(['Now', 'History']);
+    expect(tabs()).toEqual(['Now', 'History', 'Settings']);
     await live(fake, true);
-    expect(tabs()).toEqual(['Now', 'History', 'Photos']);
+    expect(tabs()).toEqual(['Now', 'History', 'Photos', 'Settings']);
     await live(fake, false);
-    expect(tabs()).toEqual(['Now', 'History']);
+    expect(tabs()).toEqual(['Now', 'History', 'Settings']);
   });
 
   it('never takes the open panel away', async () => {
@@ -572,11 +572,11 @@ describe('shell and the photos', () => {
       fake.latest('live').send({ ...liveIdle, has_photos_tab: false, battery: 41 }),
     );
     expect(root.querySelector('.battery')?.textContent).toBe('Battery 41%');
-    expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Photos']);
+    expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Photos', 'Settings']);
     expect(root.querySelector('[aria-current="page"]')?.textContent).toBe('Photos');
     expect(subscribed(fake)).toHaveLength(1);
     await settle(() => button(root, 'Now')!.click());
-    expect(texts(root, 'nav button')).toEqual(['Now', 'History']);
+    expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Settings']);
   });
 
   it('logs whether the Photos tab is there, once for each change', async () => {
@@ -765,7 +765,7 @@ describe('shell and the photos', () => {
     const { root, fake } = await show(PANELS);
     await settle(() => fake.latest('live').send({ ...liveSchedules, schedules: { ...liveSchedules.schedules, next } }));
     const link = root.querySelector<HTMLElement>('.next-clean .section-action')!;
-    link.focus();
+    // Without a focus, as after a tap in Safari on an iPhone.
     await settle(() => link.click());
     expect(root.querySelector(place)).not.toBeNull();
     expect(document.activeElement).toBe(root.querySelector(place));
@@ -2345,6 +2345,7 @@ it("the reset of a part's counter goes from its row to the integration, once", a
     />,
   );
   await settle(() => fake.latest('live').send(liveIdle));
+  await settle(() => root.querySelector<HTMLButtonElement>('.maintenance')!.click());
   await settle(() => root.querySelector<HTMLButtonElement>('button.part')!.click());
   await settle(() => button(root, 'Reset the counter')!.click());
   const sent = () => calls.filter((call) => (call as { action?: string }).action === 'reset_part');
@@ -3327,16 +3328,17 @@ describe('shell and the settings of the vacuum', () => {
   });
   const asked = (calls: object[]) => calls.filter((call) => (call as { type: string }).type === ASK.type);
 
-  it('has the Settings tab, the last one, only with something to set', async () => {
+  it('has the Settings tab, the last one, on every vacuum once its data is there', async () => {
     const { root, fake, calls } = await show(PANELS);
     const live = (payload: object) => settle(() => fake.latest('live').send(payload));
+    expect(texts(root, 'nav button')).not.toContain('Settings');
     await live(liveIdle);
-    expect(texts(root, 'nav button')).toEqual(['Now', 'History']);
-    // An older integration sends none of it.
+    expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Settings']);
+    // An older integration sends none of the settings: the parts are core's.
     const older: Partial<LivePayload> = { ...(liveIdle as unknown as LivePayload) };
     delete older.device_settings;
     await live(older);
-    expect(texts(root, 'nav button')).toEqual(['Now', 'History']);
+    expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Settings']);
     await live({ ...DOCK, has_photos_tab: true });
     expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Photos', 'Settings']);
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: the %s tab is %s', 'settings', 'shown');
@@ -3344,7 +3346,7 @@ describe('shell and the settings of the vacuum', () => {
     expect(asked(calls)).toEqual([]);
   });
 
-  it('has the values read as the tab opens and as the connection is back, and keeps it open without rows', async () => {
+  it('has the values read as the tab opens and as the connection is back, and stays open without rows', async () => {
     const { root, fake, calls } = await show(PANELS);
     await settle(() => fake.latest('live').send(DOCK));
     await settle(() => button(root, 'Settings')!.click());
@@ -3355,7 +3357,7 @@ describe('shell and the settings of the vacuum', () => {
     expect(asked(calls)).toHaveLength(2);
     await settle(() => fake.latest('live').send(liveIdle));
     expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Settings']);
-    expect(root.querySelector('.panel .notice')?.textContent).toBe('The data is not available right now. The card shows it once it is back.');
+    expect(texts(root, '.settings-body h3')).toEqual(['Parts']);
     // Opened again it asks again.
     await settle(() => button(root, 'Now')!.click());
     await settle(() => fake.latest('live').send(DOCK));
@@ -3441,6 +3443,30 @@ describe('shell and the settings of the vacuum', () => {
     );
   });
 
+  // Safari on an iPhone gives a tapped button no focus.
+  it.each([['with the keyboard', true], ['by a tap that gave it no focus', false]])('the row Maintenance of Now opens its group with the focus, %s, and asks the vacuum for nothing', async (_how, focused) => {
+    const { root, fake, calls } = await show(PANELS);
+    await settle(() => fake.latest('live').send(DOCK));
+    const row = root.querySelector<HTMLElement>('.maintenance')!;
+    if (focused) row.focus();
+    await settle(() => row.click());
+    expect(root.querySelector('nav [aria-current]')!.textContent).toBe('Settings');
+    const group = root.querySelector('.group-button[aria-current]')!;
+    expect(group.textContent).toBe('Maintenance');
+    expect(document.activeElement).toBe(group);
+    expect(asked(calls)).toEqual([]);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: maintenance: the row went with the focus; the focus goes to %s', 'the current group');
+  });
+
+  it('the focus goes to the open tab where Maintenance is the only group', async () => {
+    const { root, fake } = await show(PANELS);
+    await settle(() => fake.latest('live').send(liveIdle));
+    const row = root.querySelector<HTMLElement>('.maintenance')!;
+    row.focus();
+    await settle(() => row.click());
+    expect(document.activeElement).toBe(button(root, 'Settings'));
+  });
+
   it('has the values read again after a reload of the integration, which forgets them', async () => {
     const { root, fake, calls } = await show(PANELS);
     const asked = () => calls.filter((call) => (call as { type: string }).type === 'roborock_dashboard/device_settings');
@@ -3455,19 +3481,11 @@ describe('shell and the settings of the vacuum', () => {
     expect(asked()).toHaveLength(2);
   });
 
-  it('has a tab for the jobs of the dock alone, but not with controls: false', async () => {
-    const alone = { ...DOCK, device_settings: { dock: { rows: [], actions: DOCK.device_settings!.dock!.actions } } };
-    for (const controls of [true, false]) {
-      const { root, fake } = await show(PANELS, {}, { state: 'docked', stateText: 'Docked', controls });
-      await settle(() => fake.latest('live').send(alone));
-      expect(texts(root, 'nav button').includes('Settings')).toBe(controls);
-    }
-  });
-
   it('starts a job of the dock on a tap, and names it in the header once the dock does it', async () => {
     const { root, fake, calls } = await show(PANELS, {}, { state: 'docked', stateText: 'Docked' });
     await settle(() => fake.latest('live').send(DOCK));
     await settle(() => button(root, 'Settings')!.click());
+    await settle(() => [...root.querySelectorAll<HTMLElement>('.group-button')].at(-1)!.click());
     // The fixture has a bad tank: only the tray can be cleaned.
     root.querySelector<HTMLElement>('.action-drain_tank')!.click();
     await settle(() => root.querySelector<HTMLElement>('.action-clean_tray')!.click());

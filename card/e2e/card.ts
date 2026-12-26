@@ -178,6 +178,12 @@ export async function openTab(card: Locator, name: string): Promise<void> {
   }).toPass({ timeout: 10_000 });
 }
 
+/** Opens the parts by the row Maintenance of "Now". */
+export async function openParts(card: Locator): Promise<void> {
+  await card.locator('.maintenance').click();
+  await expect(card.locator('.parts .part').first()).toBeVisible();
+}
+
 /**
  * The zones of the open tab as the boards place them: `side`, List at the
  * left (280 to 340 px), Stage right of it and Details under Stage; `full`,

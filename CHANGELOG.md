@@ -44,12 +44,14 @@ changes bump the minor version.
   the ones you want on the page of the vacuum. If only administrators may change the settings of
   the vacuum, that holds for these entities too, but automations and other calls without a user
   can always change them.
-- **How to clean each part.** Tap a part in Now to read how to clean it. For the filter and all
+- **How to clean each part.** Tap a part to read how to clean it. For the filter and all
   the brushes the card also says not to reset the counter after cleaning only, as it shows how worn the
   part is. With `controls: false` a part opens too, without the reset.
 
 ### Changed
 
+- **The parts moved to Settings, Maintenance**, with the two jobs that clean the dock. The Dock section of Now has
+  one row that says what is due, also during a clean, and opens them. The Settings tab is therefore there for every vacuum.
 - **More freedom on the map.** Zoom out to half the whole map, and move the map in every direction at any
   size, also past its edges. The button for the whole map brings it back to the middle. On a phone one finger
   still scrolls the page over the whole map, and moves the map once you have zoomed or moved it.

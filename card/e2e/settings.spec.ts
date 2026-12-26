@@ -22,11 +22,9 @@ const openSettings = async (card: Locator) => {
 };
 
 for (const { form, state, width, height, titles, share } of [
-  { form: 'wide', state: 'device-settings', width: 1440, height: 900, titles: [['Mop washing', 'Maintenance'], ['Emptying the bin', 'Mop drying']], share: 1 / 2 },
-  // A vacuum with one group has no list: three columns, of which it fills two.
-  { form: 'wide', state: 'settings-one-group', width: 1440, height: 900, titles: [['Mop washing'], ['Emptying the bin', 'Mop drying']], share: 1 / 3 },
-  { form: 'medium', state: 'device-settings', width: 900, height: 1000, titles: [['Mop washing'], ['Emptying the bin', 'Mop drying', 'Maintenance']], share: 1 / 2 },
-  { form: 'narrow', state: 'device-settings', width: 390, height: 844, titles: [['Mop washing', 'Emptying the bin', 'Mop drying', 'Maintenance']], share: 1 },
+  { form: 'wide', state: 'device-settings', width: 1440, height: 900, titles: [['Mop washing'], ['Emptying the bin', 'Mop drying']], share: 1 / 2 },
+  { form: 'medium', state: 'device-settings', width: 900, height: 1000, titles: [['Mop washing'], ['Emptying the bin', 'Mop drying']], share: 1 / 2 },
+  { form: 'narrow', state: 'device-settings', width: 390, height: 844, titles: [['Mop washing', 'Emptying the bin', 'Mop drying']], share: 1 },
 ] as const) {
   test(`the settings stand in their columns, ${form}, ${state}`, { tag: '@desktop' }, async ({ page }) => {
     await page.setViewportSize({ width, height });
@@ -66,14 +64,14 @@ test('the list of groups stands beside the sections on a wide card and above the
   expect(wide.list.width).toBe(240);
   expect(wide.zones.x - (wide.list.x + wide.list.width)).toBe(20);
   expect(wide.zones.y).toBe(wide.list.y);
-  expect(wide.buttons).toEqual([44, 44, 44, 44, 44]);
+  expect(wide.buttons).toEqual([44, 44, 44, 44, 44, 44]);
   for (const [width, height] of [[900, 1000], [390, 844]]) {
     await page.setViewportSize({ width, height });
     await expect(card.locator('.shell')).toHaveClass(width === 900 ? /medium/ : /narrow/);
     // The same button, still with the focus.
     await expect(floors).toBeFocused();
     const above = await boxes();
-    expect(above.buttons, `${width} px`).toEqual([40, 40, 40, 40, 40]);
+    expect(above.buttons, `${width} px`).toEqual([40, 40, 40, 40, 40, 40]);
     expect(above.zones.y, `${width} px`).toBeGreaterThanOrEqual(above.list.y + above.list.height + 12);
     expect(above.zones.x, `${width} px`).toBe(above.list.x);
   }
@@ -94,10 +92,10 @@ test('on a phone the groups stand in rows inside the card, and the last one can 
     expect(box.right).toBeLessThanOrEqual(outer.x + outer.width);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-  await expect(groups).toHaveCount(5);
+  await expect(groups).toHaveCount(6);
   await groups.last().tap();
   await expect(groups.last()).toHaveAttribute('aria-current', 'true');
-  await expect(card.locator('.settings-camera_photos')).toBeVisible();
+  await expect(card.locator('.parts')).toBeVisible();
 });
 
 test('the volume dragged in its row goes once, on release, and the row stays open', { tag: '@desktop' }, async ({ page }) => {
@@ -141,6 +139,8 @@ test('who may change the group is told above both columns, which still scroll to
   const card = await openDemo(page, { state: 'settings-admins', view: 'panel' });
   await openSettings(card);
   await expect(card.locator('.shell')).toHaveClass(/\bfixed\b/);
+  await card.locator('.group-list').getByRole('button', { name: 'Vacuum', exact: true }).click();
+  await expect(card.locator('.settings-drying')).toHaveCount(0);
   const line = (await card.getByText('Only a Home Assistant administrator can change these settings.', { exact: true }).boundingBox())!;
   const list = (await card.locator('.group-list').boundingBox())!;
   const columnsOf = card.locator('.zone-list, .zone-stage');

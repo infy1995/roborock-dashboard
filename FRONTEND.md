@@ -65,27 +65,24 @@ does today.
   failed or is empty) and there is no switch, the totals and the notice of the list stand alone
   across the panel, without zones, and a clean opened meanwhile keeps its
   zones. In Settings
-  (the last tab, only while the vacuum has a setting or, with controls, a job of the dock to show; the open tab stays,
-  with a notice in place of the rows) one group of settings is shown at a time: Dock, Carpets, Floors, Vacuum or Camera.
-  With more than one of them the list of groups (`GroupList`) stands before the zones, one element
+  (the last tab, there once the live data is) one group is shown at a time: Dock, Carpets, Floors, Vacuum, Camera or, always and last, Maintenance.
+  With another one beside Maintenance the list of groups (`GroupList`) stands before the zones, one element
   that CSS alone places: 240px at the left on a `wide` card, 40px buttons above the sections on
   others, which take a second row where one does not hold them, and never scroll sideways. The card remembers the group by vacuum, and only the shown group is read. A zone is a column of sections. Of the dock: Mop washing,
-  then Emptying the bin and Mop drying, then Maintenance (on a `medium` card under Mop drying, beside the list
-  under Mop washing, on a phone last); of the carpets Carpets, then Vacuuming carpets; of the floors Driving and mops,
+  then Emptying the bin and Mop drying; of the carpets Carpets, then Vacuuming carpets; of the floors Driving and mops,
   then Thorough cleaning and Avoiding obstacles; of the vacuum itself Sound and voice, Buttons and lights and
   Battery, then Quiet hours, whose rows grow and go with do not disturb and so stand last; of the camera Obstacle
-  recognition, then Photos. The columns are equal, three on a
-  `wide` card without the list, two beside it and on a `medium` one, without the map's proportions; a section
+  recognition, then Photos; of Maintenance the parts, then Cleaning the dock. The columns are equal, two on a `medium` and a `wide` card, without the map's proportions; a section
   without rows is not drawn, and a column that is empty lets the next one move to the
   left. The notices stand above the zones, over the list of groups and all columns. In "Now" List holds what is to be read
-  (the warnings first, then Clean and the routines under it, then "This clean" or the Dock, the parts and "Before
+  (the warnings first, then Clean and the routines under it, then "This clean" while cleaning, the Dock, and "Before
   that" below the three columns); Stage the map, or
   the line that there is none; Details the timeline of the running
   clean, or "Next clean" and the last clean, and "Before that" in three columns. Their forms:
   - one column (`narrow`, `split`): no box of its own, the blocks in the order
     the boards give each state. Cleaning: the warnings, the map, the buttons, "This clean", the line How to clean, the
-    timeline, "Before that", the parts. Docked: the warnings, the map, Clean and the
-    routines, "Next clean", the last clean, the Dock, the parts, "Before that";
+    timeline, the Dock, "Before that". Docked: the warnings, the map, Clean and the
+    routines, "Next clean", the last clean, the Dock, "Before that";
   - the side column (`medium`, and `wide` below 1300px): List on the left
     (30% of the width, 280 to 340px), the map above Details on the right;
   - three columns (`wide` and `full`): List and Details 340px, the map in
@@ -247,7 +244,13 @@ does today.
   sensors and the strainer or tray "Clean soon"), under the hours left or right
   under the name of a part without them. One form at every width. The line under the name says what is left, as the
   bar and the percent do ("108 of 150 h left"); only a part past its life says "used 31 h of 30 h". At none left
-  it says "Replace" or "Needs cleaning". The parts that are due come first, then those due soon, the rest in the order of the app. These words stay with `controls: false`.
+  it says "Replace" or "Needs cleaning". The parts that are due come first, then those due soon, then those without a share, the rest in the order of the app. A part whose sensor has no value, or a unit
+  that is none of a time, says "no data" in the place of the percent and has no bar; without a value its row opens the hint alone. When no part has a value one sentence stands in place of the rows. These words stay with `controls: false`.
+  In a narrow card (under 330px of room) the word of a due part stands beside its name and the hours have the line under both.
+- **The row Maintenance** (`MaintenanceRow`, the boards `now-maintenance-states-wide`) ends the Dock section of "Now" whenever the live data
+  is there (not while it loads or is unavailable), also with `controls: false`; during a clean it is all that the section has. It says the first that applies: what is due,
+  what is due soon, that the state of a part (or of all) is unknown, that everything is fine. Unknown is never told as fine. Only what is
+  due is amber, with the triangle, and no warning at the top says it again. A tap opens the group Maintenance of Settings, the focus on its button.
 - The days of a list (`DayGroups` of `ui/blocks.tsx`, History's cleans and
   Photos' tiles) are groups under a quiet 12px label in the secondary colour (a
   group label, not a heading), with a divider above every day but the first.
@@ -473,8 +476,8 @@ Checking) and does not renumber this rule as 6. -->
    off-peak hours a row of the Dock. They are plain secondary text without an icon,
    a colour or a role, take no space when there is nothing to say, and say "may"
    and "reports": the card does not know it better than the vacuum.
-- **The Dock section** shows whenever the vacuum is not cleaning and it has
-  something to say, in this order: the row "Charging" while the vacuum waits for
+- **The Dock section** always has the row Maintenance, last, and while a clean is
+  open nothing else. Else it has above that what there is to say, in this order: the row "Charging" while the vacuum waits for
   off-peak hours, the time left of drying the mop, the row "Floor cleaning
   solution: empty or removed" while core's sensor says so (no colour, no icon,
   no advice; no row without the sensor or its value), and the station's buttons.
@@ -515,7 +518,7 @@ What the card does today, in every panel:
   - Any other read (the live data, the history, an open clean, the photos),
     also one repeated after a reconnect: a notice in the alert role in place
     of the data. `not_found` and `unavailable` have words of their own,
-    without the code (for Statistics and an open clean, which nothing asks for again by itself, `unavailable`
+    without the code (for Statistics, When cleaned and an open clean, which nothing asks for again by itself, `unavailable`
     says to come back in a moment, `later` of `ErrorNotice`); any other code is named. While Home Assistant is away it
     says the card asks again by itself; it does, without timers.
 - **Missing picture:** an empty frame keeps the room of a map that comes back by
@@ -651,8 +654,8 @@ What the card does today, in every panel:
   view" shows another photo there, so that coming back to the photo asks
   nothing and leaves the focus where it is; a viewer open over the window stays, and the zones go while the photos load,
   failed or cannot be read. "Before that" is in one
-  place at a time (under the timeline in three columns, otherwise in List,
-  above the parts while a clean runs and below them when docked); when it
+  place at a time (under the timeline in three columns, otherwise the last of
+  List); when it
   moves, a focus that was in it goes with it, to the same clean if it is listed
   there, else to the section; a focus on a clean that leaves it, as it became the
   last clean, goes to the section, or to the Details of that clean where the
@@ -769,7 +772,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   is chosen. A running clean can always be paused at once. The exceptions:
   the reset of a part's counter and Delete of a schedule ask first, as they cannot be undone. The jobs of the
   dock ask nothing: the sentence over each button says what it does, and Stop ends it.
-- **A part's hint and its counter** (the boards `now-parts-states-wide` and `now-parts-phone`):
+- **A part's hint and its counter** (the boards `settings-parts-states-wide` and `settings-parts-phone`, in the group Maintenance):
   every row of Parts is a button with a chevron, also while a clean runs and with
   `controls: false`; a tap opens a tile under it, one row at a time. It starts with how to
   clean the part (`PART_HINTS` of `ui/blocks.tsx`: general words of our own, never a step that
@@ -787,18 +790,16 @@ are the rules of the controls, which the pull requests that add them keep; where
   every other answer is a notice (`part.*`; a lost connection as a timeout). A
   late answer gives it whatever the vacuum did or was told meanwhile, except
   after a newer reset: Pause and the way to the dock stay usable, and where one
-  of them fails too each has its own row in the warnings (rule 3). Once shown it
+  of them fails too each has its own notice (rule 3). Once shown it
   goes like the other controls' notices: with a newer reset, a tap of another
   control, a change of the state, or the connection ready again. One of a reset
-  not confirmed (a timeout or a lost connection) also goes, at the row and in the
-  warnings, once that part's share is higher than when the reset was sent: the
+  not confirmed (a timeout or a lost connection) also goes, everywhere, once that part's share is higher than when the reset was sent: the
   counter did start again. While it lasts
-  it also stands under the row of its part (`resetNotice`), where the question
-  stood, at every width: on a phone the warnings are far above the row that was
-  tapped. It is the same `WarningList` on a tile in the warnings' tint, without
-  `role="status"`, as the warnings announce it, and outside the button, whose
+  it stands under the row of its part (`resetNotice`), where the question
+  stood, and is said there alone while that row is on screen (`otherNotices` above the sections). It is the same `WarningList` on a tile in the warnings' tint, announced
+  by its `role="status"`, and outside the button, whose
   name and focus stay. An open question of that row takes its place, and closing
-  it gives the place back; where the row is gone only the warnings say it. Until
+  it gives the place back; where the row is not shown (the part is gone, another group, Now) it stands with the other notices at the top there; Schedule, History and Photos do not say it. Until
   the answer a share that ticks or a row gone for a moment changes nothing. The
   state of the vacuum neither ends the wait nor hides the question. A focus lost
   with a row that went goes to the first row.
@@ -1130,7 +1131,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   nothing starts then before a Save, which puts the nearest date in its place. A stored date is still to come
   today until its time, tomorrow and the day after, and any other has passed (`daysAhead`, as the integration counts): for that notice,
   the list and another clean at the same time, which counts by the day of the week of its date while that is still to come.
-- **The jobs of the dock** (Maintenance on the boards' `settings-*`; `DockJobs` of
+- **The jobs of the dock** (Cleaning the dock, in the group Maintenance; the boards' `settings-maintenance-*`; `DockJobs` of
   `ui/controls.tsx`): "Clean the tray" and "Drain the vacuum's tank", each a pill without
   an icon under a sentence of what it does. A tap sends the control once. The pill waits
   while the job is `blocked`, while the queue of the settings is not empty, while any

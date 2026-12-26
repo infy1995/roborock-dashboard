@@ -52,7 +52,7 @@ function controlsOf(state = 'docked', live: LiveState = { state: null, active: f
     choose: vi.fn(), chooseDevice: vi.fn(), chooseRoom: vi.fn(), chooseRooms: vi.fn(), roomValues: new Map(), roomPending: () => null,
     pendingPart: null,
     partSending: false,
-    resetNotice: null,
+    resetNotice: null, otherNotices: [],
     resetPart: vi.fn(), cleanActions: [], act: vi.fn(), addArea: vi.fn(),
     saveOrder: vi.fn(),
     savingOrder: false, resetRooms: vi.fn(), resettingRooms: false,

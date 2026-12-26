@@ -69,8 +69,7 @@ Add to favorites and Delete:
 
 ![Photos, wide layout](images/card-photos-wide.png)
 
-Settings: the settings of the dock and its maintenance, and the groups Floors, Vacuum
-and Camera:
+Settings: the settings of the dock, the carpets, the floors, the vacuum and its camera, and Maintenance with the parts:
 
 ![Settings of the dock, wide layout](images/card-settings-wide-light.png)
 
@@ -129,7 +128,7 @@ the tabs share the row equally.
 Every part of a panel is a filled area without a border (your card's colour a
 little darker or lighter), with corners as round as your theme's cards up to
 12 px, and a small title: the last clean, "Before that", "In total", the timeline,
-Clean, the Dock, the parts, the settings, the days of the history and of the photos, and the details and
+Clean, the Dock, the settings, the parts, the days of the history and of the photos, and the details and
 timeline of a clean. The warnings are one tinted block in your theme's warning
 colour, without a title, each with its own icon. The header, the tabs and every panel share
 one width: at most 100rem, which is 1600 px at the browser's default text size
@@ -144,16 +143,15 @@ cleans, and otherwise the last one.
 
 "Now" has three zones, by the width of the card (not of the screen): the list
 on the left (the warnings first, then [Clean](#controls) and the
-[routines](#routines), then, while the vacuum cleans, "This clean",
-"Before that" and the parts; between cleans the Dock, the parts and
+[routines](#routines), then "This clean" while the vacuum cleans, the Dock and
 "Before that"; in three columns "Before that" is not in the list
 but under the timeline), the map in the middle, and the timeline, or the
 [next clean](#next-clean) and the last one (the details), on the right.
 
 | Width inside the card | Layout |
 | --- | --- |
-| below 700 px (a phone, most columns of a dashboard) | One column: the warnings, the map, Clean and the routines, then, while cleaning, "This clean", the line How to clean, the timeline, "Before that" and the parts; between cleans the [next clean](#next-clean), the last clean, the Dock, the parts and "Before that". |
-| 700 to 1299 px (for example a panel view on a laptop) | The list on the left (30% of the width, 280 to 340 px), on its right the map, and below the map (in this side column) the timeline or the last clean. "Before that" is in the list: above the parts while the vacuum cleans, below the parts between cleans. |
+| below 700 px (a phone, most columns of a dashboard) | One column: the warnings, the map, Clean and the routines, then, while cleaning, "This clean", the line How to clean, the timeline, the Dock and "Before that"; between cleans the [next clean](#next-clean), the last clean, the Dock and "Before that". |
+| 700 to 1299 px (for example a panel view on a laptop) | The list on the left (30% of the width, 280 to 340 px), on its right the map, and below the map (in this side column) the timeline or the last clean. "Before that" is the last in the list. |
 | from 1300 px (for example a panel view on a monitor, or on a laptop with the side bar of Home Assistant closed) | Three columns: the list (340 px) on the left, the map in the middle, the timeline or the last clean (340 px) on the right, with "Before that" under it. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
 
 While the vacuum is on patrol it does not tell which map it is on. The last map stays then, without
@@ -626,8 +624,8 @@ is a fault. The card cannot change the map: check it in the Roborock app.
   "SmartPlan" and one with custom settings is named alone. The start of the room being cleaned reads "Kitchen, in progress".
 - All steps are shown, without a button for earlier ones. Where the list scrolls
   it follows the newest step, and its title stays in place.
-- "Before that" (the cleans before this one) and the parts stay while the
-  vacuum cleans; see [Parts and Dock](#parts-and-dock).
+- "Before that" (the cleans before this one) stays while the
+  vacuum cleans, and so does the row Maintenance of the [Dock](#this-clean-and-dock).
 - During a clean of chosen rooms, also while it is paused, the map dims (takes the colour out of) the
   rooms that are not among the rooms the robot reports for the clean and rings
   the room the vacuum is in with a white line over a dark edge, along the
@@ -717,61 +715,30 @@ counted in a line ("Not counting one set up in the Roborock app."); when there i
 when the schedule or the vacuum's time zone could not be read. The schedule is read when "Now"
 comes on the screen, at most every 10 minutes, so a change made in the Roborock app can show up later.
 
-### Parts and Dock
+### This clean and Dock
 
 "Now" shows what the core Roborock integration's own entities tell about the
-vacuum and its dock in sections of their own: "This clean" while it cleans, the
-Dock and the parts. The values are read-only; the Dock has buttons for dock
-actions (see [Controls](#controls)), and a part opens how to clean it and the reset of its counter.
+vacuum and its dock in sections of their own: "This clean" while it cleans, and the
+Dock. The values are read-only; the Dock has buttons for dock
+actions (see [Controls](#controls)) and a row that opens [Maintenance](#maintenance).
 
 | Section | While the vacuum cleans | Between cleans |
 | --- | --- | --- |
 | This clean | The room, how far the clean is, its area and duration, and the buttons of the clean (see [Controls](#controls)) | – |
-| Dock | – | Charging, while the vacuum waits for [off-peak hours](#settings) to charge to full, and from when, if known; time left of drying the mop, while it dries; the floor cleaning solution, while it is empty or removed; the buttons of the dock's actions (see [Controls](#controls)) |
-| Parts | Time left of each part | The same |
+| Dock | The row Maintenance | Charging, while the vacuum waits for [off-peak hours](#settings) to charge to full, and from when, if known; time left of drying the mop, while it dries; the floor cleaning solution, while it is empty or removed; the buttons of the dock's actions (see [Controls](#controls)); the row Maintenance |
 
+- **Maintenance** says in one line how the parts are: how many to replace or to clean, else how many
+  soon, else "State of the parts unknown" while Home Assistant does not tell it for at least one part, else "Everything is fine".
+  It turns amber when a part is due. A tap opens the parts in Settings.
 - **Floor cleaning solution.** While the core Roborock integration's sensor of
   the dock reports it, the Dock reads "Floor cleaning solution: empty or
   removed". It is information, not a warning: nothing appears at the top of Now.
   The sensor cannot tell an empty container from one that was taken out. If you
   do not use the solution and want the row gone, disable that sensor ("Cleaning
   fluid" of the dock) in Home Assistant.
-- **Parts** read as in the maintenance screen of the Roborock app. The filter,
-  the main brush, the side brush and the sensors show the share of their life
-  left on the right (150, 300, 200 and 30 hours; rounded up, as the app does),
-  below the name the hours left of its life, rounded up too, for example "108 of
-  150 h left", and a thin bar of the same. Past its life it says the hours used ("used 31 h of 30 h"). The dock's brush and strainer count uses instead of hours: their
-  share left and the bar. A part past its life reads "Replace", with an empty
-  bar; for the sensors and the strainer it reads "Needs cleaning". The parts that are due come first, then those due soon. On a
-  dock with a cleaning tray, going by the library's description of the dock
-  type, the strainer is called "Cleaning tray". A time in a unit the card does not know is shown as Home Assistant words
-  it, without a share. Parts stay while the vacuum cleans.
-- A part with 20% or less left turns amber and says "Replace soon" on a line of
-  its own, the sensors and the strainer or tray "Clean soon".
-- **How to clean a part.** Tap its row (on the dock or during a clean) and a tile under it says
-  how, one part at a time; a second tap or Esc closes it. These are short general hints: the
-  manual of your vacuum comes first. The filter and the brushes, also the dock's, wear out, so for
-  them the card adds "Don't reset the counter after cleaning only: it shows how worn the part
-  is."
-- **Resetting a counter.** Under the hint the card asks "Part replaced? The counter starts
-  again, and this cannot be undone." with "Reset the counter" and "Cancel"
-  (Esc or a second tap on the row also closes it). Reset it after you replaced the part, or
-  cleaned the sensors, the strainer or the tray. It is the only control that
-  asks first. The row shows a ring until the new value comes, at most about 10
-  seconds after the vacuum confirmed; a part that was at 100% keeps its value,
-  and a part shown without a share keeps the ring for the full 10 seconds.
-  If the vacuum does not confirm, a notice under the row and in the warnings says
-  "The vacuum didn't confirm the reset. Check whether the value changed."; the
-  card sends nothing again. The notice goes with the next control you tap, when
-  the state of the vacuum changes or the connection is ready again, and also when
-  the value of that part then goes up, which says the reset went through; while
-  you open the question of that row again,
-  the question stands in its place. "This counter can't be reset from the card." means that the
-  core Roborock integration gives no counter of that part. With
-  `controls: false` a row opens the hint alone.
 - A value that Home Assistant does not have (no such entity on your vacuum, or
   one that is disabled, unavailable or unknown) is left out, and so is a section
-  with nothing in it. The state and the battery are not repeated: they are in
+  with nothing in it. Only a part whose sensor is unavailable or unknown stays, and says "no data". The state and the battery are not repeated: they are in
   the header.
 
 The values come from the entities of the core Roborock integration on the
@@ -1411,11 +1378,10 @@ cannot be read), it shows neither.
 
 ## Settings
 
-The last tab holds settings that the Roborock app has too, in five groups: Dock,
-Carpets, Floors, Vacuum and Camera. Choose the group in the list at the left, or above the sections on a narrower
-card. The card shows the tab when your vacuum has at least one of these settings, or a job of
-[Maintenance](#maintenance), and only what your vacuum and its dock have; with one group
-there is no list.
+The last tab holds settings that the Roborock app has too, in the groups Dock,
+Carpets, Floors, Vacuum and Camera, and the last group, [Maintenance](#maintenance), has the parts. Choose the group in the list at the left, or above the sections on a narrower
+card. The card shows only what your vacuum and its dock have; a vacuum with none of these settings has
+Maintenance alone, without a list.
 
 Dock:
 
@@ -1515,7 +1481,7 @@ offline. Some rows wait, dimmed with their values, and the card says why:
 "Only a Home Assistant administrator can change these settings.", above the sections: the
 [option](entities.md#options) "Who can change the settings of the vacuum" is set to
 administrators, and you are not signed in as one. For Camera it is "Who can change the settings of the camera",
-which is set to administrators from the start. You see the values as plain rows, and the jobs of
+which is set to administrators from the start. You see the values as plain rows, and
 Maintenance and everything outside this tab work as before.
 
 When the vacuum does not confirm a change, a notice at the top of the tab
@@ -1552,7 +1518,48 @@ Good to know:
 
 ### Maintenance
 
-If your vacuum can do them, two buttons start a job of the dock:
+The last group has the parts and, if your vacuum can do them, two jobs of the dock. The row Maintenance of the
+[Dock](#this-clean-and-dock) on Now opens it. The parts come from the core Roborock integration's own entities,
+so opening this group asks the vacuum for nothing.
+
+- **Parts** read as in the maintenance screen of the Roborock app. The filter,
+  the main brush, the side brush and the sensors show the share of their life
+  left on the right (150, 300, 200 and 30 hours; rounded up, as the app does),
+  below the name the hours left of its life, rounded up too, for example "108 of
+  150 h left", and a thin bar of the same. Past its life it says the hours used ("used 31 h of 30 h"). The dock's brush and strainer count uses instead of hours: their
+  share left and the bar. A part past its life reads "Replace", with an empty
+  bar; for the sensors and the strainer it reads "Needs cleaning". The parts that are due come first, then those due soon. On a
+  dock with a cleaning tray, going by the library's description of the dock
+  type, the strainer is called "Cleaning tray". A time in a unit the card does not know is shown as Home Assistant words
+  it, without a share. A part whose sensor has no value, or has it in such a unit, says "no data" in the place of its share; without a value
+  its row opens only how to clean it. Those stand after the ones due soon. "Home Assistant does not tell the state of the parts now." stands there when no part has a value.
+- A part with 20% or less left turns amber and says "Replace soon" on a line of
+  its own, the sensors and the strainer or tray "Clean soon".
+- **How to clean a part.** Tap its row (on the dock or during a clean) and a tile under it says
+  how, one part at a time; a second tap or Esc closes it. These are short general hints: the
+  manual of your vacuum comes first. The filter and the brushes, also the dock's, wear out, so for
+  them the card adds "Don't reset the counter after cleaning only: it shows how worn the part
+  is."
+- **Resetting a counter.** Under the hint the card asks "Part replaced? The counter starts
+  again, and this cannot be undone." with "Reset the counter" and "Cancel"
+  (Esc or a second tap on the row also closes it). Reset it after you replaced the part, or
+  cleaned the sensors, the strainer or the tray. It is the only control that
+  asks first. The row shows a ring until the new value comes, at most about 10
+  seconds after the vacuum confirmed; a part that was at 100% keeps its value,
+  and a part shown without a share keeps the ring for the full 10 seconds.
+  If the vacuum does not confirm, a notice under the row (at the top of the other groups and of Now) says
+  "The vacuum didn't confirm the reset. Check whether the value changed."; the
+  card sends nothing again. The notice goes with the next control you tap, when
+  the state of the vacuum changes or the connection is ready again, and also when
+  the value of that part then goes up, which says the reset went through; while
+  you open the question of that row again,
+  the question stands in its place. "This counter can't be reset from the card." means that the
+  core Roborock integration gives no counter of that part. With
+  `controls: false` a row opens the hint alone.
+
+#### Cleaning the dock
+
+Two buttons start a job of the dock:
 
 | Button | What it does |
 | --- | --- |
@@ -1578,7 +1585,7 @@ Good to know:
   Dock section of "Now".
 - When the vacuum does not confirm, the job may have started all the same: look at the
   dock before you tap again. The card sends nothing a second time.
-- With `controls: false` there is no Maintenance.
+- With `controls: false` there are no such buttons, and a part opens how to clean it alone.
 
 ## Panel view
 
@@ -1588,7 +1595,7 @@ it fills the window below the header of Home Assistant and the page does not
 scroll. What does not fit scrolls on its own:
 
 - "Now": the [three zones](#where-things-stand) scroll as follows. The list on
-  the left (warnings, Clean, "This clean" or the Dock, the parts) scrolls
+  the left (warnings, Clean, "This clean", the Dock) scrolls
   as one, the warnings staying at its top; what you reach with the Tab key
   comes into view below them. The map stays where it is: its frame fills its
   place, and the whole map in it is as large as the place holds and stays wholly

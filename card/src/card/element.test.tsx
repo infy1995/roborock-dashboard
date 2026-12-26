@@ -89,7 +89,7 @@ describe('element', () => {
     await settle(() => fake.latest('live').send(liveActive));
     expect(root.querySelector('.name')?.textContent).toBe('Robot');
     expect(root.querySelector('.battery')?.textContent).toBe('Battery 82%');
-    expect(texts(root, 'nav button')).toEqual(['Now', 'History']);
+    expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Settings']);
     expect(root.querySelector('.this-clean-room')?.textContent).toBe('Kitchen');
     expect(texts(root, '.this-clean .stat-value')).toEqual(['14 m²', '18 min']);
   });

@@ -3,7 +3,7 @@
 import type { FunctionComponent } from 'preact';
 import type { AddedArea } from '../data/added-area';
 import type { Controls } from '../data/controls';
-import type { DeviceReads } from '../data/device-settings';
+import type { DeviceReads, SettingsGroup } from '../data/device-settings';
 import type { VacuumFacts } from '../data/facts';
 import type { Loadable, PastMapView } from '../data/hooks';
 import type { RoomGrid } from '../data/map-rooms';
@@ -27,7 +27,7 @@ import { HistoryPanel } from '../panels/history';
 import { NowPanel } from '../panels/now';
 import { PhotosPanel } from '../panels/photos';
 import { ScheduleTab } from '../panels/schedule';
-import { hasSettings, SettingsPanel } from '../panels/settings';
+import { SettingsPanel } from '../panels/settings';
 import type { CleanOrder } from '../data/order';
 import type { Form } from '../ui/form';
 import type { Picture, ShapeMemory } from '../ui/map-picture';
@@ -125,7 +125,7 @@ export interface DashboardData {
    */
   useDeviceSettings(group: DeviceSettingsGroup, visible: boolean): DeviceReads;
   /** The group of Settings chosen last, by vacuum, kept for the life of the card. */
-  settingsGroups: Map<string, DeviceSettingsGroup>;
+  settingsGroups: Map<string, SettingsGroup>;
   /**
    * A hook: call it as one. Has the integration read the schedules while `panel`
    * shows them, null while it does not; they come with `live`.
@@ -253,6 +253,7 @@ export const PANELS: readonly PanelDef[] = [
     titleKey: 'tab.settings',
     icon: 'settings',
     component: SettingsPanel,
-    shown: ({ live, controls }) => live.status === 'ready' && hasSettings(live.data, !!controls),
+    // Always with something in it: the parts.
+    shown: ({ live }) => live.status === 'ready',
   },
 ];

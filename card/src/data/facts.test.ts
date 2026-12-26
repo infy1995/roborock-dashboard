@@ -42,6 +42,8 @@ function home(values: Value[], more: Partial<Hass> = {}): Hass {
 
 const facts = (values: Value[], more?: Partial<Hass>) => vacuumFacts(home(values, more), VACUUM);
 
+/** The parts that ALL has, in the order of the app. */
+const SENSORS = ['filter', 'main_brush', 'side_brush', 'sensor', 'dock_brush', 'strainer'];
 const ALL: Value[] = [
   ['filter_time_left', '75', 'h'],
   ['main_brush_time_left', '150', 'h'],
@@ -119,6 +121,8 @@ describe('vacuum facts', () => {
         { key: 'dock_brush', percent: 20, used: null, life: 300, left: 0.2, hoursLeft: null, text: null, overdue: false, soon: true },
         { key: 'strainer', percent: 100, used: null, life: 150, left: 1, hoursLeft: null, text: null, overdue: false, soon: false },
       ],
+      partsUnknown: false,
+      partsUnread: [],
       totals: { count: '<321>', area: '4567 m²', time: '89 h', hours: 89 },
       currentRoom: null,
     });
@@ -168,12 +172,26 @@ describe('vacuum facts', () => {
 
   it('leaves out an entity without a state', () => {
     const hass = home(ALL, { states: {} });
-    expect(vacuumFacts(hass, VACUUM)).toEqual(noFacts());
+    expect(vacuumFacts(hass, VACUUM)).toEqual({ ...noFacts(), partsUnread: SENSORS });
   });
 
   it.each(['unknown', 'unavailable'])('leaves out what is %s', (state) => {
     const values = ALL.map(([key, , unit, device]): Value => [key, state, unit, device]);
-    expect(facts(values)).toEqual(noFacts());
+    expect(facts(values)).toEqual({ ...noFacts(), partsUnread: SENSORS });
+  });
+
+  it('knows the state of the parts only while each that has a sensor tells its share', () => {
+    const filter: Value = ['filter_time_left', '75', 'h'];
+    expect(facts([filter]).partsUnknown).toBe(false);
+    for (const [state, unit] of [['unknown', 'h'], ['unavailable', 'h'], ['3', 'items']]) {
+      expect(facts([filter, ['strainer_time_left', state, unit, 'dock']]).partsUnknown).toBe(true);
+    }
+    const missing = facts([filter, ['main_brush_time_left', 'unknown', 'h'], ['sensor_time_left', 'soon', 'h'], ['strainer_time_left', '3', 'items', 'dock']]);
+    expect(missing.partsUnread).toEqual(['main_brush', 'sensor']);
+    expect(missing.parts.map((part) => part.key)).toEqual(['filter', 'strainer']);
+    expect(logged()).toContain('roborock-dashboard-card: parts without a value: %s main_brush, sensor');
+    // One that is due is known in any unit.
+    expect(facts([filter, ['sensor_time_left', '0', 'items']]).partsUnknown).toBe(false);
   });
 
   it('warns of nothing while the sensors are off', () => {
@@ -415,7 +433,7 @@ describe('vacuum facts', () => {
         ['filter_time_left', state, 'h'],
         ['dock_error', state, undefined, 'dock'],
       ]),
-    ).toEqual(noFacts());
+    ).toEqual({ ...noFacts(), partsUnread: ['filter'] });
   });
 
   it('copes with a device registry that has holes', () => {
@@ -509,8 +527,10 @@ describe('vacuum facts', () => {
     vacuumFacts({ ...hass }, VACUUM);
     expect(logged()).toEqual(['roborock-dashboard-card: values of core found: %s of 17 16']);
     vacuumFacts({ ...hass, states: {} }, VACUUM);
-    expect(logged().at(-1)).toBe('roborock-dashboard-card: values of core found: %s of 17 0');
-    expect(logged()).toHaveLength(2);
+    expect(logged().slice(1)).toEqual([
+      'roborock-dashboard-card: values of core found: %s of 17 0',
+      `roborock-dashboard-card: parts without a value: %s ${SENSORS.join(', ')}`,
+    ]);
   });
 
   it('logs a vacuum that is not in the registry, once until it is back', () => {

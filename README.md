@@ -22,7 +22,7 @@ the live clean timeline as entities, plus a card with **Now**, **Schedule**,
 ## What you get
 
 - **A live clean.** The map with the rooms being cleaned, the progress, the
-  timeline of every step (mop washes included), the dock and the parts.
+  timeline of every step (mop washes included), the dock and whether a part is due.
 - **Advice and upkeep.** What to do about many errors and the water tanks, which
   parts are due soon, and a reset of a part's counter.
 - **Every past clean.** Its area, time, steps, map and obstacles, the totals and

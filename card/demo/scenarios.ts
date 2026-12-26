@@ -86,7 +86,7 @@ const SOURCES = {
   'settings-camera-no-consent': { folder: 'settings', frames: [0] },
   'settings-camera-no-photos': { folder: 'settings', frames: [0] },
   'settings-camera-busy': { folder: 'settings', frames: [0] },
-  'settings-one-group': { folder: 'cleaning', frames: [0] },
+  'settings-none': { folder: 'cleaning', frames: [0] },
   // A vacuum that starts cleans by itself: the whole home, rooms, another map, a patrol.
   schedules: { folder: 'schedules', frames: [0] },
   // The same vacuum, which does not confirm a Save, or stores the whole home in place of what was chosen (fake-hass.ts).

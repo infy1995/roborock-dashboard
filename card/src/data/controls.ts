@@ -721,6 +721,8 @@ export interface Controls {
   partSending: boolean;
   /** The part whose reset was refused or failed, and what is said of it: also one of `notices`, and gone with it. */
   resetNotice: { part: PartKey; text: string } | null;
+  /** `notices` without that one, for where it is said at the row of its part. */
+  otherNotices: readonly string[];
   /** Resets the counter of a part, once, as `reset_part`; the caller has asked the user, as it cannot be undone. */
   resetPart(part: PartKey): void;
   /** Stores the cleaning order of the rooms, once, as `order`, unless the choice waits (`choiceDisabled`). */
@@ -2477,6 +2479,9 @@ export function useControls(
     void leaveCustomize().then(end);
   };
 
+  // The same words of two failures once.
+  const textsOf = (all: readonly ({ text: string } | null)[]) => [...new Set(all.flatMap((one) => (one ? [one.text] : [])))];
+  const failures = [failedAction, failed, ...failedSettings];
   return {
     saveOrder,
     savingOrder: holding.some((call) => call.kind === 'order'),
@@ -2503,8 +2508,8 @@ export function useControls(
     routines,
     pendingRoutine: holding.find((call) => call.kind === 'routine')?.routine ?? null,
     pressRoutine,
-    // The same words of two failures once.
-    notices: [...new Set([failedReset, failedAction, failed, ...failedSettings].flatMap((one) => (one ? [one.text] : [])))],
+    notices: textsOf([failedReset, ...failures]),
+    otherNotices: textsOf(failures),
     press,
     stop,
     justStopped,

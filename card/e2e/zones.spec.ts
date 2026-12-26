@@ -4,7 +4,7 @@
 // the boards draw them (docs/design/card/), compared by the widths of the side
 // columns, the gaps and the order of the blocks, not by absolute positions.
 import type { Locator, Page } from '@playwright/test';
-import { CORE_MAP, drawn, expect, highSteps, loadedMap, openDemo, openTab, setWidth, test, withoutContainerUnits } from './card';
+import { CORE_MAP, drawn, expect, highSteps, loadedMap, openDemo, openParts, openTab, setWidth, test, withoutContainerUnits } from './card';
 
 const pageScrolls = (page: Page) =>
   page.evaluate(() => document.scrollingElement!.scrollHeight > innerHeight);
@@ -61,7 +61,7 @@ const BLOCKS = {
     list: '.this-clean',
     stage: '.map-frame',
     details: ['.steps'],
-    phone: ['section-warning', 'map-frame', 'controls', 'this-clean', 'controls-settings', 'steps', 'previous-cleans', 'parts'],
+    phone: ['section-warning', 'map-frame', 'controls', 'this-clean', 'controls-settings', 'steps', 'station', 'previous-cleans'],
   },
   // History with a clean opened: on a phone the way back stands in List, and
   // the heading of the clean above its map.
@@ -315,7 +315,7 @@ test.describe('the fade at the bottom edge of a box that scrolls', { tag: '@desk
     }));
 
   test('List and the timeline fade while more lies below, not at their end, nor where all fits', async ({ page }) => {
-    await page.setViewportSize({ width: 900, height: 1000 });
+    await page.setViewportSize({ width: 900, height: 860 });
     const card = await openDemo(page, { view: 'panel' });
     await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
     await loadedMap(card);
@@ -330,7 +330,7 @@ test.describe('the fade at the bottom edge of a box that scrolls', { tag: '@desk
       // to 6 px above the bottom edge while more lies below, gets it.
       const at = await box.evaluate((element) => {
         const bottom = element.getBoundingClientRect().bottom - 6;
-        const rows = [...element.querySelectorAll<HTMLElement>('.part, .step')];
+        const rows = [...element.querySelectorAll<HTMLElement>('.previous-clean, .step')];
         const row = rows.find((found) => {
           const { top, height } = found.getBoundingClientRect();
           return top + height / 2 > bottom;
@@ -339,15 +339,21 @@ test.describe('the fade at the bottom edge of a box that scrolls', { tag: '@desk
         element.scrollTop += rect.top + rect.height / 2 - bottom;
         const now = row.getBoundingClientRect();
         Object.assign(window, { clicked: false });
-        row.addEventListener('click', () => Object.assign(window, { clicked: true }), { once: true });
+        // A clean would open in History.
+        row.addEventListener(
+          'click',
+          (event) => {
+            event.stopImmediatePropagation();
+            Object.assign(window, { clicked: true });
+          },
+          { once: true, capture: true },
+        );
         return { x: now.left + Math.min(now.width / 2, 40), y: now.top + now.height / 2 };
       });
       await drawn(page);
       expect((await fade(box)).more, selector).toBe(true);
       await page.mouse.click(at.x, at.y);
       expect(await page.evaluate(() => (window as unknown as { clicked: boolean }).clicked), selector).toBe(true);
-      // A part opens its tile, which would change what fits below.
-      await page.keyboard.press('Escape');
       await box.evaluate((element) => element.scrollTo(0, element.scrollHeight));
       await drawn(page);
       expect(await fade(box), selector).toEqual({ more: false, mask: 'none', end: true });
@@ -519,12 +525,13 @@ test.describe('the head of a block that scrolls',{ tag: '@desktop' }, () => {
 
 /**
  * Rows of a label and a value in the zones of "Now", each as the boxes that must
- * not meet: a tile's label and value, a part's text and its share, a clean's
+ * not meet: a tile's label and value, a part's name or hours and its share, a clean's
  * time, text and result.
  */
 const ROWS: [row: string, parts: string[]][] = [
   ['.stat', ['.stat-label', '.stat-value']],
-  ['.part', ['.part-text', '.part-left']],
+  ['.part', ['.part-name', '.part-left']],
+  ['.part', ['.part-used', '.part-left']],
   ['.clean-facts dl > div', ['dt', 'dd']],
   ['.cleans .record', ['time', '.record-text', '.record-state']],
   ['.previous-clean', ['time', '.record-text', '.record-state']],
@@ -598,10 +605,23 @@ test.describe('labels and values in the narrowest zone', { tag: '@desktop' }, ()
       const card = await openDemo(page, { view: 'panel', state, lang: 'pl' });
       await loadedMap(card);
       expect((await box(card.locator('.zone-list'))).width).toBe(280);
-      await expect(card.locator('.part')).not.toHaveCount(0);
+      await expect(card.locator('.stat, .previous-clean')).not.toHaveCount(0);
       expect(await crowded(card)).toEqual([]);
     });
   }
+
+  test('at 900 px and on the smallest phone in Polish no name or hours of a part break or meet its share', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 1000 });
+    const card = await openDemo(page, { view: 'panel', lang: 'pl' });
+    await openParts(card);
+    await expect(card.locator('.part.due')).toHaveCount(1);
+    for (const width of [900, 320]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await expect(card.locator('.shell')).toHaveClass(width === 900 ? /medium/ : /narrow/);
+      expect(await crowded(card), `${width} px`).toEqual([]);
+      expect(await brokenLines(card, '.part-name, .part-used, .part-left'), `${width} px`).toEqual([]);
+    }
+  });
 
   test('at 900 px in Polish no label overlaps its value (History: the totals, the list, the tiles and the rows of a clean)', async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 1000 });
@@ -621,7 +641,7 @@ test.describe('labels and values in the narrowest zone', { tag: '@desktop' }, ()
 });
 
 test.describe('the phone order of a docked Now', { tag: '@desktop' }, () => {
-  test('a card 390 px wide, docked: warnings, map, controls, routines, last clean, station, parts, before that', async ({ page }) => {
+  test('a card 390 px wide, docked: warnings, map, controls, routines, last clean, station, before that', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const card = await openDemo(page, { state: 'idle' });
     await expect(card.locator('.shell')).toHaveClass('shell narrow');
@@ -629,10 +649,10 @@ test.describe('the phone order of a docked Now', { tag: '@desktop' }, () => {
     await expect(card.locator('.last-clean')).toBeVisible();
     const order = await card.locator('.zones > * > *').evaluateAll((blocks) =>
       blocks
-        .map((block) => ({ y: block.getBoundingClientRect().y, name: [...block.classList].find((c) => c.startsWith('part-')) ?? block.classList[0] }))
+        .map((block) => ({ y: block.getBoundingClientRect().y, name: [...block.classList].find((c) => c.startsWith('part-') || c === 'previous-cleans') ?? block.classList[0] }))
         .sort((a, b) => a.y - b.y)
         .map((block) => block.name),
     );
-    expect(order).toEqual(['part-warnings', 'map-frame', 'part-controls', 'part-settings', 'part-routines', 'part-last-clean', 'part-station', 'part-parts', 'part-earlier-b']);
+    expect(order).toEqual(['part-warnings', 'map-frame', 'part-controls', 'part-settings', 'part-routines', 'part-last-clean', 'part-station', 'previous-cleans']);
   });
 });

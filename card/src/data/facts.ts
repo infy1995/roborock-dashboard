@@ -66,6 +66,10 @@ export interface VacuumFacts {
   fluidEmpty: boolean | null;
   warnings: Warning[];
   parts: Part[];
+  /** The state of one of the parts is not known, or of none: its sensor has no value now, or one without a share. */
+  partsUnknown: boolean;
+  /** The parts whose sensor is there without a value; they are not among `parts`. */
+  partsUnread: readonly PartKey[];
   /** The time also in whole hours, from one hour on. */
   totals: { count: string | null; area: string | null; time: string | null; hours: number | null };
   /**
@@ -362,6 +366,13 @@ export function vacuumFacts(
     parts.push({ key, percent, used, life, left, hoursLeft, text, overdue, soon });
   }
 
+  const partsUnread = PARTS.filter(({ key, from }) => found?.ids.has(from) && !parts.some((part) => part.key === key)).map(({ key }) => key);
+  log(
+    'unread parts',
+    partsUnread.length > 0 ? 'roborock-dashboard-card: parts without a value: %s' : null,
+    partsUnread.join(', '),
+  );
+
   const warnings: Warning[] = WARNINGS.filter(({ from }) => values.get(from)?.state === 'on').map(
     ({ key }) => ({ key }),
   );
@@ -434,6 +445,8 @@ export function vacuumFacts(
     fluidEmpty,
     warnings,
     parts,
+    partsUnknown: parts.length === 0 || partsUnread.length > 0 || parts.some((part) => part.percent === null),
+    partsUnread,
     totals: {
       count: words('total_cleaning_count'),
       area: words('total_cleaning_area'),

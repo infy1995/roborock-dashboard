@@ -208,8 +208,8 @@ export const isCleaned = (part: PartKey) => part === 'sensor' || part === 'strai
 /**
  * A part as the maintenance screen of the Roborock app shows it: its icon, its
  * name with the hours left of its life below (the hours used, once it is due), the share
- * left (or that it is due) on the right, then the bar. In a unit that is not one of a time, Home
- * Assistant's words of the time left instead. A part with little left says so
+ * left (or that it is due) on the right, then the bar. Without a share it says "no data" there and has
+ * no bar; in a unit that is not one of a time, Home Assistant's words of the time left stand below its name. A part with little left says so
  * on a line of its own under the hours, or under the name without them. The row is a button with a chevron that opens and
  * closes what stands under it (`children`).
  */
@@ -246,7 +246,7 @@ export function PartRow({
   const left = part.overdue
     ? t(cleaned ? 'part.clean' : 'part.replace')
     : part.percent === null
-      ? null
+      ? t('statistics.no_data')
       : formatPercent(part.percent);
   const detail =
     part.used !== null
@@ -274,7 +274,7 @@ export function PartRow({
           {detail !== null && <span class="part-used">{detail}</span>}
           {part.soon && <span class="part-soon">{t(cleaned ? 'part.clean_soon' : 'part.replace_soon')}</span>}
         </span>
-        {left !== null && <span class={part.overdue ? 'part-left replace' : 'part-left'}>{left}</span>}
+        <span class={part.overdue ? 'part-left replace' : part.percent === null ? 'part-left unknown' : 'part-left'}>{left}</span>
         {waiting ? <Spinner size={20} /> : <Icon name={expanded ? 'collapse' : 'next'} size={20} />}
         {part.left !== null && (
           <span class="part-bar" aria-hidden="true" style={{ '--left': String(part.left) }} />

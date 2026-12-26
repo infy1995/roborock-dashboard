@@ -122,7 +122,7 @@ export const SCENARIOS = {
   'settings-sending': 'Settings: a change without an answer',
   'settings-dnd-off': 'Settings: do not disturb is off',
   'settings-volume-odd': 'Settings: a volume between two steps',
-  'settings-one-group': 'Settings: of the dock only',
+  'settings-none': 'Settings: a vacuum without any, the parts alone',
   'settings-camera-no-consent': 'Camera: photos without the consent',
   'settings-camera-no-photos': 'Camera: obstacle photos are off',
   'settings-camera-busy': 'Camera: it waits for live video',
@@ -1075,12 +1075,14 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
   };
   /** Those settings of a live payload, with what the choices changed, and the job the dock does. */
   const withDeviceSettings = (live: LivePayload): Partial<LivePayload> =>
-    deviceChosen.size === 0 && dockTask === null && !MADE_ROWS[scenario] && scenario !== 'settings-one-group'
+    scenario === 'settings-none'
+      ? { device_settings: null }
+      : deviceChosen.size === 0 && dockTask === null && !MADE_ROWS[scenario]
       ? {}
       : {
           ...(dockTask && { state: 'washing_the_mop', dock_task: dockTask }),
           device_settings: Object.fromEntries(
-            Object.entries(live.device_settings!).filter(([group]) => scenario !== 'settings-one-group' || group === 'dock').map(([group, { rows, actions }]) => [
+            Object.entries(live.device_settings!).map(([group, { rows, actions }]) => [
               group,
               {
                 rows: rows
