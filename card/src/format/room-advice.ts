@@ -2,7 +2,7 @@
 // them, and what is told in words beside the indicators.
 import { valueText } from '../data/settings';
 import type { DraftRoom } from '../data/room-advice';
-import type { AdviceReason } from '../data/types';
+import type { AdviceReason, RoomValues } from '../data/types';
 import { hasMessage, localeFor, type MessageKey, type Translate } from '../i18n';
 import { isWaterLevel } from './labels';
 import { capitalize } from './values';
@@ -35,20 +35,31 @@ function decided({ fan, water }: AdviceReason, t: Translate, language: string): 
   return capitalize(new Intl.ListFormat(localeFor(language), { type: 'conjunction' }).format(parts));
 }
 
+type Named = 'fan' | 'water' | 'route' | 'passes';
+
+/** The settings that a room has beside its passes, which the goal moves. */
+const settingsOf = ({ water, route }: RoomValues): readonly Named[] =>
+  water === NO_WATER ? ['fan'] : route === null ? ['fan', 'water'] : ['fan', 'water', 'route'];
+
+/** Settings by name with why they are so: "Suction and water: as usual in this home". */
+function named(keys: readonly Named[], why: MessageKey, t: Translate, language: string): string {
+  const names = keys.map((key) => t(`settings.${key}`).toLocaleLowerCase(localeFor(language)));
+  const settings = capitalize(new Intl.ListFormat(localeFor(language), { type: 'conjunction' }).format(names));
+  return t('suggest.kind', { settings, why: t(why) });
+}
+
 /**
  * That the settings are the usual ones of the home. Where the past cleans told only some of
  * them, those are named; the passes only where they are all it told, as the goal moves them.
  */
-function asUsual(reason: AdviceReason, water: number, t: Translate, language: string): string {
-  const all = water === NO_WATER ? (['fan'] as const) : (['fan', 'water', 'route'] as const);
+function asUsual(reason: AdviceReason, values: RoomValues, t: Translate, language: string): string {
+  const all = settingsOf(values);
   const known = all.filter((key) => reason[key] !== undefined);
   const told = known.length === 0 && reason.passes !== undefined ? (['passes'] as const) : known;
   if (told.length === 0 || known.length === all.length) {
     return t('suggest.as_usual');
   }
-  const names = told.map((key) => t(`settings.${key}`).toLocaleLowerCase(localeFor(language)));
-  const settings = capitalize(new Intl.ListFormat(localeFor(language), { type: 'conjunction' }).format(names));
-  return t('suggest.kind', { settings, why: t('suggest.usual_these') });
+  return named(told, 'suggest.usual_these', t, language);
 }
 
 /** Why a room gets what is suggested; null for a reason this card does not know. */
@@ -69,10 +80,12 @@ export function reasonText(
       return t('suggest.often', { passes: reason.passes!, n: reason.days! });
     case 'dry':
       return t('suggest.dry');
-    case 'own':
-      return t('suggest.own');
+    case 'own': {
+      const held = ([...settingsOf(values), 'passes'] as const).filter((key) => reason[key] !== undefined);
+      return held.length > 0 ? named(held, 'suggest.own', t, language) : null;
+    }
     case 'usual':
-      return asUsual(reason, values.water, t, language);
+      return asUsual(reason, values, t, language);
     case 'basic':
       return t('suggest.basic');
     default:
@@ -85,7 +98,12 @@ export function whyLines(room: DraftRoom, open: boolean, t: Translate, language:
   if (room.by !== 'advice') {
     return [t(room.by === 'user' ? 'suggest.by_user' : 'suggest.kept')];
   }
-  const reasons = room.reasons.flatMap((one) => reasonText(one, room, t, language) ?? []);
+  // Where the room keeps each of its settings, nothing is left that could be a basic one.
+  const own = room.reasons.find(({ code }) => code === 'own');
+  const keepsAll = own !== undefined && settingsOf(room.values).every((key) => own[key] !== undefined);
+  const reasons = room.reasons
+    .filter(({ code }) => !(keepsAll && code === 'basic'))
+    .flatMap((one) => reasonText(one, room, t, language) ?? []);
   return open ? reasons : reasons.slice(0, 1);
 }
 

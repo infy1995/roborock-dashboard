@@ -388,9 +388,9 @@ change, compare the rooms in the Roborock app.
 - **Choose automatically**, over the list, suggests settings for all rooms at once. It takes the
   place of the list and changes nothing on the vacuum until you tap **Save**.
   - **Quicker**, **Usual** and **More thorough** differ only in the passes. Each shows about how long
-    the cleaning takes, without the time at the dock, once there were enough cleans to tell.
+    the cleaning takes, without the time at the dock, once there were enough cleans of every room to tell.
   - Each room shows its suction, water and passes as small levels, and why: its kind ("Max:
-    kitchen"), its floor, how often it is cleaned, the passes it already has, or what is usual in your home. What would
+    kitchen"), its floor, how often it is cleaned, settings that it keeps, or what is usual in your home. What would
     change is in colour. A room that the vacuum only vacuums is never suggested water.
   - Tap a room to see all reasons and what it has now, to change it, or to **Leave as it is**.
   - After a few cleans the suggestion goes by how the vacuum cleans in your home; until then it is a basic one.

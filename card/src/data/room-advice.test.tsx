@@ -11,7 +11,7 @@ import type { Hass } from './hass';
 import type { RoomGrid } from './map-rooms';
 import { adviceMinutes, ROOM_ADVICE, useRoomAdvice, type RoomAdvice } from './room-advice';
 import { useRoomSettings, type RoomSettingsView } from './room-settings';
-import type { AdvisedRoom, CleaningPayload, RoomAdviceAnswer, RoomRow, RoomSettingsAnswer } from './types';
+import type { AdvisedRoom, AdviceReason, CleaningPayload, RoomAdviceAnswer, RoomRow, RoomSettingsAnswer } from './types';
 
 const t = createTranslator('en');
 /** Room 1 is only vacuumed, room 2 has no settings of its own, room 3 is mopped too. */
@@ -195,12 +195,35 @@ describe('opening a suggestion', () => {
     await open();
     expect(advice.basic).toBe(false);
     act(() => advice.close());
-    const none = { ...ADVICE, rooms: ADVICE.rooms!.map((one) => ({ ...one, seconds: { dry: null, wet: null } })) };
+    const none = { ...ADVICE, rooms: ADVICE.rooms!.map((one) => ({ ...one, seconds: { dry: null, wet: null } })) } satisfies RoomAdviceAnswer;
     await open(none);
     expect(advice.basic).toBe(false);
     act(() => advice.close());
-    await open({ ...none, usual: {} });
-    expect(advice.basic).toBe(true);
+    // Its room 1 is dry by its settings, room 2 is cleaned rarely.
+    const because = (...reasons: AdviceReason[]): RoomAdviceAnswer => ({
+      ...none,
+      usual: {},
+      rooms: none.rooms.map((one) => ({ ...one, goals: { ...one.goals, usual: { ...one.goals.usual, reasons } } })),
+    });
+    for (const [reasons, basic] of [
+      [[{ code: 'basic' }], true],
+      [[{ code: 'own', passes: 2 }, { code: 'basic' }], true],
+      [[{ code: 'kind', fan: 104 }], true],
+      // What a room keeps, dry or not, is no basic setting.
+      [[{ code: 'own', fan: 101 }, { code: 'basic' }], false],
+      [[{ code: 'own', water: 201 }, { code: 'basic' }], false],
+      [[{ code: 'own', route: 304 }, { code: 'basic' }], false],
+      [[{ code: 'dry' }], false],
+      [[{ code: 'often', passes: 2, days: 7 }], false],
+    ] as [AdviceReason[], boolean][]) {
+      await open(because(...reasons));
+      expect([reasons, advice.basic]).toEqual([reasons, basic]);
+      act(() => advice.close());
+    }
+    // Only one of the two times, of one room.
+    const [first, ...others] = because({ code: 'basic' }).rooms!;
+    await open({ ...because(), rooms: [{ ...first, seconds: { dry: [60, 90], wet: null } }, ...others] });
+    expect(advice.basic).toBe(false);
   });
 });
 
@@ -275,6 +298,25 @@ describe('the draft', () => {
     expect([room(2).by, advice.changes.has(2), advice.minutes.usual]).toEqual(['kept', false, null]);
   });
 
+  it('tells no time of only some rooms, where each has only that of dry or of wet cleaning', async () => {
+    await start();
+    // Room 1 is vacuumed only, room 3 is mopped too.
+    const [dry, , wet] = ADVICE.rooms!;
+    const two = (more: Partial<AdvisedRoom> = {}): RoomAdviceAnswer => ({
+      ...ADVICE,
+      rooms: [{ ...dry, seconds: { dry: [600, 960], wet: null } }, { ...wet, seconds: { dry: null, wet: [1200, 1920] }, ...more }],
+    });
+    const table = { ...TABLE, rooms: [ROOM_1, ROOM_3] };
+    await open(two(), table);
+    expect(advice.minutes).toEqual({ quick: 30, usual: 40, thorough: 50 });
+    // As it is cleaned then, it has no time: that of the other room alone is not the time of all.
+    act(() => advice.change(3, 'mode', 'vacuum'));
+    expect(advice.minutes).toEqual({ quick: null, usual: null, thorough: null });
+    act(() => advice.close());
+    await open(two({ seconds: { dry: null, wet: null } }), table);
+    expect(advice.minutes).toEqual({ quick: null, usual: null, thorough: null });
+  });
+
   it('knows no time where a room has none', () => {
     const [, , room3] = TIMED.rooms! as AdvisedRoom[];
     const at = (values: object, seconds: AdvisedRoom['seconds'] = { dry: [60, 90], wet: [600, 900] }) =>
@@ -282,6 +324,8 @@ describe('the draft', () => {
     expect(at({})).toBe(10);
     // Never 0.
     expect(at({ mode: 'vacuum', water: 200 })).toBe(5);
+    // Vacuuming only is dry, whatever water is kept beside it.
+    expect(at({ mode: 'vacuum', water: 203 })).toBe(5);
     expect(at({ mode: 'vac_then_mop' })).toBeNull();
     expect(at({ mode: null })).toBeNull();
     expect(at({ passes: 3 })).toBeNull();

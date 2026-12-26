@@ -29,12 +29,19 @@ describe('why a room gets what is suggested', () => {
     ],
     [{ code: 'often', passes: 2, days: 3 }, {}, '2 passes: cleaned about every 3 days', '2 przejazdy: sprzątany co ok. 3 dni'],
     [{ code: 'dry' }, {}, 'No mopping: the vacuum only vacuums here', 'Bez mopowania: robot tu tylko odkurza'],
-    [{ code: 'own', passes: 2 }, {}, 'Passes as set for this room until now', 'Przejazdy jak dotąd w tym pokoju'],
+    [{ code: 'own', passes: 2 }, {}, 'Passes: as set for this room until now', 'Przejazdy: tak jak dotąd w tym pokoju'],
+    [{ code: 'own', water: 201 }, {}, 'Water: as set for this room until now', 'Woda: tak jak dotąd w tym pokoju'],
+    [
+      { code: 'own', passes: 2, route: 300, fan: 103 }, {},
+      'Suction, route, and passes: as set for this room until now', 'Moc ssania, trasa i przejazdy: tak jak dotąd w tym pokoju',
+    ],
     [{ code: 'usual' }, {}, 'As usual in this home', 'Tak jak zwykle w domu'],
     [{ code: 'usual', fan: 103, water: 201, route: 300 }, {}, 'As usual in this home', 'Tak jak zwykle w domu'],
     [{ code: 'usual', fan: 103, passes: 1 }, { values: { ...VALUES, water: 200 } }, 'As usual in this home', 'Tak jak zwykle w domu'],
     // What the past cleans did not tell is not claimed.
     [{ code: 'usual', fan: 103, water: 201 }, {}, 'Suction and water: as usual in this home', 'Moc ssania i woda: tak jak zwykle w domu'],
+    // A robot without routes has no more to tell.
+    [{ code: 'usual', fan: 103, water: 201 }, { values: { ...VALUES, route: null } }, 'As usual in this home', 'Tak jak zwykle w domu'],
     [{ code: 'usual', passes: 1 }, {}, 'Passes: as usual in this home', 'Przejazdy: tak jak zwykle w domu'],
     [{ code: 'basic' }, {}, 'Basic settings', 'Ustawienia podstawowe'],
   ])('%o', (one, more, english, polish) => {
@@ -43,10 +50,21 @@ describe('why a room gets what is suggested', () => {
 
   it('is left out where the card does not know it', () => {
     expect(reason({ code: 'pet' })).toEqual([null, null]);
+    expect(reason({ code: 'own' })).toEqual([null, null]);
     expect(reason({ code: 'kind', fan: 103 }, { kind: null })).toEqual([null, null]);
     expect(whyLines(room({ reasons: [{ code: 'pet' }, { code: 'dry' }] }), false, en, 'en')).toEqual([
       'No mopping: the vacuum only vacuums here',
     ]);
+  });
+
+  it('calls no setting basic in a room that keeps all of its own', () => {
+    const lines = (own: AdviceReason, more: Partial<DraftRoom> = {}) =>
+      whyLines(room({ reasons: [own, { code: 'basic' }], ...more }), true, en, 'en').slice(1);
+    expect(lines({ code: 'own', fan: 103, water: 201, route: 300 })).toEqual([]);
+    expect(lines({ code: 'own', fan: 103 }, { values: { ...VALUES, mode: 'vacuum', water: 200 } })).toEqual([]);
+    expect(lines({ code: 'own', fan: 103, water: 201 }, { values: { ...VALUES, route: null } })).toEqual([]);
+    expect(lines({ code: 'own', fan: 103, water: 201 })).toEqual(['Basic settings']);
+    expect(lines({ code: 'own', passes: 2 })).toEqual(['Basic settings']);
   });
 
   it('is one line of a closed room and all of an open one, or who decided instead', () => {

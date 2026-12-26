@@ -905,6 +905,9 @@ are the rules of the controls, which the pull requests that add them keep; where
     ink, and its accessible name says both values. A reason names the value and why ("Max: kitchen"); a
     reason that the card does not know is left out. A goal that gives the same as Usual waits, with a line
     that says so, but not before the past cleans told something.
+    What a room keeps of its settings is named (`own`), and nothing is called basic where it keeps them all.
+  - A goal shows a time only when every room has one as it is to be cleaned, dry or with water:
+    never the sum of some rooms.
   - Save waits, with a line that says why, where nothing changes, where the vacuum has no place for
     the rooms or is not free. A refusal or a missing answer keeps the draft.
   - The draft is in memory only and stays while another tab is shown. It closes with

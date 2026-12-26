@@ -44,7 +44,7 @@ export interface RoomAdvice {
   minutes: Readonly<Record<AdviceGoal, number | null>>;
   /** The goals that give every room what Usual gives it. */
   sameAsUsual: readonly AdviceGoal[];
-  /** Whether the past cleans told nothing yet. */
+  /** Whether the past cleans told nothing yet, and no room keeps settings of its own against the basic ones. */
   basic: boolean;
   /** What Save sends: the rooms that change, also those without settings of their own until now. */
   changes: ReadonlyMap<number, RoomValues>;
@@ -109,8 +109,16 @@ const isDry = ({ mode, water }: RoomValues) => mode === 'vacuum' || water === NO
 const sameSet = (one: RoomValues, other: RoomValues, modes: readonly RoomModeSettings[]) =>
   roomText(one, modes) === roomText(other, modes);
 
+/** Whether a room gets basic settings, moved at most for its kind or its floor or with the passes it has. */
+const isBasic = ({ goals }: AdvisedRoom) =>
+  goals.usual.reasons.every(
+    ({ code, fan, water, route }) =>
+      code !== 'dry' && code !== 'often' && (code !== 'own' || (fan ?? water ?? route) === undefined),
+  );
+
 /**
- * How long the rooms take, to 5 minutes; null when one of them has no time: too few
+ * How long all the rooms take, to 5 minutes; null when one of them has no time as it is to be
+ * cleaned, dry or with water, as a sum without it would look like that of all: too few
  * cleans, more than two passes, or Vac followed by Mop, which goes over it twice.
  */
 export function adviceMinutes(
@@ -120,7 +128,7 @@ export function adviceMinutes(
   let seconds = 0;
   for (const { id, values } of rooms) {
     const times = advised.find((one) => one.id === id)?.seconds;
-    const time = (values.water === NO_WATER ? times?.dry : times?.wet)?.[values.passes - 1];
+    const time = (isDry(values) ? times?.dry : times?.wet)?.[values.passes - 1];
     if (time === undefined || values.mode === null || values.mode === 'vac_then_mop') {
       return null;
     }
@@ -286,7 +294,9 @@ export function useRoomAdvice(
       of: now.map_rooms_version,
       goal: 'usual',
       advised,
-      basic: Object.keys(answer.usual!).length === 0 && advised.every(({ seconds }) => !seconds.dry && !seconds.wet),
+      basic:
+        Object.keys(answer.usual!).length === 0 &&
+        advised.every((room) => !room.seconds.dry && !room.seconds.wet && isBasic(room)),
       choices: new Map(),
       sent: new Map(),
       rows: now.rooms,

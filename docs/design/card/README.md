@@ -481,8 +481,8 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol and the 
 - No board draws the layers during a clean, the sheet How to clean with the line before
   mopping (it stands there too, over the settings), a refusal to save other than changed settings, the
   suggestion while it is being fetched (a ring in its button) or did not come (a line under the button), more rooms than the vacuum has a place for (a line over Save),
-  a room without settings until now ("No settings until now" under its reason), nor a Save that the vacuum did not confirm (the notice of Room settings),
-  nor the Settings line of a phone while a suggestion waits ("Suggestion for the rooms" in the place of the settings).
+  a room without settings until now ("No settings until now" under its reason), a Save that the vacuum did not confirm (the notice of Room settings),
+  the reason of what a room keeps ("Water: as set for this room until now"), nor the Settings line of a phone while a suggestion waits ("Suggestion for the rooms" in the place of the settings).
 
 ## The controls
 

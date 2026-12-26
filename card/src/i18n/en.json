@@ -799,7 +799,7 @@
   "suggest.floor_unknown": "Medium water at most: the vacuum did not say what floor it is",
   "suggest.often": "{passes} passes: cleaned about every {n} days",
   "suggest.dry": "No mopping: the vacuum only vacuums here",
-  "suggest.own": "Passes as set for this room until now",
+  "suggest.own": "as set for this room until now",
   "suggest.as_usual": "As usual in this home",
   "suggest.usual_these": "as usual in this home",
   "suggest.basic": "Basic settings",
