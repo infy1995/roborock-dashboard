@@ -133,6 +133,8 @@ test('Esc closes the question of a part and gives the focus back to its row', as
 test('two quick taps on a part never reset its counter unread', { tag: '@phone' }, async ({ page }) => {
   await page.clock.install();
   const card = await openDemo(page, { state: 'parts-soon' });
+  // The map moves the parts down as it gets its size: a tap before that would miss them.
+  await loadedMap(card);
   const [first, second] = [card.locator('button.part').nth(0), card.locator('button.part').nth(1)];
   const reset = card.getByRole('button', { name: 'Reset the counter' });
   const box = async (of: Locator) => (await of.boundingBox())!;
