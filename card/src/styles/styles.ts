@@ -1546,6 +1546,9 @@ dialog.zones-dialog {
   max-height: none;
   border-radius: 0;
 }
+.zones-map .map-limits {
+  border-radius: 0;
+}
 /* What stands under the map of an added area (AreaDialog, now-add-area-phone):
    the notes and the two buttons, the second as high as in List. */
 .zones-head > h2:first-child {
