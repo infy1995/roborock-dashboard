@@ -10,14 +10,15 @@ import { useVisible } from './visible';
 import {
   clamp,
   INSET,
+  isWhole,
   MAX_SCALE,
-  movable,
+  MIN_SCALE,
   panBy,
   same,
+  step,
   STEP,
   transform,
   WHOLE,
-  zoomAt,
   type Point,
   type Zoom,
 } from './zoom';
@@ -63,17 +64,17 @@ export interface OverlayPlace {
   shown: Size | null;
   /** How large the whole map is shown, in pixels; null until measured. */
   whole: Size | null;
-  /** How far the map is zoomed in; what is drawn at a constant size undoes it. */
+  /** How far the map is zoomed in, below 1 out; what is drawn at a constant size undoes it. */
   scale: number;
   /**
    * Whether a point of the picture, in fractions of it, is in what is seen: where
-   * the view cuts the map off, which it does only once the map can move.
+   * the view cuts the map off, which it does not while the map is whole in the middle.
    */
   seen(x: number, y: number): boolean;
   /**
    * The buttons over the whole map (those of the zoom, the one of the layers), in fractions
-   * of the picture: what is written on it keeps clear of them. None on a zoomed map, which
-   * can be moved from under them.
+   * of the picture: what is written on it keeps clear of them. None once the map is
+   * zoomed or moved: it can be moved from under them.
    */
   taken: readonly { x0: number; y0: number; x1: number; y1: number }[];
   /** The frame of the map, which holds its buttons. */
@@ -85,8 +86,6 @@ const ZOOM_PILL: Size = { width: 124, height: 44 };
 const LAYERS_BUTTON: Size = { width: 44, height: 44 };
 const FROM_EDGE = 8;
 
-/** The middle of the map, and so of the view, which the buttons zoom at. */
-const MIDDLE: Point = { x: 0.5, y: 0.5 };
 /** The proportions of the map before a picture loaded, as in the stylesheet. */
 const FIRST_SHAPE = { width: 4, height: 3 };
 
@@ -135,8 +134,8 @@ export function MapPicture({
   /**
    * A tap on the map that hits nothing drawn on it (a pin, a room's name, a
    * button), at a spot of the picture in fractions of it from its top left
-   * corner; not a press that strayed (a drag). With it, one finger on a zoomed
-   * map moves it only once it strayed.
+   * corner; not a press that strayed (a drag). With it, one finger moves the map
+   * only once it strayed.
    */
   onTap?: (x: number, y: number) => void;
   /** A short line over the top left corner of the loaded map. */
@@ -249,27 +248,19 @@ function Frame({
     if (same(next, before)) {
       return;
     }
-    if ((next.scale === 1) !== (before.scale === 1)) {
+    if (isWhole(next) !== isWhole(before)) {
       console.debug(
-        next.scale === 1
+        isWhole(next)
           ? 'roborock-dashboard-card: the map is whole again'
-          : 'roborock-dashboard-card: the map is zoomed',
+          : 'roborock-dashboard-card: the map is zoomed or moved',
       );
     }
-    // Logged when it flips: the view starts to be draggable, or stops.
-    if (movable(next, room) !== movable(before, room)) {
-      console.debug(
-        movable(next, room)
-          ? 'roborock-dashboard-card: the map can be moved now'
-          : 'roborock-dashboard-card: the map can no longer be moved',
-      );
-    }
-    // A map with nothing to move cannot hold the focus (the view has no tab stop
+    // The whole map in the middle cannot hold the focus (the view has no tab stop
     // then), so its button takes it over, if it is there: a double click can come
     // before the picture loaded. `matches` and not `activeElement`, which in a
     // shadow root is not seen from outside.
     // No view: a touch can end because the map left the page.
-    if (!movable(next, room) && view.current?.matches(':focus')) {
+    if (isWhole(next) && view.current?.matches(':focus')) {
       reset.current?.focus({ preventScroll: true });
     }
     writeZoom(memory, entity, next, { store });
@@ -309,10 +300,11 @@ function Frame({
       set(panBy(current(), { x: by.x * room.x, y: by.y * room.y }, room));
     }
   };
-  // The keyboard reaches the map only while there is something to move.
-  const canMove = movable(zoom, room);
+  // Zoomed or moved: only then the keyboard and one finger move the map, and the
+  // view may cut it off.
+  const moved = !isWhole(zoom);
   const keyboard =
-    shown && canMove
+    shown && moved
       ? ({ tabIndex: 0, role: 'group', 'aria-label': t('map.zoomed'), onKeyDown } as const)
       : {};
   /** What the overlay is told; null while there is no loaded picture to draw on. */
@@ -350,10 +342,10 @@ function Frame({
       },
       whole,
       scale: zoom.scale,
-      taken: whole && zoom.scale === 1 ? [atRight(ZOOM_PILL, false), ...(layers ? [atRight(layersSize ?? LAYERS_BUTTON, true)] : [])] : [],
+      taken: whole && !moved ? [atRight(ZOOM_PILL, false), ...(layers ? [atRight(layersSize ?? LAYERS_BUTTON, true)] : [])] : [],
       seen: (x, y) => {
-        // Nothing cuts a map off that can not move, however far it is larger.
-        if (!canMove) {
+        // Nothing cuts off the whole map, which has a margin.
+        if (!moved) {
           return true;
         }
         // In fractions of the map, which the zoom counts in.
@@ -379,7 +371,7 @@ function Frame({
         // The shape of the last picture that loaded, also for the placeholder
         // that holds its room while the picture is not requested.
         <div
-          class={shown && canMove ? 'map-view zoomed' : 'map-view'}
+          class={shown && moved ? 'map-view zoomed' : 'map-view'}
           ref={view}
           style={shape.current && shapeStyle(shape.current)}
           {...keyboard}
@@ -410,20 +402,20 @@ function Frame({
                     <Control
                       label={t('map.zoom_in')}
                       off={zoom.scale === MAX_SCALE}
-                      onClick={() => set(zoomAt(current(), STEP, MIDDLE, room))}
+                      onClick={() => set(step(current(), STEP, room))}
                     >
                       <Icon name="zoomIn" size={20} />
                     </Control>
                     <Control
                       label={t('map.zoom_out')}
-                      off={zoom.scale === 1}
-                      onClick={() => set(zoomAt(current(), 1 / STEP, MIDDLE, room))}
+                      off={zoom.scale === MIN_SCALE}
+                      onClick={() => set(step(current(), 1 / STEP, room))}
                     >
                       <Icon name="zoomOut" size={20} />
                     </Control>
                     <Control
                       label={t('map.zoom_reset')}
-                      off={zoom.scale === 1}
+                      off={!moved}
                       onClick={() => set(WHOLE)}
                       button={reset}
                       name="map-reset"

@@ -1,7 +1,7 @@
-// How far each map is zoomed in and where: in memory for as long as the card lives,
+// How far each map is zoomed and where: in memory for as long as the card lives,
 // and in the browser's storage, so that a reload shows the map as it was left.
 import { inStorage, storeKey, type StoreMemory } from '../data/browser-store';
-import { clamp, WHOLE, type Zoom } from './zoom';
+import { clampScale, isWhole, WHOLE, type Zoom } from './zoom';
 
 export interface ZoomMemory extends StoreMemory {
   /** By the entity id of the map. */
@@ -17,11 +17,14 @@ const keyOf = (entity: string) => storeKey('map-zoom', entity);
 
 const WHAT = 'the map zoom';
 
-/** The zoom a stored text holds, within the limits, or nothing. */
+/**
+ * The zoom a stored text holds, its scale within the limits, or nothing. How far
+ * the map may be moved depends on the view, which bounds it when it is shown.
+ */
 function parse(stored: string): Zoom | null {
   try {
     const { scale, x, y } = JSON.parse(stored) as Zoom;
-    return [scale, x, y].every(Number.isFinite) ? clamp({ scale, x, y }) : null;
+    return [scale, x, y].every(Number.isFinite) ? { scale: clampScale(scale), x, y } : null;
   } catch {
     return null;
   }
@@ -67,7 +70,7 @@ export function writeZoom(
   }
   inStorage(memory, WHAT, (storage) => {
     const { scale, x, y } = zoom;
-    if (scale === 1) {
+    if (isWhole(zoom)) {
       storage.removeItem(keyOf(entity));
     } else {
       storage.setItem(keyOf(entity), JSON.stringify({ scale, x, y }));

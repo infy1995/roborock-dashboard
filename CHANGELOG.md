@@ -50,6 +50,9 @@ changes bump the minor version.
 
 ### Changed
 
+- **More freedom on the map.** Zoom out to half the whole map, and move the map in every direction at any
+  size, also past its edges. The button for the whole map brings it back to the middle. On a phone one finger
+  still scrolls the page over the whole map, and moves the map once you have zoomed or moved it.
 - **Easier to read and to hit.** The names of the rooms keep clear of the buttons on the map where the room is
   large enough, and a long name of two words takes two lines. The size of a drawn zone, the bars of the statistics and settings that you may only
   look at stand out better.

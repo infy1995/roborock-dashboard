@@ -642,7 +642,7 @@ redraws a board only for a state it adds.
   and What to clean offers Zones only where the map has a frame. Two names on
   almost one spot are cut,
   down to nothing where the gap leaves no room (their labels stay whole), so
-  that they never overlap; no board shows a cut-down name. A name of two words that would be cut, or is
+  that they never overlap; no board shows a cut-down name, nor a map that is smaller than whole or moved past its edge. A name of two words that would be cut, or is
   wider than its room, takes two lines, and names and ages keep clear of the zoom pill and the button of
   the layers as they do of the pins, where their room has the place; the boards draw the names on one line in the middle of the rooms.
 - **Drawing zones** (`now-docked-zones-wide`, `now-docked-zones-phone`,

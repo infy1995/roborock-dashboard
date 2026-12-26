@@ -1,7 +1,7 @@
 // The arithmetic of a zoomed map. Everything is in fractions of the shown area of
 // the picture (the map), so that it holds at any size of the map. The whole map
 // lies in the middle of the view, which is wider or higher than the map, by a
-// margin at least.
+// margin at least; at any scale the map may be moved from there, past its edges.
 
 /** A point, or a movement, in fractions. */
 export interface Point {
@@ -25,6 +25,8 @@ export const WHOLE: Zoom = { scale: 1, x: 0.5, y: 0.5 };
 export const INSET = 0.8;
 /** 5 times the box the view fits the map in, which is what the zoom always reached. */
 export const MAX_SCALE = 5 / INSET;
+/** Half the whole map: smaller, a phone shows little more than its outline. */
+export const MIN_SCALE = 0.5;
 /** What one press of a button zooms by. */
 export const STEP = 1.5;
 /**
@@ -38,31 +40,30 @@ export const NO_ROOM: Point = { x: 1, y: 1 };
 /** What is left of a scale at a limit after steps there and back. */
 const NEARLY = 1e-9;
 
-/**
- * Whether a zoom has anything to move: the map is larger than the view in at
- * least one direction, which needs a scale above the smaller room. Between 1 and
- * that room the map is whole in the middle of the view, only larger.
- */
-export function movable({ scale }: Zoom, room: Point): boolean {
-  return scale > Math.min(room.x, room.y) + NEARLY;
+/** Whether a zoom shows the map whole and in the middle, as it starts. */
+export const isWhole = (zoom: Zoom): boolean => same(zoom, WHOLE);
+
+/** The scale within its limits. */
+export function clampScale(scale: number): number {
+  const within = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
+  return [MIN_SCALE, 1, MAX_SCALE].find((mark) => Math.abs(within - mark) < NEARLY) ?? within;
 }
 
 /**
- * The scale within its limits, and what is seen within the map: in `room`, the
- * room of the view, a map that is larger than the view reaches up to its edges
- * and no further, and one that is not stays in the middle.
+ * The scale within its limits, and the map in sight: in `room`, the room of the
+ * view, it moves in each direction until half of it, or of the view where that is
+ * smaller, is left in view. So the middle of the view stays on the map, or the
+ * middle of the map in the view, and at least a quarter of the smaller of the two
+ * is always seen.
  */
 export function clamp({ scale, x, y }: Zoom, room: Point = NO_ROOM): Zoom {
-  let within = Math.min(MAX_SCALE, Math.max(1, scale));
-  for (const limit of [1, MAX_SCALE]) {
-    if (Math.abs(within - limit) < NEARLY) {
-      within = limit;
-    }
-  }
+  const within = clampScale(scale);
   const inside = (centre: number, space: number) => {
-    // Half of what is seen, so the closest the centre may come to an edge.
-    const half = space / (2 * within);
-    return half >= 0.5 - NEARLY ? 0.5 : Math.min(1 - half, Math.max(half, centre));
+    // How far the centre of what is seen may lie from the middle of the map.
+    const reach = Math.max(0.5, space / (2 * within));
+    return Math.abs(centre - 0.5) < NEARLY
+      ? 0.5
+      : Math.min(0.5 + reach, Math.max(0.5 - reach, centre));
   };
   return { scale: within, x: inside(x, room.x), y: inside(y, room.y) };
 }
@@ -72,7 +73,7 @@ export function clamp({ scale, x, y }: Zoom, room: Point = NO_ROOM): Zoom {
  * lie beside it, where it is. At a limit the zoom is returned as it is.
  */
 export function zoomAt(zoom: Zoom, factor: number, at: Point, room: Point = NO_ROOM): Zoom {
-  const { scale } = clamp({ ...zoom, scale: zoom.scale * factor });
+  const scale = clampScale(zoom.scale * factor);
   if (scale === zoom.scale) {
     return zoom;
   }
@@ -80,6 +81,35 @@ export function zoomAt(zoom: Zoom, factor: number, at: Point, room: Point = NO_R
   const centre = (old: number, offset: number) =>
     old + (offset - 0.5) / zoom.scale - (offset - 0.5) / scale;
   return clamp({ scale, x: centre(zoom.x, at.x), y: centre(zoom.y, at.y) }, room);
+}
+
+/**
+ * What a press of a button does: zooms by `factor` around the middle of the view,
+ * and a press that reaches or passes the size of the whole map stops there, with
+ * the map in the middle. So the buttons always lead back to the whole map.
+ */
+export function step(zoom: Zoom, factor: number, room: Point = NO_ROOM): Zoom {
+  const next = zoomAt(zoom, factor, { x: 0.5, y: 0.5 }, room);
+  return zoom.scale !== 1 && (zoom.scale - 1) * (next.scale - 1) <= 0 ? WHOLE : next;
+}
+
+/** Whether a scale is so close to the whole map's that fingers cannot tell. */
+export const nearlyWhole = (scale: number): boolean => scale > 1 / 1.05 && scale < 1.05;
+/** How close to the middle fingers leave a map that is meant to be there, as a part of it. */
+const NEAR_MIDDLE = 0.05;
+
+/**
+ * Where a map lies once the fingers that moved it are lifted. About as large as the
+ * whole map it is exactly so large. It is in the middle too when it was another
+ * size meanwhile (`resized`), as a pinch back means the whole map, or when it
+ * lies all but there; else the fingers only moved it, and it stays.
+ */
+export function settle(zoom: Zoom, resized: boolean): Zoom {
+  if (!nearlyWhole(zoom.scale)) {
+    return zoom;
+  }
+  const off = Math.max(Math.abs(zoom.x - 0.5), Math.abs(zoom.y - 0.5));
+  return resized || off < NEAR_MIDDLE ? WHOLE : { ...zoom, scale: 1 };
 }
 
 /** Moves the map by `by`, a fraction of the map. */
@@ -101,7 +131,7 @@ export function pinch(
   now: Point,
   room: Point = NO_ROOM,
 ): Zoom {
-  const { scale } = clamp({ ...zoom, scale: zoom.scale * factor });
+  const scale = clampScale(zoom.scale * factor);
   if (scale === zoom.scale) {
     // As a movement only, so that fingers that stay leave the map exactly there.
     return panBy(zoom, { x: now.x - held.x, y: now.y - held.y }, room);
@@ -119,13 +149,14 @@ export const same = (one: Zoom, other: Zoom): boolean =>
 
 /**
  * The CSS transform of the layer that holds the picture, with its origin at the
- * top left; none for the whole map. The layer is the whole map, in the middle of
+ * top left; none for the whole map in the middle. The layer is the whole map, in the middle of
  * the view.
  */
-export function transform({ scale, x, y }: Zoom): string | undefined {
-  if (scale === 1) {
+export function transform(zoom: Zoom): string | undefined {
+  if (isWhole(zoom)) {
     return undefined;
   }
+  const { scale, x, y } = zoom;
   // To four decimals: 25.000000000000004% is 25%.
   const shift = (centre: number) => `${Math.round((0.5 - centre * scale) * 1e6) / 1e4}%`;
   return `translate(${shift(x)}, ${shift(y)}) scale(${scale})`;

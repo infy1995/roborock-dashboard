@@ -1107,9 +1107,9 @@ export function RoomLayer({
             number={on ? numbers?.get(id) : undefined}
             look={on ? 'chosen' : some ? 'dim' : null}
             disabled={disabled}
-            // As the pins: on a map that can move, only what the view shows.
+            // As the pins: only what the view shows.
             // Where the name stands, moved aside or not.
-            reachable={!(place.scale > 1 && !place.seen(x, y + (moves?.get(id) ?? 0) / height))}
+            reachable={place.seen(x, y + (moves?.get(id) ?? 0) / height)}
             style={style}
             toggle={() => choice.toggle(id)}
             t={t}

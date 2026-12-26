@@ -721,8 +721,14 @@ dt {
   /* One finger scrolls the page; a pinch is for the map, not to zoom the page. */
   touch-action: pan-x pan-y;
 }
-/* Zoomed so far that it can move (ui/zoom.ts: movable), the map can be dragged,
-   also by one finger (ui/zoom-gestures.ts), and
+/* A mouse drags the map at any zoom (ui/zoom-gestures.ts). */
+.map-view:has(.map-zoom) {
+  cursor: grab;
+}
+.map-view:has(.map-zoom):active {
+  cursor: grabbing;
+}
+/* Zoomed or moved from the middle (ui/zoom.ts: isWhole), one finger drags it too, and
    the view cuts it off: \`clip\`, as the browser may still scroll \`hidden\`, past
    where a zoom ends; a browser too old for it keeps the map inside with
    \`hidden\`. Whole, nothing of the picture lies outside the view, and the pins of
@@ -730,11 +736,7 @@ dt {
 .map-view.zoomed {
   overflow: hidden;
   overflow: clip;
-  cursor: grab;
   touch-action: none;
-}
-.map-view.zoomed:active {
-  cursor: grabbing;
 }
 /* The picture, which may be larger than the whole map. */
 .map {

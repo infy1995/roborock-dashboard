@@ -411,20 +411,14 @@ describe('map picture and the connection', () => {
 });
 
 describe('map picture zoom', () => {
-  const ZOOMED = ['roborock-dashboard-card: the map is zoomed'];
+  const ZOOMED = ['roborock-dashboard-card: the map is zoomed or moved'];
   const AGAIN = ['roborock-dashboard-card: the map is whole again'];
   /** What was logged about the zoom. */
   let logged: unknown[][];
-  /** What was logged about the map being able to move. */
-  let moves: string[];
 
   beforeEach(() => {
     logged = [];
-    moves = [];
     vi.spyOn(console, 'debug').mockImplementation((...line: unknown[]) => {
-      if (/can (no longer )?be moved/.test(String(line[0]))) {
-        moves.push(String(line[0]));
-      }
       if (/is zoomed|whole again/.test(String(line[0]))) {
         logged.push(line);
       }
@@ -544,10 +538,22 @@ describe('map picture zoom', () => {
 
   it('marks the buttons that would change nothing, which then change nothing', async () => {
     const root = await shown();
-    expect(disabled(root)).toEqual(['Zoom out', 'Show the whole map']);
-    await press(root, 'Zoom out');
+    expect(disabled(root)).toEqual(['Show the whole map']);
     await press(root, 'Show the whole map');
     expect(transformOf(root)).toBe('');
+    // Half the whole map takes two presses, the second a shorter one.
+    await press(root, 'Zoom out');
+    expect(disabled(root)).toEqual([]);
+    await press(root, 'Zoom out');
+    expect(disabled(root)).toEqual(['Zoom out']);
+    const least = transformOf(root);
+    expect(least).toBe('translate(25%, 25%) scale(0.5)');
+    await press(root, 'Zoom out');
+    expect(transformOf(root)).toBe(least);
+    // Back through the whole map, which a press does not pass.
+    await press(root, 'Zoom in');
+    await press(root, 'Zoom in');
+    expect(disabled(root)).toEqual(['Show the whole map']);
     // Not `disabled`, which would lose the focus.
     expect(root.querySelector('button[disabled]')).toBeNull();
     // 6.25 times the map (5 times the box it is fitted in) takes five presses.
@@ -561,6 +567,18 @@ describe('map picture zoom', () => {
     expect(most).toContain('scale(6.25)');
     await press(root, 'Zoom in');
     expect(transformOf(root)).toBe(most);
+  });
+
+  it('offers the whole map also where it is only moved, and brings it back to the middle', async () => {
+    zoomMemory.places.set('image.map', { scale: 1, x: 0.3, y: 0.5 });
+    const root = await shown();
+    expect(disabled(root)).toEqual([]);
+    expect(transformOf(root)).toBe('translate(20%, 0%) scale(1)');
+    expect(keyboard(root)[0]).toBe('0');
+    await press(root, 'Show the whole map');
+    expect(transformOf(root)).toBe('');
+    expect(disabled(root)).toEqual(['Show the whole map']);
+    expect(zoomMemory.places.get('image.map')).toEqual({ scale: 1, x: 0.5, y: 0.5 });
   });
 
   it('is a group the keyboard reaches only while it is zoomed', async () => {
@@ -657,7 +675,8 @@ describe('map picture zoom', () => {
     /** The size of every element, as the stand-in for `ResizeObserver` reports it. */
     let size: { width: number; height: number };
     const observing = new Set<() => void>();
-    const AT = { scale: 2, x: 0.25, y: 0.25 };
+    /** Further from the middle than a view of the shape of the map lets it go. */
+    const AT = { scale: 0.5, x: 3, y: 0.5 };
 
     beforeEach(() => {
       // Four times as wide as high, so three times as wide as a map of 4:3.
@@ -690,36 +709,30 @@ describe('map picture zoom', () => {
       return shown();
     }
 
-    it('keeps the map in the middle where it does not fill the view, and stores nothing', async () => {
-      const written = vi.spyOn(Storage.prototype, 'setItem');
-      const root = await shownAt(AT);
-      expect(transformOf(root)).toBe('translate(-50%, -12.5%) scale(2)');
-      expect(zoomMemory.places.get('image.map')).toEqual(AT);
-      expect(written).not.toHaveBeenCalled();
-    });
-
     it('follows a new size of the view, and keeps the place it was given', async () => {
       const written = vi.spyOn(Storage.prototype, 'setItem');
       const root = await shownAt(AT);
-      // Now four times as high as a map of 4:3 that is as wide as the view.
-      await resize(100, 300);
-      expect(transformOf(root)).toBe('translate(-12.5%, -50%) scale(2)');
-      // The same size again, and one that is only lower: twice as high as the map.
-      await resize(100, 300);
-      await resize(100, 150);
-      expect(transformOf(root)).toBe('translate(-12.5%, -50%) scale(2)');
+      // The view is 3.75 times as wide as the map drawn at 0.8: it holds the place.
+      expect(transformOf(root)).toBe('translate(-100%, 25%) scale(0.5)');
+      // Of the shape of the map: 1.25 times it, so its middle goes to the edge of the view.
+      await resize(400, 300);
+      expect(transformOf(root)).toBe('translate(-37.5%, 25%) scale(0.5)');
+      // The same size again, and one that is only higher.
+      await resize(400, 300);
+      await resize(400, 600);
+      expect(transformOf(root)).toBe('translate(-37.5%, 25%) scale(0.5)');
       // No size, as in a hidden tab: the last one stays.
       await resize(0, 0);
-      expect(transformOf(root)).toBe('translate(-12.5%, -50%) scale(2)');
+      expect(transformOf(root)).toBe('translate(-37.5%, 25%) scale(0.5)');
       await resize(400, 100);
-      expect(transformOf(root)).toBe('translate(-50%, -12.5%) scale(2)');
+      expect(transformOf(root)).toBe('translate(-100%, 25%) scale(0.5)');
       expect(zoomMemory.places.get('image.map')).toEqual(AT);
       expect(written).not.toHaveBeenCalled();
     });
 
     it('measures nothing in a view without a size', async () => {
       size = { width: 0, height: 0 };
-      const root = await shownAt(AT);
+      const root = await shownAt({ scale: 2, x: 0.25, y: 0.25 });
       expect(transformOf(root)).toBe('translate(0%, 0%) scale(2)');
       // A view with the shape of the map: a tenth of it is a twentieth of the map.
       await key(view(root), 'ArrowRight');
@@ -730,18 +743,18 @@ describe('map picture zoom', () => {
     });
 
     it('goes by the shape of the loaded picture', async () => {
-      zoomMemory.places.set('image.map', { scale: 5, x: 0.2, y: 0.5 });
+      zoomMemory.places.set('image.map', { scale: 0.5, x: 9, y: 0.5 });
       const root = await mount(element());
-      // Not loaded yet: a map of 4:3, which is wider than the view at 5 times.
-      expect(transformOf(root)).toBe('translate(-137.5%, -200%) scale(5)');
+      // Not loaded yet: a map of 4:3, of which the view is 3.75 times as wide.
+      expect(transformOf(root)).toBe('translate(-162.5%, 25%) scale(0.5)');
       await act(() => {
         const img = image(root)!;
         Object.defineProperty(img, 'naturalWidth', { value: 600, configurable: true });
         Object.defineProperty(img, 'naturalHeight', { value: 1000, configurable: true });
         img.dispatchEvent(new Event('load'));
       });
-      // A map of 3:5, which is not.
-      expect(transformOf(root)).toBe('translate(-200%, -200%) scale(5)');
+      // A map of 3:5, of which it is 8.33 times as wide.
+      expect(transformOf(root)).toBe('translate(-391.667%, 25%) scale(0.5)');
     });
 
     it('moves by a tenth of the view with the arrow keys', async () => {
@@ -752,16 +765,12 @@ describe('map picture zoom', () => {
     });
 
     it('stores where a change leaves the map, within the view', async () => {
-      // Kept off the middle, which this view does not show.
-      const root = await shownAt({ scale: 1.5, x: 0.3, y: 0.5 });
-      await press(root, 'Zoom in');
-      // 2.25 times: the map is still narrower than the view, so in its middle.
-      expect(zoomMemory.places.get('image.map')).toEqual({ scale: 2.25, x: 0.5, y: 0.5 });
-      expect(JSON.parse(localStorage.getItem('roborock-dashboard-card:map-zoom:image.map')!)).toEqual({
-        scale: 2.25,
-        x: 0.5,
-        y: 0.5,
-      });
+      // Kept further than this view lets the map go: 1.25 from its middle at 1.5 times.
+      const root = await shownAt({ scale: 1.5, x: 9, y: 0.5 });
+      await key(view(root), 'ArrowLeft');
+      const at = { scale: 1.5, x: 1.5, y: 0.5 };
+      expect(zoomMemory.places.get('image.map')).toEqual(at);
+      expect(JSON.parse(localStorage.getItem('roborock-dashboard-card:map-zoom:image.map')!)).toEqual(at);
     });
 
     it('measures the view that a new picture brings after one that failed', async () => {
@@ -773,49 +782,14 @@ describe('map picture zoom', () => {
       await mount(element('/b?_=2'), root);
       await load(root);
       expect(observing.size).toBe(1);
-      await resize(100, 300);
-      expect(transformOf(root)).toBe('translate(-12.5%, -50%) scale(2)');
+      await resize(400, 300);
+      expect(transformOf(root)).toBe('translate(-37.5%, 25%) scale(0.5)');
     });
-  });
-
-  it('says when the map can be moved and when it no longer can, on change only', async () => {
-    const root = await shown();
-    // Without a measured view, a map zoomed at all can move.
-    await press(root, 'Zoom in');
-    await press(root, 'Zoom in');
-    expect(moves).toEqual(['roborock-dashboard-card: the map can be moved now']);
-    await press(root, 'Show the whole map');
-    expect(moves.at(-1)).toBe('roborock-dashboard-card: the map can no longer be moved');
-    expect(moves).toHaveLength(2);
-  });
-
-  it('says it where the view holds the map with room to spare, not at 1', async () => {
-    // A view 1.25 times the map: 1.2 times cannot move, 1.8 times can.
-    onTestFinished(() => {
-      vi.unstubAllGlobals();
-    });
-    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400);
-    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        observe() {}
-        disconnect() {}
-      },
-    );
-    zoomMemory.places.set('image.map', { scale: 1.2, x: 0.5, y: 0.5 });
-    const root = await shown();
-    expect(moves).toEqual([]);
-    await press(root, 'Zoom in');
-    expect(moves).toEqual(['roborock-dashboard-card: the map can be moved now']);
-    await press(root, 'Zoom out');
-    expect(moves).toHaveLength(2);
-    expect(moves[1]).toContain('no longer');
   });
 
   it('says when it leaves the whole map and when it is back, not at each step', async () => {
     const root = await shown();
-    await press(root, 'Zoom out');
+    await press(root, 'Show the whole map');
     expect(logged).toEqual([]);
     await press(root, 'Zoom in');
     await press(root, 'Zoom in');
@@ -908,27 +882,28 @@ describe('map picture overlay', () => {
     expect(place.whole).toEqual({ width: 320, height: 240 });
     expect(place.scale).toBe(2);
     // The view is 1.25 times the map: at 2 times, 0.3125 of the map is seen to
-    // each side of the centre, which the map's edge holds at 0.3125: the left upper
-    // 0.625 of it.
-    expect([place.seen(0, 0), place.seen(0.5, 0.5), place.seen(0.63, 0.2)]).toEqual([
+    // each side of the centre at 0.25: the left upper 0.5625 of it.
+    expect([place.seen(0, 0), place.seen(0.5, 0.5), place.seen(0.57, 0.2)]).toEqual([
       true,
       true,
       false,
     ]);
-    expect(place.seen(0.2, 0.63)).toBe(false);
+    expect(place.seen(0.2, 0.57)).toBe(false);
   });
 
-  it('sees all of a map that is larger than whole but cannot move, which nothing cuts off', async () => {
+  it.each([
+    [1, 1.1, 0.4, 0.5],
+    [0.5, 1.6, 0.3, 0.4],
+  ])('tells what the view cuts off a map at %s that was moved', async (scale, x, cut, seen) => {
     size = { width: 400, height: 300 };
-    // 1.2 times: still smaller than the view, which holds 1.25 times the map.
-    zoomMemory.places.set('image.map', { scale: 1.2, x: 0.5, y: 0.5 });
+    zoomMemory.places.set('image.map', { scale, x, y: 0.5 });
     const root = await mount(element());
     await loaded(root, 400, 300);
     const place = places.at(-1)!;
-    expect(place.scale).toBe(1.2);
-    // Beyond the edge of the map, as the head of a pin at its top can be.
-    expect(place.seen(0.5, -0.03)).toBe(true);
-    expect(place.seen(1.04, 0.5)).toBe(true);
+    expect(place.seen(cut, 0.5)).toBe(false);
+    expect(place.seen(seen, 0.5)).toBe(true);
+    // The buttons are not in the way of a map that can be moved from under them.
+    expect(place.taken).toEqual([]);
   });
 
   it('counts in the area of the picture that holds the map', async () => {
