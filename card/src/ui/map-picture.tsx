@@ -313,7 +313,13 @@ function Frame({
   // A drag or a pinch is stored where its last move left the map, also when the
   // view has changed its size since, which alone changes nothing stored.
   const store = () => writeZoom(memory, entity, readZoom(memory, entity));
-  useZoomGestures(view, current, set, store, fixed, room, !!onTap);
+  // Whether a gesture moves the map now: only then is it a layer of its own.
+  const moving = useRef(false);
+  const onGesture = (active: boolean) => {
+    moving.current = active;
+    redraw();
+  };
+  useZoomGestures(view, current, set, store, fixed, room, !!onTap, onGesture);
   // Where the last press began, and whether it ever strayed (also one that came back).
   const pressed = useRef<{ x: number; y: number; strayed: boolean } | null>(null);
   const onClick = (event: MouseEvent) => {
@@ -489,7 +495,7 @@ function Frame({
               {(onLoad) => {
                 const over = overlay && place();
                 return (
-                  <div class="map-zoom" style={{ transform: transform(zoom) }}>
+                  <div class={`map-zoom${moving.current ? ' moving' : ''}`} style={{ transform: transform(zoom) }}>
                     {/* The map has round corners, but for an enlarged one, which cut off
                         the picture but not what is drawn over it. */}
                     <div class="map-clip" style={{ '--unzoom': String(1 / zoom.scale) }}>

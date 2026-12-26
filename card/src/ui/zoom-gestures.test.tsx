@@ -1,11 +1,12 @@
 import { render } from 'preact';
+import { useRef } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import { createTranslator } from '../i18n';
 import { STYLES } from '../styles/styles';
 import { mount } from '../testing/fake-hass';
 import { MapPicture, type Picture, type ShapeMemory } from './map-picture';
 import { MAX_SCALE, WHOLE, type Zoom } from './zoom';
-import { WHEEL_REST } from './zoom-gestures';
+import { useZoomGestures, WHEEL_REST } from './zoom-gestures';
 import type { ZoomMemory } from './zoom-store';
 
 const t = createTranslator('en');
@@ -1598,5 +1599,120 @@ describe('map zoom gestures and a drawing in place of the picture', () => {
     await doubleClick(beside);
     expect((await touch(beside, 'touchstart', [[1, 10, 10]])).defaultPrevented).toBe(false);
     expect(zoom()).toEqual(TWICE);
+  });
+});
+
+describe('map zoom gestures tell when one runs', () => {
+  const moving = (root: ParentNode) => root.querySelector('.map-zoom')!.classList.contains('moving');
+  const later = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each<[string, (root: HTMLElement) => Promise<unknown>]>([
+    ['the button is released', (root) => pointer(view(root), 'pointerup')],
+    ['the pointer is cancelled', (root) => pointer(view(root), 'pointercancel')],
+    ['the window loses the focus', () => act(() => void window.dispatchEvent(new Event('blur')))],
+  ])('a drag from its first move until %s', async (_, end) => {
+    const root = await shown({ at: TWICE });
+    await pointer(image(root), 'pointerdown');
+    expect(moving(root)).toBe(false);
+    await pointer(view(root), 'pointermove', { x: 20 });
+    expect(moving(root)).toBe(true);
+    await end(root);
+    expect(moving(root)).toBe(false);
+  });
+
+  it.each(['touchend', 'touchcancel'] as const)('a pinch from its first move until %s', async (type) => {
+    const root = await shown();
+    await touch(image(root), 'touchstart', [[1, 80, 50], [2, 120, 50]]);
+    expect(moving(root)).toBe(false);
+    await touch(image(root), 'touchmove', [[1, 60, 50], [2, 140, 50]]);
+    expect(moving(root)).toBe(true);
+    await touch(image(root), type, [[1, 60, 50], [2, 140, 50]]);
+    expect(moving(root)).toBe(false);
+  });
+
+  it('keeps one gesture as two fingers become one', async () => {
+    const root = await shown();
+    await touch(image(root), 'touchstart', [[1, 80, 50], [2, 120, 50]]);
+    await touch(image(root), 'touchmove', [[1, 60, 50], [2, 140, 50]]);
+    await touch(image(root), 'touchend', [[2, 140, 50]], { rest: [[1, 60, 50]] });
+    expect(moving(root)).toBe(true);
+    await touch(image(root), 'touchend', [[1, 60, 50]]);
+    expect(moving(root)).toBe(false);
+  });
+
+  it('runs none for a press or a tap', async () => {
+    const root = await shown({ at: TWICE });
+    await pointer(image(root), 'pointerdown');
+    await pointer(view(root), 'pointerup');
+    expect(moving(root)).toBe(false);
+    await touch(image(root), 'touchstart', [[1, 100, 50]]);
+    expect(moving(root)).toBe(false);
+    await touch(image(root), 'touchend', [[1, 100, 50]]);
+    expect(moving(root)).toBe(false);
+  });
+
+  it('runs one for the wheel, until it rested for 200 ms', async () => {
+    const root = await shown();
+    vi.useFakeTimers();
+    await wheel(image(root), { ctrlKey: true, deltaY: -100 });
+    expect(moving(root)).toBe(true);
+    await later(150);
+    await wheel(image(root), { ctrlKey: true, deltaY: -100 });
+    await later(199);
+    expect(moving(root)).toBe(true);
+    await later(1);
+    expect(moving(root)).toBe(false);
+  });
+
+  it('keeps the gesture of a drag although a wheel before it rested', async () => {
+    const root = await shown({ at: TWICE });
+    vi.useFakeTimers();
+    await wheel(image(root), { ctrlKey: true, deltaY: -10 });
+    await pointer(image(root), 'pointerdown');
+    await pointer(view(root), 'pointermove', { x: 20 });
+    await later(300);
+    expect(moving(root)).toBe(true);
+    // Nor does one turned while the drag goes on.
+    await wheel(image(root), { ctrlKey: true, deltaY: -10 });
+    await later(300);
+    expect(moving(root)).toBe(true);
+    await pointer(view(root), 'pointerup');
+    expect(moving(root)).toBe(false);
+  });
+
+  it('runs none for an arrow key or the buttons', async () => {
+    const root = await shown({ at: TWICE });
+    await fire(view(root), new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowLeft' }));
+    expect(moving(root)).toBe(false);
+    await fire(root.querySelector('.map-controls button')!, new MouseEvent('click', { bubbles: true }));
+    expect(zoom().scale).toBeGreaterThan(2);
+    expect(moving(root)).toBe(false);
+  });
+
+  it('ends a gesture as the map leaves the page', async () => {
+    const told = vi.fn();
+    function Gestured() {
+      const box = useRef<HTMLDivElement>(null);
+      const at = useRef<Zoom>(TWICE);
+      useZoomGestures(box, () => at.current, (next) => (at.current = next), () => {}, true, { x: 1, y: 1 }, false, told);
+      return (
+        <div class="map-view" ref={box}>
+          <svg class="map" />
+        </div>
+      );
+    }
+    const root = await mount(<Gestured />);
+    await pointer(view(root), 'pointerdown');
+    await pointer(view(root), 'pointermove', { x: 20 });
+    await act(() => render(null, root));
+    expect(told.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('is what the browser is told to move as a layer of its own', () => {
+    expect(STYLES).toMatch(/\.map-zoom\.moving \{\s*will-change: transform;\s*\}/);
   });
 });

@@ -204,6 +204,8 @@ does today.
   it lies less than 24px from there. A press of the mouse on a name or a pin of the whole map moves it only
   from 24px on, so a shaky click still counts. The wheel stops at the whole map
   on the way out, and goes further once it rested for a quarter of a second.
+  The layer a zoom transforms has `will-change` only during a gesture (a drag, a pinch, a
+  turn of the wheel): kept, the enlarged picture would be drawn blurred.
 
 ## Look
 

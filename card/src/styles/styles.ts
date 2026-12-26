@@ -781,13 +781,17 @@ dt {
   margin: auto;
 }
 /* The layer a zoom transforms, with the picture in it; the buttons stay as they
-   are. No \`will-change\`, which would draw the enlarged picture blurred. */
+   are. \`will-change\` only during a gesture: kept, it would draw the enlarged
+   picture blurred. */
 .map-zoom {
   transform-origin: 0 0;
   /* The stacking context of the picture and the layer over it: the blend of
      .map-rooms-dim stays inside it, and so do the ranks of the pins, under the
      buttons of the map (.map-whole). */
   isolation: isolate;
+}
+.map-zoom.moving {
+  will-change: transform;
 }
 /* The map keeps its round corners, as large on the screen at any size, also smaller than
    whole or moved; enlarged, the picture around it shows too, and the view clips it with
