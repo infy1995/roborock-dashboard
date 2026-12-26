@@ -725,6 +725,6 @@
     "photo_update": ["admins_only", "not_found", "unavailable"],
     "photo_delete": ["admins_only", "not_found", "unavailable"],
     "obstacle_photo": ["busy", "no_photo", "not_found", "unavailable"],
-    "patrol_photos": ["busy", "no_photo", "not_found", "unavailable"]
+    "patrol_photos": ["busy", "no_photo", "not_found", "not_sent", "unavailable"]
   }
 }

@@ -288,6 +288,10 @@ class PhotoMissing(Exception):
     """The robot answered that it has no such photo (an empty answer)."""
 
 
+class PhotoNotSent(Exception):
+    """The robot confirmed a photo request, but no whole photo came in time."""
+
+
 class PhotoRefused(Exception):
     """The robot answered a photo request with an error or an unreadable answer.
 
@@ -1038,12 +1042,16 @@ class _PatrolReply:
     The library waits for the second one only, so a refusal would look like silence:
     here an error in the first one ends the request too, and an ``ok`` is noted. So
     does an answer to this request that cannot be read.
+
+    ``answered``: the robot said something to the request for the photos; ``ended``:
+    that was the photos or a refusal; ``refusal``: the type of the robot's error.
     """
 
     def __init__(self, quiet: QuietReplies) -> None:
         self._quiet = quiet
         self.answered = False
-        self._ended = False
+        self.ended = False
+        self.refusal: str | None = None
         self._key_id: int | None = None
         self._request_id: int | None = None
         # The body is not packed.
@@ -1062,7 +1070,7 @@ class _PatrolReply:
 
         def read(message: RoborockMessage) -> Any:
             try:
-                return strategy.decoder(message)
+                return _without_text(strategy.decoder(message))
             except RoborockException as err:
                 return self._unreadable(message, err, self._key_id)
 
@@ -1087,7 +1095,7 @@ class _PatrolReply:
     def _decode(
         self, message: RoborockMessage
     ) -> BlobResponse | ResponseMessage | None:
-        if self._ended:
+        if self.ended:
             return None
         found: BlobResponse | ResponseMessage | None
         try:
@@ -1100,11 +1108,13 @@ class _PatrolReply:
         if found is None or found.request_id != self._request_id:
             return None
         self.answered = True
-        if isinstance(found, ResponseMessage) and found.api_error is None:
-            # The photos come apart from it, before or after.
-            return None
-        self._ended = True
-        return found
+        if isinstance(found, ResponseMessage):
+            if found.api_error is None:
+                # The photos come apart from it, before or after.
+                return None
+            self.refusal = type(found.api_error).__name__
+        self.ended = True
+        return _without_text(found)
 
     def _unreadable(
         self, message: RoborockMessage, err: RoborockException, asked: int | None
@@ -1125,6 +1135,17 @@ class _PatrolReply:
         _LOGGER.debug("Patrol photo answer refused: %s", type(err).__name__)
         error = RoborockException("an answer that cannot be read")
         return ResponseMessage(request_id=request_id, data={}, api_error=error)
+
+
+def _without_text[T](found: T | ResponseMessage) -> T | ResponseMessage:
+    """An answer without the text of the robot's error.
+
+    When the request fails for another reason meanwhile, nobody takes the error from
+    the library's future, and Home Assistant logs it with its text.
+    """
+    if not isinstance(found, ResponseMessage) or found.api_error is None:
+        return found
+    return replace(found, data={}, api_error=RoborockException("an error answer"))
 
 
 def _patrol_photo_error(err: RoborockException) -> Exception:
@@ -1689,9 +1710,13 @@ class RawCommandSource:
         try:
             body = await channel.send_command(PATROL_PHOTO_COMMAND, params=params)
         except RoborockException as err:
-            if reply.answered:
-                _LOGGER.debug("Patrol photos not in the answer: %s", type(err).__name__)
+            if reply.ended:
+                _LOGGER.debug("Patrol photos not in the answer: %s", reply.refusal)
                 raise PhotoMissing("no photo in the answer") from None
+            if reply.answered:
+                # They may be gone or on their way: it does not say.
+                _LOGGER.debug("Patrol photos did not come after the answer")
+                raise PhotoNotSent("no photo after the answer") from None
             raise _patrol_photo_error(err) from None
         photos = split_patrol_photos(body)
         if not photos:

@@ -28,6 +28,7 @@ from custom_components.roborock_dashboard.patrol_photos import (
 from custom_components.roborock_dashboard.photos import PHOTO_RUN
 from custom_components.roborock_dashboard.source import (
     PhotoMissing,
+    PhotoNotSent,
     PhotoRefused,
     PhotosUnsupported,
     PhotoTimeout,
@@ -141,10 +142,13 @@ def pause(setup: Setup) -> tuple[int, int | None]:
 async def test_a_tap_asks_for_one_place_and_keeps_the_photos_in_memory(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
+    proofs = setup.manager.photos.pause.proofs
     answer = await tap(setup, 0)
     assert (answer.error, pictures(setup, answer)) == (None, [ONE, TWO])
     assert setup.robot.requests == ["patrol 0"]
     assert setup.manager.photos.last_answered
+    # The photos come over MQTT.
+    assert setup.manager.photos.pause.proofs == proofs + 1
     assert ASKED in caplog.messages
     assert LINE.format("2 came, 2 in memory") in caplog.messages
     # Neither saved nor one of the photos of the Photos tab.
@@ -295,6 +299,7 @@ async def test_an_abandoned_request_is_busy_and_gives_the_probe_back(
     ("error", "code", "reason", "row"),
     [
         (PhotoMissing("none"), "no_photo", "the robot gave none", 0),
+        (PhotoNotSent("late"), "not_sent", "the robot sent none", 0),
         (PhotoRefused("no key"), "unavailable", "the robot gave no key", 0),
         (PhotoTimeout("silent"), "busy", "the robot did not answer", 1),
         (
@@ -332,7 +337,9 @@ async def test_a_failure_is_told_and_touches_no_obstacle_photo(  # noqa: PLR0913
     assert pause(setup) == (row, None)
     assert setup.manager.photos.last_answered is not silent
     # The key may come over the local connection: only the photos prove MQTT.
-    assert setup.manager.photos.pause.proofs - proofs == (code == "no_photo")
+    assert setup.manager.photos.pause.proofs - proofs == (
+        code in {"no_photo", "not_sent"}
+    )
     # Nothing of the obstacle photos is given up, counted or stopped.
     run = setup.hass.data[PHOTO_RUN]
     assert run.attempts == {VACUUM: {}}

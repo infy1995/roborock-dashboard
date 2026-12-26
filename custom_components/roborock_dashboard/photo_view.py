@@ -83,5 +83,5 @@ class PhotoView(HomeAssistantView):
 
 def _not_found(reason: str) -> web.Response:
     # Nothing of the request is logged: it may name a photo.
-    _LOGGER.debug("Obstacle photo not served: %s", reason)
+    _LOGGER.debug("Photo not served: %s", reason)
     return web.Response(status=HTTPStatus.NOT_FOUND)

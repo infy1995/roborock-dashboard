@@ -22,8 +22,14 @@ from .const import (
     PATROL_PHOTO_HELD_SECONDS,
 )
 from .parsing import PatrolPoint
-from .photos import PhotoAnswer, PhotoCollector, PhotoError
-from .source import PhotoMissing, PhotoRefused, PhotosUnsupported, PhotoTimeout
+from .photos import PatrolPhotoError, PhotoAnswer, PhotoCollector
+from .source import (
+    PhotoMissing,
+    PhotoNotSent,
+    PhotoRefused,
+    PhotosUnsupported,
+    PhotoTimeout,
+)
 from .util import short_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -53,7 +59,7 @@ class PatrolPhotos:
         # Place -> pictures and when they came (``time.monotonic()``), oldest first.
         self._held: dict[int, tuple[tuple[bytes, ...], float]] = {}
         # Why the last request for a place brought nothing.
-        self._refused: dict[int, tuple[PhotoError, str]] = {}
+        self._refused: dict[int, tuple[PatrolPhotoError, str]] = {}
 
     @property
     def count(self) -> int:
@@ -86,7 +92,7 @@ class PatrolPhotos:
             None,
         )
 
-    def refused(self, place: int) -> tuple[PhotoError, str]:
+    def refused(self, place: int) -> tuple[PatrolPhotoError, str]:
         """Why the last request for a place of this patrol brought nothing."""
         return self._refused.get(place, ("busy", "asked for another patrol"))
 
@@ -129,7 +135,7 @@ class PatrolPhotos:
         collector.note_answer(proof=True)
         self._hold(place, pictures)
 
-    def _failed(self, err: Exception, probe: bool) -> tuple[PhotoError, str]:
+    def _failed(self, err: Exception, probe: bool) -> tuple[PatrolPhotoError, str]:
         """Note a request without a picture; return what the user is told."""
         kind = type(err).__name__
         _LOGGER.debug("Patrol photos of %s failed: %s", self._short, kind)
@@ -139,14 +145,15 @@ class PatrolPhotos:
             collector.last_answered = True
             collector.give_back(probe)
             return "unavailable", "library has another photo channel"
-        if isinstance(err, (PhotoMissing, PhotoRefused)):
+        if isinstance(err, (PhotoMissing, PhotoNotSent, PhotoRefused)):
             collector.last_answered = True
             # The key may have come over the local connection: only the answer to the
             # request for the photos says that MQTT works.
-            missing = isinstance(err, PhotoMissing)
-            collector.note_answer(proof=missing)
-            if missing:
+            collector.note_answer(proof=not isinstance(err, PhotoRefused))
+            if isinstance(err, PhotoMissing):
                 return "no_photo", "the robot gave none"
+            if isinstance(err, PhotoNotSent):
+                return "not_sent", "the robot sent none"
             return "unavailable", "the robot gave no key"
         if isinstance(err, PhotoTimeout):
             collector.note_timeout()

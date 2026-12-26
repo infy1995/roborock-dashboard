@@ -1059,7 +1059,8 @@ If the vacuum took photos on the patrol, "Show photos" stands under its map, wit
 them from the vacuum; the card never asks for them by itself. Tap a photo to see it large. The
 photos are not saved in Home Assistant: they are not in the tab Photos and have no star, and after 10 minutes
 the card gets them from the vacuum again. When the vacuum no longer has them, or some of them,
-the card says so; how long it keeps them is not known. After two places in a row without photos the card
+the card says so; how long it keeps them is not known. When the vacuum did not send them, or one could not be
+loaded, the card says that too: tap "Show photos" again. After two places in a row without photos the card
 stops asking, and "Show photos" stays for the rest. So far one photo of one search for pets was tried with a real
 vacuum, everything else with a simulated one. A map that was kept before version 0.21.0 does not tell of the photos.
 

@@ -98,6 +98,27 @@ test('the photos of a patrol come at a tap, under a map that stays where it is',
   await page.keyboard.press('Escape');
   await expect(viewer).toBeHidden();
   await expect(photos.first()).toBeFocused();
+
+  // A link that works no more: the view closes and says why, and its place is asked for again.
+  await page.keyboard.press('Enter');
+  await expect(viewer).toBeVisible();
+  await viewer.locator('.viewer-picture img').dispatchEvent('error');
+  await expect(viewer).toBeHidden();
+  await expect(card.locator('.patrol-photos-said')).toHaveText('A photo could not be loaded, get it again');
+  await expect(card.locator('.patrol-photos-ask')).toBeFocused();
+  expect(await map.boundingBox()).toEqual(before);
+});
+
+test('the button for the photos of a patrol is 44 px high on a phone too', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.setFixedTime(NOON);
+  const card = await openDemo(page, { state: 'patrols', view: 'panel' });
+  await openTab(card, 'History');
+  await card.getByRole('radio', { name: 'Patrols', exact: true }).click();
+  await card.locator('.record').first().click();
+  const show = card.locator('.patrol-photos-ask');
+  await expect(show).toBeVisible();
+  expect((await show.boundingBox())!.height).toBe(44);
 });
 
 for (const [width, height] of [
@@ -142,13 +163,13 @@ for (const [width, height] of [
     await page.clock.setFixedTime(NOON);
     const card = await openDemo(page, { state: 'patrols', view: 'panel', lang: 'pl' });
     // The recorded patrol has two places, both with photos: here three more, two of them without
-    // any now, and answers that wait until the test lets them come.
+    // any now, one that does not come at first, and answers that wait until the test lets them come.
     await card.evaluate((element: RoborockDashboardCard) => {
       const hass = element.hass!;
       const callWS = hass.callWS.bind(hass);
       const waiting: (() => void)[] = [];
       Object.assign(window, { answerNext: () => waiting.shift()?.() });
-      const refusals = ['no_photo', 'no_photo', 'busy'];
+      const refusals = ['no_photo', 'no_photo', 'not_sent', 'busy'];
       hass.callWS = (async (message: { type: string; point?: number }) => {
         let recorded = message;
         if (message.type === 'roborock_dashboard/patrol_photos') {
@@ -189,6 +210,11 @@ for (const [width, height] of [
     await button.click();
     await expect(said).toBeEmpty();
     expect(await map.boundingBox()).toEqual(before);
+    await next();
+    await expect(said).toHaveText('Robot nie przysłał wszystkich zdjęć, spróbuj ponownie');
+    expect(await map.boundingBox()).toEqual(before);
+
+    await button.click();
     await next();
     await expect(said).toHaveText('Robot jest zajęty, spróbuj ponownie');
     expect(await map.boundingBox()).toEqual(before);

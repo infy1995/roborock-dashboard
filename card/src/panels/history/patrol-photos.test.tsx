@@ -99,6 +99,8 @@ it.each([
   ['busy', 'The vacuum is busy, try again'],
   ['unavailable', 'The photo is not available now'],
   ['connection_lost', 'The photo is not available now'],
+  // Gone from Home Assistant, which says nothing of the vacuum.
+  ['not_found', 'The photo is not available now'],
 ])('stops at the refusal %s, says it, and leaves the button for the rest', async (code, text) => {
   const root = await show([1, 2, 4]);
   await tap(button(root)!);
@@ -117,6 +119,7 @@ it.each([
   expect(asked.map(({ place }) => place)).toEqual([0, 1, 1]);
 });
 
+const NOT_LOADED = 'A photo could not be loaded, get it again';
 const SOME_GONE = 'The vacuum no longer has some of the photos of this patrol.';
 
 it.each([1, 2])('says that the vacuum has the photos no more, of %s places, without the button', async (places) => {
@@ -163,6 +166,41 @@ it('stops after two places in a row without photos, and keeps the button for the
   expect(asked.map(({ place }) => place)).toEqual([0, 1, 2, 3]);
 });
 
+it('keeps a place whose photos did not come, and asks for it after the others', async () => {
+  const root = await show([1, 1, 1, 1]);
+  await tap(button(root)!);
+  await asked[0].answer({ code: 'not_sent' });
+  expect(said(root)).toBe('');
+  // Two in a row of either kind end the tap.
+  await asked[1].answer({ code: 'no_photo' });
+  expect(asked).toHaveLength(2);
+  expect(info(root)).toBeUndefined();
+  expect(said(root)).toBe('The vacuum did not send the photos, try again');
+  expect(label(root)).toBe('Show photos (3)');
+
+  await tap(button(root)!);
+  expect(said(root)).toBe('');
+  await asked[2].answer({ urls: [link(2)] });
+  await asked[3].answer({ urls: [link(3)] });
+  await asked[4].answer({ code: 'not_sent' });
+  expect(asked.map(({ place }) => place)).toEqual([0, 1, 2, 3, 0]);
+  expect(said(root)).toBe('The vacuum did not send all the photos, try again');
+  expect(label(root)).toBe('Show photos (1)');
+
+  await tap(button(root)!);
+  await asked[5].answer({ urls: [link(0)] });
+  expect(button(root)).toBeNull();
+  expect(said(root)).toBe(SOME_GONE);
+});
+
+it('says that some are gone when a place has fewer than were counted', async () => {
+  const root = await show([3]);
+  await tap(button(root)!);
+  await asked[0].answer({ urls: [link(0)] });
+  expect(said(root)).toBe(SOME_GONE);
+  expect(button(root)).toBeNull();
+});
+
 it('says a refusal in place of that some are gone', async () => {
   const root = await show([1, 1]);
   await tap(button(root)!);
@@ -184,15 +222,17 @@ it('goes on asking when a photo that came does not load meanwhile', async () => 
   expect(label(root)).toBe('Show photos (1)');
 });
 
-it('takes a refusal away when a photo that came does not load', async () => {
+it('says of a photo that did not load, in place of a refusal, until the next tap', async () => {
   const root = await show([1, 1]);
   await tap(button(root)!);
   await asked[0].answer({ urls: [link(0)] });
   await asked[1].answer({ code: 'busy' });
   expect(said(root)).toBe('The vacuum is busy, try again');
   await noLoad(thumbs(root)[0].querySelector('img')!);
-  expect(said(root)).toBe('');
+  expect(said(root)).toBe(NOT_LOADED);
   expect(label(root)).toBe('Show photos (2)');
+  await tap(button(root)!);
+  expect(said(root)).toBe('');
 });
 
 it('keeps a photo that was opened as the one before it closed', async () => {
@@ -268,6 +308,36 @@ it('opens the viewer, without a star, a delete or a word on saving, and steps in
   await noLoad(view.querySelector('.viewer-picture img')!);
   expect(view.open).toBe(false);
   expect(label(root)).toBe('Show photos (2)');
+  expect(said(root)).toBe(NOT_LOADED);
+});
+
+it.each(['opened', 'stepped to', 'a thumbnail'])('gives the focus to the button when the photo does not load (%s)', async (which) => {
+  const root = await show([1, 1]);
+  await tap(button(root)!);
+  await asked[0].answer({ urls: [link(0)] });
+  await asked[1].answer({ urls: [link(1)] });
+  thumbs(root)[0].focus();
+  const view = dialog(root);
+  if (which !== 'a thumbnail') {
+    await tap(thumbs(root)[0]);
+    view.querySelector<HTMLElement>('button')!.focus();
+  }
+  if (which === 'stepped to') {
+    await tap(view.querySelector<HTMLButtonElement>('[aria-label="Next photo"]')!);
+  }
+  await noLoad((which === 'a thumbnail' ? thumbs(root)[0] : view.querySelector('.viewer-picture')!).querySelector('img')!);
+  expect(view.open).toBe(false);
+  expect(document.activeElement).toBe(button(root));
+  expect(said(root)).toBe(NOT_LOADED);
+});
+
+it('takes no focus from elsewhere when a photo does not load', async () => {
+  const root = await show([1]);
+  await tap(button(root)!);
+  await asked[0].answer({ urls: [link(0)] });
+  (document.activeElement as HTMLElement).blur();
+  await noLoad(thumbs(root)[0].querySelector('img')!);
+  expect(document.activeElement).toBe(document.body);
 });
 
 it('gives the focus of the button to the first photo that came', async () => {
@@ -309,6 +379,20 @@ it('says it in Polish', async () => {
   expect(said(root)).toBe('');
   expect(root.querySelector('.control-note')!.textContent).toBe('Zdjęcia nie są zapisywane w Home Assistancie.');
   expect(thumbs(root)[0].getAttribute('aria-label')).toBe('Zdjęcie 1 z 2');
+});
+
+it('says in Polish that photos did not come or load', async () => {
+  const root = await show([1, 1], 'pl');
+  await tap(button(root)!);
+  await asked[0].answer({ code: 'not_sent' });
+  await asked[1].answer({ code: 'not_sent' });
+  expect(said(root)).toBe('Robot nie przysłał zdjęć, spróbuj ponownie');
+  await tap(button(root)!);
+  await asked[2].answer({ urls: [link(0)] });
+  await asked[3].answer({ code: 'not_sent' });
+  expect(said(root)).toBe('Robot nie przysłał wszystkich zdjęć, spróbuj ponownie');
+  await noLoad(thumbs(root)[0].querySelector('img')!);
+  expect(said(root)).toBe('Nie udało się wczytać zdjęcia, pobierz je ponownie');
 });
 
 it('says in Polish that some are gone', async () => {

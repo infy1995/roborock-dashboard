@@ -889,7 +889,7 @@ memory are answered at once. They are written to no file: Home Assistant serves 
 minutes, only those of the patrol asked last (at most 100 photos or 8 MB; those that came first go first), until a reload.
 So a link works only that long. After that the command asks the robot again.
 
-A client that asks for one place after another should stop after two `no_photo` in a row, as the
+A client that asks for one place after another should stop after two in a row of `no_photo` or `not_sent`, as the
 card does. On a real robot one small photo of one search for pets was tried, everything else on a
 simulated one.
 
@@ -901,6 +901,7 @@ queued.
 | `not_found` | The record is not in the history or no patrol, no map of it is kept, or its map has no such place. |
 | `busy` | Another request is in the way; the robot did not answer in time, or the request failed in Home Assistant or the library; or the vacuum's photo and map requests are paused and this step's one probe went. |
 | `no_photo` | The robot answered with an error (whichever), or with no picture that can be read. Mostly it no longer has the photos, but a robot that does not know the command answers so too. |
+| `not_sent` | The robot confirmed the request, but the photos did not come, or not whole, in time. It does not say that they are gone: another request may get them. |
 | `unavailable` | It cannot be asked now: the vacuum is not loaded or `entity_id` matches none ("Vacuum not found"), the last update of the core Roborock integration failed, the robot or the library has no photos of patrols, the robot gave no key for them, or the integration is stopping. |
 
 The message of an error is `No photos of this patrol now: <reason>`, with a reason of the

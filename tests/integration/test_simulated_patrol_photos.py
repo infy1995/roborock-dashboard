@@ -197,7 +197,7 @@ async def test_photos_that_are_gone_are_told_and_asked_once(card: Card) -> None:
 
 async def test_a_reply_without_the_photos_is_an_answer(card: Card) -> None:
     card.simulated.vacuum.answer_blob("get_patrol_photo", lambda _: None)
-    assert await card.photos(0, 0, silent=True) == "no_photo"
+    assert await card.photos(0, 0, silent=True) == "not_sent"
     assert card.asked() == 1
 
 

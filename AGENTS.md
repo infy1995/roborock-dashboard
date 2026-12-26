@@ -767,8 +767,10 @@ state of a board says so (FRONTEND rule 10).
   without another tap. One tap has the card ask for the places one after another. A place the robot
   has no photos of any more (`no_photo`) is dropped and the same tap goes on; two of them in
   a row end it, so that a robot without the command does not get a request for each place.
-  Any other refusal ends it at once, as does closing the patrol. An answer that cannot be read,
-  to either command, is an answer, not silence. Silence counts towards the pause as any photo request
+  An "ok" of the robot without a whole answer in time (`not_sent`) does not say that the photos are gone:
+  the tap goes on too and counts it as one of the two, but the place stays for another tap, and
+  the card never says that the vacuum has them no more. Any other refusal ends it at once, as does closing the patrol. An answer that cannot be read,
+  to either command, and an "ok" alone are answers, not silence. Silence counts towards the pause as any photo request
   does; neither an answer nor silence gives anything up of the photos of obstacles or the maps.
 - They are kept in memory only, those of one patrol, for 10 minutes, and are never saved,
   starred, deleted or listed among the saved photos. Beside the kept map of a patrol lie its

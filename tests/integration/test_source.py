@@ -1,4 +1,5 @@
 import asyncio
+import gc
 import json
 import logging
 import struct
@@ -74,6 +75,7 @@ from custom_components.roborock_dashboard.source import (
     PastMapsRefused,
     PastMapsUnsupported,
     PhotoMissing,
+    PhotoNotSent,
     PhotoRefused,
     PhotosUnsupported,
     PhotoTimeout,
@@ -2476,7 +2478,6 @@ async def test_an_unreadable_answer_ends_only_its_own_request(
             id="error",
         ),
         pytest.param(lambda i: [rpc_reply(i, result="unknown_method")], id="unknown"),
-        pytest.param(lambda i: [rpc_reply(i, result=["ok"])], id="ok alone"),
         pytest.param(patrol_frames, id="no picture"),
         pytest.param(lambda i: patrol_frames(i, b"<html>"), id="no jpeg"),
         pytest.param(lambda i: [too_large(i)], id="too large"),
@@ -2494,6 +2495,56 @@ async def test_an_answer_without_patrol_photos_is_no_timeout(
     ):
         await patrol_source(api).patrol_photos(PATROL_POINT)
     robot.health.on_timeout.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        pytest.param(lambda i: [rpc_reply(i, result=["ok"])], id="ok alone"),
+        pytest.param(
+            lambda i: [
+                rpc_reply(i, result=["ok"]),
+                *patrol_frames(i, WHOLE_JPEG, parts=3)[:-1],
+            ],
+            id="a frame lost",
+        ),
+    ],
+)
+async def test_photos_that_do_not_come_after_the_reply_are_not_called_gone(
+    answer: Callable[[int], list[RoborockMessage]], caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, logger=source_module.__name__)
+    api, robot = make_patrol_api(answer)
+    with patch.object(v1_channel, "_TIMEOUT", 0.05), pytest.raises(PhotoNotSent):
+        await patrol_source(api).patrol_photos(PATROL_POINT)
+    robot.health.on_timeout.assert_not_awaited()
+    assert "Patrol photos did not come after the answer" in caplog.messages
+
+
+@pytest.mark.parametrize("asked", ["key", "photos"])
+async def test_an_error_that_nobody_takes_has_no_text_of_the_robot(asked: str) -> None:
+    """The library's future keeps the error when the sending then fails."""
+    api, robot = make_patrol_api(lambda i: [])
+    [strategy] = api.obstacle_photos._rpc_channel._rpc_channel._rpc_strategies_cb()
+    transport = strategy.channel if asked == "key" else robot.transport
+
+    async def publish(_message: RoborockMessage) -> None:
+        number = transport.sent[-1].request_id
+        error = {"code": 1, "message": "secret of the robot"}
+        for listener in list(transport.listeners):
+            listener(rpc_reply(number, error=error))
+        raise RoborockException("Failed to publish MQTT message: made up")
+
+    transport.publish = publish
+    told: list[str] = []
+    asyncio.get_running_loop().set_exception_handler(
+        lambda _loop, context: told.append(str(context))
+    )
+    with pytest.raises((PhotoMissing, RoborockException)):
+        await patrol_source(api).patrol_photos(PATROL_POINT)
+    gc.collect()
+    assert "an error answer" in "".join(told)
+    assert "secret" not in "".join(told)
 
 
 async def test_a_robot_silent_about_patrol_photos_restarts_no_connection() -> None:
@@ -2587,7 +2638,7 @@ async def test_patrol_photos_leave_nothing_in_any_log(
     api, _ = make_patrol_api(answer)
     with (
         patch.object(v1_channel, "_TIMEOUT", 0.05),
-        suppress(PhotoMissing),
+        suppress(PhotoMissing, PhotoNotSent),
     ):
         await patrol_source(api).patrol_photos(PATROL_POINT)
     for secret in SECRETS:

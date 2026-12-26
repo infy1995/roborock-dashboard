@@ -766,7 +766,7 @@ async def test_a_failure_after_the_photo_is_logged(
     with patch.object(VacuumManager, "_schedule", side_effect=RuntimeError):
         await setup.release()
     assert (
-        f"Requests of {SHORT} after the obstacle photo request skipped: RuntimeError"
+        f"Requests of {SHORT} after a photo request skipped: RuntimeError"
         in caplog.messages
     )
 

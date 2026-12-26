@@ -149,7 +149,7 @@ from .parsing.timers import CleanTimer, UnreadTimer
 from .past_map_store import PastMapStore, StoredMap
 from .patrol_photos import PatrolPhotoAnswer, PatrolPhotos, patrol_photo_uid
 from .photo_store import PhotoStore, vacuum_hash
-from .photos import PhotoAnswer, PhotoCollector, PhotoError, unix_now
+from .photos import PatrolPhotoError, PhotoAnswer, PhotoCollector, PhotoError, unix_now
 from .request_pause import retry_delay
 from .room_advice import Advice, AdviceInput, PastClean, past_clean, room_advice
 from .schedules import ScheduleBook, ScheduleFacts, SchedulePanel
@@ -5427,7 +5427,9 @@ class VacuumManager:
             return self._patrol_refused("busy", "abandoned for another request")
         return self._patrol_refused(*self.patrol_photos.refused(place))
 
-    def _patrol_refused(self, error: PhotoError, reason: str) -> PatrolPhotoAnswer:
+    def _patrol_refused(
+        self, error: PatrolPhotoError, reason: str
+    ) -> PatrolPhotoAnswer:
         _LOGGER.debug(
             "Patrol photos of %s: %s, %s",
             short_id(self.duid),
@@ -5482,8 +5484,7 @@ class VacuumManager:
             except Exception as err:  # the history goes on
                 self._photo_failed = True
                 _LOGGER.debug(
-                    "Obstacle photo request of %s after the obstacle photo "
-                    "request skipped: %s",
+                    "Obstacle photo request of %s after a photo request skipped: %s",
                     short_id(self.duid),
                     type(err).__name__,
                 )
@@ -5491,7 +5492,7 @@ class VacuumManager:
         except Exception as err:  # as in a core update: log, never raise
             self._photo_failed = True
             _LOGGER.debug(
-                "Requests of %s after the obstacle photo request skipped: %s",
+                "Requests of %s after a photo request skipped: %s",
                 short_id(self.duid),
                 type(err).__name__,
             )

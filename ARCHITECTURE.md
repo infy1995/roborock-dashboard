@@ -2059,7 +2059,8 @@ read again for them. A robot without the feature (`supports_patrol_photos`) show
 in memory answer at once, and a tap for the place that is being asked waits for it. Else the gates and the claim are
 those of [a tap on an obstacle](#a-tap-on-an-obstacle) (`_tap_blocker`, `_start_photo` with
 `kind="patrol photo"`), and the task is `PatrolPhotos.async_fetch`. Its answers are final for that
-tap: `PhotoMissing` (an error answer, one that cannot be read, or one without a whole picture) is `no_photo`, a refused key
+tap: `PhotoMissing` (an error answer, one that cannot be read, or one without a whole picture) is `no_photo`, `PhotoNotSent` (an "ok", but not the whole
+answer in time: a lost frame, or photos that are gone, nobody knows) `not_sent`, a refused key
 `unavailable`, no answer `busy`. They end or feed the pause of the photos and maps as any request of them, but
 give up no obstacle photo and no map, and nothing is asked again by itself. The pictures stay in memory for
 `PATROL_PHOTO_HELD_SECONDS`, of one patrol at a time, at most `PATROL_PHOTO_HELD_MAX` and
@@ -2068,9 +2069,11 @@ an id of our own (`held_photo`), only while the history holds the record.
 
 `RawCommandSource.patrol_photos` sends two requests: `get_random_pkey`, as for the large photo of an
 obstacle, and `get_patrol_photo` over the blob channel with the place. `_PatrolReply` lets an
-error reply, or an "ok" without a picture, end the wait, which the library's blob channel would
-sit out. So does an answer to either request that the decoder refuses (that to the key is a refused key): our log has
-the type of the error only.
+error reply end the wait, which the library's blob channel would sit out, and notes an "ok", so
+that photos missing after it are not taken for silence. The wait ends too with an answer to either
+request that the decoder refuses (that to the key is a refused key): our log has the type of the
+error only. The text of the robot's error is dropped at once, as Home Assistant logs an error that
+nobody took from the library's future.
 
 The library would log what must stay private, in two places. Its channel logs the parameters of a
 request and the text of an error answer, so both requests go with a logger that says nothing

@@ -40,6 +40,8 @@ _LOGGER = logging.getLogger(__name__)
 
 # Why a tap on an obstacle of the map gets no picture.
 type PhotoError = Literal["not_found", "busy", "no_photo", "unavailable"]
+# Of a patrol also: the robot confirmed the request, but no photo came.
+type PatrolPhotoError = PhotoError | Literal["not_sent"]
 
 
 @dataclass(frozen=True)
@@ -50,7 +52,7 @@ class PhotoAnswer:
     obstacle's uid, from the saved photos or from memory.
     """
 
-    error: PhotoError | None = None
+    error: PatrolPhotoError | None = None
     # Why, for the log and the websocket's error message; never an id.
     reason: str | None = field(default=None, compare=False)
 

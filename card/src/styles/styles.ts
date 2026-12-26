@@ -2991,7 +2991,10 @@ dialog > .viewer {
 .patrol-photos > .info-line {
   min-height: 44px;
 }
-.patrol-photos-ask {
+/* The second selector out-ranks the 52px of a phone's \`.control\` further down. */
+.patrol-photos-ask,
+:is(.narrow, .split) .control.patrol-photos-ask {
+  height: auto;
   min-height: 44px;
   padding: 4px 14px;
   color: var(--primary-text-color);
