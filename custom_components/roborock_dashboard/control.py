@@ -26,8 +26,9 @@ chosen rooms, each with its own settings, as the app starts it in Customize),
 ``whole_home`` (a clean of the whole home, as the app starts it),
 ``skip`` (the robot leaves the place it cleans, as the app skips it),
 ``add_area`` (one more area for the clean that runs, as the app adds it),
-``back_to_clean`` (a robot on its way to the dock goes on with its open clean, as
-the app's button does), ``clean_tray`` and ``drain_tank`` (the dock cleans its tray,
+``back_to_clean`` (a robot on its way to the dock, or one that stayed on it in the
+middle of a clean, goes on with that clean, as the app's button does), ``clean_tray``
+and ``drain_tank`` (the dock cleans its tray,
 or drains the robot's own tank, as the app starts them), ``switch_schedule`` and
 ``delete_schedule`` (a schedule that the robot keeps is turned on or off, or deleted, as
 the app does it), ``save_schedule`` (one is made or changed, as the app stores it, and
@@ -1452,6 +1453,8 @@ def _build_add_area(
 
 RESUME_ROOMS_COMMAND: Final = "resume_segment_clean"
 RESUME_ZONES_COMMAND: Final = "resume_zoned_clean"
+# What the app sends where the robot stayed on its dock with a clean open.
+RESUME_COMMAND: Final = "app_resume"
 # The robot's raw states (``CleanStatus.state``) on its way to the dock:
 # returning, docking, going to wash the mop. The app takes the pause on that way
 # (``in_returning``) for it too. None of them is one of ``CLEANING_STATES``.
@@ -1460,6 +1463,14 @@ _ON_THE_WAY_CODES: Final = frozenset(
         RoborockStateCode.returning_home.value,
         RoborockStateCode.docking.value,
         RoborockStateCode.going_to_wash_the_mop.value,
+    }
+)
+# The raw states of a robot that rests on its dock: charging, a charging problem, full.
+_ON_THE_DOCK_CODES: Final = frozenset(
+    {
+        RoborockStateCode.charging.value,
+        RoborockStateCode.charging_problem.value,
+        RoborockStateCode.charging_complete.value,
     }
 )
 # What goes on with the open clean, by its raw kind (``CleanStatus.in_cleaning``).
@@ -1481,6 +1492,7 @@ _RESUMED: Final[Mapping[str, str]] = MappingProxyType(
         WHOLE_HOME_COMMAND: "a whole home clean",
         RESUME_ZONES_COMMAND: "a clean of zones",
         RESUME_ROOMS_COMMAND: "a clean of rooms",
+        RESUME_COMMAND: "a clean that stayed on the dock",
     }
 )
 
@@ -1492,15 +1504,26 @@ def _on_the_way(state: object, in_returning: object) -> bool:
     return state in _ON_THE_WAY_CODES
 
 
+def _stayed_on_the_dock(state: object, in_returning: object) -> bool:
+    """Whether a robot rests on its dock and still counts as on its way there.
+
+    With a clean open it waits so, as after emptying the bin in the middle of it:
+    core's start would send it to the dock and end the clean.
+    """
+    return state in _ON_THE_DOCK_CODES and in_returning == 1
+
+
 def _core_shows_old_way_back(status: object, answer: CleanStatus) -> bool:
     """Whether core's status still shows what the robot's own answer denies.
 
-    That is a way to the dock or an open clean, for which the card offers to go
-    back to the clean: core's read-back then takes the offer away.
+    That is a way to the dock, a stay on it or an open clean, for which the card
+    offers to go back to the clean: core's read-back then takes the offer away.
     """
-    old_way = _on_the_way(
-        read_attr(status, "state"), read_attr(status, "in_returning")
-    ) and not _on_the_way(answer.state, answer.in_returning)
+    shown = read_attr(status, "state"), read_attr(status, "in_returning")
+    told = answer.state, answer.in_returning
+    old_way = (_on_the_way(*shown) and not _on_the_way(*told)) or (
+        _stayed_on_the_dock(*shown) and not _stayed_on_the_dock(*told)
+    )
     old_clean = (
         read_attr(status, "in_cleaning") in _RESUMES
         and answer.in_cleaning not in _RESUMES
@@ -1512,6 +1535,9 @@ def _build_back_to_clean(
     context: ControlContext, _data: Mapping[str, object]
 ) -> list[RobotCommand]:
     """The command that goes on with the open clean of a robot on its way back.
+
+    By the kind of the clean while it is on its way; ``app_resume`` once it stayed on
+    its dock, still counting as returning, as the app sends it there.
 
     Built from the robot's own answer to this very request (``before``), never
     from core's status: without an open clean the command of the whole home would
@@ -1526,11 +1552,14 @@ def _build_back_to_clean(
         raise AlreadySet
     if answer.is_locating == 1:
         raise ControlRefused("robot_busy", "being located")
-    if not _on_the_way(answer.state, answer.in_returning):
+    stayed = _stayed_on_the_dock(answer.state, answer.in_returning)
+    if not stayed and not _on_the_way(answer.state, answer.in_returning):
         raise ControlRefused("robot_busy", "not on its way to the dock")
     resumed = _RESUMES.get(-1 if answer.in_cleaning is None else answer.in_cleaning)
     if resumed is None:
         raise ControlRefused("nothing_to_resume", "no clean is open")
+    if stayed:
+        return [(RESUME_COMMAND, {})]
     name, params = resumed
     return [(name, copy.deepcopy(params))]
 

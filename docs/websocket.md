@@ -1477,20 +1477,23 @@ A robot on its way to the dock goes on with its open clean, as with the app's
 button (compared with the app plugin). The integration first asks the robot for its
 status and goes by that answer alone: `resume_segment_clean` for a clean of rooms,
 `resume_zoned_clean` for one of zones (both with `[]`), `app_start` with
-`[{"clean_mop": 0}]` for one of the whole home. Without an answer it is
-`unavailable`. If the robot already cleans (vacuums or mops, in any
+`[{"clean_mop": 0}]` for one of the whole home. A robot that stayed on its dock in the
+middle of a clean gets `app_resume` with `{}`, whatever that clean is: it charges, is full
+or has a charging problem, still counts as returning (`in_returning` 1) and its clean
+is open. It may empty the bin once more before it goes on (tried on a simulated vacuum
+only). Without an answer it is `unavailable`. If the robot already cleans (vacuums or mops, in any
 cleaning state), the answer is `ok` and nothing is sent.
 
 It is `refused`, and sends nothing, with one of these reasons:
 
 | `reason` | When |
 | --- | --- |
-| `robot_busy` | The robot is being located, or is not on its way to the dock (nor docking, going to wash the mop, or paused on that way). |
+| `robot_busy` | The robot is being located, or is not on its way to the dock (nor docking, going to wash the mop, paused on that way, or left on its dock on it, as above). |
 | `nothing_to_resume` | The robot has no clean open any more, whatever core's status still says. |
 
 When nothing is sent after the robot's answer, core is asked to read the vacuum
 again, once, only while its status still shows what that answer denies: a robot on
-its way to the dock, or an open clean.
+its way to the dock or left on it so, or an open clean.
 
 ### `clean_tray`
 

@@ -832,8 +832,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   updating, building a map) or while any call is pending. A rejected call says
   that the routine may have started.
 - **The whole home** goes as the integration's `whole_home` control, and "Back
-  to cleaning" as `back_to_clean`; core's `vacuum.start` is left to Resume and
-  to Clean in an error.
+  to cleaning" as `back_to_clean`; core's `vacuum.start` is left to Resume (but
+  for a clean that stayed on the dock, below) and to Clean in an error.
 - **The gates** follow the Roborock app. No Clean or Resume while the robot is
   updating, building a map, emptying the bin, washing the mop or going to wash:
   during dock work Clean (Resume while a clean is open) and To the dock stay,
@@ -893,7 +893,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   The gates are for the user's sake: the integration checks its own command
   again, and core and the robot check core's services.
 - **Where core's start must not go**, Resume is disabled: docked or idle while
-  core's start would send the vacuum to the dock; while the open clean is known
+  core's start would send the vacuum to the dock (but docked and at rest, charging or
+  full, Resume is on and goes as `back_to_clean`: the clean stayed on the dock, with the same
+  look, note and pending, and the notices of "Back to cleaning"); while the open clean is known
   to be over (docked, idle, paused, error); and paused or in an error (there
   Clean too) until the live data is there. It comes back with a push that says
   otherwise: the live data, the way over, a later start or resume in the

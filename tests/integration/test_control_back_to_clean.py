@@ -1,5 +1,7 @@
 """The row ``back_to_clean``: a robot on its way to the dock goes on cleaning.
 
+Also one that stayed on its dock on the way back to an open clean.
+
 What the robot gets, compared with the app plugin: the command that goes on with
 the clean that is open, by its kind. Which one that is comes from the robot's own
 status, read for this request, never from core's, which may be a poll old: with
@@ -60,6 +62,13 @@ ON_THE_WAY: list[dict[str, int | None]] = [
     {"state": 26},
     {"state": 10, "in_returning": 1},
 ]
+RESUME = ("app_resume", {})
+# On its dock (charging, a charging problem, full) and still counting as returning.
+STAYED: list[dict[str, int | None]] = [
+    {"state": 8, "in_returning": 1},
+    {"state": 9, "in_returning": 1},
+    {"state": 100, "in_returning": 1},
+]
 
 
 @pytest.fixture(autouse=True)
@@ -97,7 +106,12 @@ async def back(setup: Setup) -> ControlResult:
 
 def test_the_row() -> None:
     rule = COMMANDS["back_to_clean"]
-    assert rule.sends == {"resume_segment_clean", "resume_zoned_clean", "app_start"}
+    assert rule.sends == {
+        "resume_segment_clean",
+        "resume_zoned_clean",
+        "app_start",
+        "app_resume",
+    }
     assert rule.once
     assert rule.follow
     assert rule.read_back_unsent
@@ -145,6 +159,30 @@ async def test_the_log_names_the_kind_of_the_clean(
     assert LINE.format(f"goes on with {what}") in caplog.messages
 
 
+@pytest.mark.parametrize("stayed", STAYED)
+@pytest.mark.parametrize("in_cleaning", [1, 2, 3])
+async def test_a_clean_that_stayed_on_the_dock_goes_on(
+    returning: Setup,
+    caplog: pytest.LogCaptureFixture,
+    stayed: dict[str, int | None],
+    in_cleaning: int,
+) -> None:
+    """Whatever the kind of the clean, never a start and never core's way."""
+    answers(returning, in_cleaning=in_cleaning, **stayed)
+
+    assert await back(returning) == ControlResult("ok")
+
+    assert returning.robot.requests[:2] == [READ, "control app_resume"]
+    assert returning.robot.sent == [RESUME]
+    assert returning.robot.sent_once == ["app_resume"]
+    assert LINE.format("goes on with a clean that stayed on the dock") in (
+        caplog.messages
+    )
+    await returning.settle()
+    assert returning.core.refreshes == 1
+    assert returning.robot.requests[2:] == ["live"]
+
+
 async def test_core_s_older_status_does_not_count(returning: Setup) -> None:
     """Core shows a zone clean paused; the robot returns from a room clean."""
     await returning.poll(
@@ -188,7 +226,7 @@ async def test_a_slow_answer_still_counts(returning: Setup) -> None:
 # What does not go
 
 
-@pytest.mark.parametrize("way", ON_THE_WAY)
+@pytest.mark.parametrize("way", [*ON_THE_WAY, *STAYED])
 @pytest.mark.parametrize("in_cleaning", [0, None, -1, 4])
 async def test_without_an_open_clean_there_is_nothing_to_go_on_with(
     returning: Setup,
@@ -243,6 +281,16 @@ def test_no_running_state_is_one_of_the_way_back() -> None:
         {"state": 22},
         {"state": 23},
         {"state": 8},
+        # On the dock and not on a way back: core's start goes on with it.
+        {"state": 8, "in_returning": 0},
+        {"state": 9, "in_returning": 0},
+        {"state": 100, "in_returning": 0},
+        # Returning, but not resting on the dock.
+        {"state": 3, "in_returning": 1},
+        {"state": 12, "in_returning": 1},
+        {"state": 14, "in_returning": 1},
+        {"state": 22, "in_returning": 1},
+        {"state": 23, "in_returning": 1},
         {"state": 12},
         {"state": 2},
         {"state": None},
@@ -296,7 +344,34 @@ OPEN = RoborockInCleaning.segment_clean_not_complete
             ControlResult("refused", "robot_busy"),
             1,
         ),
+        # An old stay on the dock: the card would go on offering to resume it.
+        (
+            {
+                "state": RoborockStateCode.charging,
+                "in_cleaning": OPEN,
+                "in_returning": 1,
+            },
+            {"state": 8, "in_cleaning": 3, "in_returning": 0},
+            ControlResult("refused", "robot_busy"),
+            1,
+        ),
+        (
+            {
+                "state": RoborockStateCode.charging,
+                "in_cleaning": OPEN,
+                "in_returning": 1,
+            },
+            {"state": 18, "in_cleaning": 3},
+            ControlResult("ok"),
+            1,
+        ),
         # Core says the same: a read would tell nothing new.
+        (
+            {"state": RoborockStateCode.charging, "in_cleaning": OPEN},
+            {"state": 8, "in_cleaning": 3, "in_returning": 0},
+            ControlResult("refused", "robot_busy"),
+            0,
+        ),
         (
             {"state": RoborockStateCode.paused, "in_cleaning": OPEN, "in_returning": 0},
             {"state": 10, "in_cleaning": 3, "in_returning": 0},
@@ -355,12 +430,12 @@ async def test_refused_requests_do_not_bring_core_s_poll_forward(
     assert LINE.format("read back asked") not in caplog.messages
 
 
-@pytest.mark.parametrize("state", [6, 18])
+@pytest.mark.parametrize("state", [6, 8, 18])
 async def test_a_robot_being_located_is_not_sent_back(
     returning: Setup, caplog: pytest.LogCaptureFixture, state: int
 ) -> None:
     """By its own answer; one that cleans already needs nothing."""
-    answers(returning, state=state, in_cleaning=3, is_locating=1)
+    answers(returning, state=state, in_cleaning=3, in_returning=1, is_locating=1)
 
     result = await back(returning)
 
@@ -426,6 +501,18 @@ async def test_a_command_that_does_not_go_through_is_not_sent_again(
     assert returning.core.refreshes == 0
 
 
+async def test_a_resume_on_the_dock_without_an_answer_is_not_sent_again(
+    returning: Setup,
+) -> None:
+    answers(returning, in_cleaning=3, **STAYED[0])
+    returning.robot.errors["control"] = [ControlTimeout("a control request timed out")]
+
+    assert await back(returning) == ControlResult("timeout")
+
+    await returning.settle()
+    assert returning.robot.sent == [RESUME]
+
+
 # On the simulated vacuum
 
 
@@ -458,5 +545,31 @@ async def test_it_reaches_the_simulated_robot(
     assert asked[:2] == ["get_status", command[0]]
     writes = [item for item in vacuum.sent[before:] if item[0] in WRITES]
     assert writes == [command]
+    check_received(vacuum)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+@pytest.mark.parametrize(
+    "state", [RoborockStateCode.charging, RoborockStateCode.charging_complete]
+)
+async def test_a_stay_on_the_dock_reaches_the_simulated_robot(
+    hass: HomeAssistant,
+    simulated: Simulated,
+    monkeypatch: pytest.MonkeyPatch,
+    state: RoborockStateCode,
+) -> None:
+    """With the empty object the app sends, which the library would make a list."""
+    monkeypatch.setattr(manager_module, "ACTION_READ_DELAY_SECONDS", 0)
+    vacuum = simulated.vacuum
+    vacuum.clean_task = RoborockInCleaning.segment_clean_not_complete
+    vacuum.status.state = state
+    vacuum.stayed_on_dock = True
+    [manager] = async_get_managers(hass)
+    before = len(vacuum.sent)
+
+    assert await async_control(manager, "back_to_clean", {}) == ControlResult("ok")
+
+    writes = [item for item in vacuum.sent[before:] if item[0] in WRITES]
+    assert writes == [("app_resume", {})]
     check_received(vacuum)
     await hass.async_block_till_done(wait_background_tasks=True)

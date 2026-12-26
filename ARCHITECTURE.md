@@ -458,13 +458,15 @@ The actions during a clean are compared with the app plugin too:
 - `back_to_clean` goes on with the open clean of a robot on its way to the dock
   (returning, docking, going to wash the mop, or paused on that way):
   `resume_segment_clean`, `resume_zoned_clean` or `app_start`, by the kind of the
-  clean. Its `before` is one `get_status` of our own, always asked, and the row is
+  clean. For a robot that stayed on its dock in the middle of a clean (charging, a charging
+  problem or full, and still returning, `_stayed_on_the_dock`) it is `app_resume` with
+  `{}`, which `source.py` sends as an object (`_EmptyObject`; the library makes any empty parameters a list). Its `before` is one `get_status` of our own, always asked, and the row is
   built from that answer alone, whatever its age, since core's status may still
   say that a clean is open that has ended (`app_start` would start a new one:
   `nothing_to_resume`). A clean that runs already (`CLEANING_STATES`) is `ok` with nothing sent; a
   robot that is being located by that answer is `robot_busy`. When nothing is sent,
   core is asked for its read-back only while its status still shows a way to the
-  dock or an open clean that the answer denies (`read_back_unsent`), so that the
+  dock, a stay on it or an open clean that the answer denies (`read_back_unsent`), so that the
   card stops offering it; a refused request brings no poll of core's forward
   otherwise.
 

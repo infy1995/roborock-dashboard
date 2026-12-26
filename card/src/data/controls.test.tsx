@@ -37,7 +37,8 @@ import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settin
 
 const kinds = (state: string, live: string | null = null, active = false, more: Partial<LiveState> = {}) => {
   const { main, dock } = controlState(state, { state: live, active, ...more });
-  const show = (button: typeof main) => (button ? `${button.kind}${button.disabled ? ' (off)' : ''}` : null);
+  const show = (button: typeof main) =>
+    button ? `${button.kind}${button.disabled ? ' (off)' : button.through ? ` (${button.through})` : ''}` : null;
   return [show(main), show(dock)];
 };
 
@@ -95,6 +96,17 @@ describe('controlState', () => {
     ['idle', { unread: true }, ['clean', 'dock']],
     // Core's start would send the vacuum to the dock.
     ['docked', { open: true, returning: true }, ['resume (off)', 'dock (off)']],
+    // Unless it stayed on its dock: the integration's way back goes on with the clean.
+    ['docked', { open: true, returning: true, state: 'charging' }, ['resume (back_to_clean)', 'dock (off)']],
+    ['docked', { open: true, returning: true, state: 'charging_complete' }, ['resume (back_to_clean)', 'dock (off)']],
+    ['docked', { open: true, returning: true, state: 'charging', ended: true }, ['resume (off)', 'dock (off)']],
+    ['docked', { open: true, returning: true, state: 'emptying_the_bin' }, ['resume (off)', 'dock (off)']],
+    ['docked', { open: true, returning: true, state: 'updating' }, ['resume (off)', 'dock (off)']],
+    ['docked', { open: false, returning: true, state: 'charging' }, ['clean', 'dock (off)']],
+    // Not on a way back: core's start goes on with it.
+    ['docked', { open: true, state: 'charging' }, ['resume', 'dock (off)']],
+    ['idle', { open: true, returning: true, state: 'charging' }, ['resume (off)', 'end']],
+    ['error', { open: true, returning: true, state: 'charging_problem' }, [null, 'dock']],
     ['idle', { open: true, returning: true }, ['resume (off)', 'end']],
     ['docked', { returning: true }, ['clean', 'dock (off)']],
     // The clean is over though core still reports it open.
@@ -170,6 +182,8 @@ describe('controlNote', () => {
   it.each([
     ['docked', { open: true }, 'unfinished'],
     ['docked', { open: true, charging: true }, 'unfinished_charging'],
+    // Also where it stayed on the dock, whose Resume the integration sends.
+    ['docked', { open: true, returning: true, state: 'charging', charging: true }, 'unfinished_charging'],
     ['docked', { charging: true }, null],
     // No Resume to explain: the dock works, or a map is being built.
     ['docked', { open: true, charging: true, state: 'washing_the_mop' }, null],

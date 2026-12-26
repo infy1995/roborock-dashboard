@@ -210,7 +210,7 @@ the Dock section does.
 
 The card's Resume and Clean call core's start, which goes by what Home
 Assistant last read of the vacuum and can be seconds old. So the button is off
-where that could do the wrong thing: docked or idle while the vacuum is still
+where that could do the wrong thing: idle, or while the dock works, when the vacuum is still
 bound for the dock; right after a clean ended, until Home Assistant shows it
 closed; and, paused or in an error, until the vacuum's live data has arrived. It
 comes back with the vacuum's next update that says otherwise. If the clean is
@@ -219,6 +219,10 @@ that did not reach the vacuum), the next update gives the button back. After suc
 an End, Resume can therefore stay off until the vacuum next reports a change. A
 notice that a clean can no longer be resumed stays until your next tap or the
 next clean.
+
+Sometimes the vacuum stays on its dock in the middle of a clean, as after it emptied the
+bin. Resume then goes on with the clean as the Roborock app does, without core's start,
+which would end the clean there. The vacuum may empty the bin once more first.
 
 The Dock section has a button for each action of the dock where the core
 integration has its switch and it answers: **Empty the bin**, **Wash the mop**
