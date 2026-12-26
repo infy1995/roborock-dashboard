@@ -119,7 +119,7 @@ it.each([
   expect(asked.map(({ place }) => place)).toEqual([0, 1, 1]);
 });
 
-const NOT_LOADED = 'A photo could not be loaded, get it again';
+const NOT_LOADED = 'A photo could not be loaded, try again';
 const SOME_GONE = 'The vacuum no longer has some of the photos of this patrol.';
 
 it.each([1, 2])('says that the vacuum has the photos no more, of %s places, without the button', async (places) => {
@@ -311,7 +311,7 @@ it('opens the viewer, without a star, a delete or a word on saving, and steps in
   expect(said(root)).toBe(NOT_LOADED);
 });
 
-it.each(['opened', 'stepped to', 'a thumbnail'])('gives the focus to the button when the photo does not load (%s)', async (which) => {
+it.each(['opened', 'a thumbnail'])('gives the focus to the button when the photo does not load (%s)', async (which) => {
   const root = await show([1, 1]);
   await tap(button(root)!);
   await asked[0].answer({ urls: [link(0)] });
@@ -322,13 +322,27 @@ it.each(['opened', 'stepped to', 'a thumbnail'])('gives the focus to the button 
     await tap(thumbs(root)[0]);
     view.querySelector<HTMLElement>('button')!.focus();
   }
-  if (which === 'stepped to') {
-    await tap(view.querySelector<HTMLButtonElement>('[aria-label="Next photo"]')!);
-  }
   await noLoad((which === 'a thumbnail' ? thumbs(root)[0] : view.querySelector('.viewer-picture')!).querySelector('img')!);
   expect(view.open).toBe(false);
   expect(document.activeElement).toBe(button(root));
   expect(said(root)).toBe(NOT_LOADED);
+});
+
+it('says nothing of a photo that does not load before the tap ends, and pulls the focus only once', async () => {
+  const root = await show([1, 1, 1]);
+  await tap(button(root)!);
+  await asked[0].answer({ urls: [link(0)] });
+  thumbs(root)[0].focus();
+  await noLoad(thumbs(root)[0].querySelector('img')!);
+  expect(document.activeElement).toBe(button(root));
+  expect(said(root)).toBe('');
+  (document.activeElement as HTMLElement).blur();
+  await asked[1].answer({ urls: [link(1)] });
+  expect(thumbs(root)).toHaveLength(1);
+  expect(document.activeElement).toBe(document.body);
+  await asked[2].answer({ urls: [link(2)] });
+  expect(said(root)).toBe(NOT_LOADED);
+  expect(document.activeElement).toBe(document.body);
 });
 
 it('takes no focus from elsewhere when a photo does not load', async () => {
@@ -392,7 +406,7 @@ it('says in Polish that photos did not come or load', async () => {
   await asked[3].answer({ code: 'not_sent' });
   expect(said(root)).toBe('Robot nie przysłał wszystkich zdjęć, spróbuj ponownie');
   await noLoad(thumbs(root)[0].querySelector('img')!);
-  expect(said(root)).toBe('Nie udało się wczytać zdjęcia, pobierz je ponownie');
+  expect(said(root)).toBe('Nie udało się wczytać zdjęcia, spróbuj ponownie');
 });
 
 it('says in Polish that some are gone', async () => {

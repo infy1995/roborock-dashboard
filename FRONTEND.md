@@ -525,7 +525,7 @@ What the card does today, in every panel:
   the map counted. Photos that did not come although the vacuum confirmed (`not_sent`) are no gone ones: the tap goes on (they count among the two in a row), their
   place stays and is asked for last, and the line says "The vacuum did not send the photos, try again" ("… all the photos …" when some came). Any other refusal stops at once, says itself beside the
   button with the words of a pin's photo, and leaves the button for the photos that are left; so does a picture whose link
-  no longer works: its view closes, the line says "A photo could not be loaded, get it again", and a focus that was there goes to the button. When none came and no place is left, the info line "The vacuum no longer has the
+  no longer works: its view closes, the line says "A photo could not be loaded, try again", and a focus that was there goes to the button, or to the photo it was opened from while that is still there. When none came and no place is left, the info line "The vacuum no longer has the
   photos of this patrol." stands in place of the button. A tap on one opens the photo viewer without the row of the pills, the kind's glyph and the accuracy:
   the kind of the patrol and when it began. In a fixed view the map gives up the height of one row and
   the button under it from the start, so that it does not move at the tap nor when the tap ends: that line wraps under the button only on a phone, and more than one row scrolls there on its own (the region "Photos"). They have no pins and are not in Photos.

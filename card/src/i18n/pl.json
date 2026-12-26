@@ -248,7 +248,7 @@
   "details.photos_some_gone": "Robot nie ma już części zdjęć z tego patrolu.",
   "details.photos_not_sent": "Robot nie przysłał zdjęć, spróbuj ponownie",
   "details.photos_some_not_sent": "Robot nie przysłał wszystkich zdjęć, spróbuj ponownie",
-  "details.photos_not_loaded": "Nie udało się wczytać zdjęcia, pobierz je ponownie",
+  "details.photos_not_loaded": "Nie udało się wczytać zdjęcia, spróbuj ponownie",
   "details.photos_not_saved": "Zdjęcia nie są zapisywane w Home Assistancie.",
   "details.photo_of": "Zdjęcie {index} z {count}",
   "format.today": "Dzisiaj",

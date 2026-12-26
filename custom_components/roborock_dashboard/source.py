@@ -668,7 +668,8 @@ class CleanDataSource(Protocol):
 
         Two requests as for ``photo``: a key, then ``get_patrol_photo``, over the cloud
         only and sent once. ``PhotosUnsupported`` is raised as there. ``PhotoMissing``:
-        the robot answered, with no photo, with an error or only with its ``ok``;
+        the robot answered with an error, with what cannot be read or without a whole
+        picture; ``PhotoNotSent``: it said ``ok``, but the photos did not come in time;
         ``PhotoRefused``: it gave no key; ``PhotoTimeout``: it did not answer. The text
         of any error, also of a failure of ours, is fixed or a type: never the place,
         the task or what the robot sent.

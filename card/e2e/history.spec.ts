@@ -100,11 +100,20 @@ test('the photos of a patrol come at a tap, under a map that stays where it is',
   await expect(photos.first()).toBeFocused();
 
   // A link that works no more: the view closes and says why, and its place is asked for again.
+  // The photo it was opened from has the focus while it is there, then the button.
+  await page.keyboard.press('Enter');
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(viewer).toContainText('2 of 2');
+  await viewer.locator('.viewer-picture img').dispatchEvent('error');
+  await expect(viewer).toBeHidden();
+  await expect(photos).toHaveCount(1);
+  await expect(photos.first()).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(viewer).toBeVisible();
   await viewer.locator('.viewer-picture img').dispatchEvent('error');
   await expect(viewer).toBeHidden();
-  await expect(card.locator('.patrol-photos-said')).toHaveText('A photo could not be loaded, get it again');
+  await expect(card.locator('.patrol-photos-said')).toHaveText('A photo could not be loaded, try again');
   await expect(card.locator('.patrol-photos-ask')).toBeFocused();
   expect(await map.boundingBox()).toEqual(before);
 });

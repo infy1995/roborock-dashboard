@@ -76,7 +76,8 @@ export function PatrolPhotos({
   const count = left.reduce((sum, place) => sum + counts[place], 0);
 
   // The thumbnails of a place, or the view of one of them, go with a picture that did
-  // not load: a focus that was there goes to the button that came back.
+  // not load: a focus that is lost with them goes to the button that came back. (The
+  // browser gives that of the view to the photo it was opened from, while that is there.)
   const block = useRef<HTMLDivElement>(null);
   const hadFocus = useRef(false);
   useLayoutEffect(() => {
@@ -171,10 +172,10 @@ export function PatrolPhotos({
       case 'busy':
       case 'unavailable':
         return t(`viewer.${trouble}`);
+      // While a tap goes on only the button speaks: it is not known yet what comes.
       case 'not_loaded':
-        return t('details.photos_not_loaded');
+        return waiting ? '' : t('details.photos_not_loaded');
       case 'not_sent':
-        // While the tap goes on it is not known yet what comes.
         return waiting ? '' : t(items.length > 0 ? 'details.photos_some_not_sent' : 'details.photos_not_sent');
       case null:
         return someGone ? t('details.photos_some_gone') : '';

@@ -2469,25 +2469,37 @@ async def test_an_unreadable_answer_ends_only_its_own_request(
 
 
 @pytest.mark.parametrize(
-    "answer",
+    ("answer", "why"),
     [
         pytest.param(
             lambda i: [
                 rpc_reply(i, error={"code": 1, "message": "secret of the robot"})
             ],
+            "RoborockException",
             id="error",
         ),
-        pytest.param(lambda i: [rpc_reply(i, result="unknown_method")], id="unknown"),
-        pytest.param(patrol_frames, id="no picture"),
-        pytest.param(lambda i: patrol_frames(i, b"<html>"), id="no jpeg"),
-        pytest.param(lambda i: [too_large(i)], id="too large"),
-        pytest.param(lambda i: [rpc_reply(i, result=1.5)], id="no result"),
+        pytest.param(
+            lambda i: [rpc_reply(i, result="unknown_method")],
+            "RoborockUnsupportedFeature",
+            id="unknown",
+        ),
+        pytest.param(patrol_frames, "no whole picture", id="no picture"),
+        pytest.param(
+            lambda i: patrol_frames(i, b"<html>"), "no whole picture", id="no jpeg"
+        ),
+        pytest.param(lambda i: [too_large(i)], "RoborockException", id="too large"),
+        pytest.param(
+            lambda i: [rpc_reply(i, result=1.5)], "RoborockException", id="no result"
+        ),
     ],
 )
 async def test_an_answer_without_patrol_photos_is_no_timeout(
     answer: Callable[[int], list[RoborockMessage]],
+    why: str,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """The robot answered, so nothing counts as silence, here or in the library."""
+    caplog.set_level(logging.DEBUG, logger=source_module.__name__)
     api, robot = make_patrol_api(answer)
     with (
         patch.object(v1_channel, "_TIMEOUT", 0.05),
@@ -2495,6 +2507,7 @@ async def test_an_answer_without_patrol_photos_is_no_timeout(
     ):
         await patrol_source(api).patrol_photos(PATROL_POINT)
     robot.health.on_timeout.assert_not_awaited()
+    assert f"Patrol photos not in the answer: {why}" in caplog.messages
 
 
 @pytest.mark.parametrize(
