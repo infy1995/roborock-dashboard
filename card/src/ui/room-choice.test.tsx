@@ -68,6 +68,7 @@ function Probe({
   always = false,
   pins = [],
   lit,
+  names = NAMES,
 }: {
   rooms: MapRoomsState;
   version?: string;
@@ -77,8 +78,9 @@ function Probe({
   always?: boolean;
   pins?: { x: number; y: number }[];
   lit?: number[];
+  names?: Record<string, string>;
 }) {
-  choice = useRoomChoice(rooms, NAMES, version);
+  choice = useRoomChoice(rooms, names, version);
   drawn.push(choiceTarget(choice, null));
   return (
     <>
@@ -944,6 +946,23 @@ describe('the names of the rooms outside Rooms', () => {
     // Zoomed, the layer is zoomed with the map: the step is in its pixels.
     await show({ rooms: ready(), always: true, pins: [{ x: 0.3125, y: 0.6 }], at: place({ scale: 2 }) });
     expect(names()[0].style.getPropertyValue('--spot-dy')).toBe('14px');
+  });
+
+  it('leave the box of two lines its room where a pin moves another name beside it', async () => {
+    // Room 1 is 150 px wide, so its name takes two lines, drawn up to 106 px wide. The pin sends
+    // the other name, 133 px to the right and until then on a line of its own, down beside it.
+    const rooms = ready({
+      ...example,
+      cells: 'b3c5'.repeat(6),
+      labels: [{ id: 1, x: 0.1875, y: 0.5 }, { id: 2, x: 0.52, y: 0.35 }],
+    });
+    const words = { '1': 'Kinderzimmer von Anna', '2': 'Arbeitszimmer' };
+    const widths = () => names().map((name) => parseFloat(name.style.getPropertyValue('--name-width')));
+    await show({ rooms, names: words, always: true });
+    expect(widths()).toEqual([106, 160]);
+    await show({ rooms, names: words, always: true, pins: [{ x: 0.52, y: 0.35 }] });
+    expect(names()[1].style.getPropertyValue('--spot-dy')).toBe('28px');
+    expect(widths()).toEqual([106, 2 * (133 - 4) - 106]);
   });
 
   it('are shorter, and step by their own height, on a narrow or split card', async () => {

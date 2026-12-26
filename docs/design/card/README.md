@@ -366,7 +366,7 @@ while the card keeps their place, so that nothing of the form moves with the cho
   layout When and What stand side by side under the map (under each other where a column would be
   narrower than 260 px) and Delete stands beside Cancel. That row, over a line, stays at the bottom of the view while
   the form scrolls behind it, once the form is in view: under a map that fills a low window it is below the fold.
-  The question of Delete stands in that row too, which then stays there only in a window of 650 px or more. On a phone the form takes the place of
+  The question of Delete stands in that row too, which then stays there only in a window of 650 px or more, in the panel view 780 px. On a phone the form takes the place of
   the list, with "‹ Schedule" as the way back, the map in What only for Rooms, and Save and Cancel at the bottom of
   the window, with the line that says what Save waits for under them. A clean that is only shown has its switch in the list there, one step back. A chosen room has a check, never a number: the order of
   the taps does not count. The boards draw the second clean, opened by a tap; by itself a wide card opens

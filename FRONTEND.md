@@ -1094,7 +1094,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   numbers, and never touch what Clean cleans; the hint to tap them is not there while no tap is taken. On a phone Save and Cancel stick to the bottom of the
   window as the last thing of the tab, so that nothing stays under them; under the map of a medium card they stay, with Delete, at the bottom of the view
   once their column is in it (under a map that fills a low window they are below the fold). The question of Delete stands there with them, so that nothing scrolls as it comes and goes;
-  only in a window lower than 650px they do not stay then. What the keyboard reaches stops above them, as above Clean in List while the settings of the rooms are open.
+  only in a window lower than 650px, in the panel view 780px, they do not stay then. What the keyboard reaches stops above them, as above Clean in List while the settings of the rooms are open.
 - **How often a clean of the schedule runs** (When of the form; `RadioTabs`). "Chosen days" and "Once" are a change like
   any other, and going there and back loses no day. Once has no date to choose: the line of the nearest date says it, the
   first that is at least 2 minutes away, worked out by the vacuum's clock at every drawing, never by the browser's. The form draws itself anew as each minute begins, so the

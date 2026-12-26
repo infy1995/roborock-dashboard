@@ -2929,6 +2929,12 @@ dialog > .viewer {
     position: static;
   }
 }
+/* In the panel view the form scrolls in what the map leaves of the window. */
+@media (max-height: 779.98px) {
+  .shell.fixed:is(.medium, .wide:not(.full)) .schedule-actions:has(.part-question) {
+    position: static;
+  }
+}
 /* What the keyboard reaches in the form comes into view above what stays at the bottom, also
    on a phone; the room is set by ui/panel-layout. */
 .zones-schedule .zone-details > :is(.schedule-warning, .schedule-when, .schedule-what) *,
