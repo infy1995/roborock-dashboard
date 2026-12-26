@@ -15,6 +15,7 @@ import { cluster } from './cluster';
 import { colourOf, GLYPHS } from './kinds';
 import { shownPins } from './obstacles';
 import type { OverlayPlace } from './map-picture';
+import { mapViewOf } from '../testing/map-view';
 
 // The real one, counted.
 vi.mock('./cluster', async (original) => {
@@ -127,6 +128,7 @@ function element(live: Loadable<LivePayload>, preview = false) {
             failedPictures: memory.failed,
             mapShape: memory.shape,
             mapZoom: memory.zoom,
+            mapView: mapViewOf(),
             usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
             pastMapShape: {},
             pastMapZoom: { places: new Map(), volatile: true },

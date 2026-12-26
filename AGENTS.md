@@ -772,6 +772,8 @@ state of a board says so (FRONTEND rule 10).
   of Home Assistant's time zone. Patrols count apart and give nothing to a figure of the
   cleans. What is not known is told as not known: never as 0, as no error or as "long
   ago". The log and the diagnostics hold only how many rows, weeks and months there are.
+  The layer When cleaned of Now's map goes by the same figures, subscribed only while it is on. Of the map's
+  layers only the switches of what the user hid are stored, in the browser.
 - The settings suggested for each room (`roborock_dashboard/room_advice`) are worked out
   of what is in memory, on a client's request only, for every signed-in user: no request
   to the robot, no slot, nothing stored or sent. Only the user's own `set_room_settings`

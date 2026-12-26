@@ -27,7 +27,7 @@ const placed = async (card: Locator, found: Locator) => {
   return { x: x - host.x, y: y - host.y, width, height };
 };
 
-const button = (card: Locator, name: 'Zoom in' | 'Zoom out' | 'Show the whole map') =>
+const button = (card: Locator, name: 'Zoom in' | 'Zoom out' | 'Show the whole map' | 'Map layers') =>
   card.getByRole('button', { name, exact: true });
 
 /**
@@ -188,7 +188,9 @@ for (const view of ['card', 'panel'] as const) {
       await expect
         .poll(async () => (await box(image)).width)
         .toBeGreaterThan(first.width * 3.3);
-      // The view stands before its buttons in the order of the Tab key.
+      // The view stands before its buttons in the order of the Tab key: that of the layers, then the zoom.
+      await page.keyboard.press('Shift+Tab');
+      await expect(button(card, 'Map layers')).toBeFocused();
       await page.keyboard.press('Shift+Tab');
       await expect(frame).toBeFocused();
       await expect(frame).toHaveAccessibleName('Map, zoomed');

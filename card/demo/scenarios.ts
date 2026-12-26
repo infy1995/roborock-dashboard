@@ -91,6 +91,8 @@ const SOURCES = {
   // The same vacuum, which does not confirm a Save, or stores the whole home in place of what was chosen (fake-hass.ts).
   'schedules-silent': { folder: 'schedules', frames: [0] },
   'schedules-elsewhere': { folder: 'schedules', frames: [0] },
+  // The same vacuum, whose rooms were cleaned at different times (fake-hass.ts makes the figures).
+  'when-cleaned': { folder: 'schedules', frames: [0] },
   // The same dock while it cleans its tray (fake-hass.ts makes the job).
   'dock-task': { folder: 'dock-settings', frames: [0] },
   // The clean of the recording while the dock washes the mop (fake-hass.ts: core's vacuum Docked, the live state).

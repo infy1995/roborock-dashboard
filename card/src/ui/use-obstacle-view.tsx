@@ -34,7 +34,8 @@ export interface ObstacleViewParts {
  * stepped through, and one that left does not come back into the steps.
  */
 export function useObstacleView({
-  obstacles,
+  obstacles: onMap,
+  off = false,
   data,
   preview,
   t,
@@ -42,6 +43,8 @@ export function useObstacleView({
 }: {
   /** What the map has: null for none, undefined where it cannot tell. */
   obstacles: MapObstacles | null | undefined;
+  /** The user hid them (ui/map-layers.tsx): no pin, and an open view closes. */
+  off?: boolean;
   data: PinData;
   /** True while the card is shown in the card editor or picker. */
   preview: boolean;
@@ -58,6 +61,7 @@ export function useObstacleView({
   // The map left the page as the card cannot be seen: who comes back to it
   // comes from elsewhere.
   const onHidden = () => forgetPin(focusedPin, 'the map is not shown');
+  const obstacles = off ? null : onMap;
   const items = obstacles?.items ?? [];
   // Those of the view that are still on the map; it closes when its own leaves.
   const left = opened ? opened.keys.filter((key) => items.some((item) => item.key === key)) : [];
@@ -92,6 +96,7 @@ export function useObstacleView({
   const overlay = (place: OverlayPlace) => (
     <ObstaclePins
       obstacles={obstacles}
+      off={off}
       place={place}
       preview={preview}
       onOpen={(keys) => {

@@ -21,6 +21,7 @@ import {
 import type { Form } from '../../ui/form';
 import { ICONS } from '../../ui/icons';
 import { PhotosPanel } from '.';
+import { mapViewOf } from '../../testing/map-view';
 
 const t = createTranslator('en');
 const DAY = 86_400;
@@ -108,6 +109,7 @@ function element(
         failedPictures: new Set(),
         mapShape: {},
         mapZoom: { places: new Map() },
+        mapView: mapViewOf(),
         usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
         pastMapShape: {},
         pastMapZoom: { places: new Map(), volatile: true },

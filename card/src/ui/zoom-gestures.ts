@@ -132,7 +132,7 @@ export function useZoomGestures(
     };
     const hasImage = () => element.querySelector('img') !== null;
     const onButtons = (target: EventTarget | null) =>
-      (target as Element).closest('.map-controls, .map-tools') !== null;
+      (target as Element).closest('.map-controls, .map-tools, .map-layers') !== null;
     /** The zones being edited, which take a press of the mouse or of one finger themselves. */
     const onZones = (target: EventTarget | null) => (target as Element).closest('.zone-layer.editing') !== null;
     /** A marker or a room's name on the map: a press on it may still drag the map, as on the map. */
@@ -145,7 +145,8 @@ export function useZoomGestures(
         .slice(0, 2);
     const onWheel = (event: WheelEvent) => {
       const { current, set, fixed } = latest.current;
-      if (!hasImage() || !(event.ctrlKey || fixed)) {
+      // The menu of the layers may scroll on its own.
+      if (!hasImage() || !(event.ctrlKey || fixed) || (event.target as Element).closest('.map-layers-menu')) {
         return;
       }
       // A wheel turned sideways is not for zooming; with Ctrl, any wheel is.

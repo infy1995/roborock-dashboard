@@ -129,6 +129,7 @@ export const SCENARIOS = {
   schedules: 'Cleans that the vacuum starts by itself',
   'schedules-silent': 'Schedule: the vacuum does not confirm a save',
   'schedules-elsewhere': 'Schedule: the vacuum saves another place',
+  'when-cleaned': 'Rooms cleaned at different times',
   'dock-task': 'The dock cleans its tray',
   'cleaning-rooms': 'Cleaning rooms: the rooms of the clean on the map',
   'new-grid': 'Cleaning, a new grid of the map',
@@ -544,6 +545,24 @@ function statisticsPayload(scenario: Scenario): StatisticsPayload {
   return scenario === 'empty-history' || scenario === 'filling-empty'
     ? { ...figures, since: null, weeks: [], months: [], maps: [], obstacles: null, errors: null, pace: null }
     : figures;
+}
+
+/** The figures of the recording with rooms cleaned today, 3, 5, 7 and 9 days ago, one not once and one not known. */
+function agedStatistics(figures: StatisticsPayload): StatisticsPayload {
+  const day = (ago: number) => new Date(Date.parse(`${figures.today}T00:00:00Z`) - ago * 86_400_000).toISOString().slice(0, 10);
+  const days = [5, 3, 0, 9, 7, null, undefined];
+  return {
+    ...figures,
+    maps: figures.maps.map((map) => ({
+      ...map,
+      rooms: map.rooms.map((room, index) => {
+        const ago = days[index % days.length];
+        return typeof ago === 'number'
+          ? { ...room, last_day: day(ago) }
+          : { ...room, last: null, last_day: null, times: 0, since: ago === null ? day(8) : null };
+      }),
+    })),
+  };
 }
 
 /** Steps moved so that the first one is at the begin of a clean. */
@@ -1446,6 +1465,9 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
           payload = photosPayload(round);
         } else if (recorded) {
           payload = fromRecording(() => frame().event(message));
+          if (scenario === 'when-cleaned' && type === SUBSCRIBE_STATISTICS) {
+            payload = agedStatistics(payload as StatisticsPayload);
+          }
         } else if (type === SUBSCRIBE_LIVE) {
           payload = { ...livePayload(scenario, updated), has_photos_tab: photosTab() };
         } else if (type === SUBSCRIBE_STATISTICS) {

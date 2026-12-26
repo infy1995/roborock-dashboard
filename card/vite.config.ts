@@ -58,6 +58,10 @@ export default defineConfig(({ command }) => ({
         'src/ui/obstacles.tsx': CRITICAL,
         // The rooms Clean sends to the robot, and what clears them.
         'src/ui/room-choice.tsx': CRITICAL,
+        // The menu of the map's layers: a tap that closes it chooses nothing.
+        'src/ui/map-layers.tsx': CRITICAL,
+        // When each room was cleaned, and the button that chooses rooms by it.
+        'src/panels/now/when-cleaned.tsx': CRITICAL,
         // The zones Clean sends to the robot: drawn, resized, removed, checked as the integration does.
         'src/ui/zone-editor.tsx': CRITICAL,
         // The area added to a clean: when it is drawn, and when Clean this area may send it.

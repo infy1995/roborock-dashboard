@@ -2,10 +2,14 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import { fakeHass, mount, pendingWS, settle, VACUUM } from '../testing/fake-hass';
+import { houseGrid } from '../testing/zones';
 import type { Hass } from './hass';
 import {
   decodeCells,
+  cellsOf,
   dimMask,
+  greyMask,
+  paintRooms,
   gridOf,
   MAP_ROOMS,
   ringRoom,
@@ -133,6 +137,21 @@ describe('the rooms not chosen are dimmed', () => {
   it('dims the cells of the other rooms only, not those of no room', () => {
     dimMask(cells, new Set([1]), into);
     expect([...into]).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 48, 48, 48, 210, 48, 48, 48, 210]);
+  });
+});
+
+describe('the rooms painted', () => {
+  it('have the colour given for the room and the cell, and none where there is no room', () => {
+    const into = new Uint8ClampedArray(16).fill(9);
+    paintRooms(new Uint8Array([0, 1, 2, 2]), (room, index) => (room === 1 ? null : [room, index, 7, 255]), into);
+    expect([...into]).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 7, 255, 2, 3, 7, 255]);
+  });
+
+  it('lose the colours of the picture in every room, and are counted by cells', () => {
+    const into = new Uint8ClampedArray(16);
+    greyMask(new Uint8Array([0, 1, 2, 2]), into);
+    expect([3, 7, 11, 15].map((alpha) => into[alpha])).toEqual([0, 210, 210, 210]);
+    expect([...cellsOf(houseGrid)]).toEqual([[1, 4800], [2, 9600]]);
   });
 });
 

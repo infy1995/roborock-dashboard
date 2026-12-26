@@ -576,3 +576,88 @@ test.describe('the view of an obstacle on a phone', { tag: '@phone' }, () => {
     await expect(view(card).getByRole('heading')).toHaveText('Wire');
   });
 });
+
+test('the obstacles hidden in the menu of the layers let a tap through to the map, also after a reload', { tag: '@desktop' }, async ({ page }) => {
+  const layers = (card: Locator) => card.getByRole('button', { name: /^Map layers/ });
+  const card = await openObstacles(page);
+  await page.getByRole('button', { name: 'Next update' }).click();
+  await card.getByRole('radio', { name: 'Rooms' }).click();
+  const at = await spot(card, SPOTS.wire);
+  // Above the tip, where the pin is drawn.
+  const tap = () => page.mouse.click(at.x, at.y - 10);
+  const kitchen = card.locator('.map-room').filter({ hasText: 'Kitchen' });
+  await layers(card).click();
+  await card.getByRole('switch', { name: 'Obstacles' }).click();
+  await expect(card.locator('.map-pin')).toHaveCount(0);
+  // The first tap only closes the menu.
+  await tap();
+  await expect(card.getByRole('switch', { name: 'Obstacles' })).toHaveCount(0);
+  await expect(kitchen).toHaveAttribute('aria-pressed', 'false');
+  await tap();
+  await expect(kitchen).toHaveAttribute('aria-pressed', 'true');
+  await expect(view(card)).toBeHidden();
+  await page.reload();
+  await loadedMap(card);
+  await expect(layers(card)).toHaveAccessibleName('Map layers. Hidden: obstacles');
+  await expect(card.locator('.map-pin')).toHaveCount(0);
+});
+
+test('the press that closes the menu of the layers neither moves nor resets a zoomed map', { tag: '@desktop' }, async ({ page }) => {
+  const card = await openObstacles(page);
+  const menu = card.getByRole('switch', { name: 'Obstacles' });
+  const open = async () => {
+    await card.getByRole('button', { name: 'Map layers' }).click();
+    await expect(menu).toBeVisible();
+  };
+  await zoomIn(card);
+  const zoomed = await transformOf(card);
+  const map = await box(card.locator('.map-view'));
+  // A spot without a pin or a name, in the lower half, clear of the menu.
+  const at = { x: map.x + map.width * 0.3, y: map.y + map.height * 0.6 };
+  const drag = async () => {
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 60, at.y + 20, { steps: 4 });
+    await page.mouse.up();
+  };
+  await open();
+  await drag();
+  await expect(menu).toHaveCount(0);
+  expect(await transformOf(card)).toBe(zoomed);
+  await open();
+  await page.mouse.dblclick(at.x, at.y);
+  await expect(menu).toHaveCount(0);
+  expect(await transformOf(card)).toBe(zoomed);
+  // The next ones are for the map again.
+  await drag();
+  expect(await transformOf(card)).not.toBe(zoomed);
+  await page.mouse.dblclick(at.x, at.y);
+  expect(await transformOf(card)).not.toContain('scale(1.5)');
+});
+
+test('the words of When cleaned leave each room its own taps on a narrow map', { tag: '@phone' }, async ({ page }) => {
+  const card = await openDemo(page, { state: 'when-cleaned' });
+  await loadedMap(card);
+  await card.getByRole('radio', { name: 'Rooms' }).click();
+  await card.getByRole('button', { name: 'Map layers' }).click();
+  await card.getByRole('switch', { name: 'When cleaned' }).click();
+  await card.getByRole('button', { name: 'Map layers' }).click();
+  const rooms = card.locator('button.map-room');
+  // Not before the figures came, with the words.
+  await expect(rooms.locator('.map-room-words')).toHaveCount(7);
+  const boxes = await Promise.all((await rooms.all()).map(box));
+  boxes.forEach((one, i) => {
+    for (const other of boxes.slice(i + 1)) {
+      const apart =
+        one.x + one.width <= other.x + 0.5 || other.x + other.width <= one.x + 0.5 ||
+        one.y + one.height <= other.y + 0.5 || other.y + other.height <= one.y + 0.5;
+      expect(apart).toBe(true);
+    }
+  });
+  // The lowest part of a name whose words take the most room.
+  const hallway = rooms.filter({ hasText: 'Hallway' });
+  const at = await box(hallway);
+  await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height * 0.9);
+  await expect(hallway).toHaveAttribute('aria-pressed', 'true');
+  await expect(card.locator('button.map-room[aria-pressed="true"]')).toHaveCount(1);
+});

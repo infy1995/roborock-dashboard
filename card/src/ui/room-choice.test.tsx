@@ -3,6 +3,7 @@ import { act } from 'preact/test-utils';
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import { gridOf, roomOutline, roomsCall, type MapRoomsState } from '../data/map-rooms';
 import type { CleaningPayload, MapRoomsPayload } from '../data/types';
+import type { RoomAge } from '../format/room-age';
 import { createTranslator } from '../i18n';
 import { STYLES } from '../styles/styles';
 import { mount, texts } from '../testing/fake-hass';
@@ -16,6 +17,12 @@ import {
   RoomLayer,
   roomsLabel,
   RoomTabs,
+  RoomTint,
+  AGE_COLOURS,
+  AGE_COVER,
+  AGED_TEXT_NARROW,
+  agedBoxes,
+  NO_AGE_COLOURS,
   tapRoom,
   TaskRoomLayer,
   STARTING_MS,
@@ -151,6 +158,20 @@ describe('What to clean', () => {
     // Choosing it again changes nothing.
     await click(tab('rooms'));
     expect(said().filter((line) => line.includes('what to clean'))).toHaveLength(1);
+  });
+
+  it('goes to Rooms with exactly the rooms given, and to nothing without a grid', async () => {
+    await show({ rooms: { status: 'unknown' } });
+    await act(() => choice.select([1]));
+    expect([choice.area, choice.chosen]).toEqual(['whole', []]);
+    await show({ rooms: ready() });
+    await act(() => choice.toggle(2));
+    await act(() => choice.setZones([ROOM_ZONE]));
+    await act(() => choice.select([3, 1]));
+    expect([choice.area, choice.chosen]).toEqual(['rooms', [3, 1]]);
+    // The drawn zones stay for whoever goes back to them.
+    expect(choice.zones).toEqual([ROOM_ZONE]);
+    expect(said()).toContain('roborock-dashboard-card: what to clean: rooms, %s chosen at once 2');
   });
 
   it('moves between the two with the arrow keys, and not to one that cannot be chosen', async () => {
@@ -610,6 +631,8 @@ describe('the rooms on the map', () => {
         }
       }
     }
+    // Names of other heights share a line sooner or later than the usual ones.
+    expect(nameWidths(labels, 300, 200, () => 0).get(1)).toBe(120);
     // Two names on one spot get nothing.
     expect(Object.fromEntries(nameWidths([labels[0], { ...labels[0], id: 9 }], 300, 200))).toEqual({ 1: 0, 9: 0 });
   });
@@ -667,6 +690,128 @@ describe('the dimming of the rooms not chosen', () => {
   });
 });
 
+describe('when the rooms were cleaned, on the map', () => {
+  const grid = gridOf(example)!;
+  const AGES = new Map<number, RoomAge | null>([
+    [1, { days: 3, never: false }],
+    [2, { days: 7, never: true, since: '2026-11-30' }],
+    [3, null],
+  ]);
+  const layer = (more: Partial<Parameters<typeof RoomLayer>[0]> = {}, chosen: number[] = []) => {
+    const rooms = { ...choice, grid, names: NAMES, chosen, toggle: vi.fn() };
+    return mount(<RoomLayer choice={rooms} place={place()} disabled={false} ages={AGES} today="2026-12-07" t={t} {...more} />);
+  };
+  const label = (root: ParentNode, id: number) => root.querySelector<HTMLElement>(`.map-room[data-room="${id}"]`)!;
+
+  it('gives each room the colour of its step and hatches one not known, over the picture without its colours', async () => {
+    const put = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      createImageData: (width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+      putImageData: put,
+    } as unknown as CanvasRenderingContext2D);
+    const root = await mount(<RoomTint grid={grid} ages={AGES} />);
+    expect([...root.querySelectorAll('canvas')].map((canvas) => canvas.className)).toEqual(['map map-rooms-dim', 'map map-rooms-age']);
+    const colours = (id: number, of = grid) => {
+      const { data } = put.mock.lastCall![0] as { data: Uint8ClampedArray };
+      return new Set([...of.cells].flatMap((cell, i) => (cell === id ? [[...data.slice(i * 4, i * 4 + 3)].join()] : [])));
+    };
+    expect([...colours(1)]).toEqual([AGE_COLOURS[1].join()]);
+    expect([...colours(2)]).toEqual([AGE_COLOURS[3].join()]);
+    expect(NO_AGE_COLOURS.map((one) => one.join())).toContain([...colours(3)][0]);
+    expect(put.mock.lastCall![0].data.filter((alpha: number, i: number) => i % 4 === 3 && alpha > 0)).toHaveLength(
+      grid.cells.filter((cell) => cell !== 0).length,
+    );
+    // Painted again only when a colour changes.
+    await mount(<RoomTint grid={grid} ages={new Map(AGES).set(1, { days: 2, never: false })} />, root);
+    expect(put).toHaveBeenCalledTimes(2);
+    await mount(<RoomTint grid={grid} ages={new Map(AGES).set(1, { days: 0, never: false })} />, root);
+    expect(put).toHaveBeenCalledTimes(3);
+    await mount(<RoomTint grid={houseGrid} ages={new Map([[1, null]])} />);
+    expect([...colours(1, houseGrid)].sort()).toEqual(NO_AGE_COLOURS.map((one) => one.join()).sort());
+  });
+
+  it('stands in words under the names, said with them, and a chosen room keeps its check while none is dimmed', async () => {
+    const root = await layer({ numbers: new Map([[1, 2]]) }, [1]);
+    expect(texts(root, '.map-room-words')).toEqual(['3 days', 'not once since 30 Nov', 'no data']);
+    expect(['1', '2', '3'].map((id) => label(root, Number(id)).getAttribute('aria-label'))).toEqual([
+      'Bedroom, number 2 in the order, 3 days',
+      'Living room, not once since 30 Nov',
+      'Room 3, no data',
+    ]);
+    expect(label(root, 1).querySelector('.map-room-check')!.textContent).toBe('2');
+    expect(root.querySelector('.dim, canvas')).toBeNull();
+    // Dark words on the light colours only.
+    expect([1, 2, 3].map((id) => label(root, id).matches('.on-light'))).toEqual([false, true, false]);
+    // As high as its lines: a long line of words takes two.
+    expect([1, 2, 3].map((id) => label(root, id).style.getPropertyValue('--name-height'))).toEqual(['40px', '56px', '40px']);
+    // A chosen room's check and name are one line, cut together.
+    expect(label(root, 1).querySelector('.map-room-head')!.children).toHaveLength(2);
+    expect(label(root, 2).querySelector('.map-room-words')!.matches('.long')).toBe(true);
+    expect(label(root, 1).querySelector('.map-room-words')!.matches('.long')).toBe(false);
+  });
+
+  it('has words that can be read on every colour, also over a white place of the picture', () => {
+    const lightness = (colour: readonly number[]) => {
+      const [red, green, blue] = colour.map((part) => (part <= 10 ? part / 3294.6 : ((part / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    };
+    const contrast = (one: number, other: number) => (Math.max(one, other) + 0.05) / (Math.min(one, other) + 0.05);
+    const over = (colour: readonly number[], under: number) =>
+      lightness(colour.map((part) => (part * AGE_COVER + under * (255 - AGE_COVER)) / 255));
+    const [white, black] = [1, lightness([11, 11, 11])];
+    for (const colour of [AGE_COLOURS[0], AGE_COLOURS[1], ...NO_AGE_COLOURS]) {
+      expect(contrast(over(colour, 255), white)).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const colour of [AGE_COLOURS[2], AGE_COLOURS[3]]) {
+      expect(contrast(over(colour, 0), black)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('gives the words a second line where one would cut them, never a third, and the box that height', () => {
+    const at = (id: number, x: number, y: number, words: string, name: string | null = 'Bedroom') => ({ id, x, y, name, words });
+    const long = 'not once since 30 Nov';
+    // 21 letters of 7 px and 12 px of padding: more than 40 % of 300 px, less than that of 400 px.
+    expect(agedBoxes([at(1, 0.5, 0.5, long)], 300, 300).get(1)).toEqual({ lines: 2, tall: 56, width: 120 });
+    expect(agedBoxes([at(1, 0.5, 0.5, long)], 400, 300).get(1)).toEqual({ lines: 1, tall: 40, width: 160 });
+    // Smaller letters without padding on a phone.
+    expect(agedBoxes([at(1, 0.5, 0.5, long)], 350, 300).get(1)!.lines).toBe(2);
+    expect(agedBoxes([at(1, 0.5, 0.5, long)], 350, 300, AGED_TEXT_NARROW).get(1)!.lines).toBe(1);
+    // A single word has nowhere to break, and the names may be hidden.
+    expect(agedBoxes([at(1, 0.5, 0.5, 'yesterday')], 100, 300).get(1)!.lines).toBe(1);
+    expect(agedBoxes([at(1, 0.5, 0.5, 'no data', null)], 100, 300).get(1)).toEqual({ lines: 2, tall: 36, width: 40 });
+  });
+
+  it('gives no second line that would take from a name the room it needs', () => {
+    const long = 'not once since 30 Nov';
+    const both = (dy: number) =>
+      agedBoxes([{ id: 1, x: 0.5, y: 0.5, name: 'Bedroom', words: long }, { id: 2, x: 0.45, y: 0.5 + dy / 300, name: 'Hallway', words: 'today' }], 300, 300);
+    // 56 px and 40 px high, they need 48 px between their middles.
+    expect(both(48).get(1)).toMatchObject({ lines: 2, width: 120 });
+    expect(both(47).get(1)).toMatchObject({ lines: 1, width: 120 });
+    expect(both(47).get(2)!.width).toBe(120);
+  });
+
+  it('keeps clear of a pin with the real height and width of the words', async () => {
+    // Room 1 stands at (125, 175) of 400 x 300. A tip 18 px above its middle is over a box of
+    // 40 px, not over a name of 28 px; one 50 px to the side only over the longer words.
+    const dy = (root: ParentNode) => label(root, 1).style.getPropertyValue('--spot-dy');
+    const above = [{ x: 0.3125, y: (175 - 18) / 300 }];
+    expect(dy(await layer({ pins: above }))).not.toBe('');
+    expect(dy(await layer({ pins: above, ages: null }))).toBe('');
+    const beside = [{ x: (125 + 50) / 400, y: 175 / 300 }];
+    const yesterday = new Map(AGES).set(1, { days: 1, never: false });
+    expect(dy(await layer({ pins: beside }))).toBe('');
+    expect(dy(await layer({ pins: beside, ages: yesterday }))).not.toBe('');
+  });
+
+  it('stands without the names where those are hidden', async () => {
+    const root = await layer({ mode: 'read', bare: true, lit: [1] });
+    expect(texts(root, '.map-room')).toEqual(['3 days', 'not once since 30 Nov', 'no data']);
+    expect(root.querySelector('.map-room-name, .dim')).toBeNull();
+    expect(label(root, 1).style.getPropertyValue('--name-height')).toBe('20px');
+  });
+});
+
 describe('the rooms of a running clean on the map', () => {
   const grid = gridOf(example)!;
 
@@ -684,6 +829,12 @@ describe('the rooms of a running clean on the map', () => {
       ['map-room-ring-line', roomOutline(grid, 3)],
     ]);
     expect(root.querySelector('button, [tabindex]')).toBeNull();
+  });
+
+  it('only rings the room where another layer colours the rooms', async () => {
+    const root = await mount(<TaskRoomLayer grid={grid} rooms={[1, 3]} ring={3} dimmed={false} />);
+    expect(root.querySelector('canvas')).toBeNull();
+    expect(root.querySelector('svg.map-room-ring')).not.toBeNull();
   });
 
   it('draws no ring without a room to ring', async () => {
@@ -1053,7 +1204,7 @@ describe('the numbers of the cleaning order on the map', () => {
   const grid = gridOf(example)!;
   const choiceOf = (chosen: number[]): RoomChoice => ({
     area: 'rooms', grid, chosen, zones: [], frame: null, names: NAMES,
-    choose: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
+    choose: vi.fn(), toggle: vi.fn(), select: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
   });
   const spot = (root: ParentNode, id: number) => root.querySelector<HTMLElement>(`.map-room[data-room="${id}"]`)!;
   const disc = (root: ParentNode, id: number) => spot(root, id).querySelector('.map-room-check');
@@ -1063,7 +1214,7 @@ describe('the numbers of the cleaning order on the map', () => {
     const root = await mount(
       <RoomLayer choice={choiceOf([1, 2])} place={place()} disabled={false} numbers={new Map([[2, 1]])} t={t} />,
     );
-    expect([disc(root, 2)!.textContent, spot(root, 2).getAttribute('aria-label')]).toEqual(['1', 'Living room, 1']);
+    expect([disc(root, 2)!.textContent, spot(root, 2).getAttribute('aria-label')]).toEqual(['1', 'Living room, number 1 in the order']);
     expect(disc(root, 1)!.querySelector('.icon')).not.toBeNull();
     expect(spot(root, 1).getAttribute('aria-label')).toBe('Bedroom');
     expect(disc(root, 3)).toBeNull();

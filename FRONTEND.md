@@ -181,6 +181,14 @@ does today.
   it less likely that they cover a corner of the map: it clears them where that
   box is about 400px high or more; on a lower map the corner is partly inside the
   pill, and zooming moves a pin out.
+- The button of the map's layers (`MapLayers`, `ui/map-layers.tsx`) stands in the upper right corner of
+  the same box, 8px from its edges, 44px high, in the same look as the zoom's pill, and takes the tint of a
+  pressed chip while something is hidden or When cleaned is on. The hint of the map stands
+  beside it, or under it where it would have less than 150px. Its menu is a list of switches (`SettingRow`):
+  a new layer is one more entry of its `items`. It closes by its button, by Escape
+  anywhere in the card (but where something nearer or an open dialog takes the key) and by a press on the map,
+  which then does nothing else, whether it is a tap, a drag or a double click. A layer that the browser remembers is one more field of
+  `USUAL` in `data/map-view.ts`. Only Now has it, not on patrol, nor the full screens where zones or an area are drawn.
 - Nothing can be moved while the map is larger than the view in neither
   direction (it needs a scale above the smaller room), so before then there is
   no drag, no grab cursor, no tab stop for the arrow keys, and one finger
@@ -412,7 +420,8 @@ Checking) and does not renumber this rule as 6. -->
     `Spinner` (`ui/icon.tsx`) and `ActionButton` (`ui/controls.tsx`), the one zone editor
     `ZoneLayer` with its full screen `MapDialog` (`ui/zone-editor.tsx`, over
     `MapPicture`'s overlay and its corner of tools; `ZonesDialog` for the zones,
-    `AreaDialog` of `ui/added-area.tsx` for an area added to a clean)
+    `AreaDialog` of `ui/added-area.tsx` for an area added to a clean), the menu of the map's layers
+    `MapLayers` (`ui/map-layers.tsx`)
     and the focus and scroll helpers (`ui/focus.ts`, `ui/stick.ts`). When a panel needs something that
     another panel already shows, it is extracted into one shared component that
     both use, never copied. A panel has no CSS of its own that repeats the
@@ -1170,10 +1179,28 @@ are the rules of the controls, which the pull requests that add them keep; where
   beside its buttons and note; while the vacuum is unavailable the section holds
   its note only, no rows, whatever settings are still held, and no read; with
   no state of the vacuum, nothing.
+- **When cleaned and the layers** (the boards `now-map-layers-*` and `now-when-cleaned-*`). Hidden names
+  are gone where they only read, and stay in Rooms and in the editor of the order, where they are the
+  buttons; the switch keeps the user's choice, and the button does not call them hidden there. Hidden obstacles
+  have no pins, names do not make way for them, and an open view of one closes. When cleaned
+  (`RoomTint` of `ui/room-choice.tsx`, `WhenCleaned` of `panels/now/when-cleaned.tsx`,
+  `format/room-age.ts`) colours the rooms in one hue, dark (0–1 days) to light (7 or more), hatched where it
+  is not known, with the words under the names, near-black without a shadow on the two light steps, also with
+  the names hidden. The words have 4.5:1 on every colour, over any place of the picture. They take a second
+  line where one would cut them and no name loses by it, never a third, and end in an ellipsis where that is
+  not enough; no word is broken. The boxes of two rooms never meet, as each takes the taps of its room
+  (`agedBoxes`). While it is on no room is dimmed, as the colours say something: a chosen room has its check, the
+  room of a clean its ring. While the figures load, could not be asked for (the shared
+  `ErrorNotice`, with its reason) or cannot be read, a line under the map says so and the map stays as it was,
+  never "no data". The words are of days only: never clean, dirty, fresh or overdue.
+  Turning it on changes no choice; the button that selects goes to Rooms with exactly the rooms of
+  its count, and is there only where they could be chosen by hand, so not while a page of Room settings
+  stands in the place of Clean.
 - **Choosing rooms** (the boards' `now-rooms-states-wide` and `now-docked-*`;
   `ui/room-choice.tsx`): What to clean offers Whole home, Rooms and Zones (see
-  Drawing zones), only where Clean is offered. The room names are always on
-  the map of Now while the grid of its rooms is known, each in the middle of its
+  Drawing zones), only where Clean is offered. The room names are on
+  the map of Now while the grid of its rooms is known, unless the user hid them (see When cleaned and
+  the layers), each in the middle of its
   room (the label the integration gives, the room's most inner point), white, and
   grey on a room that is dimmed. Outside Rooms (Whole home, and while a room
   clean runs, whatever is chosen) they are read only: plain text, no focus, no
@@ -1192,7 +1219,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   the vacuum keeps the order stored in it (see The cleaning order); only a start in
   Customize with settings of each room sends the numbered rooms first, by their number, and
   the rest in the order of the taps (`customRoomsCall`). The
-  hint says "Tap rooms to choose them". With none chosen no room is dimmed and
+  hint says "Tap rooms to choose them" until one is chosen. With none chosen no room is dimmed and
   Clean is disabled as "Choose rooms"; with some chosen the other rooms dim (shown
   desaturated and lightly darkened, never covered by a dark layer, so that the
   robot, its trail and the pins stay visible: `.map-rooms-dim` blends with
@@ -1232,8 +1259,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   otherwise 1; a start in Customize with settings of each room sends the version of those
   settings instead of the passes.
 - **The cleaning order** (the boards `now-order-wide` and `now-order-phone`).
-  A number on a room is its place in the order the vacuum stores, never the
-  order of the taps in Rooms; no numbers during a clean. A vacuum without the
+  A number on a room is its place in the order the vacuum stores, also in its
+  accessible name ("number 2 in the order"), never the order of the taps in Rooms; no numbers during a clean. A vacuum without the
   feature (`control_features.order`) shows nothing of it. "Order" is the text
   action in the head of the Clean section, over What to clean (on a phone in
   the head of the section of the Settings line): only docked or idle with Clean

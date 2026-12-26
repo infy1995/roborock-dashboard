@@ -999,6 +999,7 @@ describe('map picture taps', () => {
       )}
       onTap={onTap}
       hint={hint}
+      layers={<div class="map-layers"><button type="button" /></div>}
       t={t}
     />
   );
@@ -1030,7 +1031,7 @@ describe('map picture taps', () => {
   it('leaves a tap on a pin, a room name or a button of the map to them', async () => {
     const root = await mount(element((x, y) => taps.push([x, y])));
     await loaded(root);
-    for (const selector of ['.map-pin', '.map-room', '.map-controls button']) {
+    for (const selector of ['.map-pin', '.map-room', '.map-controls button', '.map-layers button']) {
       await tap(root.querySelector(selector)!, 200, 125);
     }
     expect(taps).toEqual([]);
@@ -1081,7 +1082,7 @@ describe('map picture taps', () => {
     const root = await mount(element(undefined, 'Tap rooms to choose them'));
     expect(root.querySelector('.map-hint')).toBeNull();
     await loaded(root);
-    expect(root.querySelector('.map-whole > .map-hint')!.textContent).toBe('Tap rooms to choose them');
+    expect(root.querySelector('.map-whole > .map-head > .map-hint')!.textContent).toBe('Tap rooms to choose them');
     const plain = await mount(element());
     await loaded(plain);
     expect(plain.querySelector('.map-hint')).toBeNull();

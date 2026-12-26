@@ -136,3 +136,12 @@ export function useChoiceFocusFallback(
     },
   );
 }
+
+/** `useFocusFallback` of a part with no place of its own to go back to: to `sectionFallbacks`. `what` names it in the log. */
+export function useSectionFocusFallback(self: RefObject<HTMLElement | null>, what: string): void {
+  useFocusFallback(self, sectionFallbacks, (next) => [
+    'roborock-dashboard-card: %s went with the focus; focus to %s',
+    what,
+    placeName(next),
+  ]);
+}

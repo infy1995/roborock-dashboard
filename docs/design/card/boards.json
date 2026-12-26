@@ -7,7 +7,6 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The button Map layers of the map (release 0.21.0).",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -16,7 +15,6 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The button Map layers of the map (release 0.21.0).",
       "demo": [{ "state": "cleaning", "view": "panel" }]
     },
     {
@@ -25,7 +23,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The rest of the Clean section, with the controls (a later stage). The button Map layers of the map (release 0.21.0).",
+      "later": "The rest of the Clean section, with the controls (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card" }]
     },
     {
@@ -34,7 +32,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "The rest of the Clean section, with the controls (a later stage). The button Map layers of the map (release 0.21.0).",
+      "later": "The rest of the Clean section, with the controls (a later stage).",
       "demo": [{ "state": "cleaning", "view": "card", "width": 500, "window": 900 }]
     },
     {
@@ -43,7 +41,6 @@
       "width": 1440,
       "height": 1535,
       "stage": "now",
-      "later": "The button Map layers of the map (release 0.21.0).",
       "demo": [{ "state": "cleaning", "view": "card", "width": 1200, "window": 900 }]
     },
     {
@@ -52,7 +49,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The rest of the Clean section (a later stage). The button Map layers of the map (release 0.21.0).",
+      "later": "The rest of the Clean section (a later stage).",
       "demo": [{ "state": "paused", "view": "card" }]
     },
     {
@@ -79,7 +76,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The station buttons of the Dock section. The button Map layers of the map (release 0.21.0).",
+      "later": "The station buttons of the Dock section.",
       "demo": [{ "state": "schedules", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -88,7 +85,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "later": "The station buttons of the Dock section. The button Map layers of the map (release 0.21.0).",
+      "later": "The station buttons of the Dock section.",
       "demo": [{ "state": "schedules", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -97,7 +94,7 @@
       "width": 1280,
       "height": 644,
       "stage": "now",
-      "later": "The station buttons of the Dock section. The button Map layers of the map (release 0.21.0).",
+      "later": "The station buttons of the Dock section.",
       "demo": [{ "state": "schedules", "view": "panel", "wait": ".last-clean .step" }]
     },
     {
@@ -106,7 +103,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "The station buttons of the Dock section. The button Map layers of the map (release 0.21.0).",
+      "later": "The station buttons of the Dock section.",
       "demo": [{ "state": "schedules", "view": "card", "wait": ".last-clean .step" }]
     },
     {
@@ -115,7 +112,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The rest is built: the rooms of a running room clean in colour, the other rooms dimmed, the ring (white over a near-black halo, the outer edge only) on the room core's sensor puts the robot in; no hint. The button Map layers of the map (release 0.21.0).",
+      "later": "The rest is built: the rooms of a running room clean in colour, the other rooms dimmed, the ring (white over a near-black halo, the outer edge only) on the room core's sensor puts the robot in; no hint.",
       "demo": [{ "state": "cleaning-rooms", "view": "panel", "wait": ".map-room-ring" }]
     },
     {
@@ -124,7 +121,6 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The button Map layers of the map (release 0.21.0).",
       "demo": [{ "state": "dock-work", "view": "panel" }]
     },
     {
@@ -133,7 +129,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "Nothing: all is built, the zones on the map with their number and size, the handles and the × of each, Add zone, the hint, Zones (2) in What to clean and Clean: 2 zones. The button Map layers of the map (release 0.21.0).",
+      "later": "Nothing: all is built, the zones on the map with their number and size, the handles and the × of each, Add zone, the hint, Zones (2) in What to clean and Clean: 2 zones.",
       "demo": [{ "state": "schedules", "view": "panel", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-add", ".map-tool-add"], "wait": ".map-zone" }]
     },
     {
@@ -142,7 +138,7 @@
       "width": 390,
       "height": null,
       "stage": "now",
-      "later": "Nothing: all is built, the zones drawn read-only on the map with Edit zones (which opens now-zones-fullscreen-phone), Zones (2) in What to clean and Clean: 2 zones. The button Map layers of the map (release 0.21.0).",
+      "later": "Nothing: all is built, the zones drawn read-only on the map with Edit zones (which opens now-zones-fullscreen-phone), Zones (2) in What to clean and Clean: 2 zones.",
       "demo": [{ "state": "schedules", "view": "card", "click": [".clean-tab[data-area=\"zones\"] >> visible=true", ".map-tool-edit", ".zones-dialog .map-tool-add", ".zones-dialog .map-tool-add", ".zones-done"], "wait": ".map-zone" }]
     },
     {
@@ -151,7 +147,6 @@
       "width": 1800,
       "height": null,
       "stage": "now",
-      "later": "The button Map layers of the map (release 0.21.0).",
       "demo": null
     },
     {
@@ -205,7 +200,6 @@
       "height": null,
       "screens": "Two phone screens of 390 px: docked and recharging with a clean still open, and an error with a clean open.",
       "stage": "now",
-      "later": "The button Map layers of the map (release 0.21.0).",
       "demo": [
         { "state": "unfinished", "view": "card" },
         { "state": "error-open", "view": "card" }
@@ -363,9 +357,8 @@
       "title": "Now, the layers of the map",
       "width": 1440,
       "height": 900,
-      "stage": "redesign",
-      "later": "All of it (release 0.21.0).",
-      "demo": null
+      "stage": "now",
+      "demo": [{ "state": "when-cleaned", "view": "panel", "click": [".map-layers-button >> visible=true"], "wait": ".map-layers-menu [role=\"switch\"]:nth-of-type(3)" }]
     },
     {
       "file": "now-map-layers-phone.html",
@@ -373,9 +366,8 @@
       "width": 1800,
       "height": null,
       "screens": "Four phone screens of 390×844 px: the menu, the obstacles hidden, the names hidden too, and Rooms.",
-      "stage": "redesign",
-      "later": "All of it (release 0.21.0).",
-      "demo": null
+      "stage": "now",
+      "demo": [{ "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true"], "wait": ".map-layers-menu [role=\"switch\"]:nth-of-type(3)" }]
     },
     {
       "file": "now-map-limits-wide.html",
@@ -410,9 +402,8 @@
       "title": "Now, when each room was cleaned",
       "width": 1440,
       "height": 900,
-      "stage": "redesign",
-      "later": "All of it (release 0.21.0).",
-      "demo": null
+      "stage": "now",
+      "demo": [{ "state": "when-cleaned", "view": "panel", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(3)", ".map-layers-button >> visible=true"], "wait": ".when-legend" }]
     },
     {
       "file": "now-when-cleaned-phone.html",
@@ -420,9 +411,8 @@
       "width": 1330,
       "height": null,
       "screens": "Three phone screens of 390×844 px: the layer on, two rooms selected, and data of 7 days.",
-      "stage": "redesign",
-      "later": "All of it (release 0.21.0).",
-      "demo": null
+      "stage": "now",
+      "demo": [{ "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(3)", ".map-layers-button >> visible=true"], "wait": ".when-legend" }]
     },
     {
       "file": "now-patrol-states-wide.html",
@@ -430,7 +420,6 @@
       "width": 1440,
       "height": null,
       "stage": "redesign",
-      "later": "The button Map layers of the map (release 0.21.0).",
       "demo": [{ "state": "patrol", "view": "card", "width": 1400, "window": 1440, "wait": ".map-note" }]
     },
     {
@@ -440,7 +429,6 @@
       "height": null,
       "screens": "Three phone screens of 390×844 px: on patrol, driven by hand, and the line before mopping.",
       "stage": "redesign",
-      "later": "The button Map layers of the map (release 0.21.0).",
       "demo": [{ "state": "patrol", "view": "card", "wait": ".map-note" }, { "state": "by-hand", "view": "card", "wait": ".map-room" }, { "state": "settings-mop", "view": "card", "wait": ".control-advice" }]
     },
     {

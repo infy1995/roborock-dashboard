@@ -76,8 +76,40 @@ export function roomsOf(grid: RoomGrid): Set<number> {
   return new Set(grid.cells.filter((room) => room !== 0));
 }
 
+/** How many cells (5 cm by 5 cm) each room of the grid has. */
+export function cellsOf(grid: RoomGrid): Map<number, number> {
+  const counts = new Map<number, number>();
+  for (const room of grid.cells) {
+    if (room !== 0) {
+      counts.set(room, (counts.get(room) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
 /** The grey that dims a room that is not chosen, and how much of it covers the room (of 255). */
-const DIM = [48, 48, 48, 210] as const;
+const DIM: Pixel = [48, 48, 48, 210];
+
+/** A pixel: red, green, blue and how much of it covers (of 255). */
+export type Pixel = readonly [number, number, number, number];
+
+/**
+ * Paints the rooms of the grid, one pixel for each cell: RGBA, what `colourOf` gives of the
+ * room (and of the cell, for a pattern), clear for null and where there is no room.
+ */
+export function paintRooms(
+  cells: Uint8Array,
+  colourOf: (room: number, index: number) => Pixel | null,
+  into: Uint8ClampedArray,
+): void {
+  into.fill(0);
+  cells.forEach((room, index) => {
+    const colour = room === 0 ? null : colourOf(room, index);
+    if (colour) {
+      into.set(colour, index * 4);
+    }
+  });
+}
 
 /**
  * The pixels, one for each cell, that dim the rooms not chosen while some are:
@@ -85,16 +117,11 @@ const DIM = [48, 48, 48, 210] as const;
  * clear while none is chosen.
  */
 export function dimMask(cells: Uint8Array, chosen: ReadonlySet<number>, into: Uint8ClampedArray): void {
-  into.fill(0);
-  if (chosen.size === 0) {
-    return;
-  }
-  cells.forEach((room, index) => {
-    if (room !== 0 && !chosen.has(room)) {
-      into.set(DIM, index * 4);
-    }
-  });
+  paintRooms(cells, (room) => (chosen.size === 0 || chosen.has(room) ? null : DIM), into);
 }
+
+/** The pixels that take the colour out of every room (a saturation blend), for a layer that gives them one of its own. */
+export const greyMask = (cells: Uint8Array, into: Uint8ClampedArray): void => paintRooms(cells, () => DIM, into);
 
 /**
  * The cells of the grid that the outside reaches without crossing the room: a

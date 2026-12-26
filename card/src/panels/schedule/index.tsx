@@ -55,7 +55,7 @@ const ofOtherMap = ({ map, rooms }: ScheduleEntry, grid: RoomGrid | null): boole
 
 /** A choice of rooms of its own, so that what Clean cleans stays as the user chose it; without a frame there are no zones. */
 const nothing = () => {};
-const NO_ZONES = { zones: [], frame: null, setZones: nothing, clear: nothing };
+const NO_ZONES = { zones: [], frame: null, select: nothing, setZones: nothing, clear: nothing };
 
 /** The rooms of a draft as the choice that the map and the tabs of What share, apart from what Clean cleans. */
 function choiceOf(

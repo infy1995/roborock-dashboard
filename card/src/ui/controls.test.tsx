@@ -218,7 +218,7 @@ describe('controls section', () => {
   it('offers What to clean with Clean only, not with Resume', async () => {
     const rooms = {
       area: 'whole', grid: null, chosen: [], zones: [], frame: null, names: {},
-      choose: vi.fn(), chooseDevice: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
+      choose: vi.fn(), chooseDevice: vi.fn(), toggle: vi.fn(), select: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
     } as const;
     const tabs = async (state: string, live?: LiveState) =>
       (await mount(<ControlsSection controls={controlsOf(state, live)} clean="Clean" t={t} rooms={rooms} form="wide" />))
@@ -643,7 +643,7 @@ describe('the jobs of the dock', () => {
 describe('the editor in the place of Clean', () => {
   const rooms = {
     area: 'whole', grid: null, chosen: [], zones: [], frame: null, names: {},
-    choose: vi.fn(), chooseDevice: vi.fn(), toggle: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
+    choose: vi.fn(), chooseDevice: vi.fn(), toggle: vi.fn(), select: vi.fn(), setZones: vi.fn(), clear: vi.fn(),
   } as const;
   const editor = (main: Ref<HTMLElement>, settings: Ref<HTMLElement>) => (
     <>

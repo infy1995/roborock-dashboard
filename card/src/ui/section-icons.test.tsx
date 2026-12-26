@@ -10,6 +10,7 @@ import type { HistoryPayload, LivePayload, RecordPayload, StatisticsPayload } fr
 import { createTranslator } from '../i18n';
 import { mount, noFacts, noSchedules, VACUUM } from '../testing/fake-hass';
 import { ICONS, type IconName } from './icons';
+import { mapViewOf } from '../testing/map-view';
 
 // The icon of a section is its meaning (FRONTEND rule 11): swapping or dropping
 // one must fail here, so each section of Now and History is read from the DOM.
@@ -52,6 +53,7 @@ function data(change: Partial<DashboardData>): DashboardData {
     failedPictures: new Set(),
     mapShape: {},
     mapZoom: { places: new Map() },
+    mapView: mapViewOf(),
     usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
     pastMapShape: {},
     pastMapZoom: { places: new Map(), volatile: true },

@@ -7,6 +7,7 @@ import type { DeviceReads } from '../data/device-settings';
 import type { VacuumFacts } from '../data/facts';
 import type { Loadable, PastMapView } from '../data/hooks';
 import type { RoomGrid } from '../data/map-rooms';
+import type { MapView } from '../data/map-view';
 import type { PhotoChanges } from '../data/photo-changes';
 import type { ScheduleControls, ScheduleKeep, ScheduleOffer, SchedulePanel, ScheduleReads } from '../data/schedules';
 import type {
@@ -165,6 +166,8 @@ export interface DashboardData {
   mapShape: ShapeMemory;
   /** How far each map is zoomed in, and where, kept for the life of the card. */
   mapZoom: ZoomMemory;
+  /** Which layers the map of Now shows, and their switches. */
+  mapView: MapView;
   /** The shape of the kept map of a past clean shown last, apart from `mapShape`. */
   pastMapShape: ShapeMemory;
   /** How far the kept maps are zoomed in, in memory only and apart from `mapZoom`. */

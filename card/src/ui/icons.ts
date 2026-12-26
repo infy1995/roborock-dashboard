@@ -40,6 +40,7 @@ import {
   mdiCubeScan,
   mdiImageMultipleOutline,
   mdiInformationOutline,
+  mdiLayersOutline,
   mdiMapMarkerRadius,
   mdiMinus,
   mdiPause,
@@ -194,6 +195,8 @@ export const ICONS = {
   // (ui/room-choice.tsx), what is kept (Save of the order), and the value a setting
   // has in its list (ui/setting-list.tsx).
   chosen: mdiCheck,
+  // The layers of the map (ui/map-layers.tsx).
+  layers: mdiLayersOutline,
   // A new thing of a list; the thin plus is that of the zoom.
   add: mdiPlusThick,
   // The cleaning order of the rooms (ui/order-section.tsx), and starting it over.
