@@ -3,8 +3,8 @@
 The card shows one vacuum: its name and battery level, a "Now" panel with the
 current clean or the last one, for a vacuum that keeps its own schedule a
 "Schedule" panel with it, a "History" panel with the past cleans, for a
-vacuum with obstacle photos a "Photos" panel with the saved ones and, for a vacuum
-with settings of its own or of its dock, a "Settings" panel. Its
+vacuum with obstacle photos a "Photos" panel with the saved ones and a "Settings" panel
+with the parts and, on supported vacuums, settings of the vacuum and its dock. Its
 controls, on your tap only, pause or resume a clean (and start one in an error),
 end it and return the vacuum to the dock, and run the dock's actions through the core Roborock
 integration's services and switches; the cleaning settings, also those of each room, a clean of the whole
@@ -78,6 +78,8 @@ Settings: the settings of the dock, the carpets, the floors, the vacuum and its 
 ![Settings of the vacuum itself, wide layout](images/card-settings-vacuum-light.png)
 
 ![Settings of the camera, wide layout](images/card-settings-camera-light.png)
+
+![Maintenance: the parts and the cleaning of the dock, wide layout](images/card-settings-maintenance-light.png)
 
 ## Adding it
 

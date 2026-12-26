@@ -9,97 +9,70 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-26
+
 ### Added
 
-- **Settings chosen for each room.** In Customize, "Suggest settings" above Room settings suggests
-  the suction, water and passes of every room, from its kind, its floor and how the vacuum
-  usually cleans in your home. You see why, choose Quicker, Usual or More thorough, change what you like, and nothing goes to
-  the vacuum until you save. Tried on a simulated vacuum only.
-- **Delete the settings of all rooms.** The last row of Room settings does it, after a warning and a
-  switch to confirm. The vacuum first switches to Vacuum, then the settings of all rooms are deleted. This cannot be
-  undone, and needs the Roborock cloud. Tried on a simulated vacuum only.
-- **Map layers.** A new button on the map of Now hides the names of the rooms or the obstacles.
-  What you hide stays hidden in that browser.
-- **When each room was cleaned, on the map.** In the same menu, "When cleaned" colours the rooms by
-  the days since their last clean and says the days under each name. One tap selects the rooms not
-  cleaned for 7 days, ready for Clean.
-- **No-go zones, no-mop zones and walls on the map.** Turn them on in the same menu; the card
-  remembers it in that browser. It only shows them: you still change them in the Roborock app.
-- **How many patrols there were.** Patrols in History shows the number and the total time of the
-  patrols that Home Assistant has recorded, and since when.
-- **The map of a patrol.** A patrol opened in History shows its map with the route the vacuum drove, also
-  for past patrols that the vacuum still lists. The maps are kept in Home Assistant with the option "Keep maps of past
-  cleans", as those of the cleans, and read after them.
-- **The photos of a patrol.** "Show photos" under the map of a patrol gets the photos the vacuum took on it,
-  as long as it still has them. They are only shown, not saved in Home Assistant.
-- **The card knows when the vacuum patrols or is driven by hand.** It says so, and that you can stop it
-  in the Roborock app, in place of buttons that would not fit. During a patrol the last map stays,
-  with a line that it does not show where the vacuum is.
-- **Why the vacuum goes to its dock.** The card names more reasons: to put the mop on, take it off or change
-  it, and to charge.
-- **A word before mopping.** With the mode Mop, more than 72 hours after the last clean, a line over
-  Clean says that it is worth vacuuming first.
-- **Settings of the dock for your automations.** Three new entities: when to empty the bin,
-  when to wash the mop and how much water to use for it. They are disabled by default; enable
-  the ones you want on the page of the vacuum. If only administrators may change the settings of
-  the vacuum, that holds for these entities too, but automations and other calls without a user
-  can always change them.
-- **How to clean each part.** Tap a part to read how to clean it. For the filter and all
-  the brushes the card also says not to reset the counter after cleaning only, as it shows how worn the
-  part is. With `controls: false` a part opens too, without the reset.
+- **Suggested room settings.** In Customize, "Suggest settings" suggests suction, water and passes for every
+  room, from its kind, its floor and how the vacuum usually cleans in your home, and says why. Choose Quicker,
+  Usual or More thorough and change what you like; nothing goes to the vacuum until you save. Tried on a
+  simulated vacuum only.
+- **Delete the settings of all rooms**, with the last row of Room settings, after a warning and a switch to
+  confirm. The vacuum first switches to Vacuum mode. This cannot be undone and needs the Roborock cloud. Tried
+  on a simulated vacuum only.
+- **Map layers on Now**, under a new button on the map. You can hide the room names or the obstacles; show
+  "When cleaned", which colours each room by the days since its last clean, with one tap to select those not
+  cleaned for 7 days; and show no-go zones, no-mop zones and walls (you still change them in the Roborock app).
+  The browser remembers what you hide and whether the zones are shown.
+- **More about patrols in History.** How many patrols Home Assistant has recorded, their total time and since
+  when. An opened patrol shows its map with the route, also for past patrols that the vacuum still lists (kept
+  with the option "Keep maps of past cleans"), and "Show photos" gets the photos the vacuum took on it, while
+  it still has them. The photos are not saved in Home Assistant.
+- **Now says more.** When the vacuum patrols or is driven by hand, the card says so and that you can stop it
+  in the Roborock app. It names more reasons for a trip to the dock (putting the mop on, taking it off or
+  changing it, charging), and in Mop mode, more than 72 hours after the last clean, says that it is worth
+  vacuuming first.
+- **Three dock settings for your automations**: when to empty the bin, when to wash the mop and how much water
+  to use for it. The entities are disabled by default; enable them on the page of the vacuum. If only
+  administrators may change the vacuum's settings, that holds here too, but automations and other calls without
+  a user can always change them.
 
 ### Changed
 
-- **The parts moved to Settings, Maintenance**, with the two jobs that clean the dock. The Dock section of Now has
-  one row that says what is due, also during a clean, and opens them. The Settings tab is therefore there for every vacuum.
-- **More freedom on the map.** Zoom out to half the whole map, and move the map in every direction at any
-  size, also past its edges. The button for the whole map brings it back to the middle. On a phone one finger
-  still scrolls the page over the whole map, and moves the map once you have zoomed or moved it.
-- **Easier to read and to hit.** The names of the rooms keep clear of the buttons on the map where the room is
-  large enough, and a long name of two words takes two lines. The size of a drawn zone, the bars of the statistics and settings that you may only
-  look at stand out better.
-- **The main buttons stay in view.** Save and Cancel of a schedule do on a tablet, and Clean does while the
-  settings of the rooms are open in the panel view.
-- On a phone the button on the map for zones reads "Add zone" instead of "Edit zones" while there is no zone yet.
-- **The settings of a clean are said once.** The timeline names them at the start and after that only what
-  changed, also when you change something during a clean.
-- **The map is free for your taps.** While you choose rooms or their order, the obstacles are not on the map.
-- **Parts say how much is left** ("108 of 150 h left"), and those that are due come first.
-- **Now on a phone.** The header has the same height in every state: a state too long for its line ends in "…", and
-  "Now" says it in full. How far the clean
-  is stands above its settings.
-- **Many texts are shorter and clearer**, in English and in Polish. A message says what you can do next, and most
-  things have one name across the card. Photos has one filter for all cables. The photos in the Media panel of Home
-  Assistant use the same names.
-- **Clearer icons.** The dock, its jobs, the parts, the groups of Settings and more have new icons that show what they are. While
-  the vacuum charges, a bolt stands beside the battery.
-- A clean in History shows Finish reason and Error only when it was interrupted or had an error.
+- **The parts moved to Settings, Maintenance**, with the two jobs that clean the dock, so every vacuum now has
+  the Settings tab. Now has one row that says what is due and opens them, also during a clean. Parts show how
+  much is left, those due come first, and a tap on a part says how to clean it (also with `controls: false`) and
+  when not to reset its counter.
+- **The map moves more freely.** Zoom out to half the whole map and move it in every direction at any size,
+  also past its edges; the whole-map button brings it back. On a phone one finger still scrolls the page until
+  you zoom or move the map.
+- **A calmer, clearer card.** New icons (a bolt beside the battery while charging), shorter and clearer texts
+  in English and Polish with one name for most things, room names that keep clear of the map buttons, and no
+  obstacles on the map while you choose rooms or their order. The photos in Home Assistant's Media panel use
+  the same names, and Photos has one filter for all cables.
+- **On phones and tablets.** The header keeps its height (a long state ends in "…", and "Now" says it in full),
+  how far a clean is stands above its settings, all five tabs fit on a small phone, and Save and Cancel of a
+  schedule and Clean stay in view where they used to scroll away. The zones button reads "Add zone" while there
+  is no zone.
+- **Less repetition.** The timeline names the settings of a clean at the start and then only what changed.
+  History shows Finish reason and Error only for a clean that was interrupted or had an error.
 - When the history cannot be read, "Try again" reads it again.
-- On a small phone the names of settings no longer break inside a word, and all five tabs fit, also in Polish.
 
 ### Fixed
 
+- **No more taps by accident.** The second tap of a double tap can no longer press a button that just came
+  under your finger, and so start a clean, save a schedule, change a setting, reset a part's counter or delete
+  a photo or a scheduled clean without your answer. Pause, End and Stop still work at once.
 - **Resume works when the vacuum stayed on its dock in the middle of a clean.** This could happen after it emptied
   the bin during a clean, and only the Roborock app could go on with it. The vacuum may empty the bin once more first.
   Tried on a simulated vacuum only.
-- **Rooms on the map after a reload.** When the Roborock integration was reloaded, the card could say that the rooms
-  of the map are not known yet until you opened the page again. The settings that were open showed "Not read".
-  Now both come back by themselves.
-- A quick double tap on "Delete" or "Remove from favorites" can no longer delete a photo without your answer.
-- Saving the settings of the rooms or the order of the rooms usually takes about a second
-  instead of more than ten. The vacuum usually does not answer these two over the local
-  connection, so they now go over the cloud at once.
-- Two quick taps on the parts could reset a counter. Now the first half second after a question
-  appears takes no tap on its first button, also when you delete a clean from the schedule.
-- **The second tap of a double tap could press another button** that had just come under your finger, and so start a
-  clean, save a schedule or change a setting. Now such a tap does nothing. Pause, End and Stop still work at once.
-- **Statistics: the time of a room.** It was too long when the vacuum went to its dock or paused
-  in the middle of the room. Now only the time of cleaning counts.
-- **Statistics: which rooms were cleaned.** A room no longer counts as cleaned when the clean was
-  ended while the vacuum was in it. Rooms that it had finished by then now count.
-
-Both statistics are corrected also for the cleans that are still in your history. Older ones keep their
-figures.
+- **Room settings and room order usually save in about a second** instead of more than ten. They now go over the
+  Roborock cloud at once, as the vacuum usually does not answer them on your network.
+- After a reload of the Roborock integration, the rooms on the map and the open settings come back by
+  themselves.
+- **Statistics** counts only cleaning time for a room, not trips to the dock or pauses, and no longer counts a
+  room as cleaned when the clean was ended while the vacuum was in it; rooms finished before that now count. This
+  also corrects the cleans still in your history; older figures stay.
 
 ## [0.20.0] - 2026-12-25
 
