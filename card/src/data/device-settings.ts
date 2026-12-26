@@ -324,7 +324,9 @@ export function deviceRowStands(row: DeviceSettingRow, reads: DeviceReads): 'val
  * return to it, as the connection is ready again or replaced with it open, and for another
  * vacuum. The integration reads a group at most once every 10 s, however often it is
  * asked. Another group, or leaving the screen, ends the retries of the one before.
- * No timer, and nothing on a push. The values come with the live payload.
+ * Once more when rows of the open group turn to `unasked`, as after a reload of the
+ * integration, which forgets what it read. No timer, and nothing on any other push.
+ * The values come with the live payload.
  */
 export function useDeviceSettings(
   hass: Hass,
@@ -332,6 +334,8 @@ export function useDeviceSettings(
   group: DeviceSettingsGroup,
   open: boolean,
   epoch: number,
+  /** Whether nobody asked for some row of the group, by the live payload. */
+  unasked = false,
 ): DeviceReads {
   const latest = useRef(hass);
   latest.current = hass;
@@ -342,6 +346,17 @@ export function useDeviceSettings(
   const [, redraw] = useState(0);
   // A connection that Home Assistant hands over ready says no `ready`, so no `epoch` tells of it.
   const { connection } = hass;
+  const [attempt, setAttempt] = useState(0);
+  // Rows that are `unasked` as the group opens belong to that request.
+  const before = useRef({ wanted, open, unasked });
+  useEffect(() => {
+    const last = before.current;
+    before.current = { wanted, open, unasked };
+    if (open && last.open && last.wanted === wanted && unasked && !last.unasked) {
+      console.debug('roborock-dashboard-card: settings of %s: not asked for any more, as after a reload', group);
+      setAttempt((count) => count + 1);
+    }
+  }, [wanted, open, unasked]);
   useEffect(() => {
     if (!open) {
       return undefined;
@@ -359,7 +374,7 @@ export function useDeviceSettings(
       retries.current = new Set();
       setAnswered(null);
     };
-  }, [wanted, open, connection]);
+  }, [wanted, open, connection, attempt]);
   return {
     // Also before it is seen: it asks then, so until then nothing is said to have failed.
     opening: answered !== wanted,

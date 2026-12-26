@@ -285,9 +285,13 @@ export function requestMapRooms(
 
 /**
  * The rooms of the current map. Asked once for each `version` of the live
- * payload, vacuum and connection (`epoch`), while `on`; never pushed, never
- * asked again by itself. An answer for a version that is no longer the current
- * one is dropped.
+ * payload, vacuum and connection (`epoch`), while `on`; never pushed. An answer
+ * for a version that is no longer the current one is dropped.
+ *
+ * After a reload of the integration the version held is still that of before: it may
+ * answer that it knows no rooms, or not the vacuum yet, and then name the same version
+ * again. So such an answer is asked once more when a `live` payload that came after it
+ * still has the version, and that answer stays.
  */
 export function useMapRooms(
   hass: Hass,
@@ -295,21 +299,28 @@ export function useMapRooms(
   version: string | null | undefined,
   on: boolean,
   epoch = 0,
+  live: object | null = null,
 ): MapRoomsState {
-  const latest = useRef(hass);
-  latest.current = hass;
+  const latest = useRef({ hass, live });
+  latest.current = { hass, live };
   const key = on && version ? `${entityId} ${version} ${epoch}` : null;
-  const [state, setState] = useState<{ key: string | null; value: MapRoomsState }>({
+  /** `early`: no rooms were told, while this live payload was the latest. */
+  const [state, setState] = useState<{ key: string | null; value: MapRoomsState; early?: { live: object | null } }>({
     key: null,
     value: { status: 'none' },
   });
+  const [attempt, setAttempt] = useState(0);
+  const askedAgain = useRef(false);
+  useEffect(() => {
+    askedAgain.current = false;
+  }, [key]);
   useEffect(() => {
     if (key === null) {
       return;
     }
     let current = true;
     console.debug('roborock-dashboard-card: asking for the rooms of the map');
-    void requestMapRooms(latest.current, entityId).then((answer) => {
+    void requestMapRooms(latest.current.hass, entityId).then((answer) => {
       if (!current) {
         console.debug('roborock-dashboard-card: the rooms of the map came for an older map; dropped');
         return;
@@ -326,12 +337,21 @@ export function useMapRooms(
           grid ? `${roomsOf(grid).size} rooms` : answer === null ? 'none' : 'not a grid',
         );
       }
-      setState({ key, value });
+      const early = value.status === 'error' ? value.code === 'not_found' : answer === null;
+      setState({ key, value, ...(early && { early: { live: latest.current.live } }) });
     });
     return () => {
       current = false;
     };
-  }, [key]);
+  }, [key, attempt]);
+  const early = state.key === key ? state.early : undefined;
+  useEffect(() => {
+    if (key !== null && early && live !== null && live !== early.live && !askedAgain.current) {
+      askedAgain.current = true;
+      console.debug('roborock-dashboard-card: the rooms of the map: asked once more, the live data still names them');
+      setAttempt((count) => count + 1);
+    }
+  }, [key, early, live]);
   if (key === null) {
     return { status: 'none' };
   }
