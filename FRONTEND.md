@@ -641,7 +641,7 @@ What the card does today, in every panel:
   that stays; Find the vacuum that leaves the header while it has it
   gives it to the open tab.
 - **Nothing jumps:** the map has its place before its picture loaded, by the proportions
-  the browser remembers of it (4:3 the first time);
+  the browser remembers of it (4:3 the first time, and for the map of a past clean, which is not remembered);
   "Show earlier" opens below its button; the steps of a
   running clean stay at their end until the user scrolls away, also the timeline
   beside the map in two columns; the user's last scroll of either counts when
@@ -1378,12 +1378,12 @@ are the rules of the controls, which the pull requests that add them keep; where
   and `now-zones-fullscreen-phone`; `ui/zone-editor.tsx`): Zones is in What to
   clean only where the grid of the map has a frame (`frame` of `map_rooms`, six
   finite numbers that do not flatten the picture), as "Zones" or "Zones (n)";
-  chosen and the grid gone, it stays chosen and dimmed. A zone is kept in
+  chosen and the grid gone, it stays chosen and dimmed. In the right half of the map the number and the size stand at the zone's
+  upper right corner, where they would else be cut at the map's edge. A zone is kept in
   fractions of the map's picture, whatever the zoom, with its edges on the
   edges of the robot's cells of 50 mm (each change puts them there, `onCells`
   of `data/zones.ts`, which holds the zones' maths), its number and size at its upper
-  left corner, or at the right one in the right half of the map, where they would be cut
-  at the map's edge, and sent so, to six
+  left corner, and sent so, to six
   decimals; the card uses the frame only to show a zone's size in metres (one
   decimal) and to tell a zone the integration would refuse, both computed from
   the places as they are sent and rounded to cells as the integration rounds

@@ -516,7 +516,7 @@ the vacuum's own coordinates), "What to clean" also offers **Zones**. In Zones:
   grid, so the size shown is the size the vacuum gets. While you draw, a drag of
   the mouse no longer moves the map, nor does one finger on it; two fingers still move and zoom it, and one
   finger beside a map that you moved or zoomed moves it. A zone dragged onto the
-  empty margin beside the map can be partly hidden; zoom out to see all of it.
+  empty margin beside the map can be partly or completely hidden; zoom out to see all of it.
 - On a phone the zones stand on the map, and **Edit zones** ("Add zone" while there is none) opens the map full
   screen to draw them with a finger. **Done** keeps them, the close button drops
   the changes.
@@ -783,7 +783,7 @@ off, all but a small border, so the map is drawn as large as its room allows. A
 picture without such margins, or one that the browser does not let the card
 read, is shown whole.
 
-The browser remembers the shape of each map, so that nothing below the map moves while
+The browser remembers the shape of each map (not that of a past clean), so that nothing below the map moves while
 its picture loads. The first time it shows a map, and when the map has a new shape, the
 page may still move once.
 

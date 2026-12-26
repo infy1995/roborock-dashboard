@@ -1389,7 +1389,7 @@ path.limit-mark {
    the margin of the whole map in the view. A map zoomed or moved is cut by the view. */
 .zones-cut {
   --cut-top: 56px;
-  --cut-side: 10cqw;
+  --cut-side: calc((100cqw - ${INSET} * ${FIT_WIDTH}) / 2);
   --cut-bottom: 24px;
 }
 .map-view.zoomed .zones-cut {
