@@ -476,8 +476,8 @@ Checking) and does not renumber this rule as 6. -->
    off-peak hours a row of the Dock. They are plain secondary text without an icon,
    a colour or a role, take no space when there is nothing to say, and say "may"
    and "reports": the card does not know it better than the vacuum.
-- **The Dock section** shows whenever the vacuum is not cleaning and it has
-  something to say, in this order: the row "Charging" while the vacuum waits for
+- **The Dock section** always has the row Maintenance, last, and while a clean is
+  open nothing else. Else it has above that what there is to say, in this order: the row "Charging" while the vacuum waits for
   off-peak hours, the time left of drying the mop, the row "Floor cleaning
   solution: empty or removed" while core's sensor says so (no colour, no icon,
   no advice; no row without the sensor or its value), and the station's buttons.
