@@ -635,6 +635,22 @@ test('the press that closes the menu of the layers neither moves nor resets a zo
   expect(await transformOf(card)).not.toContain('scale(1.5)');
 });
 
+test('the names and days of the rooms keep clear of the buttons on a phone map', { tag: '@phone' }, async ({ page }) => {
+  const card = await openDemo(page, { state: 'when-cleaned' });
+  await loadedMap(card);
+  await card.locator('.map-layers-button').click();
+  await card.getByRole('switch', { name: 'When cleaned' }).click();
+  await page.keyboard.press('Escape');
+  await expect(card.locator('.map-room').filter({ hasText: 'no data' })).toBeVisible();
+  const boxes = (found: Locator) => found.evaluateAll((all) => all.map((one) => ({ text: one.textContent, box: one.getBoundingClientRect().toJSON() as DOMRect })));
+  const taken = [...(await boxes(card.locator('.map-controls'))), ...(await boxes(card.locator('.map-layers-button')))];
+  expect(taken).toHaveLength(2);
+  const covered = (await boxes(card.locator('.map-room'))).filter(({ box }) =>
+    taken.some(({ box: other }) => box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top),
+  );
+  expect(covered.map(({ text }) => text)).toEqual([]);
+});
+
 test('the words of When cleaned leave each room its own taps on a narrow map', { tag: '@phone' }, async ({ page }) => {
   const card = await openDemo(page, { state: 'when-cleaned' });
   await loadedMap(card);

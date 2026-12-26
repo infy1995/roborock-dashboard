@@ -656,9 +656,9 @@ test('drawing with a finger on the phone happens full screen and its handles are
   const card = await openDemo(page, { state: 'long-clean' });
   await loadedMap(card);
   await card.getByRole('radio', { name: 'Zones' }).click();
-  // On the tab's map the zones are read-only: Edit zones opens them full screen.
+  // On the tab's map the zones are read-only: Add zone, Edit zones once there is one, opens them full screen.
   await expect(card.locator('.zone-layer')).not.toHaveClass(/editing/);
-  await card.getByRole('button', { name: 'Edit zones' }).click();
+  await card.getByRole('button', { name: 'Add zone' }).click();
   const dialog = card.locator('dialog.zones-dialog');
   await expect(dialog).toBeVisible();
   const viewport = page.viewportSize()!;

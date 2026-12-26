@@ -197,6 +197,22 @@ test('Delete asks with the focus on Cancel, and gives it to the next row', { tag
   await expect(card.locator(`[data-entry="${next}"]`).getByRole('button')).toBeFocused();
 });
 
+test('on a medium card Save, Cancel and Delete stay in view under the long form', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 800 });
+  const card = await openSchedule(page);
+  await rooms(card).getByRole('button').click();
+  await loadedMap(card);
+  await page.evaluate(() => scrollTo(0, 0));
+  const actions = card.locator('.schedule-actions');
+  for (const name of ['Save', 'Cancel', 'Delete']) {
+    await expect(actions.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
+  // At the end of the tab they are its last thing and cover nothing of the form.
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  const what = (await card.locator('.schedule-what').boundingBox())!;
+  expect((await actions.boundingBox())!.y).toBeGreaterThanOrEqual(what.y + what.height);
+});
+
 test('in the panel view the three columns stand side by side, and each scrolls on its own', { tag: '@desktop' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 700 });
   const card = await openSchedule(page, { view: 'panel' });
