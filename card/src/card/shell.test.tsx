@@ -3113,7 +3113,8 @@ describe('core’s start where it must not go', () => {
   });
 
   it.each([
-    ['docked, on its way there by the robot', 'docked', { ...open, state: 'charging', returning: true }],
+    ['docked and at work, on its way there by the robot', 'docked', { ...open, state: 'emptying_the_bin', returning: true }],
+    ['docked after the clean ended, on its way there', 'docked', { ...open, state: 'charging', returning: true, events: ended }],
     ['idle, on its way there by the robot', 'idle', { ...open, state: 'idle', returning: true }],
     ['docked after the clean ended', 'docked', { ...open, state: 'charging', events: ended }],
     ['idle after the clean ended', 'idle', { ...open, state: 'idle', events: ended }],
@@ -3138,7 +3139,8 @@ describe('core’s start where it must not go', () => {
 
   it.each([
     ['the live data arrives', 'paused', null, { ...open, state: 'paused' }],
-    ['the robot says the way is over', 'docked', { ...open, state: 'charging', returning: true }, { ...open, state: 'charging' }],
+    ['the robot says the way is over', 'idle', { ...open, state: 'idle', returning: true }, { ...open, state: 'idle' }],
+    ['the dock is done with the bin', 'docked', { ...open, state: 'emptying_the_bin', returning: true }, { ...open, state: 'charging', returning: true }],
     ['core shows the clean closed', 'docked', { ...open, state: 'charging', events: ended }, { ...open, clean_open: false, state: 'charging' }],
   ])('offers its button again once %s', async (_, state, before, after) => {
     const { main, push } = await card(state);

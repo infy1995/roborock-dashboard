@@ -7,7 +7,7 @@
 // (`chooseRoom`, data/room-settings.ts), the schedules (data/schedules.ts) and a part's counter
 // (`resetPart`), the cleaning order of the rooms (`saveOrder`), the two jobs of
 // the dock (`runDockAction`), the whole home,
-// the way back to a clean and, during one, the skip of the place (`act`) and an
+// the way back to a clean (also Resume of one that stayed on the dock) and, during one, the skip of the place (`act`) and an
 // added area (`addArea`). A routine (`pressRoutine`, data/routines.ts) is a call of core's
 // button, a call of the first path. Only a tap or a key sends
 // anything; a mount, a re-render, a push, a read or a reconnect never does, and
@@ -78,6 +78,8 @@ export type ButtonKind = 'clean' | 'pause' | 'resume' | 'dock' | 'end' | 'back';
 export interface ControlButton {
   kind: ButtonKind;
   disabled: boolean;
+  /** Resume of a clean that stayed on the dock: the integration's control sends it, not core's start. */
+  through?: 'back_to_clean';
 }
 
 /** The two places of the controls: the main action and the way to the dock. */
@@ -158,9 +160,13 @@ const DOCK_WORK = new Set([
   'back_to_dock_washing_duster',
 ]);
 
+/** The states in which the robot rests on its dock, without work of the dock. */
+const RESTS = new Set(['charging', 'charging_complete']);
+
 const clean = (disabled = false): ControlButton => ({ kind: 'clean', disabled });
 const pause = (): ControlButton => ({ kind: 'pause', disabled: false });
 const resume = (disabled = false): ControlButton => ({ kind: 'resume', disabled });
+const resumeOnDock = (): ControlButton => ({ kind: 'resume', disabled: false, through: 'back_to_clean' });
 const dock = (disabled = false): ControlButton => ({ kind: 'dock', disabled });
 const end = (): ControlButton => ({ kind: 'end', disabled: false });
 const back = (): ControlButton => ({ kind: 'back', disabled: false });
@@ -199,7 +205,8 @@ export const roomShown = (vacuum: string, live: Pick<LiveState, 'active'>): bool
  * Resume stands for Clean, as core's start continues that clean; but not paused
  * on the way to the dock, where core's start would end it: Back to cleaning
  * then, or a Resume that waits once the clean is known to be over. Resume also
- * waits, docked or idle, while core's start would send the vacuum to the dock;
+ * waits, docked or idle, while core's start would send the vacuum to the dock, but
+ * for a vacuum that stayed on its dock so, at rest: the integration's way back goes on then;
  * wherever the clean is over; and, paused or in an error, until the live data
  * says which of these holds (`unread`, for Clean too). In an error the
  * start stays, except on the way back to the dock, where core's start would send
@@ -231,7 +238,7 @@ export function controlState(vacuum: string, live: LiveState): ControlButtons {
   }
   switch (vacuum) {
     case 'docked':
-      return { main: start(bound), dock: dock(true) };
+      return { main: bound && !over && name !== null && RESTS.has(name) ? resumeOnDock() : start(bound), dock: dock(true) };
     case 'idle':
       return { main: start(bound), dock: live.open ? end() : dock() };
     case 'cleaning':
@@ -1644,21 +1651,22 @@ export function useControls(
     if (own ? stillHolding().some(([, kind]) => kind === pressed) : othersHold()) {
       return;
     }
-    // Clean and Back to cleaning go through the integration's control, except core's start.
+    // Clean, Back to cleaning and Resume on the dock go through the integration's control, except core's start.
+    const wayBack = pressed === 'back' || ('through' in there && there.through === 'back_to_clean');
     const rooms =
       pressed === 'clean'
         ? (now.settings.target?.() ?? null)
-        : pressed === 'back'
+        : wayBack
           ? ({ action: 'back_to_clean' } as const)
           : null;
     if (rooms === 'none') {
       return;
     }
     const mine: Call = { ...now.now, id: ++counter.current, kind: pressed, was: action ? false : undefined };
-    if (pressed === 'clean' || pressed === 'back') {
+    if (pressed === 'clean' || wayBack) {
       mine.vacuum = now.entityId;
     }
-    if (pressed === 'back') {
+    if (wayBack) {
       lastAction.current = mine.id;
     }
     started.current.set(mine.id, pressed);

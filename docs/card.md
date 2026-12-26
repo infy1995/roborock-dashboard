@@ -170,8 +170,8 @@ the dock by calling the core integration's own services, `vacuum.start`,
 `vacuum.pause` and `vacuum.return_to_base`, as Home Assistant's vacuum card
 does. A clean of the whole home and "Back to cleaning" go through the
 integration's own command instead, so the card follows the clean from the
-vacuum's first move; core's start is used for Resume, and for Clean in an
-error. Nothing is sent until you tap a button, and no button asks a question: each
+vacuum's first move; core's start is used for Resume, but for a clean that stayed on the dock (below),
+and for Clean in an error. Nothing is sent until you tap a button, and no button asks a question: each
 names what it does.
 
 | State | Buttons |
@@ -208,9 +208,9 @@ Skipping the only room of a clean ends the clean, and a line under the buttons
 says so. Emptying and washing need the dock's switch of the core integration, as
 the Dock section does.
 
-The card's Resume and Clean call core's start, which goes by what Home
+The card's Resume (but for a clean that stayed on the dock, below) and Clean call core's start, which goes by what Home
 Assistant last read of the vacuum and can be seconds old. So the button is off
-where that could do the wrong thing: docked or idle while the vacuum is still
+where that could do the wrong thing: idle, or while the dock works, when the vacuum is still
 bound for the dock; right after a clean ended, until Home Assistant shows it
 closed; and, paused or in an error, until the vacuum's live data has arrived. It
 comes back with the vacuum's next update that says otherwise. If the clean is
@@ -219,6 +219,10 @@ that did not reach the vacuum), the next update gives the button back. After suc
 an End, Resume can therefore stay off until the vacuum next reports a change. A
 notice that a clean can no longer be resumed stays until your next tap or the
 next clean.
+
+Sometimes the vacuum stays on its dock in the middle of a clean, as after it emptied the
+bin. Resume then goes on with the clean as the Roborock app does, without core's start,
+which would end the clean there. The vacuum may empty the bin once more first.
 
 The Dock section has a button for each action of the dock where the core
 integration has its switch and it answers: **Empty the bin**, **Wash the mop**

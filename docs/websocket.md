@@ -13,7 +13,7 @@ a [`delete_schedule`](#delete_schedule) and a [`save_schedule`](#save_schedule) 
 all users, one of the group `camera`, turning on a schedule that starts no clean,
 a [`photo_delete`](#roborock_dashboardphoto_delete) of anybody else and
 some of [`photo_update`](#roborock_dashboardphoto_update). Most commands only read. Pause,
-resume, a start in an error, the way to the dock, Find the vacuum, the routines and
+resume (but for a clean that stayed on the dock), a start in an error, the way to the dock, Find the vacuum, the routines and
 the dock's emptying, mop washing and drying shown by the card use core's Home Assistant services instead of this websocket API. `photo_update` and `photo_delete`
 change the photos saved in Home Assistant, `obstacle_photo` may ask the robot
 for a photo and, with saving on, saves it, and `record_map` may ask the robot
@@ -917,7 +917,7 @@ The message of an error is `No photos of this patrol now: <reason>`, with a reas
 A user's control of the vacuum: settings, also of the vacuum itself and the dock, passes, rooms, zones, the whole home,
 the reset of a part's counter, the order and the settings of the rooms, two jobs of the dock, turning a schedule on or off, deleting or saving it, and the
 actions during a clean. Core's own start, pause,
-resume, the way to the dock, the station's actions, Find the vacuum and the
+resume (but for a clean that stayed on the dock: [`back_to_clean`](#back_to_clean)), the way to the dock, the station's actions, Find the vacuum and the
 app's routines are not here: the card calls the core Roborock integration's own
 services and buttons for them. The integration
 checks each control itself against its allowlist, as any signed-in client can
@@ -1477,20 +1477,23 @@ A robot on its way to the dock goes on with its open clean, as with the app's
 button (compared with the app plugin). The integration first asks the robot for its
 status and goes by that answer alone: `resume_segment_clean` for a clean of rooms,
 `resume_zoned_clean` for one of zones (both with `[]`), `app_start` with
-`[{"clean_mop": 0}]` for one of the whole home. Without an answer it is
-`unavailable`. If the robot already cleans (vacuums or mops, in any
+`[{"clean_mop": 0}]` for one of the whole home. A robot that stayed on its dock in the
+middle of a clean gets `app_resume` with `{}`, whatever that clean is: it charges, is full
+or has a charging problem, still counts as returning (`in_returning` 1) and its clean
+is open. It may empty the bin once more before it goes on (tried on a simulated vacuum
+only). Without an answer it is `unavailable`. If the robot already cleans (vacuums or mops, in any
 cleaning state), the answer is `ok` and nothing is sent.
 
 It is `refused`, and sends nothing, with one of these reasons:
 
 | `reason` | When |
 | --- | --- |
-| `robot_busy` | The robot is being located, or is not on its way to the dock (nor docking, going to wash the mop, or paused on that way). |
+| `robot_busy` | The robot is being located, or is not on its way to the dock (nor docking, going to wash the mop, paused on that way, or left on its dock on it, as above). |
 | `nothing_to_resume` | The robot has no clean open any more, whatever core's status still says. |
 
 When nothing is sent after the robot's answer, core is asked to read the vacuum
 again, once, only while its status still shows what that answer denies: a robot on
-its way to the dock, or an open clean.
+its way to the dock or left on it so, or an open clean.
 
 ### `clean_tray`
 

@@ -322,6 +322,9 @@ class SimulatedVacuum(V1VacuumSimulator):
         # simulator does, which sees a clean only in the state "cleaning" (5)
         # and so none in a room clean (18) or its mop washes.
         self.clean_task: RoborockInCleaning | None = None
+        # Whether it stayed on its dock on the way back to an open clean, still
+        # counting as returning; the stock simulator returns only in that state.
+        self.stayed_on_dock = False
         # The map as it is now: the house, the path so far and the robot.
         self.map_state = MapState()
         # The cleaning order of the rooms the robot keeps; empty: none.
@@ -559,6 +562,11 @@ class SimulatedVacuum(V1VacuumSimulator):
             return self.clean_task
         return super().in_cleaning
 
+    @property
+    def in_returning(self) -> int:
+        """Return 1 also for a robot that stayed on its dock (`stayed_on_dock`)."""
+        return 1 if self.stayed_on_dock else super().in_returning
+
     def get_status_dict(self) -> dict[str, Any]:
         """Return the status; a task runs from its start until its end on the dock.
 
@@ -704,6 +712,7 @@ class SimulatedVacuum(V1VacuumSimulator):
             "app_start_replenish_clean_area": lambda params: ["ok"],
             "resume_segment_clean": lambda params: ["ok"],
             "resume_zoned_clean": lambda params: ["ok"],
+            "app_resume": lambda params: ["ok"],
             # The jobs of the dock, and core's switch of the washing turned off.
             "app_amethyst_self_check": lambda params: self._dock_job(TRAY_JOB),
             "app_empty_inbuilt_water_tank": lambda params: self._dock_job(TANK_JOB),

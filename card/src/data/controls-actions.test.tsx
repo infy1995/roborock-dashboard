@@ -408,6 +408,55 @@ describe('useControls: back to cleaning', () => {
   });
 });
 
+describe('useControls: Resume of a clean that stayed on the dock', () => {
+  const live: LiveState = { state: 'charging', active: true, open: true, returning: true, place: null };
+  const stayed: Props = { state: 'docked', live, actions: [] };
+
+  it('goes once as the way back, never as core’s start, and reads core once 5 s later', async () => {
+    await show(stayed);
+    await act(() => {
+      latest.press('resume');
+      latest.press('resume');
+    });
+    expect(sent()).toEqual([control('back_to_clean')]);
+    expect(callService).not.toHaveBeenCalled();
+    expect([...latest.pending]).toEqual(['resume']);
+    expect(latest.buttons.main?.disabled).toBe(true);
+    expect(logged()).toContain('control resume: sending back_to_clean');
+    await answer({ code: 'ok' });
+    await wait(REFRESH_DELAY_MS);
+    expect(refreshes()).toBe(1);
+  });
+
+  it.each([
+    [{ code: 'refused', reason: 'nothing_to_resume' }, 'This clean can no longer be resumed.'],
+    [{ code: 'timeout' }, "The vacuum didn't confirm going back to cleaning. It may have gone back anyway."],
+  ] as const)('answered %j is told', async (data, text) => {
+    await show(stayed);
+    await act(() => latest.press('resume'));
+    await answer(data);
+    expect(latest.notices).toEqual([text]);
+    expect([...latest.pending]).toEqual([]);
+  });
+
+  it('sends nothing for another vacuum that is shown before the answer', async () => {
+    await show(stayed);
+    await act(() => latest.press('resume'));
+    await again({ ...stayed, entityId: 'vacuum.other' });
+    expect([...latest.pending]).toEqual([]);
+    await answer({ code: 'timeout' });
+    expect(latest.notices).toEqual([]);
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('stays core’s start where the vacuum is not on a way back', async () => {
+    await show({ ...stayed, live: { ...live, returning: false } });
+    await act(async () => latest.press('resume'));
+    expect(callService.mock.calls.map((call) => call.slice(0, 2))).toEqual([['vacuum', 'start']]);
+    expect(sent()).toEqual([]);
+  });
+});
+
 describe('useControls: an End of the card', () => {
   it('is told as it is sent', async () => {
     await show();

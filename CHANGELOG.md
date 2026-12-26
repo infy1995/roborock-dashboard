@@ -79,6 +79,9 @@ changes bump the minor version.
 
 ### Fixed
 
+- **Resume works when the vacuum stayed on its dock in the middle of a clean.** This could happen after it emptied
+  the bin during a clean, and only the Roborock app could go on with it. The vacuum may empty the bin once more first.
+  Tried on a simulated vacuum only.
 - **Rooms on the map after a reload.** When the Roborock integration was reloaded, the card could say that the rooms
   of the map are not known yet until you opened the page again. The settings that were open showed "Not read".
   Now both come back by themselves.

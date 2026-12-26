@@ -218,6 +218,7 @@ def test_the_allowlist() -> None:
     ours: list[str] = [
         "app_amethyst_self_check",
         "app_empty_inbuilt_water_tank",
+        "app_resume",
         "app_segment_clean",
         "app_segment_clean_subdivision",
         "app_set_carpet_deep_clean_status",

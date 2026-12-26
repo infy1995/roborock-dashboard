@@ -67,8 +67,9 @@ state of a board says so (FRONTEND rule 10).
   error; never the start of the whole home (that is our `whole_home`), and never
   for a robot on its way to the dock with an open clean, also when it was paused
   on that way, where core's start would send it to the dock and end the clean:
-  paused on the way the card sends `back_to_clean`, docked or idle while bound
-  for the dock its Resume is off. While the card knows the clean is over (its own
+  paused on the way, and docked and at rest while core still counts it as returning,
+  the card sends `back_to_clean`; idle, or docked in any other state, while bound for
+  the dock its Resume is off. While the card knows the clean is over (its own
   End, or the timeline's end of the task) it offers neither. About 5 s after a call of either path went
   through (a button, a routine, a station action, rooms, zones, the whole home,
   back to the clean or a job of the dock, also a partial answer of them, not a setting, a part's
@@ -352,6 +353,14 @@ state of a board says so (FRONTEND rule 10).
   the current map; and back to the clean for a robot on its way to the dock:
   `resume_segment_clean` or `resume_zoned_clean` with `[]`, or `app_start` as
   above, by the kind of its open clean.
+- Back to the clean for a robot that stayed on its dock in the middle of a clean, approved
+  and compared the same way, but tried on the simulated vacuum only: `app_resume` with
+  `{}`, whatever the kind of the clean, only when the robot's own `get_status` read right
+  before shows a state of charging, a charging problem or charged (8, 9, 100) with
+  `in_returning` 1 and an open clean. Without `in_returning` 1 it is `robot_busy` (core's
+  start goes on with that clean), without an open clean `nothing_to_resume`, and nothing is
+  sent. The robot may empty the bin once more before it goes on. The library would send `[]` for the
+  empty object, so `source.py` keeps it one (`_EmptyObject`).
 - The settings of each room, approved and compared the same way, but tried on the
   simulated vacuum only: `set_customize_clean_mode`, only on a robot with the mode custom
   that waits idle or on its dock without an open clean, for rooms of the current map and
@@ -561,7 +570,7 @@ state of a board says so (FRONTEND rule 10).
   none). What core's status refuses already asks nothing for a skip.
   When back to the clean sends nothing after that answer, core is asked for its
   read-back only while core's status still shows what the answer denies: a way to
-  the dock or an open clean (`CommandRule.read_back_unsent`). Core's own limit of
+  the dock, a stay on it or an open clean (`CommandRule.read_back_unsent`). Core's own limit of
   one asked refresh every 10 s bounds it.
 - The five options of the camera are bits of one word (`set_camera_status`), approved and
   compared the same way, but tried on the simulated vacuum only. The word also holds live

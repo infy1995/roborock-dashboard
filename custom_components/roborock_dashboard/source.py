@@ -932,6 +932,17 @@ _NOT_SENT_TEXTS = (
 )
 
 
+class _EmptyObject(dict[str, Any]):
+    """An empty object as the parameters of a command, sent as ``{}``.
+
+    The library sends ``[]`` for any empty parameters (``params or []``), so this one
+    counts as true.
+    """
+
+    def __bool__(self) -> bool:
+        return True
+
+
 def _surely_not_sent(err: RoborockException) -> bool:
     """Whether a command over MQTT failed before anything went out.
 
@@ -2160,7 +2171,9 @@ class RawCommandSource:
                     response: object = await (
                         self._async_send_over_mqtt(command, params, once=once)
                         if command in _MQTT_COMMANDS
-                        else self._api.command.send(command, params)
+                        else self._api.command.send(
+                            command, _EmptyObject() if params == {} else params
+                        )
                     )
             except TimeoutError as err:
                 raise ControlTimeout("a control request timed out") from err
