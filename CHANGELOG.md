@@ -41,7 +41,8 @@ changes bump the minor version.
 
 - **The parts moved to Settings, Maintenance**, with the two jobs that clean the dock, so every vacuum now has
   the Settings tab. Now has one row that says what is due and opens them, also during a clean. Parts show how
-  much is left, those due come first, and a tap on a part says how to clean it (also with `controls: false`).
+  much is left, those due come first, and a tap on a part says how to clean it (also with `controls: false`) and
+  when not to reset its counter.
 - **The map moves more freely.** Zoom out to half the whole map and move it in every direction at any size,
   also past its edges; the whole-map button brings it back. On a phone one finger still scrolls the page until
   you zoom or move the map.
@@ -61,17 +62,17 @@ changes bump the minor version.
 
 - **No more taps by accident.** The second tap of a double tap can no longer press a button that just came
   under your finger, and so start a clean, save a schedule, change a setting, reset a part's counter or delete
-  a photo or a clean without your answer. Pause, End and Stop still work at once.
+  a photo or a scheduled clean without your answer. Pause, End and Stop still work at once.
 - **Resume works when the vacuum stayed on its dock in the middle of a clean.** This could happen after it emptied
   the bin during a clean, and only the Roborock app could go on with it. The vacuum may empty the bin once more first.
   Tried on a simulated vacuum only.
-- **Room settings and room order save in about a second** instead of more than ten. They now go over the
+- **Room settings and room order usually save in about a second** instead of more than ten. They now go over the
   Roborock cloud at once, as the vacuum usually does not answer them on your network.
 - After a reload of the Roborock integration, the rooms on the map and the open settings come back by
   themselves.
 - **Statistics** counts only cleaning time for a room, not trips to the dock or pauses, and no longer counts a
-  room as cleaned when the clean was ended while the vacuum was in it. This also corrects the cleans still in
-  your history; older figures stay.
+  room as cleaned when the clean was ended while the vacuum was in it; rooms finished before that now count. This
+  also corrects the cleans still in your history; older figures stay.
 
 ## [0.20.0] - 2026-12-25
 
