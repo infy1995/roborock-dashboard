@@ -8,9 +8,9 @@ the reasons that moved a value and the time that the room takes.
 
 The rule does not feed on itself: a suggestion for the goal usual that was saved comes
 out the same, however often the home is cleaned with it. So a room does not vote for
-what the rule decides for it, and where the past cleans held do not tell a setting (any
-more), the settings that the rooms have do: those that the ordinary rooms agree on, and
-once the cleans of all of them have left, or those of the room itself, each its own.
+what the rule decides for it. Where the past cleans held do not tell a setting, it is
+what the settings of the ordinary rooms agree on. A room keeps its own settings once all
+its cleans have left the history. Every room does once those of all ordinary rooms have.
 
 Pure functions, no Home Assistant; nothing here logs, and what the vacuum has not
 told is ``None``.
@@ -123,6 +123,8 @@ _TIMED_THIRDS = 2
 _COMPLETE = 1
 # The passes a room can have: the first is of the goal quick, the last of thorough.
 _PASSES: Final = (1, 2)
+# The settings that every room gets from the home, a dry one only the first.
+_BY_HOME: Final[tuple[RoomKey, ...]] = ("fan", "water", "route")
 # The vote of passes that may be of the rule itself: for no number, but against each.
 _UNSURE = 0
 
@@ -232,7 +234,8 @@ class Reason:
     """Why a room is suggested what it is.
 
     ``settings``: the values that this reason decided, of ``usual`` those that are as
-    the past cleans tell; none for ``dry`` and ``basic``. ``days`` is of ``often``: the
+    the past cleans tell, of ``own`` those that the room has; none for ``dry`` and
+    ``basic``. ``days`` is of ``often``: the
     mean gap between the days on which the room was cleaned.
     """
 
@@ -452,8 +455,10 @@ class _Home:
 
     ``usual``: those that the past cleans told. ``water``: by whether the floor is of
     tiles; ``told_water``: where it is what the past cleans told, of such rooms or, for
-    want of that, of the others. ``ordinary``: the rooms that a clean held
-    tells to be ordinary. ``forgotten``: those that may have been.
+    want of that, of the others. ``basic``: the settings that are the defaults, as
+    neither the past cleans nor the settings of the rooms tell them. ``ordinary``: the
+    rooms that a clean held tells to be ordinary. ``forgotten``: those that may have
+    been.
     """
 
     usual: Mapping[RoomKey, int]
@@ -461,6 +466,7 @@ class _Home:
     route: int | None
     water: Mapping[bool, int]
     told_water: Mapping[bool, int]
+    basic: Collection[RoomKey]
     ordinary: Sequence[_Room]
     forgotten: Sequence[_Room]
 
@@ -513,6 +519,11 @@ def _home_of(rooms: Sequence[_Room], given: AdviceInput) -> _Home:
             for is_tile in (True, False)
         },
         told_water=told_water,
+        basic=[
+            key
+            for key in _BY_HOME
+            if not (known_water if key == "water" else key in agreed | usual)
+        ],
         ordinary=[room for room in ordinary if room.past],
         forgotten=[room for room in ordinary if room.is_forgotten],
     )
@@ -684,10 +695,10 @@ def _suggested(
     kept = _kept(room, ruled, home, given)
     fan, water = kept.get("fan", fan), kept.get("water", water)
     route = kept.get("route", route)
-    is_capped = is_capped and "water" not in kept
+    stored = given.own.get(room.id)
+    if stored is not None and "water" in kept:
+        is_capped = (_water_step(stored.water) or 0) > room.most_water
     by_kind = {key: value for key, value in by_kind.items() if key not in kept}
-    if passes_reason == "own":
-        kept["passes"] = passes
     if by_kind:
         reasons.append(Reason("kind", by_kind))
     if is_capped:
@@ -695,18 +706,59 @@ def _suggested(
     if passes_reason == "often":
         reasons.append(Reason("often", {"passes": passes}, room.gap))
     values = RoomValues(room.mode, fan, water, route, passes)
-    is_moved = bool(reasons)
-    if kept:
-        reasons.append(Reason("own", kept))
-    if not is_moved:
-        # What the rest is, also beside settings of its own.
-        as_usual = {
-            key: value
-            for key, value in _as_usual(values, room, home, given).items()
-            if key not in kept
-        }
-        reasons.append(Reason("usual", as_usual) if as_usual else Reason("basic"))
+    if passes_reason == "own":
+        kept["passes"] = passes
+    if not reasons:
+        return values, tuple(_unmoved(values, kept, room, home, given))
+    # Beside a reason that moved a setting only what is kept against the rule is told.
+    if own := _as_stored(values, kept, stored):
+        reasons.append(Reason("own", own))
     return values, tuple(reasons)
+
+
+def _unmoved(
+    values: RoomValues,
+    kept: Mapping[RoomKey, int],
+    room: _Room,
+    home: _Home,
+    given: AdviceInput,
+) -> list[Reason]:
+    """Return where the settings of a room come from when nothing moved one.
+
+    None for what only the settings of other rooms agree on.
+    """
+    told = _as_usual(values, room, home, given)
+    told = {key: value for key, value in told.items() if key not in kept}
+    rest = [
+        key
+        for key in (_BY_HOME[:1] if room.is_dry else _BY_HOME)
+        if key not in told
+        and key not in kept
+        and room_options(key, room.mode, given.features)
+    ]
+    own = _as_stored(values, (*kept, *rest), given.own.get(room.id))
+    reasons = [Reason("own", own)] if own else []
+    if told:
+        reasons.append(Reason("usual", told))
+    elif any(key in home.basic and key not in own for key in rest):
+        reasons.append(Reason("basic"))
+    return reasons
+
+
+def _as_stored(
+    values: RoomValues, keys: Iterable[RoomKey], stored: RoomValues | None
+) -> dict[RoomKey, int]:
+    """Return the settings of a room, of those asked, that are as it has them.
+
+    Not what is only the nearest to its own that is suggested, as Max for Max+.
+    """
+    return {
+        key: value
+        for key in keys
+        if stored is not None
+        and (value := getattr(values, key)) is not None
+        and getattr(stored, key) == value
+    }
 
 
 def _kept(

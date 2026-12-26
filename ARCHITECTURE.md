@@ -667,8 +667,8 @@ split is seen by the rule of the [statistics of the rooms](#statistics-of-the-ro
   those of a room have all left the history, its suction, water and route are those of its own
   settings. The other rooms keep theirs too in a setting that only forgotten rooms could
   tell; the water of a floor is told by ordinary rooms of that floor. So a room that was
-  moved for its kind or floor never sets the usual. A room that was never cleaned is not forgotten: while an ordinary
-  room is held, it gets the usual.
+  moved for its kind or floor never sets the usual. A room that was never cleaned is not
+  forgotten: while an ordinary room is held, it gets the usual.
 - **The water** of tiles and of other floors is told apart, each by its own rooms; one that
   tells nothing gets that of the other. High water goes on tiles only (**floor**): it is
   medium elsewhere, before a kind moves it and after. `usual.water` of the answer is by all votes.
@@ -687,10 +687,11 @@ split is seen by the rule of the [statistics of the rooms](#statistics-of-the-ro
   of cleans over 14 days within the last 60, and no clean between them that did not tell
   its rooms.
 - The goals quick, usual and thorough differ in the passes alone.
-- **The reasons** claim only what is so. `own` stands for passes of the room's settings that
-  are not the told usual and for what it keeps against the rule, `usual` names the
-  settings that the past cleans told, and `basic`
-  stands only where they told none of the room's.
+- **The reasons** claim only what is so. `usual` names the settings that the past cleans
+  told, `own` those that are as the room has them stored and are not told usual, and `basic`
+  stands only where they told none of the room's and at least one that is not its own is the
+  default. What only the settings of other rooms agree on, or what is just the nearest to
+  what the room has (Max for Max+), has no reason.
 - **What holds.** After a suggestion for the goal usual was saved for all rooms, the rule
   suggests the same settings again, however often the home, or a part of it, is cleaned
   with them, once the cleans from before it have left the history, also when all cleans of
@@ -708,6 +709,12 @@ split is seen by the rule of the [statistics of the rooms](#statistics-of-the-ro
     its kind becomes known, or as the first ordinary room.
   - A room keeps settings of the user's own too while it is forgotten, and votes with them
     when it is cleaned again.
+  - While no ordinary room is held in the history, the rooms that are still cleaned do not
+    follow new habits either, however long that lasts, until the user changes a room's settings.
+  - The suggestion for a room that is no longer cleaned can jump back to its own settings as its
+    last clean leaves the history.
+  - A room that was split or merged after the suggestion was saved counts as never cleaned until
+    its next clean.
   - A piece split off a dry room gets water under its new number until it has 3 dry cleans.
   - A dry room that no clean held tells of, known only by the kept rows, and without settings
     counts as one that may be mopped: the rows do not tell the water.

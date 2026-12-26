@@ -389,7 +389,11 @@ def test_the_settings_of_the_rooms_tell_what_the_past_does_not() -> None:
     advice = room_advice(home(past, own={LIVING: strong}))
     assert advice.usual == {}
     assert values(advice) == RoomValues("vac_and_mop", 104, 203, 304, 1)
-    assert reasons(advice) == (BASIC,)
+    # The living room has them; the other gets what is neither usual nor basic.
+    own = {"fan": 104, "water": 203, "route": 304}
+    assert reasons(advice, LIVING) == (Reason("own", {**own, "passes": 2}),)
+    assert reasons(advice, LIVING, "quick") == (Reason("own", own),)
+    assert reasons(advice) == ()
     # They have to agree, and to be of a room that a clean tells of.
     weak = dataclasses.replace(strong, fan=101)
     advice = room_advice(home(past, own={LIVING: strong, OTHER: weak}))
@@ -779,9 +783,9 @@ def test_a_room_keeps_the_passes_it_has() -> None:
     assert codes(advice, goal="quick") == codes(advice, goal="thorough") == ["usual"]
     twice = {OTHER: dataclasses.replace(once, passes=2)}
     assert codes(room_advice(home(past, own=twice))) == ["usual"]
-    # Without a past the rest is basic, and beside another reason it has no word.
+    # Without a past the rest is its own too, and beside another reason it has no word.
     advice = room_advice(home(own={OTHER: once}))
-    assert reasons(advice) == (own_passes(1), BASIC)
+    assert reasons(advice) == (Reason("own", {**told, "passes": 1}),)
     kitchen = [*past, *cleans(1, run(OTHER, kind=KITCHEN))]
     assert codes(room_advice(home(kitchen, own={OTHER: once}))) == ["kind", "own"]
     # A number that is none of ours is no choice.
@@ -997,7 +1001,7 @@ def test_a_room_whose_cleans_all_left_keeps_what_was_saved() -> None:
     for room, fan, water in ((LIVING, 101, 201), (OTHER, 102, 202)):
         assert values(advice, room, "quick") == given.own[room]
         kept = {"fan": fan, "water": water, "route": 304}
-        assert reasons(advice, room, "quick") == (Reason("own", kept), BASIC)
+        assert reasons(advice, room, "quick") == (Reason("own", kept),)
         assert reasons(advice, room)[0].settings.items() >= kept.items()
 
     # Only the ordinary one: of the other nobody knows that it is a kitchen.
@@ -1078,6 +1082,109 @@ def test_the_floor_is_no_reason_for_water_that_was_kept() -> None:
     assert values(advice).water == 201
     assert reasons(advice, goal="quick")[0] == Reason("own", {"water": 201})
     assert "floor" not in codes(advice, goal="quick")
+
+
+def test_two_rooms_that_agree_have_settings_of_their_own() -> None:
+    strong = RoomValues("vac_and_mop", 104, 203, 300, 1)
+    past = cleans(1, run(LIVING), run(OTHER))
+
+    advice = room_advice(home(past, own={LIVING: strong, OTHER: strong}))
+
+    own = {"fan": 104, "water": 203, "route": 300}
+    for room in (LIVING, OTHER):
+        assert values(advice, room) == strong
+        assert reasons(advice, room, "quick") == (Reason("own", own),)
+        assert reasons(advice, room) == (Reason("own", {**own, "passes": 1}),)
+
+
+def test_basic_is_only_what_comes_from_the_defaults() -> None:
+    # They agree on the suction alone; of the water and the route nobody tells.
+    first = RoomValues("vac_and_mop", 104, 203, 300, 1)
+    second = RoomValues("vac_and_mop", 104, 201, 304, 1)
+    past = cleans(1, run(LIVING), run(OTHER))
+
+    advice = room_advice(home(past, own={LIVING: first, OTHER: second}))
+
+    assert values(advice) == RoomValues("vac_and_mop", 104, 202, 300, 1)
+    assert reasons(advice, goal="quick") == (Reason("own", {"fan": 104}), BASIC)
+    # Its route is the default one and its own.
+    own = Reason("own", {"fan": 104, "route": 300})
+    assert reasons(advice, LIVING, "quick") == (own, BASIC)
+
+
+def test_water_that_only_both_floors_tell_together_is_basic() -> None:
+    untold = {"fan": None, "route": None, "passes": None, "water": 1}
+    past = cleans(2, run(LIVING, **untold)) + cleans(2, run(OTHER, **untold), first=2)
+    # Its water, that of Customize, tells nothing.
+    now = RoomValues("vac_and_mop", 102, 204, 300, 1)
+
+    advice = room_advice(home(past, floors=MIXED, own={OTHER: now}))
+
+    assert advice.usual == {"water": 201}
+    assert values(advice).water == 202
+    own = Reason("own", {"fan": 102, "route": 300})
+    assert reasons(advice, goal="quick") == (own, BASIC)
+
+
+def test_a_route_that_nobody_chooses_has_no_reason() -> None:
+    features = dataclasses.replace(LEVELS, is_shake_mop_set_supported=False)
+    now = RoomValues("vac_and_mop", 102, 202, 300, 1)
+
+    advice = room_advice(home(own={OTHER: now}, features=features))
+
+    assert values(advice).route == 300
+    own = Reason("own", {"fan": 102, "water": 202})
+    assert reasons(advice, goal="quick") == (own,)
+
+
+@pytest.mark.parametrize(
+    ("stored", "features", "expected", "named", "code"),
+    [
+        # Max+ as Max: no reason names it.
+        ({"mode": "vacuum", "fan": 108}, LEVELS, {"fan": 104}, {}, "usual"),
+        # Much water on wood, by its name and by the slider.
+        ({"water": 203}, LEVELS, {"water": 202}, {}, "floor"),
+        ({"water": 244}, SAROS_10R, {"water": 235}, {}, "floor"),
+        # A place of the slider as the nearest step; what is as stored is named.
+        (
+            {"water": 228, "fan": 103},
+            SAROS_10R,
+            {"water": 225, "fan": 103},
+            {"fan": 103},
+            "usual",
+        ),
+    ],
+)
+def test_own_names_only_what_is_as_stored(
+    stored: dict[str, Any],
+    features: CleanModeFeatures,
+    expected: dict[str, int],
+    named: dict[str, int],
+    code: str,
+) -> None:
+    # Another step is usual than the one that is kept.
+    usual = 1 if stored.get("water") != 228 else 2
+    past = cleans(3, run(LIVING, water=usual))
+    now = dataclasses.replace(RoomValues("vac_and_mop", 102, 202, 300, 1), **stored)
+    given = home(
+        past,
+        own={OTHER: now},
+        floors=dict.fromkeys((LIVING, OTHER), WOOD),
+        visit_days={OTHER: days_ago(5)},
+        features=features,
+    )
+
+    advice = room_advice(given)
+
+    for key, value in expected.items():
+        assert getattr(values(advice), key) == value
+    why = {reason.code: reason.settings for reason in reasons(advice)}
+    assert why.pop("own", {}) == named
+    assert list(why) == [code]
+    # Nor does the other one name what is just the nearest.
+    assert expected.keys() & why[code].keys() == (
+        {"water"} if code == "floor" else set()
+    )
 
 
 @pytest.mark.parametrize("limit", [10, 30])
