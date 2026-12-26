@@ -33,7 +33,7 @@ export interface RoomSettingsInput {
   supported: boolean;
   /** The grid of the map shown. */
   grid: RoomGrid | null;
-  /** How often the connection was ready again. */
+  /** How often the connection was ready again or replaced. */
   epoch: number;
 }
 

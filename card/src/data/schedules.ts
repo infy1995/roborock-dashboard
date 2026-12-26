@@ -114,8 +114,6 @@ export function useSchedules(
     });
   };
 
-  // A connection that Home Assistant hands over ready says no `ready`, so no `epoch` tells of it.
-  const { connection } = hass;
   useEffect(() => {
     if (wanted === null) {
       return undefined;
@@ -125,7 +123,7 @@ export function useSchedules(
       out.current = null;
       setAnswered(null);
     };
-  }, [wanted, connection]);
+  }, [wanted]);
 
   const last = useRef({ wanted, status });
   useEffect(() => {
