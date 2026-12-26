@@ -1670,8 +1670,9 @@ async def ws_map_rooms(
 
     Read-only: it sends what the last core update left in the manager (nothing
     is read from the robot). The card asks when ``map_rooms_version`` of
-    the live payload changes; it is never pushed. ``null`` for a rotated map
-    or without the map's bytes.
+    the live payload changes, and a few times again after no rooms, as after a
+    reload; it is never pushed. ``null`` for a rotated map or without the
+    map's bytes.
     """
     manager = require_manager(hass, connection, msg)
     if manager is not None:

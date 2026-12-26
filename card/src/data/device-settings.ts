@@ -405,11 +405,17 @@ export function useDeviceSettings(
     });
     return () => {
       current = false;
-      retries.current = new Set();
       setAnswered(null);
       setMissed(null);
     };
   }, [wanted, open, connection, attempt]);
+  // A repeated request of the group leaves the retries that wait for their answer.
+  useEffect(
+    () => () => {
+      retries.current = new Set();
+    },
+    [wanted, open, connection],
+  );
   return {
     // Also before it is seen: it asks then, so until then nothing is said to have failed.
     opening: answered !== wanted,

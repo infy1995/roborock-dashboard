@@ -1039,7 +1039,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   missing, both are equal or the period is shorter than the setting takes. A line says that the ends are equal, that the
   period is too short or that it ends the next day, and nothing while an end is missing.
   In its row it reads "22:00–07:00", and Off while it is off. Opening the tab or another group, a return to the page and a new connection while it is open, has the
-  integration read what core does not have of the shown group (`useDeviceSettings`: no timer, so a return within the 10 s after the last read shows the values held): a row
+  integration read what core does not have of the shown group (`useDeviceSettings`; also when rows that were read turn to `unasked`, as after a reload, and at most twice more when a request brought nothing; no timer, so a return within the 10 s after the last read shows the values held): a row
   being read is a dimmed dash and no button; one not read says "Not read", and
   a tap asks for that row again and opens nothing. A change goes through the queue of
   the cleaning settings and waits as they do, but Pause and End keep it, and an error or
@@ -1324,7 +1324,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   chip of rooms beside the map. The card asks `map_rooms` when it first shows
   the controls (also when they turn on), on every reconnect, when it switches
   to another vacuum and when `map_rooms_version` changes, and again (three times in all) when a later live
-  payload still names a version that was answered with none, never on a timer; a grid whose version is not the
+  payload still names a version that was answered with none or `not_found`, never on a timer; a grid whose version is not the
   live one is not used. Clean of chosen rooms sends the map flag, the
   version and the ids, and the passes only where the live payload says the
   rooms take them (`rooms_take_passes`) and the mode is not vac then mop;

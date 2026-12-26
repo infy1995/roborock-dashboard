@@ -1190,7 +1190,8 @@ Core creates its coordinators after its entry is loaded and announces each on a
 dispatcher signal. `__init__.py` listens for it, also on core entries added
 later, and creates a manager per V1 coordinator. It then announces the manager
 on its own signal, which the entity platforms and open websocket subscriptions
-listen to.
+listen to. Those of the setup are announced together once the entry is loaded: before that
+the commands find no vacuum, so a client that asks right after the push would get none.
 
 ### Live clean
 

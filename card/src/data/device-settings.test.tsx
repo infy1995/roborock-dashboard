@@ -427,6 +427,21 @@ describe('useDeviceSettings', () => {
     expect(sent()).toHaveLength(6);
   });
 
+  it('asks as often again after the next reload with the group still open', async () => {
+    await show({ forgotten: true, live: {} });
+    for (let index = 0; index < 4; index += 1) {
+      await answer(Math.min(index, 2), { code: 'unavailable' });
+      await again({ forgotten: true, live: {} });
+    }
+    expect(sent()).toHaveLength(3);
+    await again({ forgotten: false, live: {} });
+    await again({ forgotten: true, live: {} });
+    expect(sent()).toHaveLength(4);
+    await answer(3, { code: 'unavailable' });
+    await again({ forgotten: true, live: {} });
+    expect(sent()).toHaveLength(5);
+  });
+
   it('asks once more also when the push came before the answer, and not after an ok', async () => {
     await show({ forgotten: true, live: {} });
     await again({ forgotten: true, live: {} });
@@ -585,6 +600,20 @@ describe('useDeviceSettings', () => {
     expect(deviceRowStands(unread, reads)).toBe('unread');
     await act(() => reads.retry('dry_time'));
     expect(sent()).toHaveLength(3);
+  });
+
+  it('a retry stays out while the group is asked for once more', async () => {
+    await show({ live: {} });
+    await answer(0, { code: 'unavailable' });
+    await act(() => reads.retry('dry_time'));
+    expect(sent()).toHaveLength(2);
+    await again({ forgotten: true, live: {} });
+    expect(sent()).toHaveLength(3);
+    expect([...reads.retrying]).toEqual(['dry_time']);
+    await act(() => reads.retry('dry_time'));
+    expect(sent()).toHaveLength(3);
+    await answer(1, { code: 'ok' });
+    expect([...reads.retrying]).toEqual([]);
   });
 
   it('a retry on a new connection does not wait for one of the old', async () => {
