@@ -170,6 +170,37 @@ describe('startSettings', () => {
     expect(lines([begin(max), enter({ '3': 4, '4': 25 })])).toEqual([MAX, 'Vac & Mop, suction: max, water: low, 5']);
   });
 
+  it('says the return to one pass also where it says all', () => {
+    const twice = { ...max, '6': 2 };
+    const once = `${MAX}, passes: 1`;
+    const now = enter(max);
+    expect(lines([begin(twice), now], now)).toEqual([`${MAX}, passes: 2`, once]);
+    expect(lines([begin(twice), enter({ '3': 10 }), enter(max), enter(max)])).toEqual([`${MAX}, passes: 2`, 'SmartPlan', once, null]);
+    // A value that is not told any more: the rest is said again.
+    expect(lines([begin(twice), enter({ '3': 4, '4': 25, '6': 1 })])[1]).toBe('Vac & Mop, suction: max, water: low, 5, passes: 1');
+    // The number itself was not told in between.
+    expect(lines([begin(twice), enter({ '3': 4, '4': 25, '5': 0 }), enter(max)])).toEqual([`${MAX}, passes: 2`, MAX, 'Passes: 1']);
+    // Said once, it is the usual again.
+    const later = enter(max);
+    expect(lines([begin(twice), enter(max), later], later)).toEqual([`${MAX}, passes: 2`, 'Passes: 1', MAX]);
+  });
+
+  it('says none told of a new start of the clean too, and always of the one asked for', () => {
+    expect(lines([begin(max), begin({}), enter({})])).toEqual([MAX, 'Settings not known', null]);
+    const now = enter({ '2': 17 });
+    expect(lines([begin(max), enter({ '2': 16 }), now], now)).toEqual([MAX, 'Settings not known', 'Settings not known']);
+    // Nothing known before it.
+    const only = enter({});
+    expect(lines([begin({}), only], only)).toEqual([null, null]);
+  });
+
+  it('reads a change of a vacuum without Mop by its own suction', () => {
+    const pack = (suction: number, water: number) => (1 << 16) | (water << 4) | suction;
+    const gentle = enter({ '3': 5, '4': 25, '5': 0, '6': 1 });
+    const change = step('parameter_set', { '211': 1, '212': pack(4, 25), '213': pack(5, 25) });
+    expect(startSettings(groupSteps([begin(max), change, gentle]), null, true).get(gentle)).toBeNull();
+  });
+
   it('says all of the one asked for, and of a new start of the clean', () => {
     const now = enter({ ...max, '6': 2 });
     expect(lines([begin(max), enter({ ...max, '6': 2 }), now], now)).toEqual([MAX, 'Passes: 2', `${MAX}, passes: 2`]);
