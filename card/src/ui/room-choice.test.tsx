@@ -824,6 +824,14 @@ describe('when the rooms were cleaned, on the map', () => {
     expect(two(60, 'Schlafzimmer').get(1)!.nameLines).toBe(1);
   });
 
+  it('lets the box of a name of two lines and that of its neighbour never overlap', () => {
+    const [one, other] = [1, 2].map((id) =>
+      nameBoxes([{ id: 1, x: 0.4, y: 0.5, name: 'Kinderzimmer von Anna' }, { id: 2, x: 0.534, y: 0.5, name: 'Schlafzimmerschrankraum' }], 1000, 300).get(id)!);
+    // 12 letters on its longer line and the padding are 96 px, drawn up to a tenth wider; 134 px apart less 4 px of air.
+    expect([one.nameLines, one.width, one.needs]).toEqual([2, 106, 96]);
+    expect(other.width).toBe(2 * 130 - 106);
+  });
+
   it('gives a name the rest of the gap that a short neighbour does not need', () => {
     const labels = [{ id: 1, x: 0.5, y: 0.5 }, { id: 2, x: 0.56, y: 0.5 }];
     const widths = (short: number) => nameWidths(labels, 1000, 300, undefined, (id) => (id === 1 ? 90 : short));

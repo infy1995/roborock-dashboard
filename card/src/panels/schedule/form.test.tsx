@@ -12,6 +12,7 @@ import { createTranslator } from '../../i18n';
 import { mount, noFacts, noSchedules, texts, VACUUM } from '../../testing/fake-hass';
 import { HOUSE, houseGrid } from '../../testing/zones';
 import type { Form } from '../../ui/form';
+import { QUICK } from '../../ui/press';
 import { ScheduleTab } from './index';
 import { mapViewOf } from '../../testing/map-view';
 
@@ -170,6 +171,41 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   document.body.replaceChildren();
+});
+
+describe('Save and the question of Delete', () => {
+  it.each([
+    ['Delete, as its question comes', false],
+    ['Cancel of the question, as it goes', true],
+  ])('takes no second tap of a double tap on %s, but a key on the question at once', async (_name, asked) => {
+    let now = 1_000_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const { root, send } = await show({ open: ROOMS.id });
+    await press(day(root, 'Saturday'));
+    const ofDelete = (name: string) => [...root.querySelectorAll<HTMLElement>('.schedule-delete button')].find((one) => one.textContent === name)!;
+    const finger = (on: HTMLElement) =>
+      act(() => {
+        on.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        on.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      });
+    if (asked) {
+      await press(ofDelete('Delete'));
+      now += 2 * QUICK;
+    }
+    await finger(ofDelete(asked ? 'Cancel' : 'Delete'));
+    expect(root.querySelector('.part-question') === null).toBe(asked);
+    now += 200;
+    if (!asked) {
+      const key = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      expect(ofDelete('Cancel').dispatchEvent(key)).toBe(true);
+    }
+    await finger(save(root));
+    expect(send).not.toHaveBeenCalled();
+    now += QUICK;
+    await finger(save(root));
+    expect(send.mock.calls.map(([call]) => call.action)).toEqual(['save_schedule']);
+    await act(() => render(null, root));
+  });
 });
 
 describe('the form of a new clean', () => {

@@ -7,6 +7,7 @@ import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
 import { ControlsSection } from './controls';
 import type { RoomChoice } from './room-choice';
+import { QUICK } from './press';
 import { startNote, type RoomsShown, type ZonesShown } from './room-settings';
 
 const { modes, rooms } = commands.answers.room_settings.examples.ok as unknown as { modes: RoomModeSettings[]; rooms: RoomRow[] };
@@ -60,6 +61,8 @@ describe('the settings of the rooms', () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
   });
   afterEach(() => {
+    // What guards the taps listens on the page, which the tests share.
+    act(() => render(null, root));
     vi.restoreAllMocks();
     document.body.replaceChildren();
   });
@@ -91,6 +94,31 @@ describe('the settings of the rooms', () => {
     expect(note('Living room')).toMatch(/^Vac & Mop, suction: .*×2, standard$/);
     await tap('Room settings');
     expect(names()).toEqual([]);
+  });
+
+  it.each(['opens', 'closes'])('take the second tap of a double tap that %s them for no Clean, which may have come under the finger', async (does) => {
+    let now = 1_000_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const press = vi.fn();
+    await show({ controls: controlsOf({ press }) });
+    if (does === 'closes') {
+      await tap('Room settings');
+      now += 2 * QUICK;
+    }
+    const finger = (on: HTMLElement) =>
+      act(() => {
+        on.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        on.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      });
+    const clean = () => root.querySelector<HTMLElement>('.control-clean')!;
+    await finger(row('Room settings'));
+    expect(names().length > 0).toBe(does === 'opens');
+    now += 200;
+    await finger(clean());
+    expect(press).not.toHaveBeenCalled();
+    now += QUICK;
+    await finger(clean());
+    expect(press).toHaveBeenCalledExactlyOnceWith('clean');
   });
 
   it('say it all in Polish', async () => {
@@ -364,6 +392,8 @@ describe('the settings of the zones', () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
   });
   afterEach(() => {
+    // What guards the taps listens on the page, which the tests share.
+    act(() => render(null, root));
     vi.restoreAllMocks();
     document.body.replaceChildren();
   });

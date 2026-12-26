@@ -275,6 +275,13 @@ test('a tap inside a room chooses it, a tap on a pin still opens its photo', { t
   const names = card.locator('.map-room');
   await expect(names).not.toHaveCount(0);
   await expect(card.locator('.map-hint')).toHaveText('Tap rooms to choose them');
+  // A tap a little above a tab, on the edge of its track, hits it too.
+  expect(
+    await card.getByRole('radio', { name: 'Rooms' }).evaluate((tab) => {
+      const { x, y, width } = tab.getBoundingClientRect();
+      return (tab.getRootNode() as ShadowRoot).elementFromPoint(x + width / 2, y - 3) === tab;
+    }),
+  ).toBe(true);
   // A spot of the picture beside a name, where the tap hits the map itself:
   // neither a name nor a pin.
   const name = names.first();
@@ -370,6 +377,7 @@ for (const [place, state] of [
         await card.getByRole('button', { name: /^Room settings/ }).tap();
         await expect(start).toBeVisible({ timeout: 1000 });
       }).toPass();
+      await swapped(page);
       await start.tap();
     }
     const cancel = card.getByRole('button', { name: 'Cancel', exact: true });

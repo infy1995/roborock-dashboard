@@ -198,6 +198,7 @@ test('a room is opened and changed in a narrow column, and stays open', { tag: '
   await card.getByRole('button', { name: /^Room settings/ }).click();
   const rooms = card.getByRole('group', { name: 'Room settings', exact: true });
   const hallway = rooms.getByRole('button', { name: /^Hallway/ });
+  await swapped(page);
   await hallway.click();
   const choices = rooms.getByRole('group', { name: 'Hallway', exact: true });
   const wanted = choices.locator('.setting-option[aria-pressed="false"]').filter({ hasText: /^×/ });
@@ -275,6 +276,7 @@ test('settings for all rooms are chosen automatically in the sheet and saved at 
     await sheet.getByRole('button', { name: /^Room settings/ }).click();
     await expect(start).toBeVisible({ timeout: 1000 });
   }).toPass();
+  await swapped(page);
   await start.click();
   await expect(sheet.getByRole('heading', { name: 'Suggestion for the rooms' })).toBeFocused();
   await swapped(page);
@@ -316,6 +318,7 @@ test('deleting the settings of all rooms asks in the sheet: Cancel has the focus
     await sheet.getByRole('button', { name: /^Room settings/ }).click();
     await expect(row).toBeVisible({ timeout: 1000 });
   }).toPass();
+  await swapped(page);
   await row.click();
   await expect(sheet.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
   await expect(sheet.getByText('Delete the settings of all rooms?')).toBeInViewport({ ratio: 1 });

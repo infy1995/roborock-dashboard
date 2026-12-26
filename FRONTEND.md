@@ -850,7 +850,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   The same holds for what takes the place of something else: where Clean, the editor of the
   order and the suggestion for the rooms stand in for each other, also in the sheet, a tap or key
   on a button counts only when it began on what is there now, 0.5 s or more after that came
-  (`useSwapGuard` of `ui/press.ts`), so that a double tap on Cancel starts no clean. What stops,
+  (`useSwapGuard` of `ui/press.ts`), so that a double tap on Cancel starts no clean. So it is too as the list of
+  Room settings opens or closes, which moves Clean, and as the question of Delete of a schedule comes or goes, which moves Save. What stops,
   pauses or sends the vacuum home is never held back so, wherever it stands: Pause, End, To the dock and every
   Stop of the dock take a tap at once. Such a button says so itself (`halts` of `ActionButton`; `HALTS` of
   `data/controls.ts` decides it for each kind and `halts` for each pill, neither of which can be left out). The buttons are
@@ -1092,8 +1093,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   to Add; on a phone the list comes back. On the map the rooms of the draft have checks, no
   numbers, and never touch what Clean cleans; the hint to tap them is not there while no tap is taken. On a phone Save and Cancel stick to the bottom of the
   window as the last thing of the tab, so that nothing stays under them; under the map of a medium card they stay, with Delete, at the bottom of the view
-  once their column is in it (under a map that fills a low window they are below the fold), but not while Delete asks its
-  question. What the keyboard reaches stops above them, as above Clean in List while the settings of the rooms are open.
+  once their column is in it (under a map that fills a low window they are below the fold). The question of Delete stands there with them, so that nothing scrolls as it comes and goes;
+  only in a window lower than 650px they do not stay then. What the keyboard reaches stops above them, as above Clean in List while the settings of the rooms are open.
 - **How often a clean of the schedule runs** (When of the form; `RadioTabs`). "Chosen days" and "Once" are a change like
   any other, and going there and back loses no day. Once has no date to choose: the line of the nearest date says it, the
   first that is at least 2 minutes away, worked out by the vacuum's clock at every drawing, never by the browser's. The form draws itself anew as each minute begins, so the

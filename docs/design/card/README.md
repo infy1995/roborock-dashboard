@@ -365,7 +365,8 @@ while the card keeps their place, so that nothing of the form moves with the cho
   its columns. A switch acts at once; the rest of a row opens the clean, whose changes wait for Save. In the medium
   layout When and What stand side by side under the map (under each other where a column would be
   narrower than 260 px) and Delete stands beside Cancel. That row, over a line, stays at the bottom of the view while
-  the form scrolls behind it, once the form is in view: under a map that fills a low window it is below the fold. On a phone the form takes the place of
+  the form scrolls behind it, once the form is in view: under a map that fills a low window it is below the fold.
+  The question of Delete stands in that row too, which then stays there only in a window of 650 px or more. On a phone the form takes the place of
   the list, with "‹ Schedule" as the way back, the map in What only for Rooms, and Save and Cancel at the bottom of
   the window, with the line that says what Save waits for under them. A clean that is only shown has its switch in the list there, one step back. A chosen room has a check, never a number: the order of
   the taps does not count. The boards draw the second clean, opened by a tap; by itself a wide card opens
@@ -449,7 +450,8 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol, the hin
   names hidden. They take two lines at most, and are cut where those are not enough. The steps are
   even in lightness, and the words have 4.5:1 or more on each, as on the hatching. On the two light steps the words are near-black without a shadow, on
   the others white as every name of the map. The room that no other board names is "Study" here.
-  The legend and "Select those not cleaned for 7 days (2)" stand right under the map, on a wide map in one line.
+  The legend and "Select those not cleaned for 7 days (2)" stand right under the map, on a wide map in one line;
+  in the panel view under the lower edge of the map's box, where its buttons stand, not at the end of a high column.
   The layer changes nothing else: Clean stays as it was, the pins stay. Select chooses Rooms and these rooms, each with a check;
   the other rooms are not dimmed, as their colours say something. The button is not there
   at 0. A room not cleaned once since the data began has the step of that time, and counts

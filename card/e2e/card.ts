@@ -415,7 +415,8 @@ export async function keepLog(page: Page): Promise<() => Promise<string[]>> {
 }
 
 /**
- * Waits until what just took the place of Clean, or Clean in its place, takes a tap: it drops
+ * Waits until what just took the place of Clean, or Clean in its place (or where Room settings
+ * opened, which moves it), takes a tap: it drops
  * one right after it came (`useSwapGuard` of src/ui/press.ts), which nothing on the page shows.
  */
 export const swapped = (page: Page): Promise<void> => page.waitForTimeout(600);

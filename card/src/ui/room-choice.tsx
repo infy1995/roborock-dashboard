@@ -570,6 +570,27 @@ export interface NameBox {
   needs: number;
 }
 
+/** Whether a name or its words are on two lines. */
+const folded = ({ nameLines, lines }: Pick<NameBox, 'nameLines' | 'lines'>) => nameLines > 1 || lines > 1;
+
+/**
+ * How wide the box of each name may be (`nameWidths`): one of two lines is as wide as it may
+ * be, so it gets no more than its lines need and a tenth, which its neighbour then leaves it.
+ */
+function boxWidths(
+  labels: readonly { id: number; x: number; y: number }[],
+  width: number,
+  height: number,
+  boxOf: (id: number) => Omit<NameBox, 'width'>,
+): Map<number, number> {
+  const takes = (id: number) => {
+    const box = boxOf(id);
+    return folded(box) ? Math.ceil(box.needs * 1.1) : box.needs;
+  };
+  const widths = nameWidths(labels, width, height, (one, other) => (boxOf(one).tall + boxOf(other).tall) / 2, takes);
+  return new Map([...widths].map(([id, room]) => [id, folded(boxOf(id)) ? Math.min(room, takes(id)) : room]));
+}
+
 /**
  * How many lines each name and its words take, how high its box is then and how wide it may be
  * (`nameWidths`). One line, and two (never more) where one would be cut or wider than its room (`roomWidth`), unless the higher box
@@ -601,8 +622,10 @@ export function nameBoxes(
     }
     return (name === null ? 0 : long ? 2 * TEXT_LINE : AGED_NAME) + (longWords.has(id) ? 2 : 1) * TEXT_LINE + BOX_PADDING;
   };
-  const place = () =>
-    nameWidths(labels, width, height, (one, other) => (tall(one) + tall(other)) / 2, (id) => needs(byId.get(id)!));
+  const boxOf = (id: number): Omit<NameBox, 'width'> => ({
+    nameLines: longNames.has(id) ? 2 : 1, lines: longWords.has(id) ? 2 : 1, tall: tall(id), needs: needs(byId.get(id)!),
+  });
+  const place = () => boxWidths(labels, width, height, boxOf);
   let widths = place();
   const fold = (one: NameLabel, long: Set<number>, whole: boolean) => {
     const before = new Map(labels.map((other) => [other.id, Math.min(widths.get(other.id)!, needs(other))]));
@@ -629,15 +652,7 @@ export function nameBoxes(
       fold(one, longNames, true);
     }
   }
-  return new Map(
-    labels.map((one) => {
-      const { id } = one;
-      const folded = longWords.has(id) || longNames.has(id);
-      // A box of two lines is as wide as it may be, so it gets no more than its lines need.
-      const room = folded ? Math.min(widths.get(id)!, Math.ceil(needs(one) * 1.1)) : widths.get(id)!;
-      return [id, { nameLines: longNames.has(id) ? 2 : 1, lines: longWords.has(id) ? 2 : 1, tall: tall(id), width: room, needs: needs(one) }];
-    }),
-  );
+  return new Map(labels.map(({ id }) => [id, { ...boxOf(id), width: widths.get(id)! }]));
 }
 
 /** The pixels of the grid (one for each cell) on canvases of these classes, stretched over the picture. */
@@ -1046,12 +1061,11 @@ export function RoomLayer({
     ? null
     : !moves!.size
       ? new Map([...boxes].map(([id, box]) => [id, box.width]))
-      : nameWidths(
+      : boxWidths(
           labels.map((one) => ({ ...one, y: one.y + (moves!.get(one.id) ?? 0) / height })),
           width,
           height,
-          (one, other) => (boxes.get(one)!.tall + boxes.get(other)!.tall) / 2,
-          (id) => boxes.get(id)!.needs,
+          (id) => boxes.get(id)!,
         );
   return (
     <>

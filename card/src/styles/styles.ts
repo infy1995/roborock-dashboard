@@ -2914,14 +2914,20 @@ dialog > .viewer {
   align-items: flex-start;
 }
 /* The form is longer than what the map leaves: these stay at the bottom of what scrolls,
-   as Save does on a phone; not with the question, which needs the height. */
-:is(.medium, .wide:not(.full)) .schedule-actions:has(.schedule-save):not(:has(.part-question)) {
+   as Save does on a phone. */
+:is(.medium, .wide:not(.full)) .schedule-actions:has(.schedule-save) {
   position: sticky;
   z-index: 2;
   bottom: -1px;
   padding-top: 12px;
   border-top: 1px solid var(--divider-color);
   background: var(--rr-card);
+}
+/* Not with the question where the window is low, as it needs the height. */
+@media (max-height: 649.98px) {
+  :is(.medium, .wide:not(.full)) .schedule-actions:has(.part-question) {
+    position: static;
+  }
 }
 /* What the keyboard reaches in the form comes into view above what stays at the bottom, also
    on a phone; the room is set by ui/panel-layout. */
@@ -3279,7 +3285,7 @@ dialog > .viewer {
 .clean-tab, .schedule-days button {
   position: relative;
 }
-:is(.clean-tab, .schedule-days button)::after {
+.clean-tab::after, .schedule-days button::after {
   content: '';
   position: absolute;
   inset: 0 -2px;

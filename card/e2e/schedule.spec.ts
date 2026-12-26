@@ -3,7 +3,7 @@
 // keyboard, the question of Delete, and the columns of a wide card in the panel view. What the rows
 // say is in its unit tests.
 import type { Locator, Page } from '@playwright/test';
-import { expect, focusUnder, loadedMap, openDemo, openTab, RECORDED_AT, setNarrow, settled, sticking, test } from './card';
+import { expect, focusUnder, loadedMap, openDemo, openTab, RECORDED_AT, setNarrow, settled, sticking, swapped, test } from './card';
 
 async function openSchedule(page: Page, params: Parameters<typeof openDemo>[1] = {}) {
   await page.clock.setFixedTime(RECORDED_AT);
@@ -189,6 +189,7 @@ test('Delete asks with the focus on Cancel, and gives it to the next row', { tag
   await expect(remove).toBeFocused();
   const count = await card.locator('.entries li').count();
   const next = await card.locator('.entries li').nth(2).getAttribute('data-entry');
+  await swapped(page);
   await page.keyboard.press('Enter');
   await expect(cancel).toBeFocused();
   await page.keyboard.press('Shift+Tab');
@@ -207,6 +208,14 @@ test('on a medium card Save, Cancel and Delete stay in view under the long form'
   for (const name of ['Save', 'Cancel', 'Delete']) {
     await expect(actions.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
   }
+  // The question of Delete comes there too: nothing scrolls away under the user, also as it goes.
+  await actions.getByRole('button', { name: 'Delete', exact: true }).click();
+  const no = actions.locator('.schedule-delete').getByRole('button', { name: 'Cancel', exact: true });
+  await expect(no).toBeFocused();
+  await expect(no).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await expect(no).toHaveCount(0);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
   // At the end of the tab they are its last thing and cover nothing of the form.
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   const what = (await card.locator('.schedule-what').boundingBox())!;
