@@ -6,11 +6,13 @@ import io
 import json
 import time
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from PIL import Image, PngImagePlugin
 
 from custom_components.roborock_dashboard.parsing import read_map_drawing
+from tests import scenario_policy
 from tests.map_drawings import drawn_file
 from tests.scenario_policy import (
     MAX_JSON_BYTES,
@@ -87,6 +89,19 @@ def test_only_a_drawing_of_the_simulated_house_passes(tmp_path: Path) -> None:
     assert _frames(tmp_path, {"result": _drawing(drawn_file())})
     assert _frames(tmp_path, {"result": drawing | {"dock": {"x": 1, "y": 2}}})
     assert _frames(tmp_path, {"live": live})
+    # The dock alone does not make a home the simulated one.
+    elsewhere = _drawing(drawn_file()) | {"dock": drawing["dock"]}
+    assert _frames(tmp_path, {"result": elsewhere})
+
+
+def test_the_house_is_drawn_only_for_a_drawing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every dict of a snapshot comes by, and there are thousands."""
+    draw = Mock(wraps=read_map_drawing)
+    monkeypatch.setattr(scenario_policy, "read_map_drawing", draw)
+    assert _frames(tmp_path, {"a": [{"b": {}}, {"code": "ok"}]}) == []
+    draw.assert_not_called()
 
 
 def test_plain_numbers_and_timestamps_pass(tmp_path: Path) -> None:

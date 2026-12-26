@@ -17,8 +17,8 @@ from roborock import RoborockStateCode
 
 from custom_components.roborock_dashboard.const import PATROL_MAP_SECONDS
 from custom_components.roborock_dashboard.control import ControlResult, async_control
-from custom_components.roborock_dashboard.live import DrawnMap
-from custom_components.roborock_dashboard.manager import MapDrawingNone, VacuumManager
+from custom_components.roborock_dashboard.manager import VacuumManager
+from custom_components.roborock_dashboard.map_view import MapDrawingNone
 from custom_components.roborock_dashboard.parsing import MapDrawing
 from tests.sim.core import Simulated
 from tests.sim.history import build_history
@@ -76,7 +76,8 @@ async def test_the_last_map_stays_on_patrol_and_nothing_else_of_it(
     before = manager.live
     plan = manager.map_drawing()
     assert isinstance(plan, MapDrawing)
-    assert before.map_drawing == DrawnMap(plan.version, 0)
+    assert before.map_drawing is not None
+    assert before.map_drawing.map == 0
     assert before.map_entity is not None
     assert before.map_rooms_version is not None
     assert before.obstacles is not None
@@ -93,7 +94,8 @@ async def test_the_last_map_stays_on_patrol_and_nothing_else_of_it(
     assert (before.map_before_patrol, live.map_before_patrol) == (False, True)
     assert (live.map_rooms_version, live.obstacles, live.rooms) == (None, None, {})
     assert live.map_limits is None
-    assert live.map_drawing == DrawnMap(plan.held().version, 0)
+    assert live.map_drawing == manager.map_view.drawn
+    assert live.map_drawing != before.map_drawing
     held = manager.map_drawing()
     assert isinstance(held, MapDrawing)
     assert (held.cells, held.dock) == (plan.cells, plan.dock)
@@ -113,7 +115,7 @@ async def test_the_last_map_stays_on_patrol_and_nothing_else_of_it(
     assert live.obstacles is not None
     assert not live.map_before_patrol
     assert live.map_limits == limits
-    assert not manager.map_drawing_held
+    assert not manager.map_view.held
     assert live.map_drawing is not None
     # A push tells the new state before the poll that tells the map again: it stays.
     assert told(caplog) == [KEPT, FOUND]
@@ -136,7 +138,7 @@ async def test_the_same_flag_after_a_patrol_is_no_map_only_after_a_while(
     assert live.map_entity is not None
     assert live.map_before_patrol
     assert live.map_drawing is not None
-    assert script.manager().map_drawing_held
+    assert script.manager().map_view.held
     # The picture and the drawing only: nothing else has a map.
     assert (live.map_rooms_version, live.obstacles, live.rooms) == (None, None, {})
     assert told(caplog) == [KEPT]

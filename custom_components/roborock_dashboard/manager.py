@@ -77,7 +77,6 @@ from .live import (
     DeviceRow,
     DeviceRowStatus,
     DockAction,
-    DrawnMap,
     HandledEvents,
     LiveClean,
     ScheduleEntry,
@@ -89,6 +88,7 @@ from .live import (
     status_fields,
 )
 from .map_bound import Kept, MapBound, MapChangedError
+from .map_view import MapDrawingNone, MapView
 from .notes import StatusNotes, status_notes, status_number
 from .options import (
     keep_past_maps,
@@ -360,20 +360,6 @@ class CleanOrderAnswer:
     map: int | None = None
     segments: tuple[int, ...] | None = None
     map_rooms_version: str | None = None
-
-
-# Why there is no drawing of the map: a rotated one, no current map or none of its
-# bytes, a file without a grid, or one that cannot be read.
-type MapDrawingReason = Literal["rotated", "no_map", "no_grid", "unreadable"]
-
-
-@dataclass(frozen=True)
-class MapDrawingNone:
-    """That there is no drawing of the map, and why."""
-
-    reason: MapDrawingReason
-    # The type of an error of ours, for the log.
-    error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -915,15 +901,13 @@ class VacuumManager:
         # when they are not known.
         self._map_limits: MapLimits | None = None
         self._map_limits_logged: str | None = None
-        # The whole map for the card to draw, whether it is only held from before a
-        # patrol, and what was read last of a map that the robot told: its flag, the
-        # bytes and what came of them.
-        self._map_drawing: MapDrawing | MapDrawingNone = MapDrawingNone("no_map")
-        self._map_drawing_held = False
+        # The whole map for the card to draw with what goes on it, and what was read
+        # last of a map that the robot told: its flag, the bytes and what came of them.
+        self._map_view = MapView()
         self._told_drawing: (
             tuple[int, object | None, MapDrawing | MapDrawingNone] | None
         ) = None
-        self._map_drawing_logged: str | None = None
+        self._map_view_logged: str | None = None
         _LOGGER.debug("Manager created for vacuum %s", short_id(self.duid))
         _LOGGER.debug(
             "Vacuum %s reports a count of dust emptyings: %s",
@@ -3447,39 +3431,71 @@ class VacuumManager:
             self._map_limits_logged = note
             _LOGGER.debug("Map limits of %s: %s", short_id(self.duid), note)
 
+    @property
+    def map_view(self) -> MapView:
+        """The whole map and what goes on it, all of one of core's updates."""
+        return self._map_view
+
     def map_drawing(self) -> MapDrawing | MapDrawingNone:
         """The whole map for the card to draw, as of core's last update."""
-        return self._map_drawing
+        return self._map_view.drawing
 
-    @property
-    def map_drawing_held(self) -> bool:
-        """Whether that map is only held from before a patrol."""
-        return self._map_drawing_held
+    def _read_map(self) -> dict[str, Any]:
+        """Read all of the map that a core update may change: fields of ``LiveClean``.
 
-    def _read_map_drawing(self, of_now: _MapOfNow) -> DrawnMap | None:
-        """Read the drawing of the map that counts now, logging on change.
+        Sends nothing. The view for the command ``map_drawing`` is replaced at the end,
+        in one go: a failure before it leaves the whole old one, and one after it, in
+        the rest of the update, the whole new one.
+        """
+        of_now = self._follow_map_flag()
+        map_entity = self._read_map_entity(of_now)
+        obstacles = self._read_obstacles(of_now)
+        map_rooms = self._read_map_rooms()
+        task_rooms = self._task_rooms(map_rooms)
+        self._read_map_view(of_now, map_rooms, obstacles, task_rooms)
+        return {
+            "map_entity": map_entity,
+            "map_before_patrol": self._map_before_patrol,
+            "obstacles": obstacles,
+            "map_rooms_version": map_rooms.version if map_rooms else None,
+            "task_rooms": task_rooms,
+            "map_limits": self._map_limits,
+            "map_drawing": self._map_view.drawn,
+        }
 
-        Sends nothing. The same drawing stays the same object, so that what is packed
-        of it is packed once. A failure gives none and is tried again.
+    def _read_map_view(
+        self,
+        of_now: _MapOfNow,
+        rooms: MapRooms | None,
+        obstacles: MapObstacles | None,
+        task_rooms: tuple[int, ...] | None,
+    ) -> None:
+        """Replace the view of the map, logging on change.
+
+        The same drawing stays the same object, so that what is packed of it is packed
+        once, also when something else of the view changes. A failure to read it gives
+        none and is tried again.
         """
         found = self._find_map_drawing(of_now)
-        old = self._map_drawing
-        if isinstance(found, MapDrawing):
+        old = self._map_view.drawing
+        if isinstance(found, MapDrawingNone):
+            view = MapView(found)
+        else:
             if isinstance(old, MapDrawing) and old.version == found.version:
                 found = old
-            drawn = DrawnMap(found.version, found.map)
-        else:
-            drawn = None
-        self._map_drawing = found
-        self._map_drawing_held = drawn is not None and of_now.kept
-        note = self._map_drawing_note(found)
-        if note != self._map_drawing_logged:
-            self._map_drawing_logged = note
+            view = (
+                MapView(found, held=True)
+                if of_now.kept
+                else MapView.of(found, rooms, obstacles, task_rooms)
+            )
+        self._map_view = view
+        note = self._map_view_note(view)
+        if note != self._map_view_logged:
+            self._map_view_logged = note
             _LOGGER.debug("map drawing of %s: %s", short_id(self.duid), note)
-        return drawn
 
     def _find_map_drawing(self, of_now: _MapOfNow) -> MapDrawing | MapDrawingNone:
-        """Return the drawing of the map that counts now; see ``_read_map_drawing``.
+        """Return the drawing of the map that counts now; see ``_read_map_view``.
 
         The bytes of a map are read once, as those of its rooms. Of a map that is only
         kept from before a patrol it is the last drawing, held.
@@ -3504,11 +3520,17 @@ class VacuumManager:
     ) -> MapDrawing | MapDrawingNone:
         """Return the drawing of the current map; ``told`` is the last read of it."""
         raw: object | None = None
+        found: MapDrawing | MapDrawingNone
         try:
             raw = self.source.map_rooms_origin()[1]
             if told is not None and told[1] is raw:
                 return told[2]
-            found = self.source.map_drawing() or MapDrawingNone("no_map")
+            drawing = self.source.map_drawing()
+            if drawing is None:
+                # Core holds no bytes of it, maybe only for now: the drawing read before
+                # is still that of this map, for a patrol.
+                return MapDrawingNone("no_map")
+            found = drawing
         except MapRotated:
             found = MapDrawingNone("rotated")
         except MapRoomsError as err:
@@ -3520,22 +3542,24 @@ class VacuumManager:
         self._told_drawing = (flag, raw, found)
         return found
 
-    def _map_drawing_note(self, found: MapDrawing | MapDrawingNone) -> str:
-        """Return what the log says of a drawing: counts and reasons, never a place."""
+    @staticmethod
+    def _map_view_note(view: MapView) -> str:
+        """Return what the log says of a view: counts and reasons, never a place."""
+        found = view.drawing
         if isinstance(found, MapDrawingNone):
             error = "" if found.error is None else f": {found.error}"
             return f"none ({found.reason}{error})"
         points = "no" if found.route is None else len(found.route)
-        note = f"version {found.version}, {found.room_count} rooms, {points} points"
-        if self._map_drawing_held:
+        note = f"version {view.version}, {found.room_count} rooms, {points} points"
+        if view.held:
             return f"{note}, held from before the patrol"
         if missing := found.missing_blocks:
             note += f", blocks missing {' '.join(map(str, missing))}"
         for problem in found.odd_blocks:
             note += f", block {problem.type}: {problem.reason}"
         if unknown := found.unknown_cells:
-            cells = " ".join(f"{value}x{count}" for value, count in unknown.items())
-            note += f", unknown cells {cells}"
+            cells = " ".join(f"{kind}x{count}" for kind, count in unknown.items())
+            note += f", unknown cells kind {cells}"
         return note
 
     def _known_maps(self) -> list[KnownMap]:
@@ -3845,11 +3869,7 @@ class VacuumManager:
         self._unsubscribe_map_saves = self.source.watch_map_saves(self._note_map_save)
         supports_live = self.source.supports_live
         rooms = self._read_room_names()
-        map_of_now = self._follow_map_flag()
-        map_entity = self._read_map_entity(map_of_now)
-        obstacles = self._read_obstacles(map_of_now)
-        map_rooms = self._read_map_rooms()
-        map_drawing = self._read_map_drawing(map_of_now)
+        map_fields = self._read_map()
         self._observe_clean(time.monotonic())
         if self._activity.unconfirmed:
             # The robot may still answer with the timeline of the previous clean.
@@ -3859,13 +3879,7 @@ class VacuumManager:
             **self._status_fields(),
             supports_live=supports_live,
             rooms=rooms,
-            map_entity=map_entity,
-            map_before_patrol=self._map_before_patrol,
-            obstacles=obstacles,
-            map_rooms_version=map_rooms.version if map_rooms else None,
-            task_rooms=self._task_rooms(map_rooms),
-            map_limits=self._map_limits,
-            map_drawing=map_drawing,
+            **map_fields,
             dock_tray=self._dock_tray(),
             control_features=self._control_features(),
             device_settings=self._device_rows(),
@@ -4141,19 +4155,10 @@ class VacuumManager:
             # First, so that nothing that fails below keeps it from the entities.
             self._follow_availability()
             # What may fail is read before the activity moves on.
-            map_of_now = self._follow_map_flag()
-            map_rooms = self._read_map_rooms()
             source_fields: dict[str, Any] = {
                 "supports_live": self.source.supports_live,
                 "rooms": self._read_room_names(),
-                # First of the two: it says whether that map is one kept.
-                "map_entity": self._read_map_entity(map_of_now),
-                "map_before_patrol": self._map_before_patrol,
-                "obstacles": self._read_obstacles(map_of_now),
-                "map_rooms_version": map_rooms.version if map_rooms else None,
-                "task_rooms": self._task_rooms(map_rooms),
-                "map_limits": self._map_limits,
-                "map_drawing": self._read_map_drawing(map_of_now),
+                **self._read_map(),
                 "dock_tray": self._dock_tray(),
                 "control_features": self._control_features(),
                 "dock_actions": self._dock_actions(),

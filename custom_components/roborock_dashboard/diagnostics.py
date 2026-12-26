@@ -22,7 +22,8 @@ from .activity import read_attr
 from .const import DOMAIN, ROBOROCK_DOMAIN
 from .entity import async_get_core_device
 from .history import CleanHistory
-from .manager import MapDrawingNone, VacuumManager
+from .manager import VacuumManager
+from .map_view import MapDrawingNone
 from .options import (
     change_camera_settings,
     change_device_settings,
@@ -154,17 +155,18 @@ def _live(manager: VacuumManager) -> dict[str, Any]:
 
 def _map_drawing(manager: VacuumManager) -> dict[str, Any]:
     """Counts of the map that the card draws, or why there is none; never a place."""
-    found = manager.map_drawing()
+    view = manager.map_view
+    found = view.drawing
     if isinstance(found, MapDrawingNone):
         return {"none": found.reason}
     return {
-        "held": manager.map_drawing_held,
+        "held": view.held,
         "room_count": found.room_count,
         "points": None if found.route is None else len(found.route),
         "blocks_missing": list(found.missing_blocks),
         "blocks_odd": {str(one.type): one.reason for one in found.odd_blocks},
         "unknown_cells": {
-            str(value): count for value, count in found.unknown_cells.items()
+            str(kind): count for kind, count in found.unknown_cells.items()
         },
     }
 

@@ -16,10 +16,13 @@ from roborock import RoborockInCleaning, RoborockStateCode
 from custom_components.roborock_dashboard.const import PATROL_MAP_SECONDS
 from custom_components.roborock_dashboard.control import ControlResult, async_control
 from custom_components.roborock_dashboard.diagnostics import _map_drawing
-from custom_components.roborock_dashboard.live import DrawnMap, LiveClean
-from custom_components.roborock_dashboard.manager import MapDrawingNone, VacuumManager
+from custom_components.roborock_dashboard.live import DrawnMap
+from custom_components.roborock_dashboard.manager import VacuumManager
+from custom_components.roborock_dashboard.map_view import MapDrawingNone, MapView
 from custom_components.roborock_dashboard.parsing import (
     MapDrawing,
+    MapObstacle,
+    MapObstacles,
     MapPoint,
     MapRoomsError,
     read_map_drawing,
@@ -63,12 +66,7 @@ def polled(hass: HomeAssistant, api: Any) -> tuple[VacuumManager, Any]:
 
 
 def answer(manager: VacuumManager) -> dict[str, Any]:
-    return map_drawing_payload(
-        manager.map_drawing(),
-        held=manager.map_drawing_held,
-        rooms=manager.map_rooms,
-        live=manager.live,
-    )
+    return map_drawing_payload(manager.map_view)
 
 
 def notes(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -115,7 +113,9 @@ async def test_the_version_follows_the_route_and_that_of_the_rooms_does_not(
 
     live = manager.live
     assert before.map_drawing is not None
-    assert live.map_drawing == DrawnMap(read_map_drawing(longer_route(), 1).version, 1)
+    assert manager.map_drawing() == read_map_drawing(longer_route(), 1)
+    assert live.map_drawing == manager.map_view.drawn
+    assert live.map_drawing is not None
     assert live.map_drawing.version != before.map_drawing.version
     # A new route alone is worth a push.
     assert pushed == [live.map_drawing]
@@ -126,6 +126,116 @@ async def test_the_version_follows_the_route_and_that_of_the_rooms_does_not(
     assert live.map_limits is not None
     core.poll()
     assert len(pushed) == 1
+    await manager.async_stop()
+
+
+def pins(*keys: str) -> MapObstacles:
+    return MapObstacles(
+        100, 100, tuple(MapObstacle(None, None, key, 1, None, 0.5, 0.5) for key in keys)
+    )
+
+
+async def test_one_answer_has_one_version(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """All that the answer has moves the version, not only the bytes of the map."""
+    api = api_of(drawn_file())
+    manager, core = polled(hass, api)
+    await manager.async_start()
+    told = [answer(manager)]
+
+    def look() -> None:
+        found = answer(manager)
+        assert found != told[-1]
+        assert found["version"] not in {one["version"] for one in told}
+        # What the card compares is what it gets.
+        assert manager.live.map_drawing == DrawnMap(found["version"], 1)
+        told.append(found)
+
+    core.poll(in_cleaning=RoborockInCleaning.segment_clean_not_complete)
+    assert answer(manager)["task_rooms"] == [1]
+    look()
+    monkeypatch.setattr(manager.source, "map_obstacles", lambda: pins("a"))
+    core.poll()
+    look()
+    monkeypatch.setattr(manager.source, "map_obstacles", lambda: pins("a", "b"))
+    core.poll()
+    look()
+    with monkeypatch.context() as patch:
+        patch.setattr(manager.source, "map_rooms", Mock(side_effect=ValueError))
+        hold(api, bytes(bytearray(drawn_file())))
+        core.poll()
+        assert answer(manager)["map_rooms_version"] is None
+        assert answer(manager)["labels"] == []
+        look()
+    core.poll()
+    # As it was: the same version again.
+    assert answer(manager) == told[-2]
+    assert manager.live.map_drawing == DrawnMap(told[-2]["version"], 1)
+    await manager.async_stop()
+
+
+async def test_the_answer_is_of_one_floor_when_the_update_fails_later(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = api_of(drawn_file())
+    hold(api, MAPS["old model"], flag=2)
+    floors = {1: pins("first"), 2: pins("second")}
+    manager, core = polled(hass, api)
+    monkeypatch.setattr(
+        manager.source, "map_obstacles", lambda: floors[api.maps.current_map]
+    )
+    await manager.async_start()
+    core.poll(in_cleaning=RoborockInCleaning.segment_clean_not_complete)
+    before = answer(manager)
+    assert (before["map"], before["task_rooms"]) == (1, [1])
+    monkeypatch.setattr(manager, "_observe_dock", Mock(side_effect=ValueError))
+    api.maps.current_map = 2
+    core.poll()
+
+    found = answer(manager)
+    assert found["map"] == 2
+    assert [pin["key"] for pin in found["pins"]] == ["second"]
+    rooms = read_map_rooms(MAPS["old model"], 2)
+    assert found["map_rooms_version"] == rooms.version
+    assert found["task_rooms"] is None
+    # The push did not come so far: it still names the floor before.
+    assert manager.live.map_drawing == DrawnMap(before["version"], 1)
+    assert found["version"] != before["version"]
+    await manager.async_stop()
+
+
+async def test_the_answer_is_of_one_floor_when_the_update_fails_before_it(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = api_of(drawn_file())
+    hold(api, MAPS["old model"], flag=2)
+    manager, core = polled(hass, api)
+    await manager.async_start()
+    before = answer(manager)
+    monkeypatch.setattr(manager, "_task_rooms", Mock(side_effect=ValueError))
+    api.maps.current_map = 2
+    core.poll()
+    assert answer(manager) == before
+    await manager.async_stop()
+
+
+async def test_a_map_without_its_bytes_for_a_moment_is_still_held_on_patrol(
+    hass: HomeAssistant,
+) -> None:
+    api = api_of(drawn_file())
+    manager, core = polled(hass, api)
+    await manager.async_start()
+    plan = answer(manager)
+    hold(api, None)
+    core.poll()
+    core.poll()
+    assert answer(manager) == {"code": "none", "reason": "no_map"}
+    api.maps.current_map = 63
+    core.poll(**PATROL)
+    held = answer(manager)
+    assert (held["code"], held["held"]) == ("ok", True)
+    assert held["cells"] == plan["cells"]
     await manager.async_stop()
 
 
@@ -207,7 +317,7 @@ async def test_the_answer_has_the_whole_map(hass: HomeAssistant) -> None:
     rooms = map_rooms_payload(read_map_rooms(drawn_file(), 1))
     assert rooms is not None
     assert (found["code"], found["held"], found["map"]) == ("ok", False, 1)
-    assert found["version"] == drawing.version
+    assert manager.live.map_drawing == DrawnMap(found["version"], 1)
     assert found["map_rooms_version"] == rooms["version"]
     # Of ``map_rooms``, untouched.
     for name in ("width", "height", "labels", "frame"):
@@ -361,17 +471,18 @@ async def test_on_patrol_the_last_drawing_is_held(
     first = read_map_drawing(drawn_file(), 1)
     # The state comes before the poll that has no map any more.
     core.poll(**PATROL)
-    assert manager.live.map_drawing == DrawnMap(first.version, 1)
+    assert manager.live.map_drawing == DrawnMap(plan["version"], 1)
     assert answer(manager) == plan
 
     api.maps.current_map = 63
     core.poll()
     core.poll()
     held = answer(manager)
-    assert manager.live.map_drawing == DrawnMap(first.held().version, 1)
+    assert manager.live.map_drawing == DrawnMap(held["version"], 1)
+    assert manager.map_drawing() == first.held()
     assert manager.live.map_entity is None
     assert held["held"] is True
-    assert held["version"] == first.held().version != plan["version"]
+    assert held["version"] != plan["version"]
     # The plan and the dock, and nothing that is of now or can be tapped.
     same = ("map", "top", "left", "width", "height", "cells", "frame", "dock")
     assert {name: held[name] for name in same} == {name: plan[name] for name in same}
@@ -402,10 +513,10 @@ async def test_on_patrol_the_last_drawing_is_held(
     core.poll()
     assert answer(manager) == plan
     assert [note.split(",")[0] for note in notes(caplog)] == [
-        f"version {first.version}",
-        f"version {first.held().version}",
+        f"version {plan['version']}",
+        f"version {held['version']}",
         "none (no_map)",
-        f"version {first.version}",
+        f"version {plan['version']}",
     ]
     assert notes(caplog)[1].endswith("held from before the patrol")
     await manager.async_stop()
@@ -422,7 +533,7 @@ async def test_on_patrol_no_obstacles_are_kept_when_they_cannot_be_read(
     monkeypatch.setattr(manager.source, "map_obstacles", Mock(side_effect=ValueError))
     api.maps.current_map = 63
     core.poll(**PATROL)
-    assert manager.map_drawing_held
+    assert manager.map_view.held
     assert manager.live.obstacles is None
     await manager.async_stop()
 
@@ -434,15 +545,14 @@ async def test_a_map_told_on_the_patrol_counts_at_once(hass: HomeAssistant) -> N
     await manager.async_start()
     api.maps.current_map = 63
     core.poll(**PATROL)
-    assert manager.map_drawing_held
+    assert manager.map_view.held
     api.maps.current_map = 2
     core.poll()
-    assert not manager.map_drawing_held
+    assert not manager.map_view.held
     api.maps.current_map = 63
     core.poll()
-    assert manager.live.map_drawing == DrawnMap(
-        read_map_drawing(MAPS["kinds"], 2).held().version, 2
-    )
+    assert manager.map_drawing() == read_map_drawing(MAPS["kinds"], 2).held()
+    assert manager.live.map_drawing == manager.map_view.drawn
     await manager.async_stop()
 
 
@@ -477,7 +587,7 @@ async def test_a_map_that_could_not_be_drawn_is_not_on_patrol_either(
     api.maps.current_map = 63
     core.poll(**PATROL)
     assert answer(manager) == {"code": "none", "reason": "rotated"}
-    assert not manager.map_drawing_held
+    assert not manager.map_view.held
     await manager.async_stop()
 
 
@@ -493,10 +603,9 @@ async def test_a_start_during_a_patrol_has_no_drawing(hass: HomeAssistant) -> No
 
 
 async def test_a_manager_that_has_not_looked_yet_has_none(hass: HomeAssistant) -> None:
-    assert answer(manager_with(hass, make_properties_api())) == {
-        "code": "none",
-        "reason": "no_map",
-    }
+    manager = manager_with(hass, make_properties_api())
+    assert answer(manager) == {"code": "none", "reason": "no_map"}
+    assert (manager.map_view.version, manager.map_view.drawn) == (None, None)
 
 
 async def test_the_log_has_counts_and_never_a_place(
@@ -507,8 +616,7 @@ async def test_the_log_has_counts_and_never_a_place(
     manager, core = polled(hass, api)
     await manager.async_start()
     core.poll()
-    whole = read_map_drawing(drawn_file(), 1)
-    assert notes(caplog) == [f"version {whole.version}, 2 rooms, 8 points"]
+    assert notes(caplog) == [f"version {manager.map_view.version}, 2 rooms, 8 points"]
 
     odd = drawn_file(
         KINDS, {3: None, 9: block(9, b"\x01"), 28: None, 31: block(31, bytes(9))}
@@ -518,9 +626,9 @@ async def test_the_log_has_counts_and_never_a_place(
     core.poll()
     (note,) = notes(caplog)[1:]
     assert note == (
-        f"version {read_map_drawing(odd, 1).version}, 2 rooms, no points, "
+        f"version {manager.map_view.version}, 2 rooms, no points, "
         "blocks missing 3 28, block 9: unreadable, block 31: ? not read, 9 bytes, "
-        "unknown cells 10x1 74x1"
+        "unknown cells kind 2x2"
     )
     for place in (*ROUTE[0], 10350, 5100):
         assert str(place) not in "".join(notes(caplog))
@@ -540,7 +648,7 @@ async def test_the_diagnostics_have_counts_and_never_a_place(
         "points": len(ROUTE),
         "blocks_missing": [28],
         "blocks_odd": {"9": "unreadable"},
-        "unknown_cells": {"10": 1, "74": 1},
+        "unknown_cells": {"2": 2},
     }
     assert _map_drawing(manager) == counts
     api.maps.current_map = 63
@@ -582,9 +690,7 @@ def test_a_long_route_in_the_demo_house_is_a_small_answer() -> None:
 
     size = len(
         json.dumps(
-            map_drawing_payload(
-                drawing, held=False, rooms=read_map_rooms(raw, 0), live=LiveClean()
-            )
+            map_drawing_payload(MapView.of(drawing, read_map_rooms(raw, 0), None, None))
         )
     )
 

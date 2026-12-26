@@ -16,6 +16,7 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 
 from .map_blocks import (
+    QUAD_SIZE,
     BlockType,
     CellKind,
     MapBlockError,
@@ -94,7 +95,8 @@ class MapDrawing:
     height: int
     # One byte a cell, left to right and the top row first: ``room << 3 | kind``.
     cells: bytes = field(repr=False)
-    # The cells of a value we do not know: how many there are of each.
+    # The cells of a kind we do not know: how many there are, by the low three bits of
+    # the value. What stands above them may be a room.
     unknown_cells: Mapping[int, int]
     robot: MapPose | None = field(repr=False)
     dock: MapPose | None = field(repr=False)
@@ -187,7 +189,7 @@ def _steps(points: tuple[MapPoint, ...]) -> bytes:
 
 
 def _draw_cells(raw: bytes) -> tuple[bytes, dict[int, int]]:
-    """Return the cells by room and kind, and how many there are of unknown values."""
+    """Return the cells by room and kind, and how many there are of unknown kinds."""
     values = set(raw)
     rooms = {room for value in values if (room := room_of(value))}
     drawn = bytearray(256)
@@ -198,7 +200,8 @@ def _draw_cells(raw: bytes) -> tuple[bytes, dict[int, int]]:
         if kind is CellKind.FLOOR:
             room = value >> _ROOM_SHIFT
         elif kind is CellKind.UNKNOWN:
-            unknown[value] = raw.count(value)
+            low = value & _FLOOR
+            unknown[low] = unknown.get(low, 0) + raw.count(value)
             if value >> _ROOM_SHIFT in rooms:
                 room = value >> _ROOM_SHIFT
         drawn[value] = room << _ROOM_SHIFT | _KINDS[kind]
@@ -226,10 +229,10 @@ def _part[T](
 
 
 def _thresholds(block: MapBlock) -> LimitPoints:
-    found = decode_quads(block)
-    if len(found) > MAX_LIMITS:
+    # By its length alone, so that nothing of too many is decoded.
+    if len(block.payload) // QUAD_SIZE > MAX_LIMITS:
         raise MapBlockError(f"over {MAX_LIMITS}")
-    return tuple(quad.points for quad in found)
+    return tuple(quad.points for quad in decode_quads(block))
 
 
 def _limits(

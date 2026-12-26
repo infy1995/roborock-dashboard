@@ -2,6 +2,7 @@
 
 import dataclasses
 import random
+from unittest.mock import Mock
 
 import pytest
 
@@ -15,6 +16,8 @@ from custom_components.roborock_dashboard.parsing import (
     read_map_drawing,
     read_map_rooms,
 )
+from custom_components.roborock_dashboard.parsing import map_drawing as drawing_module
+from custom_components.roborock_dashboard.parsing.map_blocks import decode_quads
 from custom_components.roborock_dashboard.parsing.map_rooms import (
     MAX_LIMITS,
     ROOM_LETTERS,
@@ -273,13 +276,24 @@ def test_too_many_limits_give_none_of_the_three() -> None:
     assert read_map_drawing(drawn_file(changes={9: fewer}), 0).no_go is not None
 
 
-def test_too_many_thresholds_are_not_given() -> None:
+def test_too_many_thresholds_are_not_even_decoded(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    decode = Mock(wraps=decode_quads)
+    monkeypatch.setattr(drawing_module, "decode_quads", decode)
     one = quad((1, 1), (2, 1), (2, 2), (1, 2))
     many = block(28, one * (MAX_LIMITS + 1), count=MAX_LIMITS + 1)
     drawing = read_map_drawing(drawn_file(changes={28: many}), 0)
+    calls = decode.call_count
 
     assert drawing.thresholds is None
     assert drawing.problems == (Problem(28, "over 100"),)
+    assert calls == 0
+
+    most = block(28, one * MAX_LIMITS, count=MAX_LIMITS)
+    found = read_map_drawing(drawn_file(changes={28: most}), 0).thresholds
+    assert found is not None
+    assert len(found) == MAX_LIMITS
 
 
 @pytest.mark.parametrize(
@@ -302,7 +316,9 @@ def test_thresholds_the_robot_found_are_only_counted(found: bytes, reason: str) 
 def test_values_of_cells_that_we_do_not_know_are_counted() -> None:
     drawing = read_map_drawing(drawn_file(KINDS), 0)
 
-    assert drawing.unknown_cells == {CELLS["x"]: 1, CELLS["y"]: 1}
+    # By the low bits alone: the others name a room.
+    assert (CELLS["x"], CELLS["y"]) == (1 << 3 | 2, 9 << 3 | 2)
+    assert drawing.unknown_cells == {2: 2}
 
 
 @pytest.mark.parametrize(

@@ -82,7 +82,7 @@
      "request": {"type": "roborock_dashboard/map_drawing", "entity_id": "vacuum.demo_robot"},
      "result": {
       "code": "ok",
-      "version": "e208cae1f3924a8a",
+      "version": "f82ece20b9aaa165",
       "map": 0,
       "held": false,
       "map_rooms_version": "893c526960b047fa",
@@ -934,7 +934,7 @@
        "no_mop": [[[0.3261, 0.3871], [0.4348, 0.4032], [0.4457, 0.2419], [0.337, 0.2258]]],
        "walls": [[[0.288, 0.879], [0.5163, 0.8468]]]
       },
-      "map_drawing": {"version": "e208cae1f3924a8a", "map": 0},
+      "map_drawing": {"version": "f82ece20b9aaa165", "map": 0},
       "clean_open": true,
       "returning": false,
       "unknown_errors": [],
@@ -1390,7 +1390,7 @@
      "request": {"type": "roborock_dashboard/map_drawing", "entity_id": "vacuum.demo_robot"},
      "result": {
       "code": "ok",
-      "version": "e199a9dfdce92d7c",
+      "version": "86948f518d7dc726",
       "map": 0,
       "held": false,
       "map_rooms_version": "893c526960b047fa",
@@ -1608,7 +1608,7 @@
        "no_mop": [[[0.3261, 0.3871], [0.4348, 0.4032], [0.4457, 0.2419], [0.337, 0.2258]]],
        "walls": [[[0.288, 0.879], [0.5163, 0.8468]]]
       },
-      "map_drawing": {"version": "e199a9dfdce92d7c", "map": 0},
+      "map_drawing": {"version": "86948f518d7dc726", "map": 0},
       "clean_open": false,
       "returning": false,
       "unknown_errors": [],
@@ -2060,7 +2060,7 @@
      "request": {"type": "roborock_dashboard/map_drawing", "entity_id": "vacuum.demo_robot"},
      "result": {
       "code": "ok",
-      "version": "156ed09ae1824f0d",
+      "version": "b21da5fbcde10deb",
       "map": 0,
       "held": false,
       "map_rooms_version": "893c526960b047fa",
@@ -2139,7 +2139,7 @@
        "no_mop": [[[0.3261, 0.3871], [0.4348, 0.4032], [0.4457, 0.2419], [0.337, 0.2258]]],
        "walls": [[[0.288, 0.879], [0.5163, 0.8468]]]
       },
-      "map_drawing": {"version": "156ed09ae1824f0d", "map": 0},
+      "map_drawing": {"version": "b21da5fbcde10deb", "map": 0},
       "clean_open": true,
       "returning": false,
       "unknown_errors": [],

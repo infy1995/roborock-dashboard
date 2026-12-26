@@ -86,7 +86,7 @@
      "request": {"type": "roborock_dashboard/map_drawing", "entity_id": "vacuum.demo_robot"},
      "result": {
       "code": "ok",
-      "version": "2937998b36edfc80",
+      "version": "3495f469a5a2166f",
       "map": 0,
       "held": false,
       "map_rooms_version": "893c526960b047fa",
@@ -1901,7 +1901,7 @@
        "no_mop": [[[0.3261, 0.3871], [0.4348, 0.4032], [0.4457, 0.2419], [0.337, 0.2258]]],
        "walls": [[[0.288, 0.879], [0.5163, 0.8468]]]
       },
-      "map_drawing": {"version": "2937998b36edfc80", "map": 0},
+      "map_drawing": {"version": "3495f469a5a2166f", "map": 0},
       "clean_open": true,
       "returning": false,
       "unknown_errors": [],
@@ -2646,7 +2646,7 @@
        "no_mop": [[[0.3261, 0.3871], [0.4348, 0.4032], [0.4457, 0.2419], [0.337, 0.2258]]],
        "walls": [[[0.288, 0.879], [0.5163, 0.8468]]]
       },
-      "map_drawing": {"version": "2937998b36edfc80", "map": 0},
+      "map_drawing": {"version": "3495f469a5a2166f", "map": 0},
       "clean_open": true,
       "returning": false,
       "unknown_errors": [],
@@ -2768,7 +2768,7 @@
      "request": {"type": "roborock_dashboard/map_drawing", "entity_id": "vacuum.demo_robot"},
      "result": {
       "code": "ok",
-      "version": "7e09568939ba3e9e",
+      "version": "38a111e614440d39",
       "map": 0,
       "held": false,
       "map_rooms_version": "893c526960b047fa",
@@ -2913,7 +2913,7 @@
        "no_mop": [[[0.3261, 0.3871], [0.4348, 0.4032], [0.4457, 0.2419], [0.337, 0.2258]]],
        "walls": [[[0.288, 0.879], [0.5163, 0.8468]]]
       },
-      "map_drawing": {"version": "7e09568939ba3e9e", "map": 0},
+      "map_drawing": {"version": "38a111e614440d39", "map": 0},
       "clean_open": false,
       "returning": false,
       "unknown_errors": [],

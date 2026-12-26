@@ -97,8 +97,8 @@ def _drawing_ids(value: Any) -> Iterator[str]:
         for item in value:
             yield from _drawing_ids(item)
     elif isinstance(value, dict):
-        house = read_map_drawing(HOUSE.map_bytes(MapState()), 0)
         if value.get("code") == "ok" and "route" in value and "cells" in value:
+            house = read_map_drawing(HOUSE.map_bytes(MapState()), 0)
             dock = value["dock"]
             if (
                 unpacked(value["cells"]) == house.cells

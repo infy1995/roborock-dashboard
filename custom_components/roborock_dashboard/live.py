@@ -151,7 +151,7 @@ class ScheduleView:
 class DrawnMap:
     """Which drawing of the map there is: what makes the card ask for it."""
 
-    # ``MapDrawing.version``: another one also as the route grows.
+    # ``MapView.version``: another one for any other answer, also as the route grows.
     version: str
     # The flag of its map.
     map: int

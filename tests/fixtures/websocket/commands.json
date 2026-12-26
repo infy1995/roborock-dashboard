@@ -517,7 +517,7 @@
       "examples": {
         "ok": {
           "code": "ok",
-          "version": "4e8ffc272373456b",
+          "version": "5b2bdcce76d018a8",
           "map": 1,
           "held": false,
           "map_rooms_version": "e45d1a01ba46cc08",
@@ -537,7 +537,7 @@
         },
         "held": {
           "code": "ok",
-          "version": "8f93da8ef3a729de",
+          "version": "4d7782e902aae88b",
           "map": 1,
           "held": true,
           "map_rooms_version": null,
@@ -557,7 +557,7 @@
         },
         "bare": {
           "code": "ok",
-          "version": "8079d3b2df0e464a",
+          "version": "9500e6bc2d000688",
           "map": 1,
           "held": false,
           "map_rooms_version": "e45d1a01ba46cc08",

@@ -25,6 +25,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `notes.py` | `StatusNotes`, what Now says that is no fault (when a paused clean may end, the hours of do not disturb, what the robot reports of its map, the wait for off-peak hours), and `status_notes`, which works it out from core's status trait and what `source.py` tells of core's timers; pure, a fact that is not known gives none. |
 | `schedules.py` | `ScheduleBook`, the schedules of one vacuum as last read, in memory only: whether a client's request may have them read (`may_ask`), what a series of reads brought (`begin`, `expect`, `add`, then `read`, `in_app` or `failed`), what a control read of one meanwhile (`note`, `gone`), when they are in doubt (`observe`, `doubt`), the ids of the patrols (`patrols`), and what the card shows of them with the next clean (`view`) or of one (`entry`). No request, no Home Assistant import |
 | `map_bound.py` | `MapBound`, a value of the robot kept in memory for one map and the version of its rooms (the cleaning order, the settings of each room): what answers a client without a request within `MAP_READ_FRESH_SECONDS`, the one read that keeps or drops an answer, what a control stored, and a reason not to trust the robot's answer now (`withheld`), with which nothing is asked, kept or given. No Home Assistant import |
+| `map_view.py` | `MapView`, what the answer of `map_drawing` is made of, all of one core update: the drawing (or `MapDrawingNone` with the reason why there is none), whether it is only held for a patrol, the rooms with their names, the pins and the rooms of the task, and one `version` for all of it; `drawn` is the `DrawnMap` of the live payload. The manager replaces it in one go. |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, the switch "Keep maps of past cleans", on unless it is false, and who may change the settings of the vacuum (`change_device_settings`), everybody unless it is set to administrators, and those of the camera with deleting photos (`change_camera_settings`), administrators unless it is set to all; `may_change` takes the one of the group, and `async_user_may_change` asks it for the user of a call of an action: a call without a user (an automation, HomeKit) may, and a user that is not found may not. |
 | `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`), and for the settings of each room the read of their table (`room_settings`), and for the settings of the vacuum and the dock what the two can do (`device_facts`), the values core has (`core_device_values`) and our own reads of the others (`async_read_device`) and of the robot's status before a change (`async_robot_status`), and the reads of the schedules the robot keeps (`async_robot_init`, where it keeps them, `async_timezone`, `async_timer_ids`, `async_timer`), with `RobotRun`, what is read once per run of Home Assistant (the robot's region, and whether it was asked, and from the same answer whether the robot itself keeps its schedules, `schedules_on_robot`). |
 | `control.py` | The control command of the second path of the writes: the allowlist `RULES`, that is `COMMANDS` (the rows by action: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, `zones`, a clean of drawn zones, `reset_part`, a part's counter, `order`, the cleaning order of the rooms, `set_room_settings` and `reset_room_settings`, the settings of some rooms, or of all of them deleted, `custom_rooms` and `custom_zones`, a clean of rooms or zones with settings of their own, `whole_home`, a clean of the whole home, `clean_tray` and `drain_tank`, the jobs of the dock, `switch_schedule`, `delete_schedule` and `save_schedule`, a schedule that the vacuum keeps, and during a clean `skip`, `add_area` and `back_to_clean`) and `DEVICE_RULES` (a row for each setting of the vacuum and the dock, for the action `set_device_setting`), its rows (`CommandRule`, found by `rule_of`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
@@ -1496,10 +1497,10 @@ subscriptions of the `roborock_dashboard/subscribe_live` websocket command;
 
 The obstacles on the current map are read the same way, at the start and on each
 core update, from the map data core already parsed (`map_obstacles()`, sending
-nothing), only while there is a map entity, whose picture they are placed on.
-They are positions as fractions of that picture, with its size in pixels, which
+nothing), only while the robot tells a current map, also without core's image entity of it.
+They are positions as fractions of the picture of that map, with its size in pixels, which
 `parsing/obstacles.py` works out; a rotated map gives none. A failed read keeps
-the old ones only while the map entity is the same. A change of them alone is a
+the old ones only while the flag of the map is the same. A change of them alone is a
 change of `LiveClean`; the counts of what was left out are only logged.
 
 The notes of Now (`LiveClean.notes`, `notes.py`) are worked out at the start, on
@@ -1588,15 +1589,19 @@ past the picture, which core draws only as wide as the rooms: the drawing has th
 `OverlayPlace`), not that of the picture, so it shows them to the edge of the frame and widens nothing.
 
 The whole map for the card to draw is read from the same bytes too, with `source.map_drawing()`
-(`_read_map_drawing`), once for each new bytes object or flag as the rooms are, so nothing is sent for
-it. The live payload carries only its version and map (`map_drawing`), and the command `map_drawing` answers
-with the drawing as of core's last update, its names, `map_rooms_version`, pins and rooms of the task being
-those of the same update. A drawing of an equal version stays the same object, so its large
-parts are packed once, and only when a client asks. `_follow_map_flag` says once per update which map
+(`_find_map_drawing`), once for each new bytes object or flag as the rooms are, so nothing is sent for
+it. `_read_map` reads all of the map that an update may change and then replaces `_map_view` in one
+go: a `MapView` (`map_view.py`), the drawing with the names, pins and rooms of the task of the same update, and one
+`version` for all of them (a hash of the drawing's own version, `held`, `map_rooms_version`, the pins and the rooms of
+the task). The command `map_drawing` answers out of that view alone, never out of `LiveClean`, so an update that
+fails later cannot mix two floors in an answer; the live payload carries the version and map of the view
+(`map_drawing`). A drawing of an equal version of its own stays the same object, so its large
+parts are packed once per drawing, and only when a client asks, whatever else of the view changes. `_follow_map_flag` says once per update which map
 counts, for the entity, the obstacles and the drawing: on patrol the last one told, whose drawing is `held()`: the plan
 and the dock, with nothing that is of now or can be tapped. It is kept in memory only, so after a restart during a patrol there is none. Every
 failure gives a `MapDrawingNone` with a reason and never reaches core; one that is not of the file itself is
-tried again with the next update.
+tried again with the next update. When core has no bytes of the current map, there is no drawing, but the last one of
+that map is kept for a patrol.
 
 While the dock cleans its tray or drains the robot's tank, core says that the robot
 washes the mop; `dock_task` of `LiveClean` names the job, from core's `state` and

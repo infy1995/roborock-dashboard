@@ -48,20 +48,19 @@ from .live import (
 from .manager import (
     REASON_SAVING_OFF,
     CleanOrderAnswer,
-    MapDrawingNone,
     RecordNotListed,
     RoomSettingsAnswer,
     ScheduleReadCode,
     VacuumManager,
     async_get_managers,
 )
+from .map_view import MapDrawingNone, MapView
 from .notes import StatusNotes
 from .options import CAMERA_GROUP, ROBOT_GROUP, may_change, save_photos
 from .parsing import (
     DEVICE_SETTINGS,
     MM_PER_CELL,
     CleanTimelineEvent,
-    MapDrawing,
     MapFrame,
     MapLimits,
     MapObstacles,
@@ -481,30 +480,22 @@ def _shapes_payload(
     return [[[corner.x, corner.y] for corner in shape] for shape in shapes]
 
 
-def map_drawing_payload(
-    found: MapDrawing | MapDrawingNone,
-    *,
-    held: bool,
-    rooms: MapRooms | None,
-    live: LiveClean,
-) -> dict[str, Any]:
+def map_drawing_payload(view: MapView) -> dict[str, Any]:
     """Return the whole map for the card to draw, or why there is none.
 
-    ``rooms`` and ``live`` are of the same core update: the places of the names, the
-    pins and the rooms of the task are those of ``map_rooms`` and of the live push.
-    ``held``: the plan from before a patrol, with nothing that belongs on a map of now.
+    All of it out of one view, so of one core update; a held one has nothing that
+    belongs on a map of now.
     """
+    found = view.drawing
     if isinstance(found, MapDrawingNone):
         return {"code": "none", "reason": found.reason}
-    if held:
-        rooms = None
-    pins = None if held else live.obstacles
+    rooms = view.rooms
     packed = found.packed
     return {
         "code": "ok",
-        "version": found.version,
+        "version": view.version,
         "map": found.map,
-        "held": held,
+        "held": view.held,
         "map_rooms_version": None if rooms is None else rooms.version,
         "top": found.top,
         "left": found.left,
@@ -519,19 +510,15 @@ def map_drawing_payload(
         if packed.points is None
         else {"points": packed.points, "flags": packed.flags},
         "limits": None
-        if held
+        if view.held
         else {
             "no_go": _shapes_payload(found.no_go),
             "no_mop": _shapes_payload(found.no_mop),
             "walls": _shapes_payload(found.walls),
             "thresholds": _shapes_payload(found.thresholds),
         },
-        "pins": []
-        if pins is None
-        else [{"key": pin.key, "x": pin.x, "y": pin.y} for pin in pins.obstacles],
-        "task_rooms": None
-        if held or live.task_rooms is None
-        else list(live.task_rooms),
+        "pins": [{"key": pin.key, "x": pin.x, "y": pin.y} for pin in view.pins],
+        "task_rooms": None if view.task_rooms is None else list(view.task_rooms),
     }
 
 
@@ -1798,15 +1785,7 @@ async def ws_map_drawing(
     """
     manager = require_manager(hass, connection, msg)
     if manager is not None:
-        connection.send_result(
-            msg["id"],
-            map_drawing_payload(
-                manager.map_drawing(),
-                held=manager.map_drawing_held,
-                rooms=manager.map_rooms,
-                live=manager.live,
-            ),
-        )
+        connection.send_result(msg["id"], map_drawing_payload(manager.map_view))
 
 
 @websocket_api.websocket_command(

@@ -34,13 +34,10 @@ from custom_components.roborock_dashboard.control import (
     ControlResult,
     RefusalReason,
 )
-from custom_components.roborock_dashboard.live import LiveClean
 from custom_components.roborock_dashboard.manager import (
     CleanOrderAnswer,
     CleanOrderCode,
     DeviceReadCode,
-    MapDrawingNone,
-    MapDrawingReason,
     PastMapStatus,
     PatrolPhotoError,
     PhotoError,
@@ -51,8 +48,12 @@ from custom_components.roborock_dashboard.manager import (
     async_get_managers,
 )
 from custom_components.roborock_dashboard.map_bound import Kept
+from custom_components.roborock_dashboard.map_view import (
+    MapDrawingNone,
+    MapDrawingReason,
+    MapView,
+)
 from custom_components.roborock_dashboard.parsing import (
-    MapDrawing,
     MapObstacle,
     MapObstacles,
     RoomPass,
@@ -1288,31 +1289,21 @@ def map_drawing_examples() -> dict[str, Any]:
     drawing = read_map_drawing(drawn_file(), 1)
     rooms = read_map_rooms(drawn_file(), 1)
     pin = MapObstacle(None, None, "0123456789abcdef", 1, None, 0.25, 0.75)
-    live = LiveClean(obstacles=MapObstacles(100, 100, (pin,)), task_rooms=(1,))
-
-    def built(found: MapDrawing | MapDrawingNone, *, held: bool = False) -> Any:
-        answer = map_drawing_payload(found, held=held, rooms=rooms, live=live)
-        return json.loads(json.dumps(answer))
-
+    found = MapObstacles(100, 100, (pin,))
     old = read_map_drawing(MAPS["old model"], 1)
-    return {
-        "ok": built(drawing),
-        "held": built(drawing.held(), held=True),
+    views = {
+        "ok": MapView.of(drawing, rooms, found, (1,)),
+        "held": MapView(drawing.held(), held=True),
         # Of an older model: no flags of the route, and what it does not tell is null.
-        "bare": json.loads(
-            json.dumps(
-                map_drawing_payload(
-                    old,
-                    held=False,
-                    rooms=read_map_rooms(MAPS["old model"], 1),
-                    live=LiveClean(),
-                )
-            )
-        ),
+        "bare": MapView.of(old, read_map_rooms(MAPS["old model"], 1), None, None),
         **{
-            reason: built(MapDrawingNone(reason))
+            reason: MapView(MapDrawingNone(reason))
             for reason in get_args(MapDrawingReason.__value__)
         },
+    }
+    return {
+        name: json.loads(json.dumps(map_drawing_payload(view)))
+        for name, view in views.items()
     }
 
 
