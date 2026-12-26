@@ -3,10 +3,10 @@ the map of a past clean, the photos of a patrol, the map file, blob responses an
 settings of the dock, shaped like a future python-roborock module.
 
 Must not import anything from Home Assistant. The map file parser is read for
-the rooms of the current map (``map_rooms``), the rooms of its task
-(``read_selected_rooms``) and its no-go zones, no-mop zones and walls
-(``read_map_limits``), and cut into the layers kept of a past clean
-(``cut_layers``).
+the whole of the current map (``read_map_drawing``), its rooms alone
+(``map_rooms``), the rooms of its task (``read_selected_rooms``) and its no-go
+zones, no-mop zones and walls (``read_map_limits``), and cut into the layers kept
+of a past clean (``cut_layers``).
 """
 
 from .blob import BlobRefused, create_blob_response_decoder
@@ -95,6 +95,7 @@ from .map_blocks import (
     room_of,
     to_cells,
 )
+from .map_drawing import MapDrawing, PackedDrawing, read_map_drawing
 from .map_file import (
     MAX_BLOCKS,
     MAX_MAP_BYTES,
@@ -210,6 +211,7 @@ __all__ = [
     "MapBlock",
     "MapBlockError",
     "MapData",
+    "MapDrawing",
     "MapFile",
     "MapFileParseError",
     "MapFrame",
@@ -227,6 +229,7 @@ __all__ = [
     "MapWall",
     "MapZone",
     "ObstaclePhotoRef",
+    "PackedDrawing",
     "PastMap",
     "PastMapUnavailable",
     "PatrolPoint",
@@ -283,6 +286,7 @@ __all__ = [
     "photo_uid",
     "read_floors",
     "read_layers",
+    "read_map_drawing",
     "read_map_limits",
     "read_map_rooms",
     "read_patrol_points",

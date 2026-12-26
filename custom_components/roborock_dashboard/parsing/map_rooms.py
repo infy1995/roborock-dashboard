@@ -49,6 +49,7 @@ _LIMITS_SIZES = (
     (BlockType.NO_MOP_ZONES, QUAD_SIZE),
     (BlockType.VIRTUAL_WALLS, ZONE_SIZE),
 )
+LIMIT_BLOCKS = tuple(block_type for block_type, _ in _LIMITS_SIZES)
 _RUN = re.compile(rb"(.)\1*", re.DOTALL)
 # What a cell value turns into: the letter of its room, or "no room".
 _LETTER_OF_VALUE = bytes(ord(ROOM_LETTERS[room_of(value) or 0]) for value in range(256))
@@ -155,7 +156,7 @@ def frame_of(grid: MapGrid) -> MapFrame:
     )
 
 
-def _top_down(grid: MapGrid) -> bytes:
+def top_down(grid: MapGrid) -> bytes:
     """Return the cells with the top row of the picture first."""
     width = grid.width
     return b"".join(
@@ -366,7 +367,7 @@ def map_rooms(
     return found
 
 
-def _without(grid: MapGrid, removed: AbstractSet[int]) -> MapGrid:
+def without_cells(grid: MapGrid, removed: AbstractSet[int]) -> MapGrid:
     """Return the grid with the cells whose index is in ``removed`` outside."""
     if not removed:
         return grid
@@ -379,10 +380,10 @@ def _without(grid: MapGrid, removed: AbstractSet[int]) -> MapGrid:
 
 def _build_rooms(grid: MapGrid, map_flag: int, removed: AbstractSet[int]) -> MapRooms:
     """Work out the rooms of a grid; see ``map_rooms``."""
-    grid = _without(grid, removed)
+    grid = without_cells(grid, removed)
     labels = _labels(grid)
     frame = frame_of(grid)
-    cells = _runs(_top_down(grid).translate(_LETTER_OF_VALUE))
+    cells = _runs(top_down(grid).translate(_LETTER_OF_VALUE))
     digest = hashlib.sha256(
         f"{map_flag},{grid.width},{grid.height},{frame},{cells},{labels}".encode()
     )
@@ -397,7 +398,7 @@ def _build_rooms(grid: MapGrid, map_flag: int, removed: AbstractSet[int]) -> Map
     )
 
 
-def _removed_cells(block: MapBlock | None, grid: MapGrid) -> frozenset[int]:
+def removed_cells(block: MapBlock | None, grid: MapGrid) -> frozenset[int]:
     """Return the cells the robot marks as removed; none for a block that misfits."""
     if block is None or len(block.payload) != grid.width * grid.height:
         return frozenset()
@@ -413,11 +414,11 @@ def read_map_rooms(data: bytes, map_flag: int) -> MapRooms:
         map_file = split_map_file(data)
     except MapFileParseError as err:
         raise MapRoomsError("unreadable") from err
-    grid, removed = _grid_of(map_file)
+    grid, removed = grid_of(map_file)
     return map_rooms(grid, map_flag, removed)
 
 
-def _grid_of(map_file: MapFile) -> tuple[MapGrid, frozenset[int]]:
+def grid_of(map_file: MapFile) -> tuple[MapGrid, frozenset[int]]:
     """Return the grid of a map file and the cells the robot marks as removed.
 
     Raises ``MapRoomsError`` (``no grid`` or ``unreadable``).
@@ -429,7 +430,7 @@ def _grid_of(map_file: MapFile) -> tuple[MapGrid, frozenset[int]]:
         grid = decode_grid(block)
     except MapBlockError as err:
         raise MapRoomsError("unreadable") from err
-    return grid, _removed_cells(map_file.find(BlockType.CARPET_FLAGS), grid)
+    return grid, removed_cells(map_file.find(BlockType.CARPET_FLAGS), grid)
 
 
 def room_cells(map_file: MapFile) -> dict[int, int] | None:
@@ -439,11 +440,11 @@ def room_cells(map_file: MapFile) -> dict[int, int] | None:
     outside. ``None`` without a grid or for one that cannot be read.
     """
     try:
-        grid, removed = _grid_of(map_file)
+        grid, removed = grid_of(map_file)
     except MapRoomsError:
         return None
     counts: dict[int, int] = {}
-    for value, count in Counter(_without(grid, removed).cells).items():
+    for value, count in Counter(without_cells(grid, removed).cells).items():
         room = room_of(value)
         if room:
             counts[room] = counts.get(room, 0) + count
@@ -475,9 +476,11 @@ def read_selected_rooms(data: bytes) -> frozenset[int]:
     return frozenset(rooms)
 
 
-def _limits_points(
-    map_file: MapFile, block_type: BlockType
-) -> tuple[tuple[MapPoint, ...], ...]:
+# The corners, in mm, of each zone or wall of a block.
+type LimitPoints = tuple[tuple[MapPoint, ...], ...]
+
+
+def _limits_points(map_file: MapFile, block_type: BlockType) -> LimitPoints:
     """Return the corners, in mm, of each zone or wall of a block."""
     block = map_file.find(block_type)
     if block is None:
@@ -491,6 +494,34 @@ def _limits_points(
         return tuple(quad.points for quad in decode_quads(block))
     except MapBlockError as err:
         raise MapRoomsError(f"block {block_type.value} unreadable") from err
+
+
+def limits_in_mm(map_file: MapFile) -> dict[BlockType, LimitPoints | str]:
+    """Return the no-go zones, the no-mop zones and the walls, by their block.
+
+    The corners in mm, or the reason why that kind is not known (``no block 9``,
+    ``block 9 unreadable``). Raises ``MapRoomsError`` when none of them can be told:
+    ``truncated``, or ``over 100`` in all.
+    """
+    if map_file.truncated:
+        raise MapRoomsError("truncated")
+    # By their length alone, so that nothing of too many is decoded.
+    if (
+        sum(
+            len(block.payload) // size
+            for block_type, size in _LIMITS_SIZES
+            if (block := map_file.find(block_type)) is not None
+        )
+        > MAX_LIMITS
+    ):
+        raise MapRoomsError(f"over {MAX_LIMITS}")
+    kinds: dict[BlockType, LimitPoints | str] = {}
+    for block_type in LIMIT_BLOCKS:
+        try:
+            kinds[block_type] = _limits_points(map_file, block_type)
+        except MapRoomsError as err:
+            kinds[block_type] = err.reason
+    return kinds
 
 
 def read_map_limits(data: bytes, frame: MapFrame) -> MapLimits:
@@ -507,20 +538,14 @@ def read_map_limits(data: bytes, frame: MapFrame) -> MapLimits:
         map_file = split_map_file(data)
     except MapFileParseError as err:
         raise MapRoomsError("unreadable") from err
-    if map_file.truncated:
-        raise MapRoomsError("truncated")
-    # By their length alone, so that nothing of too many is decoded.
-    if (
-        sum(
-            len(block.payload) // size
-            for block_type, size in _LIMITS_SIZES
-            if (block := map_file.find(block_type)) is not None
-        )
-        > MAX_LIMITS
-    ):
-        raise MapRoomsError(f"over {MAX_LIMITS}")
+    kinds = limits_in_mm(map_file)
+    unknown = tuple(found for found in kinds.values() if isinstance(found, str))
+    if len(unknown) == len(kinds):
+        raise MapRoomsError(", ".join(unknown))
 
-    def placed(shapes: tuple[tuple[MapPoint, ...], ...]) -> tuple[MapShape, ...]:
+    def placed(shapes: LimitPoints | str) -> tuple[MapShape, ...] | None:
+        if isinstance(shapes, str):
+            return None
         return tuple(
             tuple(
                 (round(x, _PLACES), round(y, _PLACES))
@@ -529,22 +554,8 @@ def read_map_limits(data: bytes, frame: MapFrame) -> MapLimits:
             for shape in shapes
         )
 
-    kinds: list[tuple[MapShape, ...] | None] = []
-    unknown: list[str] = []
-    for block_type in (
-        BlockType.NO_GO_ZONES,
-        BlockType.NO_MOP_ZONES,
-        BlockType.VIRTUAL_WALLS,
-    ):
-        try:
-            kinds.append(placed(_limits_points(map_file, block_type)))
-        except MapRoomsError as err:
-            kinds.append(None)
-            unknown.append(err.reason)
-    if len(unknown) == len(kinds):
-        raise MapRoomsError(", ".join(unknown))
-    no_go, no_mop, walls = kinds
-    return MapLimits(no_go, no_mop, walls, tuple(unknown))
+    no_go, no_mop, walls = (placed(kinds[block_type]) for block_type in LIMIT_BLOCKS)
+    return MapLimits(no_go, no_mop, walls, unknown)
 
 
 def read_floors(data: bytes) -> dict[int, int]:

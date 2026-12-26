@@ -87,6 +87,7 @@ modules = [
   "custom_components/roborock_dashboard/parsing/converter.py",
   "custom_components/roborock_dashboard/parsing/enums.py",
   "custom_components/roborock_dashboard/parsing/map_blocks.py",
+  "custom_components/roborock_dashboard/parsing/map_drawing.py",
   "custom_components/roborock_dashboard/parsing/map_file.py",
   "custom_components/roborock_dashboard/parsing/map_layers.py",
   "custom_components/roborock_dashboard/parsing/map_rooms.py",
