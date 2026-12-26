@@ -60,8 +60,10 @@ describe('how long ago a room was cleaned', () => {
     expect(ages.map(en)).toEqual(['no data', 'today', 'yesterday', '2 days', '9 days']);
     expect(ages.map(pl)).toEqual(['brak danych', 'dzisiaj', 'wczoraj', '2 dni', '9 dni']);
     const never = { days: 7, never: true, since: '2026-11-30' } as const;
-    expect([en(never), pl(never)]).toEqual(['not once since 30 Nov', 'ani razu od 30 lis']);
-    expect(en({ ...never, since: '2025-09-02' })).toBe('not once since 2 Sep 2025');
+    expect([en(never), pl(never)]).toEqual(['7+ days', '7+ dni']);
+    expect([en({ ...never, days: 2 }), pl({ ...never, days: 2 })]).toEqual(['2+ days', '2+ dni']);
+    // The first two days say since when.
+    expect([en({ ...never, days: 1 }), pl({ ...never, days: 1 })]).toEqual(['not once since 30 Nov', 'ani razu od 30 lis']);
   });
 });
 

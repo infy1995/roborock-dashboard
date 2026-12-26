@@ -52,7 +52,7 @@ export function Details(props: DetailsProps) {
         {record.status === 'loading' ? (
           <Notice>{t('notice.loading')}</Notice>
         ) : record.status === 'error' ? (
-          <ErrorNotice code={record.code} record t={t} />
+          <ErrorNotice code={record.code} record later t={t} />
         ) : (
           <PastMap
             record={record.data}
@@ -109,17 +109,16 @@ function Clean({
     ['mopWash', 'details.mop_washes', count(record.wash_count)],
     ['dustEmpty', 'details.dust_emptying', dust(record.dust_collection_status)],
   ];
-  const rows: [MessageKey, string][] = [
+  const row = (label: MessageKey, value: string): [MessageKey, string] => [label, value];
+  const rows = [
     // A patrol cleans nothing, so its time is a row and the rest has no place.
-    ...(record.patrol ? [['details.time', time] as [MessageKey, string]] : []),
-    ['details.start_type', typeName('start_type', record.start_type, t, record.raw_start_type)],
-    ['details.clean_type', typeName('clean_type', record.clean_type, t, record.raw_clean_type)],
-    [
-      'details.finish_reason',
-      typeName('finish_reason', record.finish_reason, t, record.raw_finish_reason),
-    ],
-    ...(record.patrol ? [] : [['details.passes', count(record.clean_times)] as [MessageKey, string]]),
-    ['details.error', formatError(record.error, t)],
+    ...(record.patrol ? [row('details.time', time)] : []),
+    row('details.start_type', typeName('start_type', record.start_type, t, record.raw_start_type)),
+    row('details.clean_type', typeName('clean_type', record.clean_type, t, record.raw_clean_type)),
+    // Why it ended, only where it did not end by itself; an error, only where there was one.
+    ...(record.result === 'completed' ? [] : [row('details.finish_reason', typeName('finish_reason', record.finish_reason, t, record.raw_finish_reason))]),
+    ...(record.patrol ? [] : [row('details.passes', count(record.clean_times))]),
+    ...(record.error === 0 ? [] : [row('details.error', formatError(record.error, t))]),
   ];
   // The heading, the facts, the timeline: blocks of their own, which the
   // stylesheet places (in three columns the heading and the facts under the

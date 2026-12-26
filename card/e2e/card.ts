@@ -269,6 +269,20 @@ export async function chooseArea(card: Locator, name: 'Rooms' | 'Zones'): Promis
   await area.click();
 }
 
+/** Before the card is opened: makes each step of its timeline higher, as a clean of the demo is short and is to scroll here. */
+export async function highSteps(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const attach = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function (this: Element, init: ShadowRootInit) {
+      const root = attach.call(this, init);
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync('.steps-list .step { min-height: 76px; }');
+      root.adoptedStyleSheets = [sheet];
+      return root;
+    };
+  });
+}
+
 /**
  * Makes the photo of a tile a favorite, as a user would: the recordings have
  * none. From the keyboard, as a click right after the viewer opened is ignored.

@@ -355,7 +355,7 @@ describe('the form of a new clean', () => {
     expect(line(root)).toBe('');
     await again({ grid: null });
     expect([line(root), save(root).getAttribute('aria-disabled')]).toEqual(['', 'true']);
-    expect(root.querySelector('.schedule-what')!.textContent).toContain('The rooms of the map are not known yet');
+    expect(root.querySelector('.schedule-what')!.textContent).toContain('The rooms of the map are not known yet.');
     await again({ grid: gridWith('v2') });
     expect(line(root)).toBe('The map changed. Choose the rooms again.');
   });

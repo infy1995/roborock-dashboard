@@ -21,7 +21,7 @@ const reason = (one: AdviceReason, more: Partial<DraftRoom> = {}) => [
 
 describe('why a room gets what is suggested', () => {
   it.each<[AdviceReason, Partial<DraftRoom>, string, string]>([
-    [{ code: 'kind', fan: 103, water: 201 }, {}, 'Turbo and little water: bedroom', 'Turbo i mało wody: sypialnia'],
+    [{ code: 'kind', fan: 103, water: 201 }, {}, 'Turbo suction and little water: bedroom', 'Ssanie turbo i mało wody: sypialnia'],
     [{ code: 'kind', water: 203 }, { kind: 'bathroom' }, 'A lot of water: bathroom', 'Dużo wody: łazienka'],
     [{ code: 'kind', water: 235 }, { kind: 'dining' }, 'Medium water: dining room', 'Średnio wody: jadalnia'],
     [{ code: 'floor', water: 202 }, {}, 'Medium water at most: wooden floor', 'Woda najwyżej średnia: drewniana podłoga'],
@@ -35,13 +35,13 @@ describe('why a room gets what is suggested', () => {
     [{ code: 'own', water: 201 }, has(), 'Water: as set for this room until now', 'Woda: tak jak dotąd w tym pokoju'],
     [
       { code: 'own', passes: 2, route: 300, fan: 103 }, has(),
-      'Suction, route, and passes: as set for this room until now', 'Moc ssania, trasa i przejazdy: tak jak dotąd w tym pokoju',
+      'Suction, route, and passes: as set for this room until now', 'Ssanie, trasa i przejazdy: tak jak dotąd w tym pokoju',
     ],
     [{ code: 'usual' }, {}, 'As usual in this home', 'Tak jak zwykle w domu'],
     [{ code: 'usual', fan: 103, water: 201, route: 300 }, {}, 'As usual in this home', 'Tak jak zwykle w domu'],
     [{ code: 'usual', fan: 103, passes: 1 }, { values: { ...VALUES, water: 200 } }, 'As usual in this home', 'Tak jak zwykle w domu'],
     // What the past cleans did not tell is not claimed.
-    [{ code: 'usual', fan: 103, water: 201 }, {}, 'Suction and water: as usual in this home', 'Moc ssania i woda: tak jak zwykle w domu'],
+    [{ code: 'usual', fan: 103, water: 201 }, {}, 'Suction and water: as usual in this home', 'Ssanie i woda: tak jak zwykle w domu'],
     // A robot without routes has no more to tell.
     [{ code: 'usual', fan: 103, water: 201 }, { values: { ...VALUES, route: null } }, 'As usual in this home', 'Tak jak zwykle w domu'],
     [{ code: 'usual', passes: 1 }, {}, 'Passes: as usual in this home', 'Przejazdy: tak jak zwykle w domu'],
@@ -95,7 +95,7 @@ describe('why a room gets what is suggested', () => {
   });
 
   it('is one line of a closed room and all of an open one, or who decided instead', () => {
-    expect(whyLines(room(), false, en, 'en')).toEqual(['Turbo and little water: bedroom']);
+    expect(whyLines(room(), false, en, 'en')).toEqual(['Turbo suction and little water: bedroom']);
     expect(whyLines(room(), true, en, 'en')).toHaveLength(2);
     expect(whyLines(room({ by: 'user' }), true, en, 'en')).toEqual(['Changed by you']);
     expect(whyLines(room({ by: 'kept' }), true, en, 'en')).toEqual(['No change']);

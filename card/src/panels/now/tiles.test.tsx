@@ -26,7 +26,7 @@ const ALL: VacuumFacts = {
   fluidEmpty: null,
   warnings: [{ key: 'dirty_water_full' }, { error: 'vacuum', code: 'wheels_jammed', text: 'Wheels jammed' }],
   parts: [
-    { key: 'filter', percent: 93, used: 1234, life: 150, left: 0.922, hoursLeft: null, text: null, overdue: false, soon: false },
+    { key: 'filter', percent: 93, used: 1234, life: 15820, left: 0.922, hoursLeft: null, text: null, overdue: false, soon: false },
     { key: 'side_brush', percent: 0, used: 210, life: 200, left: 0, hoursLeft: null, text: null, overdue: true, soon: false },
     { key: 'dock_brush', percent: 71, used: null, life: 300, left: 0.704, hoursLeft: null, text: null, overdue: false, soon: false },
     // A dock part in a unit without a bar: nothing to say of it.
@@ -65,13 +65,14 @@ describe('the parts', () => {
     // As the app: name and share left, the hours used, and a bar; an overdue part
     // says so and has an empty bar; the dock's parts count uses, not hours.
     expect(rows(root)).toEqual([
-      ['', 'Filterused 1,234 h of 150 h', '93%', '', ''],
+      // The one that is due comes first.
       ['', 'Side brushused 210 h of 200 h', 'Replace', '', ''],
+      ['', 'Filter14,586 of 15,820 h left', '93%', '', ''],
       ['', 'Dock brush', '71%', '', ''],
       ['', 'Sensors3 weeks left', ''],
     ]);
     const bars = [...root.querySelectorAll<HTMLElement>('.part-bar')];
-    expect(bars.map((bar) => bar.style.getPropertyValue('--left'))).toEqual(['0.922', '0', '0.704']);
+    expect(bars.map((bar) => bar.style.getPropertyValue('--left'))).toEqual(['0', '0.922', '0.704']);
     expect(bars.every((bar) => bar.getAttribute('aria-hidden') === 'true')).toBe(true);
     expect(root.querySelector('.part-left.replace')?.textContent).toBe('Replace');
     // Nothing that changes anything.
@@ -91,8 +92,8 @@ describe('the parts', () => {
     const root = await parts(ALL, 'pl');
     expect(title(root)).toBe('Części');
     expect(rows(root).map((row) => row.slice(1, 3))).toEqual([
-      ['Filtrzużycie 1234 h z 150 h', '93%'],
       ['Szczotka bocznazużycie 210 h z 200 h', 'Wymień'],
+      ['Filtrzostało 14\u00a0586 z 15\u00a0820 h', '93%'],
       ['Szczotka stacji', '71%'],
       ['Czujnikizostało 3 weeks', ''],
     ]);
@@ -332,10 +333,38 @@ describe('the question before a part counter starts again', () => {
     pills()[1].focus();
     await again(stationControls(), PARTS.slice(0, 2));
     expect(questions()).toEqual([]);
-    expect(document.activeElement).toBe(row('Filter'));
+    expect(document.activeElement).toBe(row('Main brush'));
     expect(lines()).toEqual(['roborock-dashboard-card: parts: the focused row went; focus to the first one']);
     await again(stationControls());
     expect(questions()).toEqual([]);
+  });
+
+  it('keeps the focus on its row, or in its question, as the row moves in the order', async () => {
+    // Due soon now, it moves over the filter, under the main brush.
+    const moved = [made('filter'), made('main_brush', 18), made('sensor', 15), made('strainer')];
+    root = await mount(view(stationControls()));
+    row('Sensors').focus();
+    await again(stationControls(), moved);
+    expect(texts(root, '.part-name')).toEqual(['Main brush', 'Sensors', 'Filter', 'Dock strainer']);
+    expect(document.activeElement).toBe(row('Sensors'));
+    expect(lines()).toEqual(['roborock-dashboard-card: parts: the focused row moved; it keeps the focus']);
+    await tap(row('Sensors'));
+    pills()[1].focus();
+    await again(stationControls());
+    expect(document.activeElement).toBe(pills()[1]);
+  });
+
+  it('gives its focus back to its row, when that moves with the answer', async () => {
+    const others = [made('filter'), made('main_brush'), made('strainer')];
+    const due = [...others, { ...made('sensor', 0), overdue: true, soon: false }];
+    root = await mount(view(stationControls(), due));
+    await tap(row('Sensors'));
+    pills()[0].focus();
+    await again(stationControls([], { busy: true, pendingPart: 'sensor', partSending: true }), due);
+    await again(stationControls(), [...others, made('sensor', 100)]);
+    expect(questions()).toEqual([]);
+    expect(texts(root, '.part-name')).toEqual(['Filter', 'Main brush', 'Dock strainer', 'Sensors']);
+    expect(document.activeElement).toBe(row('Sensors'));
   });
 
   it('is no place for the focus of another row that went: that goes to the first row', async () => {
@@ -344,7 +373,7 @@ describe('the question before a part counter starts again', () => {
     row('Sensors').focus();
     await again(stationControls(), PARTS.slice(0, 2));
     expect(open()).toEqual(['Main brush']);
-    expect(document.activeElement).toBe(row('Filter'));
+    expect(document.activeElement).toBe(row('Main brush'));
     expect(lines()).toEqual(['roborock-dashboard-card: parts: the focused row went; focus to the first one']);
   });
 
@@ -578,7 +607,7 @@ describe('This clean', () => {
     let root = await show(ALL);
     expect(title(root)).toBe(`This clean, since ${formatTime(active.begin)}`);
     expect(root.querySelector('.section-head > .icon path')!.getAttribute('d')).toBe(ICONS.currentClean);
-    expect(texts(root, '.this-clean-headline > span')).toEqual(['Kitchen', '45 %']);
+    expect(texts(root, '.this-clean-headline > span')).toEqual(['Kitchen', '45 %', 'of the clean']);
     const bar = root.querySelector<HTMLElement>('.progress-bar')!;
     expect(bar.style.getPropertyValue('--done')).toBe('0.45');
     expect(bar.getAttribute('aria-hidden')).toBe('true');
@@ -596,7 +625,7 @@ describe('This clean', () => {
     expect(root.querySelector('.stat-grid')).toBeNull();
     // A share without its number (another unit) has no bar.
     root = await show({ ...noFacts(), progress: 'half' });
-    expect(texts(root, '.this-clean-headline > span')).toEqual(['Kitchen', 'half']);
+    expect(texts(root, '.this-clean-headline > span')).toEqual(['Kitchen', 'half', 'of the clean']);
     expect(root.querySelector('.progress-bar')).toBeNull();
   });
 

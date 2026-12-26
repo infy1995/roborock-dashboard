@@ -638,7 +638,7 @@ export function MediaViewer({
           <Notice alert>
             {refused === null
               ? t('viewer.gone')
-              : (refusalText(refused, t) ?? t('photos.change_failed', { code: refused }))}
+              : (refusalText(refused, t) ?? t('photos.change_failed'))}
           </Notice>
         )}
         {!actions ? null : asked === null || !photo ? (

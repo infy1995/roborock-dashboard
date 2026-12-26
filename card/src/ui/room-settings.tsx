@@ -21,7 +21,7 @@ import type { RoomChoice } from './room-choice';
 import { RowChoices, type OwnRow } from './settings';
 import { SettingRow } from './setting-list';
 
-/** The button "Choose automatically" over the list of the rooms. */
+/** The button "Suggest settings" over the list of the rooms. */
 export interface SuggestionStart {
   /** The suggestion is on its way. */
   asking: boolean;
@@ -162,6 +162,7 @@ function RoomItem({
   open,
   rowRef,
   onTap,
+  starts,
   t,
 }: {
   room: RoomRow;
@@ -173,6 +174,8 @@ function RoomItem({
   open: boolean;
   rowRef(element: HTMLElement | null): void;
   onTap(): void;
+  /** Whether Clean starts chosen rooms with these settings: else the default ones are none of this clean. */
+  starts: boolean;
   t: Translate;
 }) {
   const changed = controls.roomValues.get(room.id);
@@ -184,7 +187,7 @@ function RoomItem({
     <div class={`setting-item${open ? ' open' : ''}`}>
       <SettingRow
         label={name}
-        note={unset ? t('settings.room_unset', { summary }) : summary}
+        note={!unset ? summary : starts || open ? t('settings.room_unset', { summary }) : t('settings.room_unset_plain')}
         value=""
         pending={open ? null : ringOf([...pending.values()])}
         dim={disabled}
@@ -276,6 +279,25 @@ function RoomSettings({
 
   return (
     <div ref={box}>
+      {suggest && known && (
+        <ActionButton
+          class="control control-tinted suggest-start"
+          icon="suggest"
+          label={t('suggest.start')}
+          disabled={waits}
+          pending={suggest.asking}
+          onPress={() => {
+            if (!waits) {
+              suggest.open();
+            }
+          }}
+        />
+      )}
+      {suggest?.failed && known && (
+        <p class="setting-line" role="alert">
+          {t('suggest.failed')}
+        </p>
+      )}
       <SettingRow
         icon="rooms"
         label={t('settings.rooms')}
@@ -291,25 +313,6 @@ function RoomSettings({
       {open && known && (
         <div class="room-rows" role="group" aria-label={t('settings.rooms')}>
           {blocked && <p class="setting-line">{t('settings.rooms_wait')}</p>}
-          {suggest && (
-            <ActionButton
-              class="control control-tinted suggest-start"
-              icon="suggest"
-              label={t('suggest.start')}
-              disabled={waits}
-              pending={suggest.asking}
-              onPress={() => {
-                if (!waits) {
-                  suggest.open();
-                }
-              }}
-            />
-          )}
-          {suggest?.failed && (
-            <p class="setting-line" role="alert">
-              {t('suggest.failed')}
-            </p>
-          )}
           {byName(rooms, table, t).map(({ room, name }) => (
             <RoomItem
               key={room.id}
@@ -319,6 +322,7 @@ function RoomSettings({
               controls={controls}
               disabled={disabled || asking}
               open={openRoom === room.id}
+              starts={table.starts}
               rowRef={(element) => rows.current.set(room.id, element)}
               onTap={() => setOpened(openRoom === room.id ? null : { map, id: room.id })}
               t={t}

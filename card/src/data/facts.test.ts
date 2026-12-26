@@ -109,7 +109,7 @@ describe('vacuum facts', () => {
         { key: 'clean_water_empty' },
         { key: 'dirty_water_full' },
         { error: 'vacuum', code: 'wheels_jammed', text: 'Wheels jammed' },
-        { error: 'dock', code: 'duct_blockage', text: 'Clean the dust duct of the dock' },
+        { error: 'dock', code: 'duct_blockage', text: 'Dust duct clogged' },
       ],
       parts: [
         { key: 'filter', percent: 50, used: 75, life: 150, left: 0.5, hoursLeft: 75, text: null, overdue: false, soon: false },
@@ -240,7 +240,7 @@ describe('vacuum facts', () => {
     ]).warnings;
     expect(warnings.slice(3)).toEqual([
       { error: 'vacuum', code: 'water_empty', text: '<water_empty>' },
-      { error: 'dock', code: 'duct_blockage', text: 'Clean the dust duct of the dock' },
+      { error: 'dock', code: 'duct_blockage', text: 'Dust duct clogged' },
     ]);
     // Each tank has its own sensor, and a shortage of water is neither.
     expect(

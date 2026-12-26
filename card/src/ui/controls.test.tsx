@@ -169,7 +169,7 @@ describe('controls section', () => {
 
   const note = (root: ParentNode) => root.querySelector('.control-note')?.textContent ?? null;
   const OPEN = { state: null, active: true, open: true };
-  const RESUME = 'Resume continues this clean.';
+  const RESUME = 'Tap “Resume” to continue this clean. To end it, tap “Resume”, then “End and go to the dock”.';
 
   it.each([
     ['docked', OPEN, ['Resume', 'To the dock'], RESUME],
@@ -177,9 +177,9 @@ describe('controls section', () => {
     ['docked', { ...OPEN, state: 'washing_the_mop' }, ['Resume', 'To the dock'], null],
     ['idle', OPEN, ['Resume', 'End and go to the dock'], null],
     ['docked', undefined, ['Clean: whole home', 'To the dock'], null],
-    ['error', undefined, ['Clean: whole home'], 'Fix the problem first, then tap Clean.'],
-    ['error', OPEN, ['Resume'], 'Fix the problem first, then tap Resume.'],
-    ['error', { ...OPEN, returning: true }, ['To the dock'], 'Fix the problem first, then tap To the dock.'],
+    ['error', undefined, ['Clean: whole home'], 'Fix the problem first, then tap “Clean”.'],
+    ['error', OPEN, ['Resume'], 'Fix the problem first, then tap “Resume”.'],
+    ['error', { ...OPEN, returning: true }, ['To the dock'], 'Fix the problem first, then tap “To the dock”.'],
   ] as const)('%s with %j draws %j and the note %s under them', async (state, live, buttons, expected) => {
     const root = await show(controlsOf(state, live));
     expect(labels(root)).toEqual(buttons);
@@ -203,14 +203,14 @@ describe('controls section', () => {
       );
     const charging = { ...OPEN, charging: true };
     expect(await said('docked', charging)).toBe(
-      'Resume continues this clean. The vacuum may also go on by itself once charged, but during Do not disturb (22:00–07:00) it may not.',
+      'Tap “Resume” to continue this clean. To end it, tap “Resume”, then “End and go to the dock”. The vacuum may also go on by itself once charged, but during Do not disturb (22:00–07:00) it may not.',
     );
     expect(await said('docked', charging, 'pl')).toBe(
-      'Wznów kontynuuje to sprzątanie. Robot może też ruszyć sam po naładowaniu, ale w godzinach „Nie przeszkadzać” (22:00–07:00) może tego nie zrobić.',
+      'Aby dokończyć to sprzątanie, naciśnij „Wznów”. Aby z niego zrezygnować, naciśnij „Wznów”, a potem „Zakończ i wróć”. Robot może też ruszyć sam po naładowaniu, ale w godzinach „Nie przeszkadzać” (22:00–07:00) może tego nie zrobić.',
     );
-    expect(await said('docked', OPEN)).toBe('Resume continues this clean.');
+    expect(await said('docked', OPEN)).toBe('Tap “Resume” to continue this clean. To end it, tap “Resume”, then “End and go to the dock”.');
     expect(await said('docked', undefined)).toBeNull();
-    expect(await said('error', charging)).toBe('Fix the problem first, then tap Resume.');
+    expect(await said('error', charging)).toBe('Fix the problem first, then tap “Resume”.');
   });
 
   it('lets a lone To the dock keep its words on a phone', async () => {
@@ -258,7 +258,7 @@ describe('controls section', () => {
     const { cleaning } = liveActive as unknown as LivePayload;
     const root = await mount(<ControlsSection controls={controlsOf('unavailable')} clean="Clean" cleaning={cleaning} t={t} />);
     expect(root.querySelectorAll('section')).toHaveLength(1);
-    expect(note(root)).toBe('The vacuum is offline.');
+    expect(note(root)).toBe('The vacuum is offline. Check that it is on and has Wi-Fi. What you see may be out of date.');
     expect(root.querySelector('.control, .setting-rows, .settings-line, dialog')).toBeNull();
     expect((await show(controlsOf('unknown'))).querySelector('.controls')).toBeNull();
   });
@@ -327,7 +327,7 @@ describe('controls section', () => {
   it('has its notes in Polish', async () => {
     const polish = createTranslator('pl');
     const root = await mount(<ControlsSection controls={controlsOf('error')} clean="Clean" t={polish} />);
-    expect(note(root)).toBe('Najpierw usuń problem, potem stuknij Sprzątaj.');
+    expect(note(root)).toBe('Najpierw usuń problem, potem naciśnij „Sprzątaj”.');
   });
 
   it('presses the kind of the button that was tapped', async () => {

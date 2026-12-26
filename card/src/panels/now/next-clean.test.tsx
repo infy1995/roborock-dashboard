@@ -34,11 +34,11 @@ describe('Next clean', () => {
 
   it.each<[string, Partial<SchedulesPayload>, string[], string[]]>([
     ['today', { next: today, uncounted: 0 },
-      ['Today 17:43', 'Kitchen, Living room, Vac & Mop'],
-      ['Dzisiaj 17:43', 'Kitchen, Living room, Odkurzanie i mopowanie']],
+      ['Today, 17:43', 'Kitchen, Living room, Vac & Mop'],
+      ['Dzisiaj, 17:43', 'Kitchen, Living room, Odkurzanie i mopowanie']],
     ['tomorrow, with one more', { next: on(WHOLE.id, '2026-12-08', '09:00', 1), uncounted: 1 },
-      ['Tomorrow 09:00', 'Whole home, Customize', 'Not counting one set up in the Roborock app.'],
-      ['Jutro 09:00', 'Cały dom, Własne ustawienia', 'Nie licząc jednego ustawionego w aplikacji Roborock.']],
+      ['Tomorrow, 09:00', 'Whole home, Customize', 'Not counting one set up in the Roborock app.'],
+      ['Jutro, 09:00', 'Cały dom, Własne ustawienia', 'Nie licząc jednego ustawionego w aplikacji Roborock.']],
     ['on a later day, with several more', { next: on(WHOLE.id, '2026-12-12', '09:00', 5), uncounted: 2 },
       ['Saturday 12 Dec, 09:00', 'Whole home, Customize', 'Not counting 2 set up in the Roborock app.'],
       ['Sobota 12 gru, 09:00', 'Cały dom, Własne ustawienia', 'Nie licząc 2 ustawionych w aplikacji Roborock.']],

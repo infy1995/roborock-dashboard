@@ -141,7 +141,7 @@ describe('the words of a setting', () => {
       ['collision', ['Fewer collisions', 'Off', 'Cleans closest to walls and furniture and may touch them.', 'Balanced', 'Careful', 'Keeps away from furniture and may leave places around it.']],
       ['volume', ['Volume']],
       ['voice_assistant', ['Voice assistant', 'The vacuum listens for voice commands, and Roborock collects and uses the voice recordings. Not available in every language.']],
-      ['assistant_light', ['Voice assistant light', 'When off, it stays dark while the assistant is idle.']],
+      ['assistant_light', ['Voice assistant light', 'It is also lit while the assistant waits for a command.']],
       ['child_lock', ['Child lock', 'The buttons do nothing while the vacuum stands. While it moves, any of them stops it.']],
       ['button_light', ['Button lights']],
       ['status_light', ['Status light', 'A light on the vacuum shows what it is doing.']],
@@ -177,7 +177,7 @@ describe('the words of a setting', () => {
       ['collision', ['Mniej zderzeń', 'Wyłączone', 'Robot sprząta najbliżej ścian i mebli, może ich dotykać.', 'Zrównoważone', 'Ostrożne', 'Robot trzyma się dalej od mebli i może pominąć miejsca wokół nich.']],
       ['volume', ['Głośność']],
       ['voice_assistant', ['Asystent głosowy', 'Robot słucha poleceń głosowych, a nagrania głosu zbiera i przetwarza Roborock. Nie działa w każdym języku.']],
-      ['assistant_light', ['Dioda asystenta głosowego', 'Wyłączona nie świeci, gdy asystent czeka.']],
+      ['assistant_light', ['Dioda asystenta głosowego', 'Świeci także wtedy, gdy asystent czeka na polecenie.']],
       ['child_lock', ['Blokada przycisków', 'Przyciski nie działają, gdy robot stoi. Gdy jedzie, każdy z nich go zatrzyma.']],
       ['button_light', ['Podświetlenie przycisków']],
       ['status_light', ['Dioda stanu', 'Światło na robocie pokazuje, co robi.']],
@@ -250,7 +250,7 @@ describe('the words of a setting', () => {
   const ONLY_APP = ['This can be changed only in the Roborock app.', 'To zmienisz tylko w aplikacji Roborock.'];
   const PHOTOS_APP = ['Photos can be turned on only in the Roborock app, after you agree to them there.', 'Zdjęcia włączysz tylko w aplikacji Roborock, po wyrażeniu zgody.'];
   const RECOGNITION = ['Turn on obstacle recognition first.', 'Najpierw włącz rozpoznawanie przeszkód.'];
-  const BUSY = ['The vacuum is waiting for live video to be confirmed.', 'Robot czeka na potwierdzenie podglądu na żywo.'];
+  const BUSY = ['Live video waits to be confirmed on the vacuum.', 'Podgląd na żywo czeka na potwierdzenie na robocie.'];
   it.each<[string, string, string[]]>([
     ['recognition_off', 'pet_care', ['Care around pets needs recognition.', 'Ostrożność przy zwierzętach wymaga rozpoznawania.']],
     ['recognition_off', 'obstacle_photos', RECOGNITION],
@@ -297,9 +297,9 @@ describe('the words of a setting', () => {
 
 describe('what the answer to a change says', () => {
   it.each([
-    [{ code: 'timeout' }, 'The vacuum didn\'t confirm the change of "When to wash"; it may have made it.', 'timeout'],
+    [{ code: 'timeout' }, "The vacuum didn't confirm the change of “When to wash”. Check what is set now.", 'timeout'],
     // The first of the two commands went through.
-    [{ code: 'partial', unconfirmed: ['carpet_mode'] }, 'The vacuum didn\'t confirm the change of "When to wash"; it may have made it.', 'partial'],
+    [{ code: 'partial', unconfirmed: ['carpet_mode'] }, "The vacuum didn't confirm the change of “When to wash”. Check what is set now.", 'partial'],
     [
       { code: 'refused', reason: 'task_running' },
       'Couldn\'t change "When to wash". Available once the clean is over.',
@@ -317,15 +317,15 @@ describe('what the answer to a change says', () => {
     ],
     [
       { code: 'rejected', error: 'connection_lost' },
-      'The vacuum didn\'t confirm the change of "When to wash"; it may have made it.',
+      "The vacuum didn't confirm the change of “When to wash”. Check what is set now.",
       'rejected connection_lost',
     ],
     [{ code: 'refused', reason: 'robot_busy' }, 'Couldn\'t change "When to wash".', 'refused robot_busy'],
     [{ code: 'failed' }, 'Couldn\'t change "When to wash".', 'failed'],
     [{ code: 'unavailable' }, 'The change of "When to wash" was not sent. Try again.', 'unavailable'],
-    [{ code: 'busy' }, 'The vacuum is busy, try again.', 'busy'],
-    [{ code: 'rejected', error: 'invalid_format' }, "Couldn't send the command.", 'rejected invalid_format'],
-    [{ code: 'not_allowed' }, "Couldn't send the command.", 'not_allowed'],
+    [{ code: 'busy' }, 'The vacuum is busy. Try again in a moment.', 'busy'],
+    [{ code: 'rejected', error: 'invalid_format' }, "The command did not work. Try again.", 'rejected invalid_format'],
+    [{ code: 'not_allowed' }, "The command did not work. Try again.", 'not_allowed'],
   ] as [ControlAnswer | ControlRejected, string, string][])('%j', (answer, text, why) => {
     expect(deviceNotice(answer, 'smart_wash', t)).toEqual([text, why]);
   });

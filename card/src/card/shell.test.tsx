@@ -210,8 +210,10 @@ describe('shell', () => {
   it('a long state is kept whole in the pill', async () => {
     const long = 'Returning to the dock to empty the bin and wash the mop, then charging again '.repeat(3).trim();
     const { root } = await show(both, {}, { state: 'returning', stateText: long });
-    // Never cut: the row wraps and the pill grows (the stylesheet; panel.spec).
-    expect(root.querySelector('header .state-pill')!.textContent).toBe(long);
+    // A phone cuts it on the screen only (the stylesheet; now-layout.spec): the text and the title are whole.
+    const pill = root.querySelector('header .state-pill')!;
+    expect(pill.textContent).toBe(long);
+    expect(pill.getAttribute('title')).toBe(long);
   });
 
   describe('the room in the pill', () => {
@@ -378,7 +380,7 @@ describe('shell', () => {
     });
 
     it('says the words in Polish too', async () => {
-      expect((await dock('docked', 'emptying_the_bin', null, 'pl')).pill.textContent).toBe('Opróżnianie pojemnika');
+      expect((await dock('docked', 'emptying_the_bin', null, 'pl')).pill.textContent).toBe('Opróżnia pojemnik');
       expect((await dock('docked', null, 'on', 'pl')).pill.textContent).toBe('W stacji · suszenie');
     });
 
@@ -389,10 +391,11 @@ describe('shell', () => {
       expect((await dock('returning', null, null)).pill.textContent).toBe('Returning to dock');
     });
 
-    it('says in both places that the clean is unfinished, and that it charges only while it does', async () => {
+    it('says in both places that the clean is unfinished, and in the pill that it charges, only while it does', async () => {
       const said = async (code: string, more: Partial<LivePayload>, language = 'en') => {
         const { pill, headline } = await dock('docked', code, 'on', language, { clean_open: true, ...more });
-        expect(headline).toBe(pill.textContent);
+        // The pill says where it stands: the headline only that it is not done.
+        expect(headline).toBe(language === 'pl' ? 'Niedokończone' : 'Unfinished');
         expect(pill.classList.contains('chip-neutral')).toBe(true);
         expect(pill.querySelector('.chip-dot')!.className.trim()).toBe('chip-dot success');
         return pill.textContent;
@@ -465,7 +468,7 @@ describe('shell', () => {
 
   it('starts the state in the pill with a capital letter', async () => {
     const { root } = await show(both, {}, { state: 'docked', stateText: 'zadokowany' });
-    expect(root.querySelector('header .state-pill')!.textContent).toBe('Zadokowany');
+    expect(root.querySelector('header .state-pill')!.textContent).toBe('Docked');
   });
 
   it.each([
@@ -2080,12 +2083,12 @@ describe('the cleaning settings of the shell', () => {
     const more = { clean_open: true, active: true };
     const { root } = await showSettings(undefined, 'docked', PANELS, liveActive, undefined, more);
     expect(texts(root, '.controls .control-note')).toEqual([
-      'Resume continues this clean. The vacuum may also go on by itself once charged.',
+      'Tap “Resume” to continue this clean. To end it, tap “Resume”, then “End and go to the dock”. The vacuum may also go on by itself once charged.',
     ]);
     // With the hours of do not disturb, of which the integration tells, both.
     const quiet = { ...more, notes: { ...(liveActive.notes as LivePayload['notes'])!, quiet_hours: ['22:00', '07:00'] as [string, string] } };
     expect(texts((await showSettings(undefined, 'docked', PANELS, liveActive, undefined, quiet)).root, '.controls .control-note')).toEqual([
-      'Resume continues this clean. The vacuum may also go on by itself once charged, but during Do not disturb (22:00–07:00) it may not.',
+      'Tap “Resume” to continue this clean. To end it, tap “Resume”, then “End and go to the dock”. The vacuum may also go on by itself once charged, but during Do not disturb (22:00–07:00) it may not.',
     ]);
   });
 
@@ -2115,7 +2118,7 @@ describe('the cleaning settings of the shell', () => {
       <Shell hass={hass} entityId={VACUUM} name="Robot" state="docked" stateText="Docked" panels={PANELS} t={createTranslator('en')} />,
     );
     await settle(() => fake.latest('live').send({ ...liveActive, active: false, clean_open: false, state: 'charging' }));
-    expect(texts(root, '.now-warnings li')).toEqual(['Vacuum: LiDAR blockedCheck that nothing blocks the laser turret on top of the robot.']);
+    expect(texts(root, '.now-warnings li')).toEqual(['Vacuum: LiDAR blockedCheck that nothing blocks the laser turret on top of the vacuum.']);
     expect(texts(root, '.station dt')).toEqual(['Floor cleaning solution']);
     expect(texts(root, '.station dd')).toEqual(['empty or removed']);
   });
@@ -2130,11 +2133,11 @@ describe('the cleaning settings of the shell', () => {
 
   it('offline the section only says so, and with controls false not even that', async () => {
     const { root } = await showSettings(undefined, 'unavailable');
-    expect(texts(root, '.controls .control-note')).toEqual(['The vacuum is offline.']);
+    expect(texts(root, '.controls .control-note')).toEqual(['The vacuum is offline. Check that it is on and has Wi-Fi. What you see may be out of date.']);
     expect(root.querySelector('.controls .control')).toBeNull();
     // The robot's own offline state, which core reports as an error.
     const own = await showSettings(undefined, 'error', PANELS, liveActive, undefined, { state: 'device_offline' });
-    expect(texts(own.root, '.controls .control-note')).toEqual(['The vacuum is offline.']);
+    expect(texts(own.root, '.controls .control-note')).toEqual(['The vacuum is offline. Check that it is on and has Wi-Fi. What you see may be out of date.']);
     expect(own.root.querySelector('.controls .control, .controls .setting-rows, .controls .settings-line')).toBeNull();
     expect((await showSettings(false, 'unavailable')).root.querySelector('.controls')).toBeNull();
     expect((await showSettings(false, 'error')).root.querySelector('.controls')).toBeNull();
@@ -2417,7 +2420,7 @@ describe('shell: find the robot', () => {
     for (const tab of ['Now', 'History', 'Photos']) {
       await settle(() => button(root, tab)?.click());
       const found = find(root)!;
-      expect([found.getAttribute('aria-label'), found.title]).toEqual(['Find the robot', 'Find the robot']);
+      expect([found.getAttribute('aria-label'), found.title]).toEqual(['Find the vacuum', 'Find the vacuum']);
       expect(found.classList.contains('icon-button')).toBe(true);
       expect(found.closest('header .header-end')).not.toBeNull();
       expect(found.nextElementSibling?.classList.contains('battery')).toBe(true);
@@ -2491,7 +2494,7 @@ describe('shell: find the robot', () => {
       // Its own name, beside the group of the warnings.
       expect([notice(root)!.getAttribute('role'), notice(root)!.getAttribute('aria-label')]).toEqual([
         'group',
-        'Find the robot',
+        'Find the vacuum',
       ]);
       expect(notice(root)!.previousElementSibling?.tagName).toBe('NAV');
       expect(notice(root)!.nextElementSibling?.classList.contains('panel')).toBe(true);
@@ -3258,7 +3261,7 @@ describe('an area added to a clean, in the shell', () => {
 
   it.each([
     ['a refusal', () => Promise.resolve({ code: 'refused', reason: 'robot_busy' }), "The vacuum is busy now. Try again when it's free."],
-    ['no answer', () => Promise.resolve({ code: 'timeout' }), "The vacuum didn't confirm the area; it may have taken it."],
+    ['no answer', () => Promise.resolve({ code: 'timeout' }), "The vacuum didn't confirm the area. It may have taken it anyway."],
   ])('stays for another tap after %s, which is told', async (_, how, text) => {
     const { now, answers } = await drawing();
     answers(how);
@@ -3352,7 +3355,7 @@ describe('shell and the settings of the vacuum', () => {
     expect(asked(calls)).toHaveLength(2);
     await settle(() => fake.latest('live').send(liveIdle));
     expect(texts(root, 'nav button')).toEqual(['Now', 'History', 'Settings']);
-    expect(root.querySelector('.panel .notice')?.textContent).toBe('The data is not available right now. Try again later.');
+    expect(root.querySelector('.panel .notice')?.textContent).toBe('The data is not available right now. The card shows it once it is back.');
     // Opened again it asks again.
     await settle(() => button(root, 'Now')!.click());
     await settle(() => fake.latest('live').send(DOCK));

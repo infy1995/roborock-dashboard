@@ -26,10 +26,11 @@ import { RoomLayer, RoomTint, tapRoom, TaskRoomLayer, type RoomChoice } from '..
 import { MAX_ZONES } from '../../data/zones';
 import { addZone, ZoneLayer, ZonesDialog, ZoneTool } from '../../ui/zone-editor';
 import type { ZoomMemory } from '../../ui/zoom-store';
+import type { OverlayPlace } from '../../ui/map-picture';
 import { shownPins } from '../../ui/obstacles';
 import { sayOnChange } from '../../ui/said';
 import { forClean, type StickMemory, useStickToEnd } from '../../ui/stick';
-import { useObstacleView } from '../../ui/use-obstacle-view';
+import { type ObstacleViewParts, useObstacleView } from '../../ui/use-obstacle-view';
 import { useVisible } from '../../ui/visible';
 import { CleanSteps, stepsKey } from './current-clean';
 import { LastClean } from './last-clean';
@@ -189,7 +190,7 @@ function NowZones(
     live: Extract<PanelProps['data']['live'], { status: 'ready' }>['data'];
     atEnd: StickMemory;
     follow: string;
-    overlay: Parameters<typeof MapPicture>[0]['overlay'];
+    overlay: ObstacleViewParts['overlay'];
     onHidden: () => void;
   },
 ) {
@@ -336,15 +337,17 @@ function NowZones(
   }, [limitsNow, data.photoChanges]);
   // In Rooms and in the editor of the order the names are the buttons: they stay.
   const names = mapView.names || !!choosing || !!ordered;
+  // Then every tap is for a room: a pin would take it, and stand on the names.
+  const pinless = choosing?.rooms.grid ? 'the rooms are being chosen' : ordered?.grid ? 'the order is being edited' : null;
   const layers: MapLayer[] = [
     { key: 'names', label: t('map.layer_names'), on: mapView.names, set: mapView.setNames },
     { key: 'obstacles', label: t('map.layer_obstacles'), on: mapView.obstacles, set: mapView.setObstacles },
     { key: 'cleaned', label: t('map.layer_cleaned'), on: mapView.cleaned, extra: true, set: mapView.setCleaned },
     { key: 'limits', label: t('map.layer_limits'), on: mapView.limits, extra: true, set: mapView.setLimits },
-  ].filter(({ key }) => (key === 'limits' ? found : layerGrid || key === 'obstacles'));
+  ].filter(({ key }) => (key === 'limits' ? found : key === 'obstacles' ? pinless === null : layerGrid));
   const hidden = [
     ...(layerGrid && !names ? [t('map.layer_names')] : []),
-    ...(mapView.obstacles ? [] : [t('map.layer_obstacles')]),
+    ...(mapView.obstacles || pinless !== null ? [] : [t('map.layer_obstacles')]),
   ];
   // Otherwise, with the rooms of the map known, their names stand on it, read only
   // (also while the zones are drawn).
@@ -364,9 +367,10 @@ function NowZones(
     );
   // Always the same shape (the rooms, the names, the pins), so that the pins are
   // not drawn anew when the grid comes or goes.
-  const roomsOverlay: typeof overlay = (place) => {
+  const roomsOverlay = (place: OverlayPlace) => {
     // What is drawn of the obstacles (not the raw items), which the names keep clear of.
-    const { pins, width: pin } = shownPins(mapView.obstacles || !layered ? live.obstacles : null, place, !!props.preview);
+    const drawn = pinless === null && (mapView.obstacles || !layered);
+    const { pins, width: pin } = shownPins(drawn ? live.obstacles : null, place, !!props.preview);
     // Over the colours of the rooms, under their names.
     const under = limits && <LimitsLayer limits={limits} place={place} />;
     return (
@@ -422,7 +426,7 @@ function NowZones(
           under
         )}
         {areaHere ? areaHere.layer : zoneLayer(!phone)}
-        {overlay?.(place)}
+        {overlay(place, pinless)}
       </>
     );
   };

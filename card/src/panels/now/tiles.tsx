@@ -87,7 +87,12 @@ export function ThisClean({
     >
       <p class="this-clean-headline">
         <span class="this-clean-room">{cleanHeadline(live, state, t, away)}</span>
-        {facts.progress !== null && <span class="this-clean-share">{facts.progress}</span>}
+        {facts.progress !== null && (
+          <>
+            <span class="this-clean-share">{facts.progress}</span>
+            <span class="this-clean-of">{t('now.of_clean')}</span>
+          </>
+        )}
       </p>
       {facts.progressValue !== null && (
         <div
@@ -169,9 +174,17 @@ export function Station({
   );
 }
 
-/** The parts that have something to say: a dock part in a unit without a bar has not. */
+/** What a part needs: 0 when it is due, 1 soon, 2 nothing. */
+const needOf = (part: Part) => (part.overdue ? 0 : part.soon ? 1 : 2);
+
+/**
+ * The parts that have something to say (a dock part in a unit without a bar has not):
+ * those that are due first, then those due soon, each in the order of the app.
+ */
 export const partsToShow = (parts: readonly Part[]) =>
-  parts.filter((part) => part.overdue || part.text !== null || part.left !== null);
+  parts
+    .filter((part) => part.overdue || part.text !== null || part.left !== null)
+    .sort((a, b) => needOf(a) - needOf(b));
 
 /**
  * The parts of the vacuum and its dock, while it rests and while it cleans. Each
@@ -208,24 +221,32 @@ export function Parts({
       setOpen(null);
     }
   };
+  // What has the focus before this render: a row that moves in the order may lose it.
+  const focusWasIn = holdsFocus(list.current);
+  const focusWasInOpen = open !== null && holdsFocus(rows.current.get(open)?.parentElement ?? null);
+  const focused = focusWasIn ? ((list.current!.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement) : null;
   // The answer closes the question; a focus in it goes back to the row.
   useLayoutEffect(() => {
     if (wasSending.current && !sending) {
-      if (open !== null && holdsFocus(rows.current.get(open)!.parentElement)) {
+      if (focusWasInOpen) {
         close();
       }
       setOpen(null);
     }
     wasSending.current = sending;
   }, [sending]);
-  // An open row that a push took away closes; a focus lost with a row goes to the first one,
-  // and one lost with the question alone (the controls went) to its row.
-  const focusWasIn = holdsFocus(list.current);
-  const focusWasInOpen = open !== null && holdsFocus(rows.current.get(open)?.parentElement ?? null);
+  // An open row that a push took away closes. A focus lost as its row moved goes back to where it was,
+  // one lost with a row to the first one, and one lost with the question alone (the controls went) to its row.
   useLayoutEffect(() => {
     // Not while its reset is sent: the question is back with a row that was gone for a moment.
     if (open !== null && !sending && !shown.some((part) => part.key === open)) {
       setOpen(null);
+    }
+    if (focused && list.current?.contains(focused)) {
+      if (focusIfLost(focused)) {
+        console.debug('roborock-dashboard-card: parts: the focused row moved; it keeps the focus');
+      }
+      return;
     }
     const kept = focusWasInOpen && shown.some((part) => part.key === open) ? rows.current.get(open!) : undefined;
     const next = kept ?? list.current?.querySelector<HTMLElement>('button');

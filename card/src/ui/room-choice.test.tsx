@@ -144,7 +144,7 @@ describe('What to clean', () => {
       await show({ rooms });
       expect(tab('rooms').getAttribute('aria-disabled')).toBe('true');
       expect(tab('whole').hasAttribute('aria-disabled')).toBe(false);
-      expect(texts(target, '.clean-choice-line')).toEqual(['The rooms of the map are not known yet']);
+      expect(texts(target, '.clean-choice-line')).toEqual(['The rooms of the map are not known yet.']);
       await click(tab('rooms'));
       expect(choice.area).toBe('whole');
     }
@@ -543,7 +543,7 @@ describe('the rooms on the map', () => {
       expect(choice.chosen).toEqual([]);
       expect(choiceTarget(choice, null)).toBe('none');
       expect(roomsLabel(choice, t)).toBe('Choose rooms');
-      expect(texts(target, '.clean-choice-line')).toEqual(['The rooms of the map are not known yet']);
+      expect(texts(target, '.clean-choice-line')).toEqual(['The rooms of the map are not known yet.']);
       // The same rooms come back, without the choice.
       await show({ rooms: ready() });
       expect(choice.area).toBe('rooms');
@@ -752,10 +752,10 @@ describe('when the rooms were cleaned, on the map', () => {
   it('stands in words under the names, said with them, and a chosen room keeps its check while none is dimmed', async () => {
     // Of 380 px a name may have 152: not enough for the longest words on one line.
     const root = await layer({ numbers: new Map([[1, 2]]), place: place({ shown: { width: 380, height: 300 } }) }, [1]);
-    expect(texts(root, '.map-room-words')).toEqual(['3 days', 'not once since 30 Nov', 'no data']);
+    expect(texts(root, '.map-room-words')).toEqual(['3 days', '7+ days', 'no data']);
     expect(['1', '2', '3'].map((id) => label(root, Number(id)).getAttribute('aria-label'))).toEqual([
       'Bedroom, number 2 in the order, 3 days',
-      'Living room, not once since 30 Nov',
+      'Living room, 7+ days',
       'Room 3, no data',
     ]);
     expect(label(root, 1).querySelector('.map-room-check')!.textContent).toBe('2');
@@ -860,7 +860,7 @@ describe('when the rooms were cleaned, on the map', () => {
 
   it('stands without the names where those are hidden', async () => {
     const root = await layer({ mode: 'read', bare: true, lit: [1] });
-    expect(texts(root, '.map-room')).toEqual(['3 days', 'not once since 30 Nov', 'no data']);
+    expect(texts(root, '.map-room')).toEqual(['3 days', '7+ days', 'no data']);
     expect(root.querySelector('.map-room-name, .dim')).toBeNull();
     expect(label(root, 1).style.getPropertyValue('--name-height')).toBe('20px');
   });

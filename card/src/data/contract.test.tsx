@@ -250,7 +250,7 @@ describe('the requests', () => {
     expect(errors.photo_delete).toEqual(['admins_only', 'not_found', 'unavailable']);
     expect(errors.photo_update).toEqual(errors.photo_delete);
     expect(errors.photo_delete.map((code) => refusalText(code, createTranslator('en')))).toEqual([
-      'Only an administrator can delete photos.',
+      'Only a Home Assistant administrator can delete photos.',
       'This photo was already deleted.',
       null,
     ]);

@@ -32,13 +32,16 @@ export interface Suggestion extends RoomAdvice, Pick<RoomsShown, 'names' | 'lang
   save(): void;
 }
 
+/** What the columns of a room show, with a dot where it changes; another change says in words what it was. */
+const LEVELS = ['fan', 'water', 'passes'] as const;
+
 /** What each room gets, in columns: the suction, the water and the passes, each only where its mode has it. */
 function Levels({ room, modes, t }: { room: DraftRoom; modes: readonly RoomModeSettings[]; t: Translate }) {
   const { values, differs } = room;
   const cleaning = asCleaning(values, modes);
   const gentle = gentleSuction(cleaning);
   const has = (key: SettingKey) => cleaning.settings.some((row) => row.key === key);
-  const name = (key: 'fan' | 'water' | 'passes') =>
+  const name = (key: (typeof LEVELS)[number]) =>
     differs.has(key) ? changeText(room, key, t, gentle) : `${t(`settings.${key}`)}: ${valueText(key, values[key], t, gentle)}`;
   return (
     <span class="suggest-levels">
@@ -164,6 +167,7 @@ function SuggestionBody({ suggestion, t }: { suggestion: Suggestion; t: Translat
       <p class="control-note">
         {timed && `${t('suggest.cleaning_only')} `}
         {t('suggest.until_saved')}
+        {rooms.some(({ differs }) => LEVELS.some((key) => differs.has(key))) && ` ${t('suggest.dot')}`}
       </p>
       <div class="suggest-rooms" role="group" aria-label={t('settings.rooms')}>
         {byName(rooms, suggestion, t).map(({ room, name }) => (

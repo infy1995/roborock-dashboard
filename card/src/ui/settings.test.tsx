@@ -261,7 +261,7 @@ describe('the setting rows', () => {
       <ControlsSection controls={controlsOf('unavailable')} clean="Clean" cleaning={saros()} t={t} />,
     );
     expect(root.querySelector('.setting-rows, .settings-line, .control')).toBeNull();
-    expect(root.querySelector('.control-note')!.textContent).toBe('The vacuum is offline.');
+    expect(root.querySelector('.control-note')!.textContent).toBe('The vacuum is offline. Check that it is on and has Wi-Fi. What you see may be out of date.');
   });
 
   it('the unknown mode dims Mode with its line and the passes, Route works', async () => {
@@ -335,7 +335,7 @@ describe('the setting rows', () => {
       ];
     };
     expect(told('Suction')).toEqual(['Quiet', 'ring', 'true']);
-    expect(told('Water')).toEqual(['Gentle, 10', 'dimmed', 'true']);
+    expect(told('Water')).toEqual(['Fairly low, 10', 'dimmed', 'true']);
     expect(told('Mode')).toEqual(['Vac & Mop', null, null]);
     // No row waits for another: each opens and takes a tap, also the ones pending.
     expect(root.querySelectorAll('.dim, [aria-disabled]')).toHaveLength(0);
@@ -419,7 +419,7 @@ describe('the setting rows', () => {
     const root = await mount(
       <SettingRows cleaning={saros()} controls={controlsOf()} t={createTranslator('pl')} />,
     );
-    expect(texts(root, '.setting-value')).toEqual(['Odkurzanie i mopowanie', 'Maksymalny', 'Niski, 5', '×1, standardowy']);
+    expect(texts(root, '.setting-value')).toEqual(['Odkurzanie i mopowanie', 'Maksymalne', 'Mało, 5', '×1, standardowa']);
   });
 });
 
@@ -476,7 +476,7 @@ describe('the water slider', () => {
     await again(withRow(saros(), 'water', { current: 245 }), controls);
     expect([bubble(root), rowValue(root)]).toEqual([null, 'High, 25']);
     await move(input, 20);
-    expect(rowValue(root)).toBe('Moderate, 21');
+    expect(rowValue(root)).toBe('Fairly high, 21');
     // Let go away from it: the browser sends it no pointerup, only the change.
     await act(() => void window.dispatchEvent(released(1)));
     await fire(input, 'change');
@@ -550,7 +550,7 @@ describe('the water slider', () => {
     expect(slider(root).getAttribute('aria-disabled')).toBeNull();
     await fire(input, 'pointerdown');
     await move(input, 19);
-    expect(rowValue(root)).toBe('Moderate, 20');
+    expect(rowValue(root)).toBe('Fairly high, 20');
     // The robot shows the first step in the middle of the drag, then its change is over.
     await again(withRow(saros(), 'water', { current: 245 }), out('245'));
     await again(withRow(saros(), 'water', { current: 245 }), controls);
@@ -693,7 +693,7 @@ describe('the water slider', () => {
     await move(input, 8);
     await move(input, 10);
     expect(controls.choose).not.toHaveBeenCalled();
-    expect(input.getAttribute('aria-valuetext')).toBe('Gentle, 11');
+    expect(input.getAttribute('aria-valuetext')).toBe('Fairly low, 11');
     await fire(input, 'change');
     expect(controls.choose).toHaveBeenCalledExactlyOnceWith('water', '231');
     // The row stays open: the slider is moved, not tapped.

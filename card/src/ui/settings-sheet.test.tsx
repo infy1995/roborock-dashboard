@@ -133,7 +133,7 @@ describe('the settings sheet', () => {
 
   it('the line opens the sheet, the sheet shows each group of the mode', async () => {
     await show();
-    expect(texts(line(), '.settings-line-text > span')).toEqual(['Settings', 'Vac & Mop, suction: max, water: 5, ×1']);
+    expect(texts(line(), '.settings-line-text > span')).toEqual(['How to clean', 'Vac & Mop, suction: max, water: 5, ×1']);
     expect(sheet().open).toBe(false);
     expect(sheet().querySelector('.sheet')).toBeNull();
     await openSheet();
@@ -198,16 +198,16 @@ describe('the settings sheet', () => {
       slider.value = '9';
       slider.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    expect(texts(sheet(), '.setting-group-label')[2]).toBe('Water: Gentle, 10');
+    expect(texts(sheet(), '.setting-group-label')[2]).toBe('Water: Fairly low, 10');
   });
 
   it('the notice of a setting stands at the top of the open sheet and not in the closed one', async () => {
-    const controls = controlsOf('docked', { state: null, active: false }, { notices: ['The vacuum is busy, try again.'] });
+    const controls = controlsOf('docked', { state: null, active: false }, { notices: ['The vacuum is busy. Try again in a moment.'] });
     await show(saros(), controls);
     expect(sheet().textContent).toBe('');
     await openSheet();
     const notice = sheet().querySelector('.sheet-notice')!;
-    expect(notice.textContent).toBe('The vacuum is busy, try again.');
+    expect(notice.textContent).toBe('The vacuum is busy. Try again in a moment.');
     expect(notice.querySelectorAll('li[role="status"]')).toHaveLength(1);
     // After the head, before the first group.
     expect(sheet().querySelector('.sheet-head')!.compareDocumentPosition(notice)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -299,7 +299,7 @@ describe('the settings sheet', () => {
     expect(line().tagName).toBe('DIV');
     // No chevron: nothing to open.
     expect(line().querySelectorAll('svg')).toHaveLength(1);
-    expect(texts(line(), '.settings-line-text > span')[0]).toBe('Settings');
+    expect(texts(line(), '.settings-line-text > span')[0]).toBe('How to clean');
     await openSheet();
     expect(root.querySelector('dialog')).toBeNull();
   });

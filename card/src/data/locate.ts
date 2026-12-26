@@ -1,4 +1,4 @@
-// Find the robot: core's `vacuum.locate`, on a tap only. It stands outside the
+// Find the vacuum: core's `vacuum.locate`, on a tap only. It stands outside the
 // pending of the controls (data/controls.ts): it changes nothing of the robot's
 // work, so no button waits for it, and no refresh of ours follows it, as core
 // reads the robot's state itself after the command.

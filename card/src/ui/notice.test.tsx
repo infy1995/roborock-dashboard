@@ -15,8 +15,15 @@ describe('notice', () => {
     expect(root.querySelector('[role="alert"]')?.textContent).toBe(
       'This clean was not found. The vacuum may no longer have it.',
     );
-    const other = await mount(<ErrorNotice code="unavailable" record t={t} />);
-    expect(other.textContent).toBe(t('notice.unavailable'));
+    const other = await mount(<ErrorNotice code="unavailable" record later t={t} />);
+    expect(other.textContent).toBe('The data is not available right now. Come back to it in a moment.');
+  });
+
+  it('does not promise the data where nothing asks for it again', async () => {
+    const said = async (language: string) =>
+      (await mount(<ErrorNotice code="unavailable" later t={createTranslator(language)} />)).textContent;
+    expect(await said('en')).toBe('The data is not available right now. Come back to it in a moment.');
+    expect(await said('pl')).toBe('Dane są teraz niedostępne. Zajrzyj tu ponownie za chwilę.');
   });
 
   it.each([
@@ -26,8 +33,8 @@ describe('notice', () => {
     ['unknown', 'The data could not be loaded (unknown). Reload the page.'],
     [
       'unknown_command',
-      'The data could not be loaded (unknown_command). ' +
-        'The card waits for Home Assistant and asks again by itself.',
+      'The Roborock Dashboard integration is not running yet. If this message stays, check in Home Assistant ' +
+        'that it is added. The card asks again by itself.',
     ],
     [
       'connection_lost',

@@ -18,7 +18,7 @@ const NAMES = {
   wire: 'Wire, accuracy 80%',
   shoe: 'Footwear, accuracy 91%',
   strip: 'Power strip, accuracy 77%',
-  plant: 'Greenery, accuracy 64%',
+  plant: 'Plant, accuracy 64%',
   fabric: 'Fabric, accuracy 69%',
   both: '3 obstacles',
 } as const;
@@ -593,7 +593,7 @@ test.describe('the view of an obstacle on a phone', { tag: '@phone' }, () => {
   });
 });
 
-test('the obstacles hidden in the menu of the layers let a tap through to the map, also after a reload', { tag: '@desktop' }, async ({ page }) => {
+test('a tap where an obstacle lies chooses the room while rooms are chosen; hidden in the menu of the layers the pins stay away after a reload', { tag: '@desktop' }, async ({ page }) => {
   const layers = (card: Locator) => card.getByRole('button', { name: /^Map layers/ });
   const card = await openObstacles(page);
   await page.getByRole('button', { name: 'Next update' }).click();
@@ -602,16 +602,21 @@ test('the obstacles hidden in the menu of the layers let a tap through to the ma
   // Above the tip, where the pin is drawn.
   const tap = () => page.mouse.click(at.x, at.y - 10);
   const kitchen = card.locator('.map-room').filter({ hasText: 'Kitchen' });
-  await layers(card).click();
-  await card.getByRole('switch', { name: 'Obstacles' }).click();
   await expect(card.locator('.map-pin')).toHaveCount(0);
+  await layers(card).click();
+  await expect(card.getByRole('switch', { name: 'Room names' })).toBeVisible();
   // The first tap only closes the menu.
   await tap();
-  await expect(card.getByRole('switch', { name: 'Obstacles' })).toHaveCount(0);
+  await expect(card.getByRole('switch', { name: 'Room names' })).toHaveCount(0);
   await expect(kitchen).toHaveAttribute('aria-pressed', 'false');
   await tap();
   await expect(kitchen).toHaveAttribute('aria-pressed', 'true');
   await expect(view(card)).toBeHidden();
+  await card.getByRole('radio', { name: 'Whole home' }).click();
+  await expect(card.locator('.map-pin')).not.toHaveCount(0);
+  await layers(card).click();
+  await card.getByRole('switch', { name: 'Obstacles' }).click();
+  await expect(card.locator('.map-pin')).toHaveCount(0);
   await page.reload();
   await loadedMap(card);
   await expect(layers(card)).toHaveAccessibleName('Map layers. Hidden: obstacles');
@@ -745,7 +750,7 @@ test('zones past the map are drawn to the edge of its frame and widen nothing', 
     await page.setViewportSize({ width, height: 700 });
     await expectInFrame(map);
   }
-  // The zone that ends at 1.15 of the picture stands past it, with its sign whole.
+  // The zone that ends at 1.15 of the picture stands past it.
   const zone = map.locator('.limit.no_go').nth(2);
   const [line, picture] = [await box(zone.locator('.limit-line')), await box(map.locator('img.map'))];
   expect(line.x + line.width).toBeGreaterThan(picture.x + picture.width + 10);

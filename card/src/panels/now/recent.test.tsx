@@ -127,7 +127,7 @@ describe('the last clean with its steps', () => {
     answer = { status: 'loading' };
     const { root } = await show();
     expect(texts(root, '.last-clean-headline > span')).toEqual([
-      `Today ${formatTime(NEWEST.begin)}, 25 m² in 15 min`,
+      `Today, ${formatTime(NEWEST.begin)}, 25 m² in 15 min`,
       'Completed',
     ]);
     expect(root.querySelector('.last-steps')).toBeNull();
@@ -201,14 +201,14 @@ describe('the last clean with its steps', () => {
   });
 
   it("the last clean's headline with missing numbers", () => {
-    const at = `Today ${formatTime(NEWEST.begin)}`;
+    const at = `Today, ${formatTime(NEWEST.begin)}`;
     expect(lastHeadline({ ...NEWEST, cleaned_area_m2: null }, t, 'en')).toBe(`${at}, – in 15 min`);
     expect(lastHeadline({ ...NEWEST, duration_s: null }, t, 'en')).toBe(`${at}, 25 m² in –`);
     expect(lastHeadline({ ...NEWEST, cleaned_area_m2: null, duration_s: null }, t, 'en')).toBe(at);
     // Without a begin, the end.
-    expect(lastHeadline({ ...NEWEST, begin: null }, t, 'en')).toBe(`Today ${formatTime(NEWEST.end)}, 25 m² in 15 min`);
+    expect(lastHeadline({ ...NEWEST, begin: null }, t, 'en')).toBe(`Today, ${formatTime(NEWEST.end)}, 25 m² in 15 min`);
     expect(lastHeadline({ ...NEWEST, begin: null, end: null, cleaned_area_m2: null, duration_s: null }, t, 'en')).toBe(
-      '– –',
+      '–, –',
     );
   });
 

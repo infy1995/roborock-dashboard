@@ -54,21 +54,21 @@ describe('i18n', () => {
     expect(t('step.settings_count')).toBe('Ręczna zmiana liczby przejazdów');
     // Values that can no longer appear alone at a start: a smart or custom
     // mode is named as a mode there.
-    expect(t('suction.6')).toBe('własny');
-    expect(t('suction.10')).toBe('inteligentny');
-    expect(t('water.4')).toBe('własny');
-    expect(t('water.9')).toBe('inteligentny');
-    expect(t('route.2')).toBe('własny');
-    expect(t('route.6')).toBe('inteligentny');
-    expect(t('water.5')).toBe('minimalny');
-    expect(t('water.6')).toBe('maksymalny');
+    expect(t('suction.6')).toBe('własne');
+    expect(t('suction.10')).toBe('automatyczne');
+    expect(t('water.4')).toBe('własna ilość');
+    expect(t('water.9')).toBe('automatycznie');
+    expect(t('route.2')).toBe('własna');
+    expect(t('route.6')).toBe('automatyczna');
+    expect(t('water.5')).toBe('minimum');
+    expect(t('water.6')).toBe('maksimum');
   });
 
   it('holds the wording of the design', () => {
     const t = createTranslator('pl');
     expect(
       t('now.last_clean_headline', { day: 'Dziś', time: '17:31', area: '14 m²', duration: '18 min' }),
-    ).toBe('Dziś 17:31, 14 m² w 18 min');
+    ).toBe('Dziś, 17:31, 14 m² w 18 min');
     expect(
       createTranslator('en')('now.last_clean_headline', {
         day: 'Today',
@@ -76,13 +76,13 @@ describe('i18n', () => {
         area: '14 m²',
         duration: '18 min',
       }),
-    ).toBe('Today 17:31, 14 m² in 18 min');
+    ).toBe('Today, 17:31, 14 m² in 18 min');
     expect(t('now.this_clean_since', { time: '18:22' })).toBe('To sprzątanie, od 18:22');
     expect(createTranslator('en')('now.timeline_note', { time: '18:22' })).toBe('since 18:22, all steps');
     expect(t('now.room_in_progress', { room: 'Kuchnia' })).toBe('Kuchnia, w trakcie');
     expect(t('history.loading_older')).toBe('Wczytuję starsze sprzątania');
     expect(t('notice.choose_vacuum')).toBe('Wybierz robota w edytorze karty.');
-    expect(t('details.dust_emptying')).toBe('Opróżnianie kurzu');
+    expect(t('details.dust_emptying')).toBe('Opróżnianie pojemnika');
     expect(t('map.alt', { name: 'Parter' })).toBe('Mapa: Parter');
     expect(createTranslator('en')('map.alt', { name: 'Downstairs' })).toBe('Map: Downstairs');
   });

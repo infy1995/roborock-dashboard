@@ -242,7 +242,7 @@ test.describe('in columns', { tag: '@desktop' }, () => {
   // switch in the column of the list, as one still being filled does (unit tests).
   for (const [state, role, text] of [
     ['history-loading', 'status', 'Loading…'],
-    ['history-unavailable', 'alert', 'The data is not available right now. Try again later.'],
+    ['history-unavailable', 'alert', 'The data is not available right now. The card shows it once it is back.'],
   ] as const) {
     test(`state ${state} uses the full width`, async ({ page }) => {
       const card = await openHistory(page, { state });
@@ -296,9 +296,9 @@ test.describe('in a panel view of three columns', { tag: '@desktop' }, () => {
   });
 
   test('in a lower window the heading and the facts move beside the map, and come back', async ({ page }) => {
-    // The card area of a window 700 px high leaves the map less than 16rem
+    // The card area of a window 660 px high leaves the map less than 16rem
     // with the heading and the facts under it.
-    await page.setViewportSize({ width: 1440, height: 700 });
+    await page.setViewportSize({ width: 1440, height: 660 });
     const card = await openHistory(page, { view: 'panel' });
     await expect(card.locator('.clean-head')).toBeVisible();
     const details = card.locator('.zones-history > .zone-details');

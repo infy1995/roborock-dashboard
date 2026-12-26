@@ -303,8 +303,8 @@ describe('the Settings panel', () => {
 
   it.each<[Loadable<LivePayload>, string]>([
     [{ status: 'loading' }, 'Loading…'],
-    [{ status: 'ready', data: liveOf(null) }, 'The data is not available right now. Try again later.'],
-    [{ status: 'error', code: 'unavailable' }, 'The data is not available right now. Try again later.'],
+    [{ status: 'ready', data: liveOf(null) }, 'The data is not available right now. The card shows it once it is back.'],
+    [{ status: 'error', code: 'unavailable' }, 'The data is not available right now. The card shows it once it is back.'],
   ])('says so when there is nothing to show (%j)', async (live, text) => {
     const root = await show({ live });
     expect(root.querySelector('.notice')?.textContent).toBe(text);

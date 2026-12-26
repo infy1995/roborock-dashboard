@@ -72,7 +72,7 @@ state of a board says so (FRONTEND rule 10).
   End, or the timeline's end of the task) it offers neither. About 5 s after a call of either path went
   through (a button, a routine, a station action, rooms, zones, the whole home,
   back to the clean or a job of the dock, also a partial answer of them, not a setting, a part's
-  counter, the order of the rooms, a skip, an added area or Find the robot),
+  counter, the order of the rooms, a skip, an added area or Find the vacuum),
   while that call still waits for core's state (a job of the dock: while it is not
   known which job the dock does), the card may send
   `roborock_dashboard/refresh` once, from a timer of the card; the integration

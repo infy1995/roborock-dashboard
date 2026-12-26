@@ -44,15 +44,15 @@ NAMES = (
 ).split()
 EN = (
     "Wire, Cords/wires, Pet waste, Footwear, Pedestal, Power strip, Scale, Fabric, "
-    "Dustpan, Easily trapped furniture, Pet, Fabric/paper balls, Stand mirror, "
-    "Greenery, Hanger, Plastic bag, Carryout bag, Card, Obstacle"
+    "Dustpan, Furniture that can trap the vacuum, Pet, Fabric/paper balls, "
+    "Stand mirror, Plant, Hanger, Plastic bag, Carryout bag, Card, Obstacle"
 ).split(", ")
 PL = (
-    "Przewód, Przewody/kable, Nieczystości zwierząt, Obuwie, Stopień, "
-    "Listwa zasilania, Waga, Materiał, Szufelka, Meble powodujące łatwe "
-    "zablokowanie, Zwierzę, Tkanina / papierowe kulki, Stojące lustro, "
-    "Roślinność, Wieszak, Plastikowa torba, Torba na zakupy, Karta, Przeszkoda"
-).split(", ")
+    "Przewód; Przewody/kable; Odchody zwierząt; Obuwie; Stopień; Przedłużacz; Waga; "
+    "Materiał; Szufelka; Mebel, na którym robot może utknąć; Zwierzę; "
+    "Tkanina / papierowe kulki; Stojące lustro; Roślina; Wieszak; Torba foliowa; "
+    "Torba na zakupy; Karta; Przeszkoda"
+).split("; ")
 
 
 @pytest.fixture
@@ -244,14 +244,14 @@ async def test_titles_follow_the_language(
 
     assert _titles(await _browse(hass, day_id)) == [
         "Pet, 21:17",
-        "Obstacle (code 99), 21:16",
+        "Unknown (99), 21:16",
         "Obstacle, 21:15",
     ]
     await hass.config.async_update(language="pl")
     await hass.async_block_till_done()
     assert _titles(await _browse(hass, day_id)) == [
         "Zwierzę, 21:17",
-        "Przeszkoda (kod 99), 21:16",
+        "Nieznana (99), 21:16",
         "Przeszkoda, 21:15",
     ]
     assert _titles(await _browse(hass, VACUUM_ID))[0] == "Ulubione"
@@ -444,9 +444,9 @@ async def test_a_folder_is_not_played_and_a_photo_is_not_browsed(
 @pytest.mark.parametrize(
     ("name", "names", "unknown", "starred"),
     [
-        ("strings.json", EN, "Obstacle (code {code})", "Favorites"),
-        ("translations/en.json", EN, "Obstacle (code {code})", "Favorites"),
-        ("translations/pl.json", PL, "Przeszkoda (kod {code})", "Ulubione"),
+        ("strings.json", EN, "Unknown ({code})", "Favorites"),
+        ("translations/en.json", EN, "Unknown ({code})", "Favorites"),
+        ("translations/pl.json", PL, "Nieznana ({code})", "Ulubione"),
     ],
 )
 def test_every_obstacle_key_has_a_translation(
@@ -478,9 +478,9 @@ async def test_the_title_says_how_sure_the_robot_was(
 
     assert _titles(await _browse(hass, day_id)) == [
         "Plastic bag · 86%, 21:17",
-        "Obstacle (code 99) · 50%, 21:16",
+        "Unknown (99) · 50%, 21:16",
         "Obstacle · 1%, 21:15",
     ]
     await hass.config.async_update(language="pl")
     await hass.async_block_till_done()
-    assert _titles(await _browse(hass, day_id))[0] == "Plastikowa torba · 86%, 21:17"
+    assert _titles(await _browse(hass, day_id))[0] == "Torba foliowa · 86%, 21:17"

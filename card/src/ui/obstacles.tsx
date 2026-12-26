@@ -158,7 +158,7 @@ function rememberPin(focused: RefObject<FocusedPin | null>, pin: HTMLElement, ke
  */
 export function ObstaclePins({
   obstacles,
-  off = false,
+  off = null,
   place,
   preview,
   onOpen,
@@ -167,8 +167,8 @@ export function ObstaclePins({
   t,
 }: {
   obstacles: MapObstacles | null | undefined;
-  /** The user hid them. */
-  off?: boolean;
+  /** Why none is drawn, for the log: the user hid them, or the map takes other taps. */
+  off?: string | null;
   place: OverlayPlace;
   preview: boolean;
   /** Opens the view of these obstacles, the first one shown. */
@@ -177,7 +177,7 @@ export function ObstaclePins({
   focused: RefObject<FocusedPin | null>;
   t: Translate;
 }) {
-  const reason = off ? 'the user hid them' : hiddenBecause(obstacles, place, preview);
+  const reason = off ?? hiddenBecause(obstacles, place, preview);
   const items = reason === null ? obstacles!.items : NONE;
   const width = pinWidth(place.whole);
   const { shown, scale } = place;

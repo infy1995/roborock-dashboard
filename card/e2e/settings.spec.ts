@@ -266,19 +266,17 @@ test('the rooms scroll in the sheet between its head and Clean, which stay in vi
   expect(end.y + end.height).toBeLessThanOrEqual((await clean.boundingBox())!.y);
 });
 
-test('settings for all rooms are chosen automatically in the sheet and saved at once', { tag: '@phone' }, async ({ page }, testInfo) => {
+test('settings for all rooms are suggested in the sheet and saved at once', { tag: '@phone' }, async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 360, height: 740 });
   const card = await openDemo(page, { state: 'room-settings', view: 'panel' });
   await card.locator('.settings-line').click();
   const sheet = card.locator('dialog.settings-sheet');
-  const start = sheet.getByRole('button', { name: 'Choose automatically', exact: true });
+  const start = sheet.getByRole('button', { name: 'Suggest settings', exact: true });
   // The sheet takes no tap right after it opened.
   await expect(async () => {
-    await sheet.getByRole('button', { name: /^Room settings/ }).click();
-    await expect(start).toBeVisible({ timeout: 1000 });
+    await start.click({ timeout: 1000 });
+    await expect(sheet.getByRole('heading', { name: 'Suggestion for the rooms' })).toBeFocused({ timeout: 1000 });
   }).toPass();
-  await start.click();
-  await expect(sheet.getByRole('heading', { name: 'Suggestion for the rooms' })).toBeFocused();
   await swapped(page);
   const rows = sheet.locator('.suggest-room');
   await rows.first().click();
@@ -301,9 +299,13 @@ test('settings for all rooms are chosen automatically in the sheet and saved at 
   await expect(sheet.getByRole('button', { name: 'Cancel', exact: true })).toBeInViewport({ ratio: 1 });
   await shot(card, testInfo, 'room-suggestion-phone');
   await save.click();
-  // The list is back with what was saved, and the focus on the button it began with.
+  // The focus is back on the button it began with, and the rooms have what was saved.
   await expect(start).toBeFocused();
-  await expect(sheet.locator('.room-rows .setting-option-note').first()).toContainText('×2');
+  // A tap right after the one on Save is taken for its second one.
+  await expect(async () => {
+    await sheet.getByRole('button', { name: /^Room settings/ }).click();
+    await expect(sheet.locator('.room-rows .setting-option-note').first()).toContainText('×2', { timeout: 1000 });
+  }).toPass();
   await expect(page.locator('#log')).toContainText(/answered roborock_dashboard\/control set_room_settings( \d+)+/);
 });
 

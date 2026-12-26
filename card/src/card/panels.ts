@@ -88,7 +88,10 @@ export interface ScheduleMemory extends ScheduleKeep {
 export interface DashboardData {
   live: Loadable<LivePayload>;
   history: Loadable<HistoryPayload>;
-  /** The state of the vacuum in words, as the pill says it (what the dock does, else Home Assistant's words). */
+  /**
+   * The state of the vacuum in words, as the pill says it (what the dock does, else Home Assistant's
+   * words), but a clean that is open on the dock is only unfinished: the pill says that it is docked.
+   */
   stateText: string | null;
   /** A clean that runs is away from its place (a trip to the dock, the dock's work); missing counts as false. */
   away?: boolean;

@@ -13,7 +13,7 @@ user taps a button of the card, or somebody or an automation of theirs changes o
 three settings of the dock through its select entity (disabled by default). Of the
 buttons, Clean, Pause, Resume, To the dock and End and
 go to the dock call the core integration's `vacuum.start`, `vacuum.pause` and
-`vacuum.return_to_base`, Find the robot calls its `vacuum.locate`, a routine
+`vacuum.return_to_base`, Find the vacuum calls its `vacuum.locate`, a routine
 calls `button.press` on the button core made of that routine (core then asks the
 Roborock cloud to run it), and Empty the bin, Wash the mop, Dry the mop and their
 Stop turn its dock switches (`dust_emptying`, `mop_washing`, `mop_drying`) on

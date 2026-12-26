@@ -164,7 +164,7 @@
       "width": 1440,
       "height": null,
       "stage": "now",
-      "later": "Choose automatically over the open list of the rooms and Delete the room settings under it (release 0.21.0).",
+      "later": "Suggest settings under Customize and Delete the room settings under it (release 0.21.0).",
       "demo": null
     },
     {
@@ -173,7 +173,7 @@
       "width": 1800,
       "height": null,
       "stage": "now",
-      "later": "Choose automatically over the open list of the rooms and Delete the room settings under it (release 0.21.0).",
+      "later": "Suggest settings under Customize and Delete the room settings under it (release 0.21.0).",
       "demo": null
     },
     {
@@ -311,7 +311,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "Nothing: all is built. Compared by hand with the demo state `room-settings`, panel: Room settings, Choose automatically.",
+      "later": "Nothing: all is built. Compared by hand with the demo state `room-settings`, panel: Suggest settings.",
       "demo": null
     },
     {
@@ -321,7 +321,7 @@
       "height": null,
       "screens": "Four phone screens of 390×844 px: the button over the list, the suggestion, More thorough, and a room opened.",
       "stage": "now",
-      "later": "Nothing: all is built. Compared by hand with the demo state `room-settings`, card: the Settings line, Room settings, Choose automatically.",
+      "later": "Nothing: all is built. Compared by hand with the demo state `room-settings`, card: How to clean, Suggest settings.",
       "demo": null
     },
     {
@@ -558,6 +558,15 @@
         { "state": "past-map", "view": "card", "tab": "History" },
         { "state": "past-map", "view": "card", "tab": "History", "click": ".record >> nth=3", "wait": ".past-map img.map" }
       ]
+    },
+    {
+      "file": "history-timeline-settings-wide.html",
+      "title": "The settings in the timeline",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "later": "Nothing: all is built.",
+      "demo": null
     },
     {
       "file": "history-statistics-wide.html",

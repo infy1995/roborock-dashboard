@@ -249,8 +249,8 @@ describe('useControls: skip and add an area', () => {
     await wait(0);
     await answer({ code: 'timeout' });
     expect(latest.notices).toEqual([
-      "The vacuum didn't confirm the skip; it may have done it.",
-      "The vacuum didn't confirm pausing; it may have done it.",
+      "The vacuum didn't confirm the skip. It may have moved on anyway.",
+      "The vacuum didn't confirm pausing. It may have stopped anyway.",
     ]);
   });
 
@@ -263,14 +263,14 @@ describe('useControls: skip and add an area', () => {
   });
 
   it.each([
-    ['skip', { code: 'timeout' }, "The vacuum didn't confirm the skip; it may have done it."],
-    ['skip', null, "The vacuum didn't confirm the skip; it may have done it."],
-    ['add_area', { code: 'timeout' }, "The vacuum didn't confirm the area; it may have taken it."],
-    ['add_area', null, "The vacuum didn't confirm the area; it may have taken it."],
+    ['skip', { code: 'timeout' }, "The vacuum didn't confirm the skip. It may have moved on anyway."],
+    ['skip', null, "The vacuum didn't confirm the skip. It may have moved on anyway."],
+    ['add_area', { code: 'timeout' }, "The vacuum didn't confirm the area. It may have taken it anyway."],
+    ['add_area', null, "The vacuum didn't confirm the area. It may have taken it anyway."],
     ['add_area', { code: 'refused', reason: 'map_changed' }, 'The map has changed, so the area was not added.'],
     ['skip', { code: 'refused', reason: 'robot_busy' }, "The vacuum is busy now. Try again when it's free."],
     ['skip', { code: 'busy' }, "The vacuum is busy now. Try again when it's free."],
-    ['skip', { code: 'unavailable' }, "Couldn't send the command."],
+    ['skip', { code: 'unavailable' }, "The command did not work. Try again."],
   ] as const)('%s answered %j is told', async (kind, data, text) => {
     await show();
     await act(() => (kind === 'skip' ? latest.act('skip') : latest.addArea([0, 0, 800, 800], 0)));
@@ -336,9 +336,9 @@ describe('useControls: the whole home', () => {
   });
 
   it.each([
-    [{ code: 'timeout' }, "The vacuum didn't confirm starting; it may have done it."],
+    [{ code: 'timeout' }, "The vacuum didn't confirm the start. It may have started anyway."],
     [{ code: 'refused', reason: 'robot_busy' }, "The vacuum is busy now. Try again when it's free."],
-    [{ code: 'failed' }, "Couldn't send the command."],
+    [{ code: 'failed' }, "The command did not work. Try again."],
   ])('answered %j is told', async (data, text) => {
     await show(docked);
     await act(() => latest.press('clean'));
@@ -397,8 +397,8 @@ describe('useControls: back to cleaning', () => {
   it.each([
     [{ code: 'refused', reason: 'nothing_to_resume' }, 'This clean can no longer be resumed.'],
     [{ code: 'refused', reason: 'robot_busy' }, "The vacuum is busy now. Try again when it's free."],
-    [{ code: 'timeout' }, "The vacuum didn't confirm going back to cleaning; it may have done it."],
-    [null, "The vacuum didn't confirm going back to cleaning; it may have done it."],
+    [{ code: 'timeout' }, "The vacuum didn't confirm going back to cleaning. It may have gone back anyway."],
+    [null, "The vacuum didn't confirm going back to cleaning. It may have gone back anyway."],
   ] as const)('answered %j is told', async (data, text) => {
     await show(going);
     await act(() => latest.press('back'));
@@ -440,7 +440,7 @@ describe('useControls: the notice of the way back', () => {
     await act(() => latest.press('back'));
     await again({ state: 'paused', live: PAUSED_WAY, actions: [] });
     await answer({ code: 'timeout' });
-    expect(latest.notices).toEqual(["The vacuum didn't confirm going back to cleaning; it may have done it."]);
+    expect(latest.notices).toEqual(["The vacuum didn't confirm going back to cleaning. It may have gone back anyway."]);
   });
 
   it('is not told for another vacuum', async () => {
@@ -464,7 +464,7 @@ describe('useControls: the notice of the way back', () => {
     await act(() => latest.press('back'));
     await again({ state: 'cleaning', live: CLEANING, actions: [] });
     await answer({ code: 'timeout' });
-    expect(latest.notices).toEqual(["The vacuum didn't confirm going back to cleaning; it may have done it."]);
+    expect(latest.notices).toEqual(["The vacuum didn't confirm going back to cleaning. It may have gone back anyway."]);
   });
 
   it('that the clean is gone is told where core still says cleaning on the way', async () => {

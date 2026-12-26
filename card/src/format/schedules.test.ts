@@ -16,13 +16,13 @@ describe('the days', () => {
   it.each([
     [[0, 1, 2, 3, 4, 5, 6], 'Every day', 'Codziennie'],
     [[1, 2, 3, 4, 5], 'Mon–Fri', 'Pn–Pt'],
-    [[0, 6], 'Sat, Sun', 'So, Nd'],
+    [[0, 6], 'Sat, Sun', 'Sob, Nd'],
     [[1, 3, 5], 'Mon, Wed, Fri', 'Pn, Śr, Pt'],
-    [[2, 4], 'Tue, Thu', 'Wt, Cz'],
+    [[2, 4], 'Tue, Thu', 'Wt, Czw'],
     [[0], 'Sun', 'Nd'],
     // The week starts on Monday: Sunday ends a row of days and begins none.
     [[0, 1, 2], 'Mon, Tue, Sun', 'Pn, Wt, Nd'],
-    [[0, 1, 4, 5, 6], 'Mon, Thu–Sun', 'Pn, Cz–Nd'],
+    [[0, 1, 4, 5, 6], 'Mon, Thu–Sun', 'Pn, Czw–Nd'],
   ])('%j read "%s" and "%s"', (days, english, polish) => {
     expect([daysText(days, en), daysText(days, pl)]).toEqual([english, polish]);
   });
@@ -47,8 +47,8 @@ describe('when a schedule runs', () => {
   });
 
   it.each<[Partial<NextClean>, string, string]>([
-    [{ days_ahead: 0, time: '21:00' }, 'Today 21:00', 'Dzisiaj 21:00'],
-    [{ days_ahead: 1, time: '07:30' }, 'Tomorrow 07:30', 'Jutro 07:30'],
+    [{ days_ahead: 0, time: '21:00' }, 'Today, 21:00', 'Dzisiaj, 21:00'],
+    [{ days_ahead: 1, time: '07:30' }, 'Tomorrow, 07:30', 'Jutro, 07:30'],
     [{}, 'Saturday 12 Dec, 09:00', 'Sobota 12 gru, 09:00'],
   ])('the next one: %j', (more, english, polish) => {
     const next = { id: '1', date: '2026-12-12', time: '09:00', days_ahead: 5, ...more };

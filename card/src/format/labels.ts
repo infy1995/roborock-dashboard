@@ -11,7 +11,7 @@ import {
   type SettingsFlow,
   type SettingsStep,
 } from './settings';
-import { startView, type StartView } from './starts';
+import type { NamedSettings } from './starts';
 import { isFailedWash, stateStep } from './steps';
 import { capitalize, DASH } from './values';
 
@@ -196,8 +196,8 @@ export function dockReason({
  * dock why it goes there, which the state calls a wash whatever the reason: "Going to
  * the dock" without one, and "Going to wash the mop" where the vacuum does not tell it); Docked with a clean open, that
  * it is unfinished, and "Charging" for "Docked" while the battery charges; Docked with core's mop drying switch on,
- * "Docked · drying" (by the switch alone, which answers at once); otherwise Home
- * Assistant's words.
+ * "Docked · drying" (by the switch alone, which answers at once), and "Docked" alone in the
+ * same words of the card; otherwise Home Assistant's words. `unfinished` with the third of them.
  */
 export function stateLabel(
   vacuum: string,
@@ -205,7 +205,7 @@ export function stateLabel(
   live: Pick<LivePayload, 'state' | 'events' | 'back_type' | 'dock_task'> | null,
   { drying, open, charging }: { drying: boolean; open: boolean; charging: boolean },
   t: Translate,
-): { text: string; work: boolean } {
+): { text: string; work: boolean; unfinished?: boolean } {
   const code = live?.state ?? null;
   if (vacuum !== 'unavailable' && (isPatrol(live) || isDrivenByHand(live))) {
     return { text: t(isPatrol(live) ? 'header.patrol' : 'header.manual_control'), work: true };
@@ -222,10 +222,10 @@ export function stateLabel(
     return { text: t(why ? WAY_WORDS[why] : words), work: true };
   }
   if (vacuum === 'docked' && open) {
-    return { text: t(`header.dock_state.unfinished${charging ? '_charging' : ''}`), work: false };
+    return { text: t(`header.dock_state.unfinished${charging ? '_charging' : ''}`), work: false, unfinished: true };
   }
-  if (vacuum === 'docked' && drying) {
-    return { text: t('header.dock_state.drying'), work: false };
+  if (vacuum === 'docked') {
+    return { text: t(drying ? 'header.dock_state.drying' : 'header.dock_state.docked'), work: false };
   }
   return { text: capitalize(stateText), work: false };
 }
@@ -446,22 +446,17 @@ function settingsParts(values: Record<string, number | undefined>, t: Translate,
   });
 }
 
-/** The line under the start of a clean or a room: the mode, then its settings and passes. */
-function startDetail(
-  { values }: TimelineEvent,
-  view: StartView | null,
-  t: Translate,
-  gentle: boolean,
-): string | null {
-  if (view === null) return null;
-  const parts: string[] = [];
-  if (view.flow !== null) parts.push(t(`flow.${view.flow}`));
-  if (view.settings) {
-    parts.push(...settingsParts(values, t, gentle));
-    // A count of 0 is left out, as in the app.
-    if (values['6'] > 0) parts.push(t('detail.passes', { value: values['6'] }));
-  }
-  return parts.length > 0 ? capitalize(parts.join(', ')) : null;
+/** The line under the start of a clean or a room (`startSettings`): the mode, then its settings and passes. */
+export function startDetail(said: NamedSettings | 'unknown' | null, t: Translate, gentle = false): string | null {
+  if (said === null) return null;
+  if (said === 'unknown') return t('step.settings_unknown');
+  const { flow, suction, water, route, passes } = said;
+  const parts = [
+    ...(flow === null ? [] : [t(`flow.${flow}`)]),
+    ...settingsParts({ '3': suction, '4': water, '5': route }, t, gentle),
+    ...(passes === undefined ? [] : [t('detail.passes', { value: passes })]),
+  ];
+  return capitalize(parts.join(', '));
 }
 
 /** The title of a settings step the app shows; the voice wording if it was by voice. */
@@ -504,13 +499,12 @@ function settingsDetail(step: SettingsStep, t: Translate, gentle: boolean): stri
   }
 }
 
-/** The line under a step: the mode of a dock action or the settings of a clean; `gentle` as in `suctionText`. */
+/**
+ * The line under a step but the start of a clean or a room (`startDetail`): the mode of a dock
+ * action or the settings changed; `gentle` as in `suctionText`.
+ */
 export function stepDetail(event: TimelineEvent, t: Translate, gentle = false): string | null {
   const { type, values } = event;
-  // The start of a clean holds what was asked for, the start of a room what it got.
-  if (type === 'clean_start' || type === 'segment_clean_start') {
-    return startDetail(event, startView(event, gentle), t, gentle);
-  }
   if (type === 'parameter_set') {
     const step = settingsStep(values, gentle);
     return step === null ? null : settingsDetail(step, t, gentle);

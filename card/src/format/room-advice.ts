@@ -4,7 +4,7 @@ import { valueText } from '../data/settings';
 import { getsBasic, settingsOf, type DraftRoom } from '../data/room-advice';
 import type { AdviceReason, RoomValues } from '../data/types';
 import { hasMessage, localeFor, type MessageKey, type Translate } from '../i18n';
-import { isWaterLevel } from './labels';
+import { isWaterLevel, suctionText } from './labels';
 import { capitalize } from './values';
 
 /** The bars of a suction, of 4; 0 for a code that is no strength. */
@@ -20,11 +20,11 @@ export function waterBars(code: number): number {
   return isWaterLevel(value) ? Math.min(3, Math.ceil((value - 20) / 10)) : (WATER_BARS[value] ?? 0);
 }
 
-/** The suction and the water that a reason decided: "Turbo and little water". */
+/** The suction and the water that a reason decided: "Turbo suction and little water". */
 function decided({ fan, water }: AdviceReason, t: Translate, language: string): string {
   const parts: string[] = [];
   if (fan !== undefined) {
-    parts.push(valueText('fan', fan, t));
+    parts.push(t('suggest.suction', { value: suctionText(fan - 100, t, false) }));
   }
   const key = `suggest.water_${water === undefined ? '' : waterBars(water)}`;
   if (hasMessage(key)) {
