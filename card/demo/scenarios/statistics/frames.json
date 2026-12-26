@@ -845,7 +845,7 @@
       "events": [],
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
-      "past_map": {"status": "unavailable"}
+      "past_map": {"status": "ready", "url": "past-map-1796645100.png", "obstacles": null}
      }
     },
     {
@@ -887,7 +887,7 @@
       "events": [],
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
-      "past_map": {"status": "unavailable"}
+      "past_map": {"status": "ready", "url": "past-map-1795977000.png", "obstacles": null}
      }
     },
     {
@@ -929,7 +929,7 @@
       "events": [],
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
-      "past_map": {"status": "unavailable"}
+      "past_map": {"status": "ready", "url": "past-map-1795950120.png", "obstacles": null}
      }
     },
     {
@@ -971,7 +971,7 @@
       "events": [],
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
-      "past_map": {"status": "unavailable"}
+      "past_map": {"status": "ready", "url": "past-map-1795684500.png", "obstacles": null}
      }
     }
    ],

@@ -108,6 +108,7 @@ from .map_layers import (
     cut_layers,
     has_mopped,
     read_layers,
+    without_clean_marks,
 )
 from .map_rooms import (
     ROOM_LETTERS,
@@ -280,4 +281,5 @@ __all__ = [
     "vacuum_only_code",
     "volume_steps",
     "with_answers",
+    "without_clean_marks",
 ]

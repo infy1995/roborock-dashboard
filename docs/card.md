@@ -999,8 +999,12 @@ shows the time it began, the kind of patrol, how long it took and how it was sta
 the same icon as a clean for how it ended.
 
 An opened patrol shows its time, how it was started, its type, why it ended and its error,
-and its timeline if the robot recorded one. The card shows no
-maps or photos of patrols yet: you can find them in the Roborock app. Cleans and patrols count
+and its timeline if the robot recorded one. Above them stands the map of the patrol, kept as
+that of a [clean](#map-of-the-clean): only the picture, with the route the vacuum drove.
+Under it the card says "The recorded route of a patrol may be incomplete.": the vacuum
+does not always record all of it. Without a kept map the card says "No map of this patrol is
+kept." and shows no map of today, as a patrol cleans nothing on it. The card shows no
+photos of patrols yet: you can find them in the Roborock app. Cleans and patrols count
 together towards the length of the history set in the [options](entities.md#options), and
 "Show older" adds to both lists.
 

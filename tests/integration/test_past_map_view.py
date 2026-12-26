@@ -160,41 +160,22 @@ async def test_view_404_for_a_record_without_a_map(
     assert "Past map not served: no such map" in _ours(caplog)
 
 
-async def test_view_404_for_a_patrol(
+async def test_view_serves_the_map_of_a_patrol_and_only_with_its_record(
     hass: HomeAssistant, make_roborock_entry, hass_client, caplog
 ) -> None:
-    """A version before the patrols had a list of their own kept their maps."""
     manager = await _manager(hass, make_roborock_entry)
-    patrol = CleanRecordDetail(begin=RECORD, raw_clean_type=5)
-    manager.history._cache.records[RECORD] = patrol
-    assert manager.past_maps.path(RECORD) is not None
+    records = manager.history._cache.records
+    records[RECORD] = CleanRecordDetail(begin=RECORD, raw_clean_type=5)
+    client = await hass_client()
 
-    response = await (await hass_client()).get(past_map_url(VACUUM, RECORD))
+    response = await client.get(past_map_url(VACUUM, RECORD))
+    assert response.status == HTTPStatus.OK
+    assert await response.read() == PNG
 
+    del records[RECORD]
+    response = await client.get(past_map_url(VACUUM, RECORD))
     assert response.status == HTTPStatus.NOT_FOUND
-    assert PNG not in await response.read()
-    assert "Past map not served: a patrol" in _ours(caplog)
-
-
-async def test_map_not_served_when_the_record_turns_out_a_patrol(
-    hass: HomeAssistant, make_roborock_entry, hass_client, caplog, monkeypatch
-) -> None:
-    """A new read of the record may tell its type while the file is read."""
-    manager = await _manager(hass, make_roborock_entry)
-    patrol = CleanRecordDetail(begin=RECORD, raw_clean_type=5)
-    real = Path.read_bytes
-
-    def telling(path: Path) -> bytes:
-        content = real(path)
-        manager.history._cache.records[RECORD] = patrol
-        return content
-
-    monkeypatch.setattr(Path, "read_bytes", telling)
-    response = await (await hass_client()).get(past_map_url(VACUUM, RECORD))
-
-    assert response.status == HTTPStatus.NOT_FOUND
-    assert PNG not in await response.read()
-    assert "Past map not served: a patrol" in _ours(caplog)
+    assert "Past map not served: record gone" in _ours(caplog)
 
 
 async def test_map_not_served_when_the_record_is_gone(

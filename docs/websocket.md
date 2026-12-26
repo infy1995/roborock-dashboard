@@ -641,7 +641,7 @@ push.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `url` | string | A signed link to the PNG picture of the map, made like those of the [photos](#roborock_dashboardphotos). The map and its link are served only to a signed-in user, and only while the history holds the record. One connection gets the same link on every read until half of its life is over, so a picture the card shows is not loaded again. The picture itself never goes over the websocket. |
-| `obstacles` | object or null | The obstacles on this map, as in the [live payload](#live-payload) (`width`, `height`, `items`), placed on the picture of `url`; null when they could not be placed (a rotated map). |
+| `obstacles` | object or null | The obstacles on this map, as in the [live payload](#live-payload) (`width`, `height`, `items`), placed on the picture of `url`; null when they could not be placed (a rotated map), and for a patrol, on whose map the robot shows those of earlier cleans. |
 
 An item of `obstacles` has the fields of the [live payload](#live-payload) with
 these differences: `id` is always null, since the card asks the robot for no
@@ -679,14 +679,14 @@ clean, so with `status` `ready`, `pending` or `unavailable`:
 
 A map that is kept is answered at once. With `"fetch": false` nothing is sent to
 the robot and the answer is the current status of the map: the checks of what
-follows come first (a patrol, option off, no past maps, maps stopped, given up:
+follows come first (option off, no past maps, maps stopped, given up:
 all `unavailable`), and `pending` is only for a map that is missing but could be
 fetched. Otherwise the robot is
 asked for the map of this one clean (the read-only `get_clean_record_map`, for
 the begin of the clean), the answer waits for it and the map is kept, when:
 
-- the record is not of a patrol, whose map is never asked nor shown (the status
-  is `unavailable`, without a `reason`);
+- for a record of a patrol: the vacuum is not on patrol now, and the record is read for
+  good (else `busy`);
 - the option "Keep maps of past cleans" is on, the robot and the library can
   read past maps, the history is readable, the robot lists the clean, and
   reading its map was not given up or stopped in this run (otherwise the status

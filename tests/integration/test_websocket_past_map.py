@@ -587,14 +587,14 @@ async def test_record_map_asks_the_robot_once_and_answers_ready(  # noqa: PLR091
     result = answer["result"]
     assert result["status"] == "ready"
     assert len(result["obstacles"]["items"]) == 3
-    read.assert_awaited_once_with(RECORD)
+    read.assert_awaited_once_with(RECORD, patrol=False)
     response = await (await hass_client_no_auth()).get(result["url"])
     assert await response.read() == MAP
 
     # Kept now: asked for again, it answers at once with the same link.
     again = await _ask(client, "record_map", env.entity, record_id=RECORD)
     assert again["result"]["url"] == result["url"]
-    read.assert_awaited_once_with(RECORD)
+    read.assert_awaited_once_with(RECORD, patrol=False)
     # The record says the same.
     assert (await _past_map(client, env))["url"] == result["url"]
 

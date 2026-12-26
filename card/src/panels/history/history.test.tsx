@@ -2198,7 +2198,7 @@ describe('the patrols', () => {
     finish_reason: 'patrol_success',
     raw_finish_reason: 114,
     events: [],
-    past_map: { status: 'unavailable' },
+    past_map: { status: 'ready', url: '/api/roborock_dashboard/past_map/v/21?authSig=a', obstacles: null },
   };
   const tabs = (root: ParentNode) => texts(root, '.clean-tab');
   const chosen = (root: ParentNode) => texts(root, '.clean-tab[aria-checked="true"]');
@@ -2379,16 +2379,56 @@ describe('the patrols', () => {
     expect(root.querySelector('.zones-history')!.children[2].getAttribute('data-scroll-name')).toBe('Patrol');
   });
 
-  it('an opened patrol has rows only, asks for no map and says where its maps are', async () => {
-    const usePastMap = vi.fn(() => ({ kind: 'loading' as const }));
-    const mapPicture = vi.fn(() => null);
+  it.each([
+    ['en', 'Map: this patrol', 'The recorded route of a patrol may be incomplete.'],
+    ['pl', 'Mapa: tego patrolu', 'Zapisana trasa patrolu może być niepełna.'],
+  ])('the map of an opened patrol is shown as that of a clean, with a line under it (%s)', async (language, name, line) => {
+    const usePastMap = vi.fn<DashboardData['usePastMap']>((_id, past) => ({ kind: 'ready', map: past as never }));
     const { root } = await show(
-      { history: both, useRecord: () => ready({ ...opened, map_entity: 'image.map' }), usePastMap, mapPicture },
+      { history: both, useRecord: () => ready(opened), usePastMap },
+      { view: 'patrols', recordId: 21 },
+      language,
+    );
+    expect(usePastMap).toHaveBeenCalledWith(21, opened.past_map, true);
+    const image = root.querySelector<HTMLImageElement>('.past-map img.map')!;
+    expect([image.getAttribute('src'), image.alt]).toEqual([(opened.past_map as { url: string }).url, name]);
+    expect(texts(root, '.past-map-note')).toEqual([line]);
+  });
+
+  it('while its map is asked for the frame says so, without the line of its route', async () => {
+    const { root } = await show(
+      { history: both, useRecord: () => ready(opened), usePastMap: () => ({ kind: 'loading' }) },
       { view: 'patrols', recordId: 21 },
     );
-    expect(texts(root, '.zone-stage')).toEqual(["The card doesn't show maps or photos of patrols yet. You can find them in the Roborock app."]);
-    expect(usePastMap).not.toHaveBeenCalled();
+    expect(texts(root, '.past-map-note')).toEqual(['Loading…']);
+  });
+
+  it.each([
+    ['en', 'unavailable', 'No map of this patrol is kept.'],
+    ['pl', 'busy', 'Nie ma zapisanej mapy tego patrolu.'],
+    ['en', 'saving_off', 'Keeping the maps of past cleans is switched off.'],
+  ] as const)('without its map a line says so, never the map of today (%s, %s)', async (language, reason, line) => {
+    const mapPicture = vi.fn(() => ({ url: '/floor', name: 'Downstairs' }));
+    const { root } = await show(
+      {
+        history: both,
+        useRecord: () => ready({ ...opened, map_entity: 'image.map' }),
+        usePastMap: () => ({ kind: 'fallback', reason }),
+        mapPicture,
+      },
+      { view: 'patrols', recordId: 21 },
+      language,
+    );
+    expect(texts(root, '.zone-stage')).toEqual([line]);
+    expect(root.querySelector('.past-map.no-frame .no-map svg')).not.toBeNull();
     expect(mapPicture).not.toHaveBeenCalled();
+  });
+
+  it('an opened patrol has rows only', async () => {
+    const { root } = await show(
+      { history: both, useRecord: () => ready(opened) },
+      { view: 'patrols', recordId: 21 },
+    );
     expect(root.querySelector('.stat')).toBeNull();
     expect(rowFacts(root)).toEqual([
       ['Time', '7 min, until 12:12'],

@@ -1622,8 +1622,8 @@ last without a name in the library) tells them apart. The history reads and keep
 their records and timelines like any other, under one retention; the split is made
 where records leave it: `history_payload` gives cleans and patrols as two lists
 under the same `limit`, each with its total, the "Clean finished" entity leaves
-patrols out, and their maps are never asked ([Maps of past
-cleans](#maps-of-past-cleans)).
+patrols out, and of their maps only the picture is kept ([The map of a
+patrol](#the-map-of-a-patrol)).
 
 The "Clean finished" entity is such a listener: it fires nothing for patrols and
 silent records and otherwise one event per record, in `begin` order within a
@@ -1941,11 +1941,11 @@ In the background (`_schedule_past_maps`) it is the last job of a core update,
 after the live read, the photos and the history. It starts only when:
 
 - the record is one the history holds and final (`CleanHistory.map_candidates`:
-  not a patrol, not waiting for its second read; news of this run or not, silent
+  not waiting for its second read; news of this run or not, silent
   or not, so also after a restart), listed by the robot, with no map kept and not given up;
-  the newest first. The robot's list and the retention bound them. A held record
+  the newest first, the patrols after the cleans, but before a clean whose map got no answer twice. The robot's list and the retention bound them. A held record
   that is not asked is logged as one summary line per reason (`_log_map_skips`:
-  a patrol, not read for good yet, not listed by the robot; a list that cannot be read
+  not read for good yet, not listed by the robot; a list that cannot be read
   calls none unlisted) with the count and the newest and oldest id, written
   again only when the count or the ids change. It does not depend on a
   record's timeline;
@@ -1984,10 +1984,32 @@ gives up the record or stops the maps on a sign (below). `unknown_method`
 that vacuum for the run (`PhotoRun.maps_stopped`). Only silence (`RobotTimeout`)
 is asked again and counts towards the [pause](#the-pause-of-photo-and-map-requests),
 unless a sign that MQTT works came after the previous map timeout and before
-this request (`_map_timed_out`): then a vacuum that has past maps (one kept, or
-one received in this run) gives up that record, and one without any stops its
+this request (`_map_timed_out`): then a vacuum that has past maps (one of a clean of the
+history kept, or one of a clean received in this run) gives up that record, and one without any stops its
 maps for the run (no feature bit tells whether a robot has past maps); neither
 counts towards the pause.
+
+#### The map of a patrol
+
+A patrol's map goes the same way, with what is said here. The robot sends it with the
+obstacles and the mop path flags of the cleans before, so only the picture is kept:
+`record_map(begin, patrol=True)` takes the blocks of `CLEAN_MARKS` (these and the asked zones) out of the file
+(`without_clean_marks`), as core's options for the map would draw them, and cuts no layers. A file that cannot be
+cut is `unparseable`, an answer with no map. `_keep_past_map` stores it without pins and
+stops there: `CleanHistory.layer_candidates`, which the back-read goes by, has no patrol,
+and `_async_sync_rows` gives the row of a patrol neither a kept map nor a layer file, also
+of an older version. `_map_to_show` drops the pins of such an old map too; its picture stays as
+it was drawn.
+
+A patrol is never asked early, nor while the robot patrols (`_map_busy`); the background then
+asks for no map at all, an open for that of a clean as ever. Its timeouts say nothing of the maps of the cleans, nor theirs of it: they
+leave `RequestPause.map_timeout_proofs` alone and never stop the maps. A sign since the
+record's own previous timeout, or its third timeout, gives up that record; one after a
+sign counts nothing towards the pause. A record given up without a sign stays in
+`RequestPause.unproven_patrols`: after the next sign `_map_given_up` lets it be asked once
+more, in the order of all, and a silence of that request is one after a sign. A map of a patrol, received or kept, does not
+prove that the vacuum has past maps (`maps_received`, `_holds_map_of_a_clean`).
+`unknown_method` stops all maps, as it says that the robot has no such command.
 
 #### The layers of a kept map
 
@@ -2050,16 +2072,17 @@ order (`_past_map_answer`):
 
 1. stopping, or a record the history does not hold: `unavailable` (the payload,
    `past_map_state`, answers the same way, without a request);
-2. a kept map: `ready`, whatever the option says, but never that of a patrol, which
-   a version before 0.20.0 may have kept (`_map_to_show`);
-3. `_map_unavailable`: a patrol, the option off (`saving off`), no past maps in the robot or
+2. a kept map: `ready`, whatever the option says; that of a patrol without pins
+   (`_map_to_show`);
+3. `_map_unavailable`: the option off (`saving off`), no past maps in the robot or
    library, given up, the vacuum's maps stopped, an
    unreadable history or map index, or an id the robot does not list (it would
    time out; also when its list cannot be read): `unavailable`;
 4. without `fetch`: `pending`;
 5. a map request for the same record in flight: wait for it;
 6. `_map_busy`: a live read, a history request or another photo or map
-   request in flight; a clean in progress whose begin
+   request in flight; for a patrol the robot on patrol or a record that is not final; a clean in
+   progress whose begin
    is not known or that is this very record; the dock work; a failed core
    update; a record still read again after the dock work whose clean has not
    ended either (`CleanActivity.why_not_ended`: the live steps are its own and

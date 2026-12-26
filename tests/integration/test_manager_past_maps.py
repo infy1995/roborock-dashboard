@@ -11,7 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, Mock, PropertyMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -40,13 +40,14 @@ from custom_components.roborock_dashboard.parsing import (
     CleanRecordDetail,
     CleanTimeline,
     CleanTimelineEventType,
+    MapObstacle,
     MapObstacles,
     ObstaclePhotoRef,
     PastMap,
     PastMapUnavailable,
     cut_layers,
 )
-from custom_components.roborock_dashboard.past_map_store import PastMapStore
+from custom_components.roborock_dashboard.past_map_store import PastMapStore, StoredMap
 from custom_components.roborock_dashboard.photos import PhotoRun
 from custom_components.roborock_dashboard.request_pause import RequestPause
 from custom_components.roborock_dashboard.source import (
@@ -113,12 +114,16 @@ class MapRobot(Robot):
         self.refs = []
         # The clean type a record reports, if it reports one.
         self.clean_types: dict[int, int] = {}
+        # The maps asked as those of a patrol.
+        self.patrols_asked: list[int] = []
 
     async def record(self, record_id: int) -> CleanRecordDetail:
         found = await super().record(record_id)
         return replace(found, raw_clean_type=self.clean_types.get(record_id))
 
-    async def record_map(self, begin: int) -> PastMap:
+    async def record_map(self, begin: int, *, patrol: bool = False) -> PastMap:
+        if patrol:
+            self.patrols_asked.append(begin)
         return await self._answer("map", f"map {begin}", self.found)
 
     async def record_layers(self, begin: int) -> bytes | None:
@@ -550,44 +555,310 @@ async def test_a_record_not_read_for_good_is_logged_as_skipped(
     assert len(skip_lines(caplog)) == 1
 
 
-# A patrol: its record is read as that of a clean, its map never.
+# A patrol: its map is read as that of a clean, after theirs, and only the picture
+# is kept.
+
+
+async def patrol(setup: Setup, *ids: int, clean_type: int = 5) -> None:
+    """New patrols appear; their records are read, oldest first."""
+    robot_of(setup).clean_types |= dict.fromkeys(ids, clean_type)
+    await news(setup, *ids)
 
 
 @pytest.mark.parametrize("clean_type", [5, 6, 10])
-async def test_the_map_of_a_patrol_is_not_asked_in_the_background(
+async def test_the_map_of_a_patrol_is_asked_after_those_of_the_cleans(
     setup: Setup, caplog: pytest.LogCaptureFixture, clean_type: int
 ) -> None:
-    robot_of(setup).clean_types = {N2: clean_type}
-    await news(setup, N1, N2)
+    await patrol(setup, N1, N2, clean_type=clean_type)
     history = setup.manager.history
-    assert history.map_candidates() == [N1, OLD]
-    history._cache.reread.add(N2)  # also before its second read it is a patrol
-    assert history.map_skipped() == {N2: "a patrol"}
+    assert history.map_candidates() == [N2, N1, OLD]
+    assert history.layer_candidates() == [OLD]
+    history._cache.reread.add(N2)
+    assert history.map_skipped() == {N2: "not read for good yet"}
     history._cache.reread.clear()
-    # The cleans beside it get theirs.
+    # One request per update, the clean first, then the patrols, the newest first.
+    for record_id in (OLD, N2, N1):
+        assert await setup.poll() == [f"map {record_id}"]
+    assert await setup.poll() == []
+    assert robot_of(setup).patrols_asked == [N2, N1]
+    assert skip_lines(caplog) == []
+
+
+async def test_a_clean_that_waits_for_its_retry_holds_no_patrol_back(
+    setup: Setup,
+) -> None:
+    await patrol(setup, N1)
+    setup.robot.errors["map"] = [timeout()]
+    assert await setup.poll() == [f"map {OLD}"]
     assert await setup.poll() == [f"map {N1}"]
+    # Due again, the clean goes before the patrol that is asked for the first time.
+    await patrol(setup, N2)
+    assert await setup.poll(seconds=300) == [f"map {OLD}"]
+    assert await setup.poll() == [f"map {N2}"]
+
+
+async def test_only_the_picture_of_a_patrol_is_kept(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    robot_of(setup).found = PastMap(
+        PNG,
+        MapObstacles(100, 100, (MapObstacle(None, None, "k", 49, 86, 0.5, 0.5),)),
+        layers=LAYERS,
+    )
+    await patrol(setup, N1)
+    assert await asked(setup, N1) == PastMapAnswer("ready")
+    stored = maps(setup).get(N1)
+    assert stored is not None
+    assert stored.obstacles is None
+    assert setup.manager.past_map_state(N1) == stored
+    assert layer_files(setup) == {}
+    assert lines(caplog, "Layers ") == []
+    assert STORED in caplog.messages
+    assert f"Past map of {SHORT}: stored without pins, a patrol" in caplog.messages
+    # Nor are they read back: only the map of the clean is still due.
     assert await setup.poll() == [f"map {OLD}"]
     assert await setup.poll() == []
-    assert skip_lines(caplog) == [SKIPPED.format(1, "a patrol", N2, N2)]
 
 
 @pytest.mark.parametrize("options", [{}, {CONF_KEEP_PAST_MAPS: False}])
-@pytest.mark.parametrize("kept", [False, True])
-async def test_the_map_of_a_patrol_is_not_asked_when_it_is_opened(
-    setup: Setup, caplog: pytest.LogCaptureFixture, kept: bool
+async def test_a_patrol_map_that_an_older_version_kept_is_shown_without_its_pins(
+    setup: Setup,
 ) -> None:
-    robot_of(setup).clean_types = {N1: 5}
-    await news(setup, N1)
-    if kept:  # by a version that did not tell patrols from cleans
-        assert await maps(setup).async_add(N1, PNG, None, 1)
+    await patrol(setup, N1)
+    pins = MapObstacles(100, 100, (MapObstacle(None, None, "k", 49, 86, 0.5, 0.5),))
+    assert await maps(setup).async_add(N1, PNG, pins, 1)
     before = list(setup.robot.requests)
-    refused = PastMapAnswer("unavailable", "a patrol")
     for fetch in (True, False):
-        assert await asked(setup, N1, fetch) == refused
-    # The reason is not the option, also with the option off.
-    assert setup.manager.past_map_state(N1) == refused
+        assert await asked(setup, N1, fetch) == PastMapAnswer("ready")
+    shown = setup.manager.past_map_state(N1)
+    assert isinstance(shown, StoredMap)
+    assert shown.obstacles is None
     assert setup.robot.requests == before
-    assert f"Past map of {SHORT}: not requested: a patrol" in caplog.messages
+
+
+async def test_an_opened_patrol_asks_once_and_only_with_fetch(setup: Setup) -> None:
+    await patrol(setup, N1)
+    assert await asked(setup, N1, fetch=False) == PastMapAnswer("pending")
+    assert robot_of(setup).maps() == []
+    assert await asked(setup, N1) == PastMapAnswer("ready")
+    assert await asked(setup, N1) == PastMapAnswer("ready")
+    assert robot_of(setup).maps() == [N1]
+
+
+@pytest.mark.parametrize("options", [{CONF_KEEP_PAST_MAPS: False}])
+async def test_with_the_option_off_no_map_of_a_patrol_is_asked(setup: Setup) -> None:
+    await patrol(setup, N1)
+    no_map_requests(await setup.poll())
+    answer = await asked(setup, N1)
+    assert (answer.status, answer.reason) == ("unavailable", "saving off")
+    assert robot_of(setup).maps() == []
+
+
+async def test_the_map_of_a_patrol_is_never_asked_early(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    """As that of a clean would be here: the clean is over, the dock still works."""
+    robot_of(setup).clean_types = {N1: 5}
+    await early_in_the_tail(setup)
+    answer = await asked(setup, N1)
+    why = "a patrol that is not read for good yet"
+    assert (answer.status, answer.reason) == ("busy", why)
+    assert f"Past map of {SHORT}: not requested: {why}" in caplog.messages
+    assert robot_of(setup).maps() == []
+
+
+async def test_while_the_robot_patrols_the_map_of_a_patrol_is_not_asked(
+    setup: Setup,
+) -> None:
+    await patrol(setup, N1)
+    await news(setup, N2)
+    assert await asked(setup, OLD) == PastMapAnswer("ready")
+    no_map_requests(await setup.poll({"state": RoborockStateCode.patrol}))
+    answer = await asked(setup, N1)
+    assert (answer.status, answer.reason) == ("busy", "the robot is on patrol")
+    # A kept one is shown, and an open asks for that of a clean.
+    assert await asked(setup, OLD) == PastMapAnswer("ready")
+    assert await asked(setup, N2) == PastMapAnswer("ready")
+    assert robot_of(setup).maps() == [OLD, N2]
+
+
+async def test_a_silent_patrol_is_no_reason_to_stop_the_maps_of_the_cleans(
+    setup: Setup,
+) -> None:
+    """A patrol without an answer, a sign that MQTT works, a clean without one."""
+    await patrol(setup, N1)
+    setup.robot.errors["map"] = [timeout(), timeout()]
+    assert (await asked(setup, N1)).status == "busy"
+    assert pause_of(setup).row == 1  # it counts towards the pause as any
+    assert pause_of(setup).map_timeout_proofs is None
+    setup.robot.core_map = b"a new core map"
+    assert await setup.poll() == [f"map {OLD}"]
+    assert not setup.manager._maps_stopped
+    assert setup.manager._maps_given_up == {}
+    assert await setup.poll(seconds=300) == [f"map {OLD}"]
+    assert maps(setup).get(OLD) is not None
+
+
+@pytest.mark.parametrize("kept", [False, True])
+async def test_the_map_of_a_patrol_does_not_prove_that_there_are_past_maps(
+    setup: Setup, kept: bool
+) -> None:
+    await patrol(setup, N1)
+    assert await asked(setup, N1) == PastMapAnswer("ready")
+    assert not pause_of(setup).maps_received
+    if kept:  # as after a restart
+        run(setup).pauses.clear()
+        await setup.reload()
+    setup.robot.errors["map"] = [timeout(), timeout()]
+    assert await setup.poll() == [f"map {OLD}"]
+    setup.robot.core_map = b"a new core map"
+    assert await setup.poll(seconds=300) == [f"map {OLD}"]
+    assert setup.manager._maps_stopped
+    assert setup.manager._maps_given_up == {}
+
+
+async def test_a_patrol_silent_after_a_sign_is_given_up_alone(setup: Setup) -> None:
+    await patrol(setup, N1)
+    setup.robot.errors["map"] = [None, timeout(), timeout()]
+    assert await setup.poll() == [f"map {OLD}"]
+    assert await setup.poll() == [f"map {N1}"]
+    setup.robot.core_map = b"a new core map"
+    assert await setup.poll(seconds=300) == [f"map {N1}"]
+    assert setup.manager._maps_given_up == {N1: NO_ANSWER}
+    assert not setup.manager._maps_stopped
+    assert pause_of(setup).row == 1  # MQTT works: the second one did not count
+
+
+async def test_a_patrol_silent_three_times_is_given_up_without_a_sign(
+    setup: Setup,
+) -> None:
+    await patrol(setup, N1)
+    assert await asked(setup, OLD) == PastMapAnswer("ready")
+    setup.robot.errors["map"] = [timeout()] * 3
+    assert await setup.poll() == [f"map {N1}"]
+    assert await setup.poll(seconds=300) == [f"map {N1}"]
+    assert setup.manager._maps_given_up == {}
+    assert await setup.poll(seconds=600) == [f"map {N1}"]
+    assert setup.manager._maps_given_up == {N1: NO_ANSWER}
+    assert not setup.manager._maps_stopped
+    # Nothing says that MQTT works, so all three count: the requests pause.
+    assert pause_of(setup).level == 0
+
+
+async def silent_three_times(setup: Setup) -> None:
+    """The map of the patrol N1 is given up, and nothing said that MQTT works."""
+    await patrol(setup, N1)
+    assert await asked(setup, OLD) == PastMapAnswer("ready")
+    setup.robot.errors["map"] = [timeout()] * 3
+    for seconds in (30, 300, 600):
+        assert await setup.poll(seconds=seconds) == [f"map {N1}"]
+    assert (await asked(setup, N1)).reason == f"given up: {NO_ANSWER}"
+    assert await setup.poll(seconds=3600) == []
+
+
+async def test_a_patrol_given_up_without_a_sign_is_asked_again_after_one(
+    setup: Setup, caplog: pytest.LogCaptureFixture
+) -> None:
+    await silent_three_times(setup)
+    await news(setup, N2)
+    setup.robot.core_map = b"a new core map"
+    # A clean still goes first.
+    assert await setup.poll() == [f"map {N2}"]
+    assert "asked once more" not in caplog.text
+    assert await asked(setup, N1, fetch=False) == PastMapAnswer("pending")
+    assert await setup.poll() == [f"map {N1}"]
+    assert f"record {N1} asked once more, as MQTT works again" in caplog.text
+    assert maps(setup).get(N1) is not None
+
+
+@pytest.mark.parametrize("last", [timeout(), PastMapUnavailable("empty")])
+async def test_that_one_more_request_is_the_last(setup: Setup, last: Exception) -> None:
+    await silent_three_times(setup)
+    setup.robot.errors["map"] = [last]
+    for number, requests in ((1, [f"map {N1}"]), (2, []), (3, [])):
+        setup.robot.core_map = b"core map %d" % number
+        assert await setup.poll(seconds=3600) == requests
+    assert N1 in setup.manager._maps_given_up
+    assert not setup.manager._maps_stopped
+
+
+async def test_a_clean_silent_twice_does_not_hold_the_patrols_back_in_a_pause(
+    setup: Setup,
+) -> None:
+    await patrol(setup, N1)
+    setup.robot.errors["map"] = [timeout()] * 4
+    assert await setup.poll() == [f"map {OLD}"]
+    assert await setup.poll() == [f"map {N1}"]
+    assert await setup.poll(seconds=300) == [f"map {OLD}"]
+    assert pause_of(setup).paused
+    # The probe of the step is the patrol, silent once, not the clean, silent twice.
+    assert await setup.poll(seconds=300) == [f"map {N1}"]
+    # Both silent twice: the clean goes first again.
+    assert await setup.poll(seconds=600) == [f"map {OLD}"]
+    assert await setup.poll() == [f"map {N1}"]
+
+
+async def test_the_probe_of_a_patrol_given_up_on_a_sign_ends(setup: Setup) -> None:
+    await patrol(setup, N1)
+    assert await asked(setup, OLD) == PastMapAnswer("ready")
+    setup.robot.errors["map"] = [timeout(), timeout()]
+    assert await setup.poll() == [f"map {N1}"]
+    for _ in range(2):  # with the map's, three in a row
+        setup.manager.photos.note_timeout()
+    setup.robot.core_map = b"a new core map"  # a sign, and the step ends
+    assert await setup.poll() == [f"map {N1}"]
+    assert setup.manager._maps_given_up == {N1: NO_ANSWER}
+    pause = pause_of(setup)
+    assert not pause.probe_in_flight
+    assert pause.level == 0  # its step starts again
+    assert setup.manager.photos.pause_seconds_left() == 300
+
+
+async def test_a_patrol_that_left_the_history_meanwhile_times_out_as_a_patrol(
+    setup: Setup,
+) -> None:
+    assert await asked(setup, OLD) == PastMapAnswer("ready")
+    await patrol(setup, N1)
+    setup.robot.errors["map"] = [timeout()]
+    await hold_map(setup)
+    del setup.manager.history._cache.records[N1]
+    await setup.release()
+    assert pause_of(setup).row == 1
+    assert pause_of(setup).map_timeout_proofs is None
+
+
+async def test_a_map_asked_as_that_of_a_patrol_is_kept_as_one(setup: Setup) -> None:
+    """Also when the record tells another type by the time it comes."""
+    robot_of(setup).found = PastMap(
+        PNG, MapObstacles(100, 100, (MapObstacle(None, None, "k", 49, 86, 0.5, 0.5),))
+    )
+    assert await asked(setup, OLD) == PastMapAnswer("ready")
+    await patrol(setup, N1)
+    await hold_map(setup)
+    records = setup.manager.history._cache.records
+    records[N1] = replace(records[N1], raw_clean_type=None)
+    await setup.release()
+    stored = maps(setup).get(N1)
+    assert stored is not None
+    assert stored.obstacles is None
+
+
+async def test_a_command_the_robot_does_not_know_for_a_patrol_stops_all_maps(
+    setup: Setup,
+) -> None:
+    await patrol(setup, N1)
+    setup.robot.errors["map"] = [PastMapsRefused("unknown_method")]
+    assert (await asked(setup, N1)).status == "unavailable"
+    assert setup.manager._maps_stopped
+
+
+async def test_an_unreadable_map_of_a_patrol_is_given_up_at_once(setup: Setup) -> None:
+    await patrol(setup, N1)
+    setup.robot.errors["map"] = [PastMapUnavailable("unparseable")]
+    answer = await asked(setup, N1)
+    assert answer.reason == "given up: no map: unparseable"
+    assert await setup.poll() == [f"map {OLD}"]
+    assert await setup.poll(seconds=3600) == []
 
 
 async def early_in_the_tail(setup: Setup) -> None:
@@ -1434,7 +1705,7 @@ async def test_a_stopped_manager_answers_nothing_and_stores_nothing(
     assert answer == PastMapAnswer("unavailable")
     assert answer.reason == "stopping"
     # A map that arrives after the stop is not kept.
-    await setup.manager._keep_past_map(OLD, PastMap(PNG, None))
+    await setup.manager._keep_past_map(OLD, PastMap(PNG, None), False, patrol=False)
     assert maps(setup).get(OLD) is None
 
 
@@ -1778,11 +2049,10 @@ async def test_a_map_received_in_the_run_counts_as_having_maps(
 ) -> None:
     await news(setup, N1, N2)
     setup.robot.errors["map"] = [None, timeout(), timeout()]
-    with patch.object(PastMapStore, "count", new_callable=PropertyMock) as count:
-        count.return_value = 0  # nothing kept, but one came
-        assert await setup.poll() == [f"map {N2}"]
-        assert pause_of(setup).maps_received
-        assert await setup.poll() == [f"map {N1}"]
+    assert await setup.poll() == [f"map {N2}"]
+    assert pause_of(setup).maps_received
+    with patch.object(VacuumManager, "_holds_map_of_a_clean", return_value=False):
+        assert await setup.poll(seconds=1) == [f"map {N1}"]
         setup.robot.core_map = b"a new core map"
         assert await setup.poll(seconds=300) == [f"map {N1}"]
     assert setup.manager._maps_given_up == {N1: NO_ANSWER}

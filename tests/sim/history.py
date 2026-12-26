@@ -30,6 +30,7 @@ from tests.sim.house import (
     BEDROOM,
     DINING_ROOM,
     HALLWAY,
+    HOUSE,
     KITCHEN,
     LIVING_ROOM,
     OFFICE,
@@ -132,12 +133,13 @@ OBSTACLES_DAY = 1
 
 @dataclass(frozen=True)
 class Patrol:
-    """A patrol: when, for how long, its raw type and why it ended."""
+    """A patrol: when, for how long, to which room, its raw type and why it ended."""
 
     ago: int
     hour: int
     minute: int
     seconds: int
+    room: int
     clean_type: int
     finish_reason: int
     complete: bool = True
@@ -150,10 +152,10 @@ PATROL_DONE, STOPPED_BY_HAND = 114, 43
 
 # Days before FROZEN_AT, as the board of the patrols has them.
 PATROLS = (
-    Patrol(11, 9, 15, 6 * 60, OBJECT_PATROL, PATROL_DONE),
-    Patrol(8, 11, 2, 7 * 60, VIDEO_PATROL, PATROL_DONE),
-    Patrol(8, 18, 30, 4 * 60, PET_PATROL, STOPPED_BY_HAND, complete=False),
-    Patrol(0, 12, 5, 7 * 60, VIDEO_PATROL, PATROL_DONE),
+    Patrol(11, 9, 15, 6 * 60, OFFICE, OBJECT_PATROL, PATROL_DONE),
+    Patrol(8, 11, 2, 7 * 60, KITCHEN, VIDEO_PATROL, PATROL_DONE),
+    Patrol(8, 18, 30, 4 * 60, BEDROOM, PET_PATROL, STOPPED_BY_HAND, complete=False),
+    Patrol(0, 12, 5, 7 * 60, LIVING_ROOM, VIDEO_PATROL, PATROL_DONE),
 )
 # Cleans that only Home Assistant still knows, as the robot lists none of them any more:
 # the cleaned area of each week in m², the last one ending where the week of the robot's
@@ -345,8 +347,10 @@ def add_patrols(vacuum: SimulatedVacuum) -> None:
     """Put `PATROLS` among the cleans the robot lists.
 
     A patrol is a record without an area. The one seen on a robot had a
-    timeline without a step, so these have none either.
+    timeline without a step, so these have none either. Its map has the route from the
+    dock to a room and back, and the obstacles that the robot knew before.
     """
+    way = [HOUSE.dock.position, HOUSE.door(HOUSE.hallway)]
     midnight = datetime.fromisoformat(FROZEN_AT).replace(hour=0, minute=0)
     for patrol in PATROLS:
         day = midnight - timedelta(days=patrol.ago)
@@ -373,6 +377,8 @@ def add_patrols(vacuum: SimulatedVacuum) -> None:
             "sub_source": 0,
         }
         vacuum.timelines[begin] = []
+        there = [*way, HOUSE.door(patrol.room), HOUSE.center(patrol.room)]
+        vacuum.past_maps[begin] = MapState(path=[*there, *reversed(there)])
     vacuum.clean_summary = replace(
         vacuum.clean_summary, records=sorted(vacuum.records, reverse=True)[:ROBOT_KEEPS]
     )

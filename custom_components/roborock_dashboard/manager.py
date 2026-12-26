@@ -59,6 +59,7 @@ from .const import (
     MAP_READ_FRESH_SECONDS,
     PAST_MAP_TIMEOUTS_TO_THE_BACK,
     PATROL_MAP_SECONDS,
+    PATROL_MAP_TIMEOUTS,
     ROBOROCK_DOMAIN,
     SCHEDULE_TURN_SECONDS,
     SEQUENCE_FRESH_SECONDS,
@@ -3699,7 +3700,10 @@ class VacuumManager:
                         record_id,
                         record,
                         self.history.timeline(record_id),
-                        self.past_maps.get(record_id),
+                        # A patrol cleans nothing: its map gives no figures.
+                        None
+                        if self.history.is_patrol(record_id)
+                        else self.past_maps.get(record_id),
                         None,
                     )
                 )
@@ -3714,6 +3718,7 @@ class VacuumManager:
                 if (
                     record_id in self._rows_layers_done
                     or rows.get(record_id) is None
+                    or self.history.is_patrol(record_id)
                     or not self.layers.has(record_id)
                 ):
                     continue
@@ -5399,7 +5404,7 @@ class VacuumManager:
         return False
 
     def _schedule_past_maps(self) -> None:
-        """Let the manager fetch the map of one finished clean, if nothing else is due.
+        """Let the manager fetch one map of the history, if nothing else is due.
 
         The last background job: at most one request per core update, only when
         no other request of this vacuum is in flight, nothing else is due, no
@@ -5451,11 +5456,13 @@ class VacuumManager:
         )
 
     def _next_past_map(self) -> int | None:
-        """The newest record that is due a map: held, final, none kept, not given up.
+        """The record that is due a map: held, final, none kept, not given up.
 
+        The cleans go before the patrols, and the newest first.
         A record whose request got no answer waits for its time to be asked
         again (``retry_delay``), except for the probe of a pause; one without
-        an answer twice goes last, so that the next one is asked.
+        an answer twice goes behind all others, also a clean behind the patrols, so
+        that it is not the probe of every step of a pause.
         """
         pause = self.photos.pause
         now = time.monotonic()
@@ -5475,20 +5482,21 @@ class VacuumManager:
             (
                 record_id
                 for record_id in self.history.map_candidates()
-                if record_id not in self._maps_given_up
+                if self._map_given_up(record_id) is None
                 and self.past_maps.get(record_id) is None
                 and record_id in listed
                 and (pause.paused or now >= retries.get(record_id, (0, now))[1])
             ),
             # ``min`` keeps the order of equals: the newest first.
             key=lambda record_id: (
-                retries.get(record_id, (0, now))[0] >= PAST_MAP_TIMEOUTS_TO_THE_BACK
+                retries.get(record_id, (0, now))[0] >= PAST_MAP_TIMEOUTS_TO_THE_BACK,
+                self.history.is_patrol(record_id),
             ),
             default=None,
         )
 
     def _next_layer_read(self) -> int | None:
-        """The newest record whose kept map lacks its layers, if one is due.
+        """The newest clean whose kept map lacks its layers, if one is due.
 
         Held, read for good, listed by the robot, a kept map and no layer file,
         while the layer folder is readable and the layers are not stopped. A
@@ -5500,7 +5508,7 @@ class VacuumManager:
         listed = set(self.history.read_listed() or ())
         due = [
             record_id
-            for record_id in self.history.map_candidates()
+            for record_id in self.history.layer_candidates()
             if record_id in listed
             and self.past_maps.get(record_id) is not None
             and not self.layers.has(record_id)
@@ -5540,7 +5548,7 @@ class VacuumManager:
                 reasons[record_id] = "not listed by the robot"
         by_reason: dict[str, list[int]] = {}
         for record_id, why in sorted(reasons.items(), reverse=True):
-            if record_id not in self._maps_given_up and (
+            if self._map_given_up(record_id) is None and (
                 self.past_maps.get(record_id) is None
             ):
                 by_reason.setdefault(why, []).append(record_id)
@@ -5631,30 +5639,41 @@ class VacuumManager:
             task.add_done_callback(lambda _: self._after_map())
         return task
 
-    async def _fetch_past_map(self, record_id: int, begin: int, early: bool) -> None:
-        """Read the map of a record and keep it; never raises.
-
-        A cancelled job counts nothing; a write of the store that began goes on
-        to its end (the store sees to that). Silence or a failure of an
-        ``early`` request says nothing yet: nothing of it is counted, given up
-        or asked again, and only a robot without the command stops the maps.
-        """
+    def _log_map_request(self, record_id: int, early: bool) -> None:
+        """Log the request of a map, and why it goes now where that is not plain."""
         short = short_id(self.duid)
         _LOGGER.debug("Past map of %s: fetching record %s", short, record_id)
+        if record_id in self._maps_given_up:
+            _LOGGER.debug(
+                "Past map of %s: record %s asked once more, as MQTT works again",
+                short,
+                record_id,
+            )
         if early:
             _LOGGER.debug(
                 "Past map of %s: record %s asked before its second read",
                 short,
                 record_id,
             )
+
+    async def _fetch_past_map(self, record_id: int, begin: int, early: bool) -> None:
+        """Read the map of a clean or patrol and keep it; never raises.
+
+        A cancelled job counts nothing; a write of the store that began goes on
+        to its end (the store sees to that). Silence or a failure of an
+        ``early`` request says nothing yet: nothing of it is counted, given up
+        or asked again, and only a robot without the command stops the maps.
+        """
+        self._log_map_request(record_id, early)
         self._maps_early_failed.discard(record_id)
         self._maps_unkept.pop(record_id, None)
         self._maps_silent.pop(record_id, None)
+        patrol = self.history.is_patrol(record_id)
         pause = self.photos.pause
         proofs = pause.proofs
         probe = self.photos.start_request("past map")
         try:
-            found = await self.source.record_map(begin)
+            found = await self.source.record_map(begin, patrol=patrol)
         except asyncio.CancelledError:
             self.photos.give_back(probe)
             raise
@@ -5663,7 +5682,7 @@ class VacuumManager:
                 self.photos.note_no_outcome(probe)
                 self._no_early_map(record_id, "the robot did not answer")
             else:
-                self._map_timed_out(record_id, proofs, probe)
+                self._map_timed_out(record_id, proofs, probe, patrol=patrol)
             return
         except PastMapUnavailable as err:
             # An answer is final: this record has no map (also an error answer).
@@ -5691,11 +5710,14 @@ class VacuumManager:
                 self._map_again(record_id, why)
             return
         self.photos.note_answer(proof=False)
-        pause.maps_received = True
+        if not patrol:  # it proves nothing of the maps of cleans
+            pause.maps_received = True
         pause.map_retries.pop(record_id, None)
-        await self._keep_past_map(record_id, found, early)
+        await self._keep_past_map(record_id, found, early, patrol=patrol)
 
-    def _map_timed_out(self, record_id: int, proofs: int, probe: bool) -> None:
+    def _map_timed_out(
+        self, record_id: int, proofs: int, probe: bool, *, patrol: bool
+    ) -> None:
         """A map request timed out: asked again, or no map is taken to be there.
 
         ``proofs``: the vacuum's signs that MQTT works when the request started.
@@ -5707,15 +5729,33 @@ class VacuumManager:
         ends without an outcome for the pause (its step starts again).
         Otherwise the record is asked again (``_map_again``) and the timeout
         counts towards the pause.
+
+        A patrol says nothing of the maps of cleans, nor they of its own: its
+        timeout ends at most its own record, on a sign after its previous one or
+        at the third (which counts, without a sign, and is not the end when a sign
+        follows, ``_map_given_up``), and never stops the maps.
         """
         pause = self.photos.pause
         previous = pause.map_timeouts.get(record_id)
         vacuum_previous = pause.map_timeout_proofs
         timeouts = 1 if previous is None else previous[0] + 1
         pause.map_timeouts[record_id] = (timeouts, pause.proofs)
+        signed = previous is not None and proofs > previous[1]
+        if patrol:
+            if signed:
+                self.photos.note_no_outcome(probe)
+            if signed or timeouts >= PATROL_MAP_TIMEOUTS:
+                self._give_up_map(record_id, "the robot did not answer")
+            else:
+                self._map_again(record_id, "the robot did not answer")
+            if not signed:
+                if timeouts >= PATROL_MAP_TIMEOUTS:
+                    pause.unproven_patrols.add(record_id)
+                self.photos.note_timeout()
+            return
         pause.map_timeout_proofs = pause.proofs
-        if pause.maps_received or self.past_maps.count > 0:
-            if previous is not None and proofs > previous[1]:
+        if pause.maps_received or self._holds_map_of_a_clean():
+            if signed:
                 self.photos.note_no_outcome(probe)
                 self._give_up_map(record_id, "the robot did not answer")
                 return
@@ -5725,6 +5765,12 @@ class VacuumManager:
             return
         self._map_again(record_id, "the robot did not answer")
         self.photos.note_timeout()
+
+    def _holds_map_of_a_clean(self) -> bool:
+        return any(
+            self.past_maps.get(record_id) is not None
+            for record_id in self.history.layer_candidates()
+        )
 
     async def _fetch_layers(self, record_id: int, begin: int) -> None:
         """Read the layers of a record whose map is kept without them; never raises.
@@ -5842,11 +5888,26 @@ class VacuumManager:
             why,
         )
 
+    def _map_given_up(self, record_id: int) -> str | None:
+        """Why the map of this record is given up now, if it is.
+
+        A patrol given up without a sign that MQTT works is not after the next
+        sign: one more request, which gives it up for the run if it is silent.
+        """
+        pause = self.photos.pause
+        if (
+            record_id in pause.unproven_patrols
+            and pause.proofs > pause.map_timeouts[record_id][1]
+        ):
+            return None
+        return self._maps_given_up.get(record_id)
+
     def _give_up_map(self, record_id: int, reason: str, early: bool = False) -> None:
         if early:
             self._no_early_map(record_id, reason)
             return
         self._maps_given_up[record_id] = reason
+        self.photos.pause.unproven_patrols.discard(record_id)
         self.photos.pause.map_retries.pop(record_id, None)
         _LOGGER.debug(
             "Past map of %s: given up record %s: %s",
@@ -5855,10 +5916,13 @@ class VacuumManager:
             reason,
         )
 
-    async def _keep_past_map(
-        self, record_id: int, found: PastMap, early: bool = False
+    async def _keep_past_map(  # noqa: PLR0911 - one return per outcome
+        self, record_id: int, found: PastMap, early: bool, *, patrol: bool
     ) -> None:
         """Keep a map that came, if its record still wants it.
+
+        Of a patrol only the picture: the pins and the mopped flags of its map are
+        what the robot still knew of the cleans before it.
 
         ``early``: the request was made after the clean ended, so its map is
         that of the whole clean, also if a new clean started meanwhile.
@@ -5883,9 +5947,10 @@ class VacuumManager:
                 record_id,
             )
             return
+        obstacles = None if patrol else found.obstacles
         try:
             kept = await self.past_maps.async_add(
-                record_id, found.png, found.obstacles, unix_now()
+                record_id, found.png, obstacles, unix_now()
             )
         except Exception as err:
             self._give_up_map(record_id, f"not stored: {type(err).__name__}", early)
@@ -5894,6 +5959,9 @@ class VacuumManager:
             self._give_up_map(record_id, "not stored: refused or known before", early)
             return
         _LOGGER.debug("Past map of %s: stored (%d bytes)", short, len(found.png))
+        if patrol:
+            _LOGGER.debug("Past map of %s: stored without pins, a patrol", short)
+            return
         if found.obstacles is None:
             _LOGGER.debug("Past map of %s: stored without pins, rotated map", short)
         # Only with a kept picture, from the same answer.
@@ -6001,10 +6069,10 @@ class VacuumManager:
             )
 
     def past_map_state(self, record_id: int) -> PastMapAnswer | StoredMap:
-        """Say where the map of a past clean stands now; nothing is asked.
+        """Say where the map of a past clean or patrol stands now; nothing is asked.
 
         The kept map, if the history still holds the record (a map is served only
-        with its record) and its file is there, but never that of a patrol.
+        with its record) and its file is there; that of a patrol without pins.
         Otherwise ``pending`` while the integration may still fetch it, or
         ``unavailable`` with the reason (only ``saving off`` is for the card). For a
         payload, which never sends a request.
@@ -6020,25 +6088,25 @@ class VacuumManager:
         return PastMapAnswer("pending")
 
     def _map_to_show(self, record_id: int) -> StoredMap | None:
-        """The kept map of a clean; of a patrol none, though a past version kept one."""
-        if self.history.is_patrol(record_id):
-            return None
-        return self.past_maps.get(record_id)
+        """The kept map; of a patrol without the pins that a past version kept."""
+        stored = self.past_maps.get(record_id)
+        if stored is not None and self.history.is_patrol(record_id):
+            return replace(stored, obstacles=None)
+        return stored
 
     async def async_past_map(  # noqa: PLR0911 - one return per reason
         self, record_id: int, fetch: bool = True
     ) -> PastMapAnswer:
-        """Say where the map of a past clean stands; with ``fetch`` ask for it.
+        """Say where the map of a past clean or patrol stands; ``fetch`` asks for it.
 
-        A kept map answers at once, whatever the option, but never that of a
-        patrol. Otherwise the robot is
+        A kept map answers at once, whatever the option. Otherwise the robot is
         asked only for a record the history holds and the robot lists, with the
         option on, when nothing else of this vacuum is in flight (a past map
         request for the same record is waited for, any other request is not
         abandoned), the run's photo or map job is free and the record is read
         for good or its clean has ended (``why_not_ended``), then also while the
-        dock works. Such a request is the one request of this vacuum. Never
-        raises.
+        dock works (never so for a patrol, nor while the robot patrols). Such a
+        request is the one request of this vacuum. Never raises.
         """
         answer = self._past_map_answer(record_id, fetch)
         if isinstance(answer, PastMapAnswer):
@@ -6059,7 +6127,7 @@ class VacuumManager:
             return PastMapAnswer("ready")
         if self._stopped:
             return self._map_refused("unavailable", "stopping")
-        if (why := self._maps_given_up.get(record_id)) is not None:
+        if (why := self._map_given_up(record_id)) is not None:
             return self._map_refused("unavailable", f"given up: {why}")
         if (why := self._maps_unkept.get(record_id)) is not None:
             return self._map_refused("unavailable", why)
@@ -6106,13 +6174,11 @@ class VacuumManager:
 
     def _map_unavailable(self, record_id: int) -> str | None:  # noqa: PLR0911 - one return per reason
         """Why no map of this record will be fetched in this run, if anything."""
-        if self.history.is_patrol(record_id):
-            return "a patrol"
         if not self._maps_on():
             return REASON_SAVING_OFF
         if not self.source.supports_past_maps:
             return "robot or library has no past maps"
-        if (why := self._maps_given_up.get(record_id)) is not None:
+        if (why := self._map_given_up(record_id)) is not None:
             return f"given up: {why}"
         if self._maps_stopped:
             return "maps stopped for this run"
@@ -6125,7 +6191,7 @@ class VacuumManager:
             return "not listed by the robot"
         return None
 
-    def _map_busy(self, record_id: int) -> str | None:
+    def _map_busy(self, record_id: int) -> str | None:  # noqa: PLR0911 - one return per reason
         """Why a request for this record may not go out now, if anything."""
         if (reason := self._on_demand_blocker(record_id)) is not None:
             return reason
@@ -6133,7 +6199,13 @@ class VacuumManager:
             return "obstacle photo request in flight"
         if self._map_task is not None:
             return "past map request for another record in flight"
-        if not self.history.is_final(record_id) and (
+        final = self.history.is_final(record_id)
+        if self.history.is_patrol(record_id):
+            if is_on_patrol(self.coordinator.properties_api.status):
+                return "the robot is on patrol"
+            if not final:
+                return "a patrol that is not read for good yet"
+        if not final and (
             why := self._activity.why_not_ended(
                 self.live.timeline, self._begin_of(record_id)
             )

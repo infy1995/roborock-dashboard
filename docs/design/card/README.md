@@ -156,8 +156,8 @@ the card does not have them yet, so a comparison skips them:
 - the Parts rows of the boards other than `now-parts-states-wide` and `now-parts-phone` are drawn
   plain, without the chevron: in the card every row is a button, also with
   `controls: false`, and those two boards win.
-- the map of an opened patrol with the line under it and the button of its photos, on `history-patrols-wide`
-  and `history-patrols-phone` (release 0.21.0), are not built.
+- the button of the photos of an opened patrol, on `history-patrols-wide`
+  and `history-patrols-phone` (release 0.21.0), is not built.
 
 ## The 0.13.0 boards
 
@@ -405,7 +405,7 @@ The suggestion for the rooms, deleting their settings, the layers of the map, wh
 each room was cleaned, and what the card says while the vacuum patrols, is driven by
 hand or goes to its dock; and the hint on how to clean each part, the no-go zones and the walls on the
 map, and the map and the photos of a patrol. Of these the card shows what it says on patrol, driven by hand and on the way
-to the dock (`now-patrol-*`), the recorded patrols and the hints on the parts (`now-parts-*`); the others not yet.
+to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol and the hints on the parts (`now-parts-*`); the others not yet.
 
 - `now-room-suggestion-phone`, `now-room-suggestion-wide`,
   `now-room-suggestion-states-wide`: "Choose automatically" stands over the open list
@@ -728,15 +728,13 @@ redraws a board only for a state it adds.
   and "7 min, App" under it. The result is the same icon and word as of a clean.
   Over the list "Recorded patrols, since 26 November" gives their number
   and total time from what the card recorded; it is not called In total, as the vacuum counts them for itself.
-  An opened patrol has its map where a clean has it (release 0.21.0; until that is built the card says "The card
-  doesn't show maps or photos of patrols yet. You can find them in the Roborock app." there, with the
-  info icon, as "No map"): the picture alone, with the rooms,
+  An opened patrol has its map where a clean has it: the picture alone, with the rooms,
   a thin route, the dock and the robot, without pins, a mopped band or a mark of the patrol's place,
   and right under it a 12 px line, "The recorded route of a patrol may be incomplete." Without a kept
   map (`history-patrols-wide-no-map`, the fifth screen of the phone) "No map of this patrol is kept."
   stands there with the info icon, never the map of today. No board draws the map being fetched,
   saving switched off or a broken picture, which are as of a clean.
-  Where the map has photos, "Show photos (2)" stands under that line, the only thing that asks the vacuum
+  Where the map has photos (release 0.21.0, not built yet), "Show photos (2)" stands under that line, the only thing that asks the vacuum
   for them. After the tap a row of thumbnails takes its place (`history-patrols-wide-photos`, the third
   screen of the phone): those of the viewer's strip, 88 px wide at most, 4:3, 8 px between them, four
   across on a phone and then a new line, with "The photos are not saved in Home Assistant." in 12 px under
@@ -866,7 +864,7 @@ guard.
 | [history-statistics-states-wide](history-statistics-states-wide.html) | History, the states of the statistics | 1440 wide | none for the guard (a made board of states); compared by hand with `statistics` (another week, months, a figure known in part), `patrols` (the first week) and `empty-history` (nothing yet) | now |
 | [history-patrols-wide](history-patrols-wide.html) | History, the patrols | 1440×900 | `patrols`, panel, History tab, Patrols chosen | now |
 | [history-patrols-wide-photos](history-patrols-wide-photos.html) | History, the photos of a patrol | 1440×900 | none for the guard (no demo state yet) | redesign |
-| [history-patrols-wide-no-map](history-patrols-wide-no-map.html) | History, a patrol without a map | 1440×900 | none for the guard (no demo state yet) | redesign |
+| [history-patrols-wide-no-map](history-patrols-wide-no-map.html) | History, a patrol without a map | 1440×900 | none for the guard (no demo state); compared by hand | now |
 | [history-patrols-phone](history-patrols-phone.html) | History, the patrols on a phone | 1330 wide (five screens of 390 in two rows) | `patrols`, card, History tab, Patrols chosen: the list, then the first row opened; the other three by hand | now |
 | [photos-wide](photos-wide.html) | Photos, grid | 1440×900 | `photos`, panel, Photos tab | now |
 | [photos-medium](photos-medium.html) | Photos, medium layout | 900×1000 | `photos`, panel, Photos tab | now |

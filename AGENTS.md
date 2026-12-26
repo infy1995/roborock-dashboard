@@ -724,10 +724,21 @@ state of a board says so (FRONTEND rule 10).
 - The robot lists its patrols among its cleans, and a patrol is no clean. One rule
   tells them apart, `is_patrol` in `parsing/record.py` (the raw types 5, 6 and 10).
   The history gives patrols as a list of their own, "Clean finished" fires nothing
-  for them, and their map is never asked, in the background, for its layers or on a
-  user's open, nor is one shown that an older version kept. Their records and
+  for them. Their records and
   timelines are read as those of cleans, under the one length of the history, and
   they get a row of figures with their type.
+- The map of a patrol is read as that of a clean, with the same command, option and gates:
+  in the background after the maps of all cleans that are due, the newest first (a clean
+  whose map got no answer twice waits behind the patrols), or on a
+  user's open, and never early nor while the robot patrols (then an open still gets that of a
+  clean, the background asks for none). Only its
+  picture is kept, drawn without the
+  obstacles, the mop path and the asked zones, which are of earlier cleans. It has no pins (nor has
+  one that an older version kept), no layers, not by a back-read either, and gives nothing
+  to its row of figures. A timeout of it counts towards the pause as any, but gives up at
+  most that record (after a sign since its previous timeout, or at the third; after the third the next
+  sign that MQTT works has it asked once more, and its silence is then final for the run) and never
+  stops the maps of the vacuum, and it is no sign for or against them.
 - The integration keeps one row of figures per finished clean
   (`roborock_dashboard.cleans.<hash>`): the record's raw codes and numbers,
   counts from its timeline, the obstacles of its kept map by kind and the cells
@@ -760,10 +771,9 @@ state of a board says so (FRONTEND rule 10).
 - In the background the map is the last job of a core update, after live reads,
   core's refresh when the dock is done, the map refresh after a clean, the
   photos and the history, and only when nothing else is due, with no clean,
-  patrol or dock work on, one request per update: for any record the history holds that is
-  no patrol
+  patrol or dock work on, one request per update: for any record the history holds
   (not only news of this run) that is read for good, is listed by the robot,
-  has no map kept and is not given up, newest first, also after a restart. It takes the run's one
+  has no map kept and is not given up, newest first, the patrols after the cleans (above), also after a restart. It takes the run's one
   photo or map claim shared with the photos (`queue=False`) and never abandons
   another request. A user's open of a record may ask for its map once, with
   `fetch`, for a record the history holds and the robot lists; it waits for a
@@ -791,7 +801,8 @@ state of a board says so (FRONTEND rule 10).
   unless a sign that MQTT works (a
   photo answered, a new core map) came after the previous map timeout: then a
   vacuum with past maps (one kept or received in this run) gives up that record
-  and one without any stops its maps for the run. A record without an answer
+  and one without any stops its maps for the run (the map of a patrol neither
+  counts here nor is judged so, above). A record without an answer
   twice goes behind the others.
 - The card's own re-reads (after a history push, or a repeat of a read that the
   integration answered) send `fetch: false`; only opening a record may let the

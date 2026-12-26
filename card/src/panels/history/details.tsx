@@ -1,4 +1,4 @@
-// One past clean, or a patrol, which has no map and no tiles: its map in Stage;
+// One past clean, or a patrol, which has no tiles: its map in Stage;
 // when it began, how it ended, what the robot recorded and its steps in Details.
 // It draws both zones itself (`Zone`), in every state of its record, so that a
 // record that comes changes what is in them, never the zones.
@@ -18,7 +18,7 @@ import { ErrorNotice, Notice } from '../../ui/notice';
 import { Zone, type ZoneScroll } from '../../ui/panel-layout';
 import { Section } from '../../ui/section';
 import { StepsSection, Timeline } from '../../ui/timeline';
-import { PastMap, PatrolMap } from './past-map';
+import { PastMap } from './past-map';
 
 interface DetailsProps extends PanelProps {
   recordId: number;
@@ -53,8 +53,6 @@ export function Details(props: DetailsProps) {
           <Notice>{t('notice.loading')}</Notice>
         ) : record.status === 'error' ? (
           <ErrorNotice code={record.code} record t={t} />
-        ) : record.data.patrol ? (
-          <PatrolMap t={t} />
         ) : (
           <PastMap
             record={record.data}
