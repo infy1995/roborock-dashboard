@@ -84,6 +84,7 @@
   "notice.no_integration": "The Roborock Dashboard integration is not running yet. If this message stays, check in Home Assistant that it is added. The card asks again by itself.",
   "notice.record_not_found": "This clean was not found. The vacuum may no longer have it.",
   "notice.unavailable": "The data is not available right now. The card shows it once it is back.",
+  "notice.unavailable_later": "The data is not available right now. Come back to it in a moment.",
   "notice.failed": "The data could not be loaded ({code}). Reload the page.",
   "notice.waiting": "The data could not be loaded ({code}). The card waits for Home Assistant and asks again by itself.",
   "now.room_in_progress": "{room}, in progress",
