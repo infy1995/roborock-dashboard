@@ -1658,7 +1658,7 @@ describe('shell and the map of a past clean', () => {
     expect(data.mapZoom.volatile).toBeUndefined();
     const memory = newCardMemory();
     expect(memory.pastMapZoom).toEqual({ places: new Map(), volatile: true });
-    expect(memory.pastMapShape).toEqual({});
+    expect(memory.pastMapShape).toEqual({ volatile: true });
     expect(memories.every((one) => one.pastMapShape === data.pastMapShape)).toBe(true);
   });
 });

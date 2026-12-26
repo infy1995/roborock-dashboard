@@ -123,7 +123,7 @@ export const newCardMemory = (): CardMemory => ({
   mapShape: {},
   mapZoom: { places: new Map() },
   mapView: newMapViewMemory(),
-  pastMapShape: {},
+  pastMapShape: { volatile: true },
   pastMapZoom: { places: new Map(), volatile: true },
   photoChanges: new Map(),
   last: new Map(),

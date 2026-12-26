@@ -717,7 +717,7 @@ dt {
 }
 /* The map of the vacuum. The view, which cuts off a zoomed or moved map, is as wide as the
    frame and has the proportions of the area of the picture that holds the map
-   (set from the picture once it loaded, 4:3 before), but is no higher than
+   (set from the picture once it loaded, before that as the browser remembers them, else 4:3), but is no higher than
    --map-max-height. In it the whole map (.map-zoom) keeps those proportions, is
    drawn smaller than the view holds it (see below) and
    lies in the middle; the picture is placed so that this area fills it. The

@@ -782,6 +782,10 @@ off, all but a small border, so the map is drawn as large as its room allows. A
 picture without such margins, or one that the browser does not let the card
 read, is shown whole.
 
+The browser remembers the shape of each map, so that nothing below the map moves while
+its picture loads. The first time it shows a map, and when the map has a new shape, the
+page may still move once.
+
 The whole map is drawn a little smaller than its place on the card holds it
 (four fifths of it), in the middle, with a margin all round. Zooming starts from
 that size: the map can be made smaller, down to half of it, and larger, up to about

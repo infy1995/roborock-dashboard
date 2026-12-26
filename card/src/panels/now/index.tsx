@@ -239,7 +239,7 @@ function NowZones(
   // opening has a memory of its own, with the size of the tab's until then.
   const areaFull = phone && controls?.area.drawing === true;
   const areaShape = useMemo<ShapeMemory>(
-    () => (areaFull ? { current: data.mapShape.current, whole: data.mapShape.whole } : data.mapShape),
+    () => (areaFull ? { current: data.mapShape.current, entity: data.mapShape.entity, whole: data.mapShape.whole } : data.mapShape),
     [areaFull, data.mapShape],
   );
   // The area being drawn to add to the clean, only on a picture of the grid it is

@@ -318,6 +318,68 @@ describe('map picture proportions', () => {
     expect(ratio(root)).toBe('600 / 1000');
   });
 
+  describe('that the browser remembers', () => {
+    const KEY = 'roborock-dashboard-card:map-shape:image.map';
+    const remember = (key = KEY) => localStorage.setItem(key, '{"w":736,"h":496}');
+    const shown = (entity = 'image.map', more: { overlay?: () => string; onTap?: () => void } = {}) => (
+      <MapPicture picture={picture()} failed={failed} shape={shapeMemory} {...zoomProps()} entity={entity} {...more} t={t} />
+    );
+
+    it('are there from the first draw, and stand for no loaded picture', async () => {
+      remember();
+      const overlay = vi.fn(() => 'over');
+      const onTap = vi.fn();
+      const root = await mount(shown('image.map', { overlay, onTap }));
+      expect(ratio(root)).toBe('736 / 496');
+      const frame = root.querySelector<HTMLElement>('.map-frame')!;
+      expect([...frame.style]).toEqual(['--map-w', '--map-h']);
+      expect([...view(root).style]).toEqual(['--map-w', '--map-h']);
+      await act(() => image(root)!.click());
+      expect(shapeMemory.current).toBeUndefined();
+      expect(overlay).not.toHaveBeenCalled();
+      expect(onTap).not.toHaveBeenCalled();
+      expect(root.querySelector('.map-controls')).toBeNull();
+    });
+
+    it('hold the place of the placeholder', async () => {
+      vi.stubGlobal('IntersectionObserver', FakeObserver);
+      remember();
+      const root = await mount(shown());
+      expect(root.querySelector('.map-placeholder')).not.toBeNull();
+      expect(ratio(root)).toBe('736 / 496');
+    });
+
+    it('are those of this map only', async () => {
+      remember('roborock-dashboard-card:map-shape:image.other');
+      const root = await mount(shown());
+      expect(ratio(root)).toBe('');
+    });
+
+    it('go before those of the floor shown until now, which go before 4:3', async () => {
+      remember('roborock-dashboard-card:map-shape:image.upstairs');
+      const root = await mount(shown());
+      await loaded(root, 600, 1000);
+      await mount(shown('image.upstairs'), root);
+      expect(ratio(root)).toBe('736 / 496');
+      expect(property(root, '--img-width')).toBe('');
+      await mount(shown('image.cellar'), root);
+      expect(ratio(root)).toBe('600 / 1000');
+      await mount(shown('image.upstairs'), root);
+      await loaded(root, 500, 500);
+      expect(ratio(root)).toBe('500 / 500');
+      expect(localStorage.getItem('roborock-dashboard-card:map-shape:image.upstairs')).toBe('{"w":500,"h":500}');
+      expect(localStorage.getItem('roborock-dashboard-card:map-shape:image.cellar')).toBeNull();
+    });
+
+    it('are stored as the picture loads, the shown area of it', async () => {
+      readable({ x: 64, y: 40, width: 392, height: 400 });
+      const root = await mount(shown());
+      expect(localStorage).toHaveLength(0);
+      await loaded(root, 520, 480);
+      expect(localStorage.getItem(KEY)).toBe('{"w":408,"h":416}');
+    });
+  });
+
   it('keeps the frame empty after a failed load, whatever it held', async () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     const root = await mount(<MapPicture picture={picture()} failed={failed} shape={shapeMemory} {...zoomProps()} t={t} />);

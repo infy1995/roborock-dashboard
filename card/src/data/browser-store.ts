@@ -1,6 +1,6 @@
 // What the card keeps in the browser's storage, under a name of its own for each thing
-// and each entity: how far a map is zoomed in (ui/zoom-store.ts) and which layers of the
-// map are hidden (map-view.ts).
+// and each entity: how far a map is zoomed in (ui/zoom-store.ts), its proportions
+// (ui/map-shape-store.ts) and which layers of the map are hidden (map-view.ts).
 
 /** What a user of the storage remembers of it. */
 export interface StoreMemory {

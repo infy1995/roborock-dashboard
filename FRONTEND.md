@@ -640,7 +640,9 @@ What the card does today, in every panel:
   that goes while it has it (a patrol, a drive by hand, offline, the way to the dock), never to the button
   that stays; Find the vacuum that leaves the header while it has it
   gives it to the open tab.
-- **Nothing jumps:** "Show earlier" opens below its button; the steps of a
+- **Nothing jumps:** the map has its place before its picture loaded, by the proportions
+  the browser remembers of it (4:3 the first time);
+  "Show earlier" opens below its button; the steps of a
   running clean stay at their end until the user scrolls away, also the timeline
   beside the map in two columns; the user's last scroll of either counts when
   a change of width makes the other one scroll, which then starts at its top

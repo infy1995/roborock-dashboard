@@ -5,6 +5,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Translate } from '../i18n';
 import { Icon } from './icon';
 import { mapShape, type MapShape, type Whole } from './map-shape';
+import { readMapShape, writeMapShape, type Proportions, type ProportionsMemory } from './map-shape-store';
 import { roomOf, useSize, type Size } from './room';
 import { useVisible } from './visible';
 import {
@@ -32,9 +33,11 @@ export interface Picture {
 }
 
 /** What is remembered of the picture, for as long as the card lives. */
-export interface ShapeMemory {
+export interface ShapeMemory extends ProportionsMemory {
   /** The shape of the picture that loaded last. */
   current?: MapShape;
+  /** The entity id of the map of that picture. */
+  entity?: string;
   /** Why that picture is shown whole, to log the reason when it changes. */
   whole?: Whole;
   /** The URL of that picture; none once a later one did not load. */
@@ -99,8 +102,8 @@ const ZOOM_PILL: Size = { width: 124, height: 44 };
 const LAYERS_BUTTON: Size = { width: 44, height: 44 };
 const FROM_EDGE = 8;
 
-/** The proportions of the map before a picture loaded, as in the stylesheet. */
-const FIRST_SHAPE = { width: 4, height: 3 };
+/** The proportions of a map that no picture was ever seen of, as in the stylesheet. */
+const FIRST_SHAPE: Proportions = { w: 4, h: 3 };
 
 /** How an arrow key moves the map: what is seen goes a tenth of the view its way. */
 const ARROWS: Record<string, Point | undefined> = {
@@ -171,14 +174,28 @@ export function MapPicture({
 }
 
 /**
- * The size of the shown area and where the whole picture lies relative to it,
- * as custom properties only, so that the stylesheet decides the size.
+ * The proportions of the frame of a map, from its first draw: of its picture that
+ * loaded, else those the browser remembers of it, else of the map shown before it. They
+ * say nothing of whether a picture loaded: only `shape.current` does.
  */
-function shapeStyle({ width, height, box }: MapShape): Record<string, string> {
+function proportionsOf(shape: ShapeMemory, entity: string): { of: Proportions; stored: boolean } | null {
+  const last = shape.current && { of: { w: shape.current.box.width, h: shape.current.box.height }, stored: false };
+  if (last && shape.entity === entity) {
+    return last;
+  }
+  const stored = readMapShape(shape, entity);
+  return stored ? { of: stored, stored: true } : (last ?? null);
+}
+
+const proportionsStyle = ({ w, h }: Proportions): Record<string, string> => ({ '--map-w': String(w), '--map-h': String(h) });
+
+/**
+ * Where the whole picture lies relative to the shown area, as custom properties
+ * only, so that the stylesheet decides the size.
+ */
+function pictureStyle({ width, height, box }: MapShape): Record<string, string> {
   const percent = (part: number, of: number) => `${(part / of) * 100}%`;
   return {
-    '--map-w': String(box.width),
-    '--map-h': String(box.height),
     '--img-width': percent(width, box.width),
     '--img-height': percent(height, box.height),
     '--img-left': percent(-box.x, box.width),
@@ -241,7 +258,9 @@ function Frame({
   // The view fills its frame, so it may be wider or higher than the map. Its size
   // only changes what is seen of the zoom that is kept, which stays as it is.
   const viewSize = useSize(view);
-  const measured = roomOf(viewSize, shape.current?.box ?? FIRST_SHAPE);
+  const proportions = proportionsOf(shape, entity);
+  const { w: width, h: height } = proportions?.of ?? FIRST_SHAPE;
+  const measured = roomOf(viewSize, { width, height });
   // The buttons stand at the bottom of the box the view fits the map in, in its middle.
   const room: Room = viewSize
     ? { ...measured, lift: (measured.y - 1 / INSET) / 2 + ((FROM_EDGE + ZOOM_PILL.height) * measured.y) / viewSize.height }
@@ -384,15 +403,19 @@ function Frame({
     <div
       class="map-frame"
       ref={frame}
-      style={shape.current && { '--map-w': String(shape.current.box.width), '--map-h': String(shape.current.box.height) }}
+      style={proportions ? proportionsStyle(proportions.of) : undefined}
     >
       {picture !== 'held' && failed.has(picture.url) ? null : (
-        // The shape of the last picture that loaded, also for the placeholder
-        // that holds its room while the picture is not requested.
+        // The proportions are there before the picture, also for the placeholder that
+        // holds its room while it is not requested.
         <div
           class={`map-view${shown && moved ? ' zoomed' : ''}${zoom.scale > 1 ? ' enlarged' : ''}`}
           ref={view}
-          style={shape.current && shapeStyle(shape.current)}
+          style={
+            proportions
+              ? { ...proportionsStyle(proportions.of), ...(shape.current && !proportions.stored && pictureStyle(shape.current)) }
+              : undefined
+          }
           {...keyboard}
           onPointerDown={(event) => {
             pressed.current = { x: event.clientX, y: event.clientY, strayed: false };
@@ -465,6 +488,8 @@ function Frame({
                           if (image.naturalWidth > 0 && image.naturalHeight > 0) {
                             const { shape: found, whole } = mapShape(image);
                             shape.current = found;
+                            shape.entity = entity;
+                            writeMapShape(shape, entity, { w: found.box.width, h: found.box.height });
                             if (whole && whole !== shape.whole) {
                               console.debug(
                                 'roborock-dashboard-card: the map is shown whole: %s',

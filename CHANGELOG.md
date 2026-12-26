@@ -21,6 +21,8 @@ changes bump the minor version.
 - **SmartPlan no longer replaces your room settings in the card.** In SmartPlan the vacuum tells SmartPlan's own
   plan instead of your room settings, so the integration no longer reads them there and forgets what it read
   before. They can be changed only while the vacuum is in Customize.
+- What stands below the map no longer jumps as the map loads. The browser remembers the shape of the map, so
+  the page may still move once, the first time it shows a map.
 
 ## [0.21.0] - 2026-12-26
 
