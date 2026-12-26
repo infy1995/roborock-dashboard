@@ -79,6 +79,49 @@
      }
     },
     {
+     "request": {"type": "roborock_dashboard/map_drawing", "entity_id": "vacuum.demo_robot"},
+     "result": {
+      "code": "ok",
+      "version": "c2cf2a52ac328ec0",
+      "map": 0,
+      "held": false,
+      "map_rooms_version": "893c526960b047fa",
+      "top": 400,
+      "left": 400,
+      "width": 184,
+      "height": 124,
+      "cells": "eNrt3CsOgDAURUHe6pFIJBKJZHskiCoCLb9QMkffNLOAlzaN3i0qbHV3NxfD03Fzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nfd+eUTHeXKOX3Pn11cXNzc3Nzc3N/071VWuSVNS9482i6utvCYiooxr1iPhU3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzf3H92V/sOqN1sAG0ZfVg==",
+      "labels": [
+       {"id": 16, "x": 0.144, "y": 0.754},
+       {"id": 17, "x": 0.231, "y": 0.2218},
+       {"id": 18, "x": 0.4973, "y": 0.4798},
+       {"id": 19, "x": 0.7201, "y": 0.2218},
+       {"id": 20, "x": 0.606, "y": 0.754},
+       {"id": 21, "x": 0.3995, "y": 0.754},
+       {"id": 22, "x": 0.8342, "y": 0.754}
+      ],
+      "frame": {"a": 9200.0, "b": 0.0, "c": 20000.0, "d": 0.0, "e": -6200.0, "f": 26150.0},
+      "robot": {"x": 20250, "y": 23200, "angle": 90},
+      "dock": {"x": 20250, "y": 23200, "angle": 90},
+      "route": {"points": "eNrbd4tpyWsmhgbJ67InBc9YMTDc4T4NJuHsP84ntda6JAMAVQgP5A==", "flags": null},
+      "limits": {
+       "no_go": [[[27400, 25050], [28400, 25050], [28400, 26000], [27400, 26000]], [[20200, 20200], [20500, 20200], [20500, 20500], [20200, 20500]]],
+       "no_mop": [[[23000, 23750], [24000, 23650], [24100, 24650], [23100, 24750]]],
+       "walls": [[[22650, 20700], [24750, 20900]]],
+       "thresholds": null
+      },
+      "pins": [
+       {"key": "3f15b5aa9251cd3dd38b", "x": 0.163, "y": 0.1855},
+       {"key": "5b5319a19d90422b8492", "x": 0.2935, "y": 0.1855},
+       {"key": "30024162b8a5c89ef97f", "x": 0.4239, "y": 0.1855},
+       {"key": "6c2bb9c6f9afbdecd89e", "x": 0.5543, "y": 0.1855},
+       {"key": "fb6358910da047195a0a", "x": 0.6848, "y": 0.1855},
+       {"key": "4498085c966cff754ebd", "x": 0.8152, "y": 0.1855}
+      ],
+      "task_rooms": null
+     }
+    },
+    {
      "request": {"type": "roborock_dashboard/record", "entity_id": "vacuum.demo_robot", "record_id": 1796667002},
      "result": {
       "begin": "2026-12-07T18:10:02+00:00",
@@ -764,6 +807,7 @@
        "no_mop": [[[0.3261, 0.3871], [0.4348, 0.4032], [0.4457, 0.2419], [0.337, 0.2258]]],
        "walls": [[[0.288, 0.879], [0.5163, 0.8468]]]
       },
+      "map_drawing": {"version": "c2cf2a52ac328ec0", "map": 0},
       "clean_open": false,
       "returning": false,
       "unknown_errors": [],

@@ -10,13 +10,15 @@ from pathlib import Path
 import pytest
 from PIL import Image, PngImagePlugin
 
+from custom_components.roborock_dashboard.parsing import read_map_drawing
+from tests.map_drawings import drawn_file
 from tests.scenario_policy import (
     MAX_JSON_BYTES,
     MAX_PICTURE_BYTES,
     find_violations,
     made_up_ids,
 )
-from tests.sim.house import HOUSE
+from tests.sim.house import HOUSE, MapState
 
 SCENARIOS = Path(__file__).parents[2] / "card" / "demo" / "scenarios"
 
@@ -60,6 +62,31 @@ def test_the_made_up_ids_pass(tmp_path: Path) -> None:
 def test_other_ids_are_caught(tmp_path: Path, value: object) -> None:
     (violation, *_) = _frames(tmp_path, {"value": value})
     assert violation.startswith("cleaning/frames.json: ")
+
+
+def _drawing(raw: bytes) -> dict[str, object]:
+    found = read_map_drawing(raw, 0)
+    packed = found.packed
+    dock = found.dock
+    assert dock is not None
+    return {
+        "code": "ok",
+        "version": found.version,
+        "cells": packed.cells,
+        "dock": {"x": dock.x, "y": dock.y, "angle": dock.angle},
+        "route": {"points": packed.points, "flags": packed.flags},
+    }
+
+
+def test_only_a_drawing_of_the_simulated_house_passes(tmp_path: Path) -> None:
+    raw = HOUSE.map_bytes(MapState(path=HOUSE.sweep(next(iter(HOUSE.rooms)))))
+    drawing = _drawing(raw)
+    live = {"map_drawing": {"version": drawing["version"], "map": 0}}
+    assert _frames(tmp_path, {"live": live, "result": drawing}) == []
+    # Another home, another dock, and a version of no drawing here.
+    assert _frames(tmp_path, {"result": _drawing(drawn_file())})
+    assert _frames(tmp_path, {"result": drawing | {"dock": {"x": 1, "y": 2}}})
+    assert _frames(tmp_path, {"live": live})
 
 
 def test_plain_numbers_and_timestamps_pass(tmp_path: Path) -> None:

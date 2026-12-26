@@ -710,6 +710,13 @@ state of a board says so (FRONTEND rule 10).
   The rooms of a room clean that runs (`task_rooms` of the live push) come from
   the same bytes in the same way (block 11, a set, not an order), only while
   core's status says a room clean runs.
+- The whole current map for the card to draw (`roborock_dashboard/map_drawing`: floors, walls,
+  route, robot, dock, zones, thresholds, pins) is read from the same bytes by the same rule: no
+  request to the robot, no timer, nothing written. The live push carries only its version and
+  map; the card asks for it when that changes. It is there also without core's image entity of
+  the map, as the obstacles are. The layout of a home and the route go over the websocket, for
+  every signed-in user, and never into the log or the diagnostics: those hold the version, counts, block
+  numbers, unknown cell values and reasons.
 - The no-go zones, the no-mop zones and the walls (`map_limits` of the live push) come from the
   same bytes too (blocks 9, 12 and 10): no request, no timer, nothing stored. They are only
   shown: nothing here changes or sends one. Unknown is never told as none: a block that is
@@ -720,7 +727,9 @@ state of a board says so (FRONTEND rule 10).
   rooms, no obstacles, no names, and every control that needs the map refuses. Only the
   picture of the last map it told stays (`map_entity` of the live push, with `map_before_patrol`), kept in memory, also
   after the patrol until the robot tells its map, at most 120 s (judged at core's updates, no
-  timer): nothing may be placed on it. A patrol, a drive by hand and one by remote are no clean,
+  timer): nothing may be placed on it. The drawing of that map is held for the same time, under
+  a version of its own: the plan and the dock only, without the robot, the route, names, pins and
+  limits. A patrol, a drive by hand and one by remote are no clean,
   begin no start of ours, and hold back every change of the cleaning's settings.
 - While a clean runs the history may read older, finished cleans; the clean in
   progress is read only after it ended.

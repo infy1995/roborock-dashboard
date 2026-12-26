@@ -6,6 +6,9 @@ drawing have it. No real map is ever used (see ``tests/fixtures/README.md``).
 
 from __future__ import annotations
 
+import base64
+import zlib
+
 from tests.map_helpers import block, grid_block, le, map_file
 
 MM = 50
@@ -148,3 +151,25 @@ MAPS = {
     "removed cells": drawn_file(changes={17: carpet(ROOMS, REMOVED)}),
     "old model": drawn_file(changes=OLD_MODEL),
 }
+
+
+def unpacked(text: str) -> bytes:
+    return zlib.decompress(base64.b64decode(text, validate=True))
+
+
+def places(text: str) -> list[tuple[int, int]]:
+    """Read packed points as the card does: zigzag varints of the steps."""
+    numbers: list[int] = []
+    value = shift = 0
+    for byte in unpacked(text):
+        value |= (byte & 0x7F) << shift
+        shift += 7
+        if not byte & 0x80:
+            numbers.append((value >> 1) ^ -(value & 1))
+            value = shift = 0
+    assert shift == 0
+    found, x, y = [], 0, 0
+    for dx, dy in zip(numbers[::2], numbers[1::2], strict=True):
+        x, y = x + dx, y + dy
+        found.append((x, y))
+    return found

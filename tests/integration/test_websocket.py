@@ -10,7 +10,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.roborock_dashboard.live import ActionFeatures, LiveClean
+from custom_components.roborock_dashboard.live import (
+    ActionFeatures,
+    DrawnMap,
+    LiveClean,
+)
 from custom_components.roborock_dashboard.manager import VacuumManager
 from custom_components.roborock_dashboard.notes import StatusNotes
 from custom_components.roborock_dashboard.parsing import (
@@ -68,6 +72,7 @@ KEYS = {
     "map_rooms_version",
     "task_rooms",
     "map_limits",
+    "map_drawing",
     "clean_open",
     "returning",
     "unknown_errors",
@@ -289,6 +294,7 @@ async def test_payload_of_an_empty_clean() -> None:
         "map_rooms_version": None,
         "task_rooms": None,
         "map_limits": None,
+        "map_drawing": None,
         "clean_open": False,
         "returning": False,
         "unknown_errors": [],
@@ -693,6 +699,7 @@ async def test_live_websocket_fixtures_match_manager_payload(
         no_mop=(((0.6, 0.5), (0.75, 0.5), (0.75, 0.625), (0.6, 0.625)),),
         walls=(((0.5, 0.75), (1.0125, 0.75)),),
     )
+    manager.live.map_drawing = DrawnMap("fedcba9876543210", 0)
     # The settings of the vacuum have examples of their own.
     manager.live.device_settings = ()
     manager.live.obstacles = MapObstacles(

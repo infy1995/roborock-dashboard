@@ -147,6 +147,16 @@ class ScheduleView:
     entries: tuple[ScheduleEntry, ...] = ()
 
 
+@dataclass(frozen=True)
+class DrawnMap:
+    """Which drawing of the map there is: what makes the card ask for it."""
+
+    # ``MapDrawing.version``: another one also as the route grows.
+    version: str
+    # The flag of its map.
+    map: int
+
+
 @dataclass
 class LiveClean:
     """What is known about the clean in progress (or the last one)."""
@@ -166,7 +176,8 @@ class LiveClean:
     # Whether it is only the last map told before a patrol, kept for its picture on
     # patrol and for a while after it.
     map_before_patrol: bool = False
-    # The obstacles on that map, if they can be placed on its picture.
+    # The obstacles on the current map, also without an entity of it, if they can be
+    # placed on its picture.
     obstacles: MapObstacles | None = None
     # The version of the rooms of that map (``MapRooms.version``), ``None``
     # without them; the card asks for the grid when it changes.
@@ -177,6 +188,9 @@ class LiveClean:
     # The no-go zones, the no-mop zones and the walls of the same map; ``None`` when
     # they are not known, which is not the same as none.
     map_limits: MapLimits | None = None
+    # The drawing of the map, also the one held from before a patrol; ``None``
+    # when there is none to give. The card asks for it when it changes.
+    map_drawing: DrawnMap | None = None
     # Whether core reports a clean that is not complete. Unlike ``active``, never
     # for a clean seen from the state or our start only: core's start resumes it.
     clean_open: bool = False

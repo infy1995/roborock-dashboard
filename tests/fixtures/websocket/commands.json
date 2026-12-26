@@ -122,6 +122,10 @@
       "type": "roborock_dashboard/map_rooms",
       "entity_id": "vacuum.robot"
     },
+    "map_drawing": {
+      "type": "roborock_dashboard/map_drawing",
+      "entity_id": "vacuum.robot"
+    },
     "refresh": {
       "type": "roborock_dashboard/refresh",
       "entity_id": "vacuum.robot"
@@ -508,6 +512,75 @@
       },
       "example_none": null
     },
+    "map_drawing": {
+      "reasons": ["rotated", "no_map", "no_grid", "unreadable"],
+      "examples": {
+        "ok": {
+          "code": "ok",
+          "version": "4e8ffc272373456b",
+          "map": 1,
+          "held": false,
+          "map_rooms_version": "e45d1a01ba46cc08",
+          "top": 100,
+          "left": 200,
+          "width": 10,
+          "height": 6,
+          "cells": "eNpjZIQDfiBgFBcXR2fxo4nBAQBCEAIz",
+          "labels": [{ "id": 1, "x": 0.35, "y": 0.5833 }, { "id": 2, "x": 0.75, "y": 0.4167 }],
+          "frame": { "a": 500.0, "b": 0.0, "c": 10000.0, "d": 0.0, "e": -300.0, "f": 5250.0 },
+          "robot": { "x": 10350, "y": 5100, "angle": -45 },
+          "dock": { "x": 10050, "y": 5200, "angle": 90 },
+          "route": { "points": "eNrbNpdxmX8KAwiuZkqBMABGtgWz", "flags": "eNpjYOTg5OLm4QMAANsAQg==" },
+          "limits": { "no_go": [[[10050, 5050], [10150, 5050], [10150, 5100], [10050, 5100]], [[10400, 5050], [10600, 5150], [10550, 5250], [10350, 5150]]], "no_mop": [[[10300, 5050], [10450, 5050], [10450, 5200], [10300, 5200]]], "walls": [[[10050, 5100], [10200, 5150]]], "thresholds": [[[10225, 5050], [10375, 5050], [10375, 6050], [10225, 6050]], [[10100, 5000], [10200, 5100], [10190, 5110], [10090, 5010]]] },
+          "pins": [{ "key": "0123456789abcdef", "x": 0.25, "y": 0.75 }],
+          "task_rooms": [1]
+        },
+        "held": {
+          "code": "ok",
+          "version": "8f93da8ef3a729de",
+          "map": 1,
+          "held": true,
+          "map_rooms_version": null,
+          "top": 100,
+          "left": 200,
+          "width": 10,
+          "height": 6,
+          "cells": "eNpjZIQDfiBgFBcXR2fxo4nBAQBCEAIz",
+          "labels": [],
+          "frame": { "a": 500.0, "b": 0.0, "c": 10000.0, "d": 0.0, "e": -300.0, "f": 5250.0 },
+          "robot": null,
+          "dock": { "x": 10050, "y": 5200, "angle": 90 },
+          "route": null,
+          "limits": null,
+          "pins": [],
+          "task_rooms": null
+        },
+        "bare": {
+          "code": "ok",
+          "version": "8079d3b2df0e464a",
+          "map": 1,
+          "held": false,
+          "map_rooms_version": "e45d1a01ba46cc08",
+          "top": 100,
+          "left": 200,
+          "width": 10,
+          "height": 6,
+          "cells": "eNpjZIQDfiBgFBcXR2fxo4nBAQBCEAIz",
+          "labels": [{ "id": 1, "x": 0.35, "y": 0.5833 }, { "id": 2, "x": 0.75, "y": 0.4167 }],
+          "frame": { "a": 500.0, "b": 0.0, "c": 10000.0, "d": 0.0, "e": -300.0, "f": 5250.0 },
+          "robot": { "x": 10350, "y": 5100, "angle": -45 },
+          "dock": { "x": 10050, "y": 5200, "angle": 90 },
+          "route": { "points": "eNrbNpdxmX8KAwiuZkqBMABGtgWz", "flags": null },
+          "limits": { "no_go": null, "no_mop": null, "walls": null, "thresholds": null },
+          "pins": [],
+          "task_rooms": null
+        },
+        "rotated": { "code": "none", "reason": "rotated" },
+        "no_map": { "code": "none", "reason": "no_map" },
+        "no_grid": { "code": "none", "reason": "no_grid" },
+        "unreadable": { "code": "none", "reason": "unreadable" }
+      }
+    },
     "refresh": {
       "codes": ["ok", "busy", "unavailable"],
       "examples": {
@@ -721,6 +794,7 @@
     "device_settings": [],
     "schedules": [],
     "map_rooms": ["not_found"],
+    "map_drawing": ["not_found"],
     "subscribe_statistics": ["not_found", "unavailable"],
     "record": ["not_found", "unavailable"],
     "record_map": ["busy", "not_found", "unavailable"],

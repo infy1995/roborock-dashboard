@@ -1,9 +1,7 @@
 """The whole map for the card to draw, out of the bytes of the map file."""
 
-import base64
 import dataclasses
 import random
-import zlib
 
 import pytest
 
@@ -41,7 +39,9 @@ from tests.map_drawings import (
     corner,
     drawn_file,
     grid_of_picture,
+    places,
     quad,
+    unpacked,
 )
 from tests.map_helpers import block, le, map_file
 from tests.sim.house import HOUSE, MapState, Point
@@ -53,28 +53,6 @@ def house(points: int = 40) -> bytes:
     """The demo house, with a route."""
     path = [Point(*HOUSE.to_mm(5 + i % 170, 5 + i // 170)) for i in range(points)]
     return HOUSE.map_bytes(MapState(path=path))
-
-
-def unpacked(text: str) -> bytes:
-    return zlib.decompress(base64.b64decode(text, validate=True))
-
-
-def places(text: str) -> list[tuple[int, int]]:
-    """Read packed points as the card does: zigzag varints of the steps."""
-    numbers: list[int] = []
-    value = shift = 0
-    for byte in unpacked(text):
-        value |= (byte & 0x7F) << shift
-        shift += 7
-        if not byte & 0x80:
-            numbers.append((value >> 1) ^ -(value & 1))
-            value = shift = 0
-    assert shift == 0
-    found, x, y = [], 0, 0
-    for dx, dy in zip(numbers[::2], numbers[1::2], strict=True):
-        x, y = x + dx, y + dy
-        found.append((x, y))
-    return found
 
 
 def cell(drawing: MapDrawing, x: int, y: int) -> tuple[int, int]:

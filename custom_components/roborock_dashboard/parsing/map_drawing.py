@@ -135,6 +135,16 @@ class MapDrawing:
         """The frame of the picture of this grid, as that of its ``MapRooms``."""
         return frame_of(MapGrid(self.top, self.left, self.height, self.width, b""))
 
+    @property
+    def missing_blocks(self) -> tuple[int, ...]:
+        """The blocks that a whole map has and this one lacks."""
+        return tuple(one.type for one in self.problems if one.reason == _MISSING)
+
+    @property
+    def odd_blocks(self) -> tuple[Problem, ...]:
+        """The blocks that did not fit, or that we cannot read yet."""
+        return tuple(one for one in self.problems if one.reason != _MISSING)
+
     @cached_property
     def room_count(self) -> int:
         """How many rooms have floor."""
