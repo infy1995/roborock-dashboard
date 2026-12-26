@@ -15,6 +15,7 @@ import json
 import logging
 import math
 from collections.abc import Mapping
+from datetime import UTC, date, timedelta
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, cast, get_args
@@ -46,17 +47,30 @@ from custom_components.roborock_dashboard.manager import (
     async_get_managers,
 )
 from custom_components.roborock_dashboard.map_bound import Kept
-from custom_components.roborock_dashboard.parsing import read_map_rooms
+from custom_components.roborock_dashboard.parsing import (
+    RoomPass,
+    cells_by_room,
+    read_map_rooms,
+)
 from custom_components.roborock_dashboard.parsing.clean_modes import (
     CleanModeFeatures,
     get_cleaning_settings,
 )
 from custom_components.roborock_dashboard.parsing.device_settings import DeviceBlock
+from custom_components.roborock_dashboard.parsing.room_settings import (
+    segment_of,
+    values_of,
+)
 from custom_components.roborock_dashboard.parsing.schedules import (
     Difference,
     TurnOnBlock,
 )
 from custom_components.roborock_dashboard.parsing.timers import CleanTimer
+from custom_components.roborock_dashboard.room_advice import (
+    AdviceInput,
+    PastClean,
+    room_advice,
+)
 from custom_components.roborock_dashboard.source import NO_MAP, ControlFeatures
 from custom_components.roborock_dashboard.websocket import (
     ADMINS_ONLY,
@@ -65,6 +79,7 @@ from custom_components.roborock_dashboard.websocket import (
     clean_order_payload,
     cleaning_payload,
     map_rooms_payload,
+    room_advice_payload,
     room_settings_payload,
     schedules_answer_payload,
 )
@@ -77,6 +92,11 @@ COMMANDS = json.loads(
     (Path(__file__).parents[1] / "fixtures" / "websocket" / "commands.json").read_text(
         encoding="utf-8"
     )
+)
+ROOM_ADVICE = json.loads(
+    (
+        Path(__file__).parents[1] / "fixtures" / "websocket" / "room_advice.json"
+    ).read_text(encoding="utf-8")
 )
 REQUESTS: dict[str, dict[str, Any]] = COMMANDS["requests"]
 ERRORS: dict[str, list[str]] = COMMANDS["errors"]
@@ -1072,6 +1092,86 @@ async def test_a_room_settings_read_answers_as_the_examples(
     unread = await _send(client, request, entity)
     assert unread["result"] == examples["unavailable"]
     assert "features not read: ZeroDivisionError" in caplog.text
+
+
+def advice_example() -> dict[str, Any]:
+    """The suggestion for a home of the example's rooms, as it is sent."""
+    rooms = read_map_rooms(the_file(), 0)
+
+    def ran(room: int, seconds: int, **more: Any) -> RoomPass:
+        item = RoomPass(room, seconds, True, 4, 3, 0, 2, None)
+        return dataclasses.replace(item, **more)
+
+    # By the settings of `ROOM_TABLE`: room 1 is only vacuumed now, 2 a bedroom without
+    # any that is cleaned rarely, 3 an ordinary one on tiles with two passes.
+    past = [
+        PastClean(
+            number,
+            (
+                ran(1, 900 + number, passes=1),
+                ran(2, 400, kind=2),
+                ran(3, 200, passes=1),
+            ),
+        )
+        for number in range(3)
+    ]
+    today = date(2026, 6, 30)
+    advice = room_advice(
+        AdviceInput(
+            rooms=cells_by_room(rooms),
+            floors={2: 3, 3: 4},
+            cleans=past,
+            since={},
+            visit_days={2: [today - timedelta(days=day) for day in (1, 7, 15)]},
+            ever_days={},
+            untold_days=[],
+            zone=UTC,
+            today=today,
+            own={
+                segment_of(entry): values_of(entry, ROOM_FEATURES.clean_modes)
+                for entry in ROOM_TABLE
+            },
+            features=ROOM_FEATURES.clean_modes,
+            keeps_passes=True,
+        )
+    )
+    known = RoomSettingsAnswer("ok", Kept(rooms.map, rooms.version, ROOM_TABLE))
+    return room_advice_payload(advice, ROOM_FEATURES, known)
+
+
+def test_the_example_of_the_advice_is_what_the_integration_builds() -> None:
+    assert as_json(advice_example()) == as_json(ROOM_ADVICE["examples"]["ok"])
+
+
+async def test_an_advice_answers_as_the_examples(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    core, _, (entity,) = await _setup(hass, make_roborock_entry, "a")
+    client = await hass_ws_client(hass)
+    request, examples = REQUESTS["room_advice"], ROOM_ADVICE["examples"]
+    assert ROOM_ADVICE["codes"] == list(examples)
+    assert ERRORS["room_advice"] == []
+    send = core.runtime_data.v1[0].properties_api.command.send
+    before = len(send.call_args_list)
+
+    # The test vacuum has no such mode, the other is not there.
+    without = await _send(client, request, entity)
+    assert without["result"] == examples["unsupported"]
+    nothing = await _send(client, request, "vacuum.nothing")
+    assert nothing["result"] == examples["unavailable"]
+
+    # One that has it, but whose rooms are not known.
+    manager = async_get_managers(hass)[0]
+    monkeypatch.setattr(manager.source, "features", lambda: ROOM_FEATURES)
+    unread = await _send(client, request, entity)
+    assert unread["result"] == examples["unavailable"]
+    monkeypatch.setattr(manager.source, "features", Mock(side_effect=ZeroDivisionError))
+    broken = await _send(client, request, entity)
+    assert broken["result"] == examples["unavailable"]
+    assert len(send.call_args_list) == before
 
 
 async def test_a_change_of_the_rooms_is_answered_with_their_settings(

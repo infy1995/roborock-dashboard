@@ -108,6 +108,10 @@
       "type": "roborock_dashboard/room_settings",
       "entity_id": "vacuum.robot"
     },
+    "room_advice": {
+      "type": "roborock_dashboard/room_advice",
+      "entity_id": "vacuum.robot"
+    },
     "map_rooms": {
       "type": "roborock_dashboard/map_rooms",
       "entity_id": "vacuum.robot"
@@ -695,6 +699,7 @@
     "read_cleaning": [],
     "clean_order": [],
     "room_settings": [],
+    "room_advice": [],
     "refresh": [],
     "device_settings": [],
     "schedules": [],

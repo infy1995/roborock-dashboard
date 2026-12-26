@@ -35,7 +35,8 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `photo_store.py` | `PhotoStore`, the saved obstacle photos of one vacuum: their files, the index of them and of the deleted ones, pruning, and the deletion of all of a vacuum's photos. |
 | `past_map_store.py` | `PastMapStore`, the kept maps of past cleans of one vacuum: the PNG of each and an index with its obstacles, retention by the records the history holds, and the deletion of all of a vacuum's maps. |
 | `clean_rows.py` | One row of figures per finished clean (`CleanRow`): `build_row` works it out of a record, its timeline, its kept map and its layer file, `merge_rows` fills a known row in without losing a value, `to_json` and `from_json` store it, and `CleanRowStore` keeps the rows of one vacuum for good in a Home Assistant store (see [Clean rows storage](#clean-rows-storage)). |
-| `statistics.py` | What the rows come to, as pure functions: the weeks and months (`periods`), the most frequent obstacles and errors of the last 30 days (`ranked_obstacles`, `ranked_errors`), the cleaning per day (`pace`) and per map how often and when each room was cleaned (`map_stats`, see [Statistics of the rooms](#statistics-of-the-rooms)). `statistics_view` puts them all together for one day (`StatisticsView`). A day is one of the zone the caller names; what is not known is `None`, never 0. No request, no Home Assistant import |
+| `statistics.py` | What the rows come to, as pure functions: the weeks and months (`periods`), the most frequent obstacles and errors of the last 30 days (`ranked_obstacles`, `ranked_errors`), the cleaning per day (`pace`) and per map how often and when each room was cleaned (`map_stats`, see [Statistics of the rooms](#statistics-of-the-rooms)). The days of each room of the current map come from the same rules (`room_past`, for `room_advice.py`). `statistics_view` puts them all together for one day (`StatisticsView`). A day is one of the zone the caller names; what is not known is `None`, never 0. No request, no Home Assistant import |
+| `room_advice.py` | The settings suggested for each room, as pure functions: `past_clean` takes from a record and its timeline what the rule needs, `room_advice` gives for each room the settings of three goals with their reasons, and its time (see [Suggested settings of each room](#suggested-settings-of-each-room)). No request, no log, no Home Assistant import |
 | `layer_store.py` | `LayerStore`, the layers kept of the past cleans of one vacuum (the route, the grid and where it mopped, see `parsing/map_layers.py`): one gzip file per clean, no index, never overwritten, files that an interrupted write left deleted at the load, pruning by the records the history holds, and the deletion of all of a vacuum's layers. |
 | `past_map_view.py` | `PastMapView`, the HTTP view that serves the picture of one kept map of a past clean to a signed-in user, for a record the history still holds, and `past_map_url`, its path. |
 | `links.py` | `SignedLinks`, the signed links one websocket connection gets to pictures that Home Assistant serves (photos and maps), kept until half their life is over, and `connection_links`, which keeps them with the connection. |
@@ -65,7 +66,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/map_file.py` | The container of the robot's map file: `split_map_file` reads its header and cuts it into `MapBlock`s with every length bounded, and keeps the blocks before any damage (`MapFile.truncated`). Only `parsing/map_rooms.py` and `parsing/map_layers.py` use it. |
 | `parsing/map_layers.py` | The layers of a past clean's map: `cut_layers` keeps of a map file only the blocks of `LAYER_BLOCKS` (charger, grid, path, clean zones, selected rooms, carpet and mopped flags, mop path flags, dirt rectangles), byte for byte, behind a new 20-byte header (`b""` when none is there; never an obstacle or photo block), `read_layers` splits such a file again, and `has_mopped` says whether block 17 marks mopped cells (bit 4; the marks stay in the robot's map, so they say something only of a clean that mopped; without the block it is no data). Only the log of the layers uses it. `LAYERS_VERSION` names what the file holds. It logs nothing. |
 | `parsing/map_blocks.py` | The blocks of the map file with a known layout, decoded into typed records in millimetres (`decode_map` gives a `MapData`): the grid with its cell kinds, room boxes and the one conversion from millimetres to cells (`MapGrid`, `classify_cell`, `to_cells`), the carpet flags, the positions, paths, zones, walls and obstacles, and the smaller blocks. A block that does not fit its layout, a repeated one that is superseded and every block without a decoder stay as raw bytes in `MapData.raw`, a misfit with a `Problem` that names a fixed reason (`length`, `header`, `size`, or `records` for more than `MAX_RECORDS` of them) and never any bytes. Only the grid is used, by `parsing/map_rooms.py` (through `decode_grid`); the integration does not call `decode_map`. |
-| `parsing/map_rooms.py` | The rooms of the current map for the card: `read_map_rooms` splits the map file bytes core holds and builds `MapRooms` from the grid (`map_rooms`): the room of each cell as compact runs of letters (`ROOM_LETTERS`, top row first; `cell_letters` expands them again, for the zones of a control), one place inside each room for its name (`RoomLabel`, the cell farthest from the room's edge by a two-pass chamfer distance over the grid, ties to the cell nearest the room's centre of mass, then the leftmost, then the highest, so in the middle of an L-shaped room and never outside it), the `MapFrame` that turns a place on the picture (fractions of its width and height) into the robot's millimetres and back (the inverse of the library's `dimensions.to_img` that `parsing/obstacles.py` places pins by), and a `version` that follows the rooms, their labels, the frame and the map flag, not the robot's path. `MapRoomsError` names a file without a usable grid. `room_cells` counts the cells of each room of a split map file the same way (the removed cells outside). It logs nothing. `map_rooms` keeps the `MapRooms` of the last 4 grids it built (least recently used out first, keyed by flag, grid and removed cells), so the labels are worked out once per grid however often core refreshes the map; that cache retains those grids' cell bytes (the grid, never the map file or its path). |
+| `parsing/map_rooms.py` | The rooms of the current map for the card: `read_map_rooms` splits the map file bytes core holds and builds `MapRooms` from the grid (`map_rooms`): the room of each cell as compact runs of letters (`ROOM_LETTERS`, top row first; `cell_letters` expands them again, for the zones of a control), one place inside each room for its name (`RoomLabel`, the cell farthest from the room's edge by a two-pass chamfer distance over the grid, ties to the cell nearest the room's centre of mass, then the leftmost, then the highest, so in the middle of an L-shaped room and never outside it), the `MapFrame` that turns a place on the picture (fractions of its width and height) into the robot's millimetres and back (the inverse of the library's `dimensions.to_img` that `parsing/obstacles.py` places pins by), and a `version` that follows the rooms, their labels, the frame and the map flag, not the robot's path. `MapRoomsError` names a file without a usable grid. `room_cells` counts the cells of each room of a split map file the same way (the removed cells outside). It logs nothing. `map_rooms` keeps the `MapRooms` of the last 4 grids it built (least recently used out first, keyed by flag, grid and removed cells), so the labels are worked out once per grid however often core refreshes the map; that cache retains those grids' cell bytes (the grid, never the map file or its path). `read_floors` gives the floor that the map tells of each room (block 24). |
 | `parsing/clean_modes.py` | The Roborock app's rules of the cleaning settings: the library-shaped part with the names, signatures and codes of python-roborock's pull requests 1055 and 1064 (implemented from the app's rules; it goes once core ships a python-roborock with them) and ours on top: the modes the card shows (`get_app_mode`, with vac then mop from the robot's `seq_type`), the options of each setting (`get_setting_options`), what a mode button writes (`get_mode_button_codes`, `get_mode_button_commands`), the settings of the live payload (`get_cleaning_settings`), what we use of a `get_status` answer (`parse_clean_status`: the sequence, the settings, the state and the dock's `wash_status` and `dss`) and the old water level a slider model pushes (`is_unresolvable_water_level`, the rule of python-roborock 7.29.1; it goes when core ships it). |
 | `parsing/camera_status.py` | The word of the camera's options (`get_camera_status`): its bits, the rows the card may show (`CAMERA_ROWS`), the word with one of them changed, the second look at every word before it goes (`may_become`) and why a row cannot be changed now (`camera_block`). The rows of the group `camera` are built from it. |
 | `parsing/device_settings.py` | The settings of the vacuum (what it does on carpets and on floors, and its own: volume, lights, child lock, off-peak charging, offline map, do not disturb) and of the dock (when and how the mop is washed and dried, the cleaning solution, emptying the bin) as one table, `DEVICE_SETTINGS`: when a robot has the setting (`DeviceFacts`), where its value is read (core or a read of our own), the values it takes by model and dock (the app's rules), its commands, and what the robot has once it took them. `robot_settings` gives the ones the robot has, `get_device_settings` those to show, `blocked` tells why one cannot be changed now, `build_dryer` changes one half of the drying and `build_dnd_actions` one of what do not disturb suppresses, and both send the rest back as read, and the `parse_*` functions check the answers of the reads. |
@@ -625,6 +626,105 @@ What the watch does not see:
 The live payload carries each job with why not now (`_dock_actions`, by core's status
 and the watch, no request). It may stay `dock_busy` after the 60 s until core's next
 update (30 s apart on a local connection, 60 s over the cloud) or a control request.
+
+### Suggested settings of each room
+
+The command `room_advice` suggests settings for each room of the current map. It asks the
+robot nothing and stores nothing: `VacuumManager.room_advice` gathers what is in memory and
+`room_advice.py` works it out anew at each request.
+
+```
+kept rows  -> cleans_of -> room_past: since when each room is as it is now, the days of its
+              cleans, the days nobody can place
+history    -> _past_cleans -> past_clean -> room_passes: the settings and time per room
+core's map -> _read_map_rooms: the grid (cells_by_room) and, of the same bytes, read_floors
+last read of the settings of the rooms -> values_of
+    -> room_advice(AdviceInput) -> Advice -> room_advice_payload
+```
+
+Only cleans of this map that were read for good count, no patrol and no clean of zones.
+Without the grid of the current map, without the settings read for it and its version, and
+while a clean is open there is no suggestion (`unavailable`).
+
+What a clean tells of each room (`PastClean`) is worked out once, at the first request
+that needs it, and kept in memory by the record's id until the history drops the record: a
+final record does not change. The rest is worked out anew at each request. So with 1000
+cleans of 12 rooms the first request takes about 200 ms in the event loop, a later one
+about 30 ms, or about 150 ms with 10 000 rows, the most that are kept.
+
+A clean from before a room was split or merged says nothing of its kind, time or usual. The
+split is seen by the rule of the [statistics of the rooms](#statistics-of-the-rooms)
+(`_kept`), for both alike.
+
+- **The usual**, for the suction, the water, the route and the passes, each on its own: the
+  value of at least 60% of the finished passes, seen in at least 3 cleans. Rooms of a kind
+  do not vote, a dry one not on water and route. The timeline tells the codes without their
+  hundreds. Max+ counts as Max, and a level of the water slider as the nearest of its three
+  steps.
+- **Where the past does not tell** a suction, water or route, it is what the settings of the
+  voting rooms agree on, else the basic one.
+- **What is forgotten.** Which rooms are ordinary is known only from the cleans held, so once
+  those of a room have all left the history, its suction, water and route are those of its own
+  settings. The other rooms keep theirs too in a setting that only forgotten rooms could
+  tell; the water of a floor is told by ordinary rooms of that floor. So a room that was
+  moved for its kind or floor never sets the usual. A room that was never cleaned is not
+  forgotten: while an ordinary room is held, it gets the usual.
+- **The water** of tiles and of other floors is told apart, each by its own rooms; one that
+  tells nothing gets that of the other. High water goes on tiles only (**floor**): it is
+  medium elsewhere, before a kind moves it and after. `usual.water` of the answer is by all votes.
+- **The passes** are those of the room's own settings, else the usual, else one. Two count
+  as a vote only from before the day on which the room was first cleaned rarely, by all
+  the rows kept: later ones may be a suggestion that was saved. Those are for no number,
+  but still against one.
+- **The kind** of a room, told by its start in the timeline, moves the suction and the water
+  by one step.
+- **Dry** stays dry: a room whose own settings have no water, in any mode, or that was
+  cleaned at least 3 times and never mopped, also counting the cleans before a split, but
+  not one in which it was skipped at once. Of
+  a room that is cleaned rarely the days of the kept rows count too: one dry clean held is
+  enough then.
+- **Often**: a room cleaned every 5 days or more rarely gets two passes. That needs 3 days
+  of cleans over 14 days within the last 60, and no clean between them that did not tell
+  its rooms.
+- The goals quick, usual and thorough differ in the passes alone.
+- **The reasons** claim only what is so. `usual` names the settings that the past cleans
+  told, `own` those that are as the room has them stored and are not told usual, and `basic`
+  stands only where they told none of the room's and at least one that is not its own is the
+  default. What only the settings of other rooms agree on, or what is just the nearest to
+  what the room has (Max for Max+), has no reason.
+- **What holds.** After a suggestion for the goal usual was saved for all rooms, the rule
+  suggests the same settings again, however often the home, or a part of it, is cleaned
+  with them, once the cleans from before it have left the history, also when all cleans of
+  some rooms leave it later; only a room that begins to be cleaned rarely gets two passes. A
+  room that is dry by its settings or by the cleans held is never given water.
+- **Limits.**
+  - A room keeps two passes that it got for being cleaned rarely, also once it is
+    cleaned daily.
+  - A home whose first cleans were weekly never tells two passes as its usual, as they
+    could be suggestions. Its rooms keep those of their settings.
+  - The kind of a room, and that it was ever mopped, are known only from the cleans held.
+    One that was never cleaned counts as ordinary, and one whose cleans with water all
+    left the history as never mopped.
+  - A room that is cleaned for the first time after the suggestion was saved can change it, as
+    its kind becomes known, or as the first ordinary room.
+  - A room keeps settings of the user's own too while it is forgotten, and votes with them
+    when it is cleaned again.
+  - While no ordinary room is held in the history, the rooms that are still cleaned do not
+    follow new habits either, however long that lasts, until the user changes a room's settings.
+  - The suggestion for a room that is no longer cleaned can jump back to its own settings as its
+    last clean leaves the history.
+  - A room that was split or merged after the suggestion was saved counts as never cleaned until
+    its next clean.
+  - A piece split off a dry room gets water under its new number until it has 3 dry cleans.
+  - A dry room that no clean held tells of, known only by the kept rows, and without settings
+    counts as one that may be mopped: the rows do not tell the water.
+  - When only some of the user's own cleans have left the history, those that are left can
+    agree on another value than all of them did. The new value is then the user's.
+  - Saved for quick or thorough, the passes are those of the room from then on.
+- **The time** of a room is the median of at least 2 cleans, by water and by passes, two
+  passes being 1.6 times one when only one of them is known. A room without one gets the
+  pace of the others by its cells, once rooms with two thirds of the cells have a time. Its
+  own time is told in any case, so a room may have one only dry or only wet.
 
 ### Settings of each room
 

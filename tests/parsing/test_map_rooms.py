@@ -13,6 +13,7 @@ from custom_components.roborock_dashboard.parsing import (
     cells_by_room,
     frame_of,
     map_rooms,
+    read_floors,
     read_map_rooms,
     read_selected_rooms,
     room_cells,
@@ -547,3 +548,26 @@ def test_the_diagonal_step_is_four_thirds_of_a_straight_one(
     rows: list[str], label: tuple[float, float]
 ) -> None:
     assert labelled(rows) == pytest.approx(label, abs=0.01)
+
+
+@pytest.mark.parametrize(
+    ("materials", "expected"),
+    [
+        # Room 0 is none. A code we have no word for (9) is told as it is.
+        (bytes([4, 3, 4, 9]), {1: 3, 2: 4, 3: 9}),
+        # The code 0 is no floor, and a short block tells nothing of room 3.
+        (bytes([0, 0, 4]), {2: 4}),
+        (b"", {}),
+        # Numbers past 31 are no rooms.
+        (bytes([3] * 40), dict.fromkeys(range(1, 32), 3)),
+    ],
+)
+def test_the_floors_are_the_codes_by_room(
+    materials: bytes, expected: dict[int, int]
+) -> None:
+    assert read_floors(map_file(block(24, materials))) == expected
+
+
+@pytest.mark.parametrize("data", [the_file(), b"SECRETBYTES", b""])
+def test_a_map_that_tells_no_floors_has_none(data: bytes) -> None:
+    assert read_floors(data) == {}

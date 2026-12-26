@@ -36,6 +36,7 @@ _WALL = 0x01
 _CHARGER = 1
 _PATH = 3
 _ROBOT = 8
+_FLOORS = 24
 _TASK_ROOMS = 11
 
 # The length of a photo's id on the robot's map, in ASCII characters.
@@ -114,6 +115,8 @@ class House:
     rects: dict[int, Rect]
     # The room type code (field 422 of a room's start), where one is known.
     room_types: dict[int, int]
+    # The floor of a room by the robot's code (3 wood, 4 tiles), where it tells one.
+    floors: dict[int, int]
     hallway: int
     dock: Dock
     # The obstacles on the map; `moving` (a photo id) is the one that the
@@ -235,6 +238,8 @@ class House:
             ),
             block(_ROBOT, struct.pack("<iii", *robot, state.angle)),
             *task,
+            # One byte for each room number, 0 where the robot tells nothing.
+            block(_FLOORS, bytes(self.floors.get(room, 0) for room in range(32))),
         )
         return with_digest(data)
 
@@ -314,6 +319,7 @@ HOUSE = House(
     # Made-up codes in the shape of the robot's: kitchen 14, corridor 8,
     # bathroom 15, study 9.
     room_types={KITCHEN: 14, HALLWAY: 8, BATHROOM: 15, OFFICE: 9},
+    floors={KITCHEN: 4, BATHROOM: 4, LIVING_ROOM: 3, BEDROOM: 3, DINING_ROOM: 3},
     hallway=HALLWAY,
     dock=Dock(position=Point((400 + 5) * CELL_MM, (400 + 64) * CELL_MM)),
     obstacles=_OBSTACLES,

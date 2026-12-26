@@ -1,0 +1,49 @@
+{
+  "codes": ["ok", "unsupported", "unavailable"],
+  "examples": {
+    "ok": {
+      "code": "ok",
+      "map": 0,
+      "map_rooms_version": "208732d03d5584ab",
+      "settings_version": "124f0f3c4b17af30",
+      "usual": {"fan": 104, "water": 203, "route": 300, "passes": 1},
+      "rooms": [
+        {
+          "id": 1,
+          "kind": null,
+          "floor": null,
+          "goals": {
+            "quick": {"mode": "vacuum", "fan": 104, "water": 200, "route": 300, "passes": 1, "reasons": [{"code": "usual", "fan": 104, "passes": 1}]},
+            "usual": {"mode": "vacuum", "fan": 104, "water": 200, "route": 300, "passes": 1, "reasons": [{"code": "usual", "fan": 104, "passes": 1}]},
+            "thorough": {"mode": "vacuum", "fan": 104, "water": 200, "route": 300, "passes": 2, "reasons": [{"code": "usual", "fan": 104}]}
+          },
+          "seconds": {"dry": null, "wet": [901, 1442]}
+        },
+        {
+          "id": 2,
+          "kind": "bedroom",
+          "floor": "wood",
+          "goals": {
+            "quick": {"mode": "vac_and_mop", "fan": 103, "water": 201, "route": 300, "passes": 1, "reasons": [{"code": "kind", "fan": 103, "water": 201}]},
+            "usual": {"mode": "vac_and_mop", "fan": 103, "water": 201, "route": 300, "passes": 2, "reasons": [{"code": "kind", "fan": 103, "water": 201}, {"code": "often", "passes": 2, "days": 7}]},
+            "thorough": {"mode": "vac_and_mop", "fan": 103, "water": 201, "route": 300, "passes": 2, "reasons": [{"code": "kind", "fan": 103, "water": 201}]}
+          },
+          "seconds": {"dry": null, "wet": [250, 400]}
+        },
+        {
+          "id": 3,
+          "kind": null,
+          "floor": "tile",
+          "goals": {
+            "quick": {"mode": "vac_and_mop", "fan": 104, "water": 203, "route": 300, "passes": 1, "reasons": [{"code": "usual", "fan": 104, "water": 203, "route": 300, "passes": 1}]},
+            "usual": {"mode": "vac_and_mop", "fan": 104, "water": 203, "route": 300, "passes": 2, "reasons": [{"code": "own", "passes": 2}, {"code": "usual", "fan": 104, "water": 203, "route": 300}]},
+            "thorough": {"mode": "vac_and_mop", "fan": 104, "water": 203, "route": 300, "passes": 2, "reasons": [{"code": "usual", "fan": 104, "water": 203, "route": 300}]}
+          },
+          "seconds": {"dry": null, "wet": [200, 320]}
+        }
+      ]
+    },
+    "unsupported": {"code": "unsupported"},
+    "unavailable": {"code": "unavailable"}
+  }
+}

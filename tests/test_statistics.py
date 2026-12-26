@@ -27,6 +27,7 @@ from custom_components.roborock_dashboard.statistics import (
     periods,
     ranked_errors,
     ranked_obstacles,
+    room_past,
     statistics_view,
     visits,
 )
@@ -757,3 +758,48 @@ def test_a_room_is_credited_only_from_its_first_sign_since_a_restart() -> None:
         else:
             start = min([*sure, *signs], default=None)
         assert room.since == (None if start is None else since(4 - start))
+
+
+def test_the_past_of_each_room_of_the_current_map() -> None:
+    grid = {16: 1000, 17: 1000, 18: 1000}
+    before = grid | {17: 400}
+    rows = [
+        on(9, before, 16, 17),
+        on(6, grid, 17),
+        on(3, grid, 16, 17),
+        on(3, None, 17),
+        on(2, None, 16, map_flag=1),
+        # The robot's clock may be ahead.
+        on(-1, grid, 17),
+        # Of cleans that may have been of any room: two of a day, one of an unknown map
+        # and one of another.
+        clean(ago(5)),
+        clean(ago(5)),
+        clean(ago(4), map_flag=None),
+        clean(ago(1), map_flag=1),
+        patrol(ago(2)),
+    ]
+
+    found = room_past(cleans_of(rows), 0, grid, WARSAW, TODAY)
+
+    # Room 17 was split or merged after the first clean, which was of another room.
+    assert found.since == {16: 0, 17: ago(6), 18: 0}
+    assert found.days == {
+        16: (since(9), since(3)),
+        17: (since(6), since(3), TODAY),
+        18: (),
+    }
+    assert found.ever == found.days | {17: (since(9), since(6), since(3), TODAY)}
+    assert found.untold == (since(5), since(4))
+
+
+def test_the_past_of_a_room_begins_after_a_split_that_only_the_grid_shows() -> None:
+    before = {16: 1000, 17: 1000}
+    rows = [on(6, before, 16, 17), on(3, before, 16, 17), on(2, None, 16, 17)]
+
+    found = room_past(cleans_of(rows), 0, before | {17: 400}, WARSAW, TODAY)
+
+    assert found.since == {16: 0, 17: ago(2) + 1}
+    assert found.days == {16: (since(6), since(3), since(2)), 17: ()}
+    # Without any clean nothing tells of a split.
+    assert room_past([], 0, before, WARSAW, TODAY).since == {16: 0, 17: 0}
