@@ -469,12 +469,14 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol, the hin
   no-mop zone a dashed violet outline and a crossed drop, a virtual wall is a thick red line with a bar
   at each end. All have a dark edge, for light and dark rooms, and a light tint, never hatching, which
   means "no data". Lines and signs keep their size at every zoom, and a zone narrower than 24 px has
-  no sign (the small one of the living room on a phone). They lie over the colours of the rooms and under the
-  names, the pins and the robot, and a tap goes through to the room.
+  no sign (the small one of the living room on a phone). They lie under the
+  names and the pins, over the picture (also coloured by When cleaned) and so over the robot, and a tap goes through to the room.
 - Its legend stands right under the map, over that of When cleaned: the signs with the counts, only of the kinds
   that the map has, and "From the last reading of the map. You can change them in the Roborock app."
   No board draws the layer in Rooms, Zones or during a clean, where it is the same, nor on the full
-  screen where zones are drawn: there it stays when it is on, without its switch.
+  screen where zones are drawn: there it stays when it is on, without its switch. Nor does one show a kind
+  that the map did not tell: it stands in the legend with its sign as "No-mop zones: no data", also when the map
+  has none of the others.
 - `now-parts-states-wide`, `now-parts-phone`: the hint on how to clean a part, see The 0.13.0 boards.
 - The icons: layers (Map layers) and a wand (Choose automatically and the suggestion).
 - The button of the layers is drawn on every full board of Now with a map, but not on patrol. The small maps of the boards of states

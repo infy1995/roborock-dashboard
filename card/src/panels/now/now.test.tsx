@@ -1302,9 +1302,17 @@ describe('the controls in Now', () => {
           const bare = await withLimits({ limits: true, names: false }, {}, data);
           expect(bare.querySelectorAll(drawn)).toHaveLength(2);
         }
+        // A kind that is not known is said, also when the map has none of the others.
+        document.body.replaceChildren();
+        const partly = await withLimits({ limits: true }, { map_limits: { no_go: [], no_mop: null, walls: [] } });
+        expect(texts(partly, '.limits-kinds > span')).toEqual(['No-mop zones: no data']);
+        await open(partly);
+        expect(rows(partly)).toContain('No-go zones and walls');
+        expect(lines()).toContain('roborock-dashboard-card: no-go zones and walls of the map: %s 0 no-go, no-mop not known, 0 walls');
         // None, not known, an older integration, a patrol: no row and nothing drawn, though the choice is kept.
         for (const live of [
           { map_limits: { no_go: [], no_mop: [], walls: [] } },
+          { map_limits: { no_go: null, no_mop: null, walls: null } },
           { map_limits: null },
           { map_limits: undefined },
           { state: 'patrol' },

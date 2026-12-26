@@ -532,15 +532,20 @@ async def test_the_live_push_holds_the_zones_and_walls_of_the_map(
     # A zone added in the app: a new list, the same rooms.
     hold(api, drawn(zones=2))
     manager._on_update()
-    assert manager.live.map_limits is not None
-    assert (len(manager.live.map_limits.no_go), manager.live.map_limits.walls) == (
-        2,
-        (),
-    )
+    limits = manager.live.map_limits
+    assert limits is not None
+    assert limits.no_go is not None
+    assert (len(limits.no_go), limits.walls) == (2, ())
     assert manager.live.map_rooms_version == version
 
-    # One block that cannot be read: nothing is told, and the rooms stay.
+    # One block that cannot be read: only its kind is not known.
     hold(api, drawn(rest=block(10) + block(12, bytes(5))))
+    manager._on_update()
+    told = live_payload(manager.live, False, locked=())["map_limits"]
+    assert (len(told["no_go"]), told["no_mop"], told["walls"]) == (1, None, [])
+
+    # No kind can be read: nothing is told, and the rooms stay.
+    hold(api, the_file())
     manager._on_update()
     assert manager.live.map_limits is None
     assert live_payload(manager.live, False, locked=())["map_limits"] is None
@@ -589,7 +594,9 @@ async def test_why_the_zones_and_walls_are_not_known_is_logged_on_change(
     assert now(drawn()) is not None
     assert now(drawn(zones=0)) == MapLimits((), (), ())
     assert now(the_file()) is None
-    assert now(drawn(rest=block(10) + block(12, bytes(5)))) is None
+    assert now(drawn(rest=block(10) + block(12, bytes(5)))) is not None
+    assert now(drawn(rest=block(12))) is not None
+    assert now(drawn() + b"\0") is None
     assert now(None) is None
     assert now(drawn(), rotated=True) is None
     assert now(SECRET) is None
@@ -609,8 +616,10 @@ async def test_why_the_zones_and_walls_are_not_known_is_logged_on_change(
     assert notes == [
         "1 no-go zones, 0 no-mop zones, 0 walls",
         "0 no-go zones, 0 no-mop zones, 0 walls",
-        "not known (no block 9)",
-        "not known (block 12 unreadable)",
+        "not known (no block 9, no block 12, no block 10)",
+        "1 no-go zones, no-mop zones not known, 0 walls (block 12 unreadable)",
+        "1 no-go zones, 0 no-mop zones, walls not known (no block 10)",
+        "not known (truncated)",
         "not known (no map bytes)",
         "not known (rotated map)",
         "not known (unreadable)",

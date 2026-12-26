@@ -3275,7 +3275,8 @@ class VacuumManager:
         """Read the no-go zones, the no-mop zones and the walls of the current map.
 
         From the very bytes of its rooms, whose frame places them; ``why`` there are
-        no rooms. What cannot be read is not known and changes nothing of the rooms.
+        no rooms. What cannot be read is not known, each kind on its own, and changes
+        nothing of the rooms.
         """
         found: MapLimits | None = None
         if map_rooms is not None and isinstance(raw, bytes):
@@ -3284,12 +3285,19 @@ class VacuumManager:
             except MapRoomsError as err:
                 why = err.reason
         self._map_limits = found
-        note = (
-            f"not known ({why})"
-            if found is None
-            else f"{len(found.no_go)} no-go zones, {len(found.no_mop)} no-mop zones, "
-            f"{len(found.walls)} walls"
-        )
+        if found is None:
+            note = f"not known ({why})"
+        else:
+            note = ", ".join(
+                f"{kind} not known" if shapes is None else f"{len(shapes)} {kind}"
+                for kind, shapes in (
+                    ("no-go zones", found.no_go),
+                    ("no-mop zones", found.no_mop),
+                    ("walls", found.walls),
+                )
+            )
+            if found.unknown:
+                note += f" ({', '.join(found.unknown)})"
         if note != self._map_limits_logged:
             self._map_limits_logged = note
             _LOGGER.debug("Map limits of %s: %s", short_id(self.duid), note)

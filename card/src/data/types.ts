@@ -332,12 +332,13 @@ export interface MapObstacle {
 /**
  * Where the vacuum may not go or not mop: each a list of its corners `[x, y]`, four of
  * a zone (which may be turned) and two of a wall, in fractions of the picture from its
- * top left corner. A corner may lie outside the picture, below 0 or above 1.
+ * top left corner. A corner may lie outside the picture, below 0 or above 1. A kind that
+ * is not known is null, never an empty list; at least one is known.
  */
 export interface MapLimits {
-  no_go: number[][][];
-  no_mop: number[][][];
-  walls: number[][][];
+  no_go: number[][][] | null;
+  no_mop: number[][][] | null;
+  walls: number[][][] | null;
 }
 
 export interface MapObstacles {

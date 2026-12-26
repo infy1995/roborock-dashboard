@@ -22,13 +22,21 @@ const ZONE_LINE = { edge: 5, line: 2.5 };
 const WALL_LINE = { edge: 7, line: 4 };
 const DASH = [6, 5];
 
-/** Whether the map has any zone or wall; not when they are not known. */
+/** Whether there is anything to say of a kind: some of it, or that it is not known. */
+const isTold = (limits: MapLimits, kind: LimitKind) => limits[kind]?.length !== 0;
+
+/** Whether the map has any zone or wall, or some kind of them is not known while another is. */
 export const hasLimits = (limits: MapLimits | null | undefined): limits is MapLimits =>
-  !!limits && KINDS.some((kind) => limits[kind].length > 0);
+  !!limits && KINDS.some((kind) => limits[kind]) && KINDS.some((kind) => isTold(limits, kind));
+
+/** The kinds in the log. */
+const LOGGED: Record<LimitKind, string> = { no_go: 'no-go', no_mop: 'no-mop', walls: 'walls' };
 
 /** What is known of them, for the log: counts only. */
 export const limitsSaid = (limits: MapLimits | null | undefined): string =>
-  limits ? `${limits.no_go.length} no-go, ${limits.no_mop.length} no-mop, ${limits.walls.length} walls` : 'not known';
+  limits
+    ? KINDS.map((kind) => (limits[kind] ? `${limits[kind].length} ${LOGGED[kind]}` : `${LOGGED[kind]} not known`)).join(', ')
+    : 'not known';
 
 /** The sign of a kind in a box of 16 by 16, on the map and in the legend; the legend shows a wall by a short one. */
 function Sign({ kind }: { kind: LimitKind }) {
@@ -93,7 +101,7 @@ export function LimitsLayer({ limits, place }: { limits: MapLimits; place: Overl
     <MapCut flush>
       <svg class="map map-limits" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
         {KINDS.flatMap((kind) =>
-          limits[kind].map((shape, index) => {
+          (limits[kind] ?? []).map((shape, index) => {
             const corners = shape.map(([x, y]): Corner => [x * width, y * height]);
             const wall = kind === 'walls';
             const path = wall ? wallLine(corners, BAR * px) : outline(corners);
@@ -122,17 +130,17 @@ export function LimitsLayer({ limits, place }: { limits: MapLimits; place: Overl
   );
 }
 
-/** Under the map: how many there are of each kind that the map has, and where they are from. */
+/** Under the map: how many there are of each kind that the map has, which kind is not known, and where they are from. */
 export function LimitsLegend({ limits, t }: { limits: MapLimits; t: Translate }) {
   return (
     <div class="map-legend" role="group" aria-label={t('map.layer_limits')}>
       <span class="limits-kinds">
-        {KINDS.filter((kind) => limits[kind].length > 0).map((kind) => (
+        {KINDS.filter((kind) => isTold(limits, kind)).map((kind) => (
           <span key={kind}>
             <svg width={SIGN} height={SIGN} viewBox="0 0 16 16" aria-hidden="true">
               <Sign kind={kind} />
             </svg>
-            {t(`limits.${kind}`, { count: limits[kind].length })}
+            {t(`limits.${kind}`, { count: limits[kind]?.length ?? t('statistics.no_data') })}
           </span>
         ))}
       </span>

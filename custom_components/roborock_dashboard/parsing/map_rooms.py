@@ -127,12 +127,15 @@ class MapLimits:
     """Where the robot may not go or not mop: the no-go and no-mop zones, the walls.
 
     A zone has four corners, which may be turned, and a wall two. A place outside the
-    picture stays as it is, below 0 or above 1.
+    picture stays as it is, below 0 or above 1. A kind that is not known is ``None``,
+    which is not the same as none; at least one is known.
     """
 
-    no_go: tuple[MapShape, ...]
-    no_mop: tuple[MapShape, ...]
-    walls: tuple[MapShape, ...]
+    no_go: tuple[MapShape, ...] | None
+    no_mop: tuple[MapShape, ...] | None
+    walls: tuple[MapShape, ...] | None
+    # Why a kind is not known, for the log: "no block 12".
+    unknown: tuple[str, ...] = ()
 
 
 def frame_of(grid: MapGrid) -> MapFrame:
@@ -493,10 +496,12 @@ def _limits_points(
 def read_map_limits(data: bytes, frame: MapFrame) -> MapLimits:
     """Return the no-go zones, the no-mop zones and the walls of a map file's bytes.
 
-    ``frame`` is that of the picture of the same bytes. An empty block means none;
-    all three must be there, as a missing one says nothing. Raises ``MapRoomsError``
-    (``unreadable``: not a map file, ``truncated``, ``no block 9``, ``block 9
-    unreadable``, or ``over 100`` in all): then none of them is known.
+    ``frame`` is that of the picture of the same bytes. An empty block means none. A
+    missing or damaged one says nothing of its kind, which is then ``None``, and the
+    others are given: a model without no-mop zones may never send theirs. Raises
+    ``MapRoomsError`` when no kind is known: ``unreadable`` (not a map file),
+    ``truncated``, ``over 100`` in all, or the reasons of all three (``no block 9``,
+    ``block 9 unreadable``).
     """
     try:
         map_file = split_map_file(data)
@@ -514,14 +519,6 @@ def read_map_limits(data: bytes, frame: MapFrame) -> MapLimits:
         > MAX_LIMITS
     ):
         raise MapRoomsError(f"over {MAX_LIMITS}")
-    no_go, no_mop, walls = (
-        _limits_points(map_file, block_type)
-        for block_type in (
-            BlockType.NO_GO_ZONES,
-            BlockType.NO_MOP_ZONES,
-            BlockType.VIRTUAL_WALLS,
-        )
-    )
 
     def placed(shapes: tuple[tuple[MapPoint, ...], ...]) -> tuple[MapShape, ...]:
         return tuple(
@@ -532,7 +529,22 @@ def read_map_limits(data: bytes, frame: MapFrame) -> MapLimits:
             for shape in shapes
         )
 
-    return MapLimits(placed(no_go), placed(no_mop), placed(walls))
+    kinds: list[tuple[MapShape, ...] | None] = []
+    unknown: list[str] = []
+    for block_type in (
+        BlockType.NO_GO_ZONES,
+        BlockType.NO_MOP_ZONES,
+        BlockType.VIRTUAL_WALLS,
+    ):
+        try:
+            kinds.append(placed(_limits_points(map_file, block_type)))
+        except MapRoomsError as err:
+            kinds.append(None)
+            unknown.append(err.reason)
+    if len(unknown) == len(kinds):
+        raise MapRoomsError(", ".join(unknown))
+    no_go, no_mop, walls = kinds
+    return MapLimits(no_go, no_mop, walls, tuple(unknown))
 
 
 def read_floors(data: bytes) -> dict[int, int]:

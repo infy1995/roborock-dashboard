@@ -763,7 +763,10 @@ async def test_live_websocket_fixtures_match_manager_payload(
     )
     assert unknown is not None
     manager.live = dataclasses.replace(
-        manager.live, cleaning=dataclasses.replace(unknown, rooms_take_passes=True)
+        manager.live,
+        cleaning=dataclasses.replace(unknown, rooms_take_passes=True),
+        # A map without the block of the no-mop zones: they are not known.
+        map_limits=MapLimits(no_go=(), no_mop=None, walls=(((0.5, 0.75), (0.5, 1.0)),)),
     )
     await client.send_json_auto_id(
         {"type": "roborock_dashboard/live", "entity_id": vacuum_id}

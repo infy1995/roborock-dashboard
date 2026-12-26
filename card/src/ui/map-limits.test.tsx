@@ -96,8 +96,19 @@ describe('the no-go zones and the walls on the map', () => {
     expect(texts(root, '.limits-kinds > span')).toEqual(['No-go zones: 1', 'No-mop zones: 1', 'Virtual walls: 1']);
     expect(root.querySelectorAll('.limits-kinds svg[aria-hidden="true"]')).toHaveLength(3);
     expect(root.textContent).toContain('From the last reading of the map. You can change them in the Roborock app.');
-    const walls = await mount(<LimitsLegend limits={{ ...NONE, walls: [ALL.walls[0], ALL.walls[0]] }} t={t} />);
+    const walls = await mount(<LimitsLegend limits={{ ...NONE, walls: [ALL.walls![0], ALL.walls![0]] }} t={t} />);
     expect(texts(walls, '.limits-kinds > span')).toEqual(['Virtual walls: 2']);
+  });
+
+  it('say of a kind that is not known that there is no data, never that there is none', async () => {
+    const legend = async (limits: Partial<MapLimits>, language = 'en') =>
+      texts(await mount(<LimitsLegend limits={{ ...NONE, ...limits }} t={createTranslator(language)} />), '.limits-kinds > span');
+    expect(await legend({ no_go: ALL.no_go, no_mop: null })).toEqual(['No-go zones: 1', 'No-mop zones: no data']);
+    expect(await legend({ no_go: null })).toEqual(['No-go zones: no data']);
+    expect(await legend({ walls: null })).toEqual(['Virtual walls: no data']);
+    expect(await legend({ no_mop: null }, 'pl')).toEqual(['Strefy bez mopowania: brak danych']);
+    // The others are drawn all the same.
+    expect((await layer({ ...ALL, no_mop: null })).querySelectorAll('.limit')).toHaveLength(2);
   });
 
   it('are none, not known or some', () => {
@@ -108,5 +119,8 @@ describe('the no-go zones and the walls on the map', () => {
       '0 no-go, 0 no-mop, 0 walls',
       '1 no-go, 1 no-mop, 1 walls',
     ]);
+    const partly: MapLimits = { ...NONE, no_mop: null };
+    expect([hasLimits(partly), limitsSaid(partly)]).toEqual([true, '0 no-go, no-mop not known, 0 walls']);
+    expect(hasLimits({ no_go: null, no_mop: null, walls: null })).toBe(false);
   });
 });

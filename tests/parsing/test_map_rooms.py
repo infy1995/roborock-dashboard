@@ -1,5 +1,6 @@
 """The rooms of a map as a compact grid over its picture, and its frame."""
 
+import dataclasses
 import hashlib
 import importlib
 import time
@@ -615,6 +616,9 @@ def test_the_zones_and_walls_stand_where_the_library_puts_them() -> None:
 
     found = read_map_limits(data, frame_of(the_grid()))
 
+    assert found.no_go is not None
+    assert found.no_mop is not None
+    assert found.walls is not None
     assert found.no_go == tuple(placed(area, 4) for area in theirs.no_go_areas)
     assert found.no_mop == tuple(placed(area, 4) for area in theirs.no_mopping_areas)
     assert found.walls == tuple(placed(wall, 2) for wall in theirs.walls)
@@ -639,20 +643,12 @@ def test_empty_blocks_are_a_map_without_zones_and_walls() -> None:
     ("data", "reason"),
     [
         (b"SECRETBYTES", "unreadable"),
-        # A missing block is not known, never none.
-        (limits_file(block(10), block(12)), "no block 9"),
-        (limits_file(block(9), block(12)), "no block 10"),
-        (limits_file(block(9), block(10)), "no block 12"),
-        # A corner short, and two zones counted for one.
+        # No kind is known, never none.
+        (limits_file(), "no block 9, no block 12, no block 10"),
         (
-            limits_file(shapes(9, TURNED[:6]), block(10), block(12)),
-            "block 9 unreadable",
+            limits_file(shapes(9, TURNED[:6]), shapes(10, WALL[:3])),
+            "block 9 unreadable, no block 12, block 10 unreadable",
         ),
-        (
-            limits_file(block(9), block(10), block(12, bytes(16), count=2)),
-            "block 12 unreadable",
-        ),
-        (limits_file(block(9), shapes(10, WALL[:3]), block(12)), "block 10 unreadable"),
         # The end of the file is gone: a newer block may have been there.
         (limits_file(*NO_LIMITS) + b"\0", "truncated"),
         (
@@ -673,11 +669,51 @@ def test_what_cannot_be_read_is_not_known(data: bytes, reason: str) -> None:
     assert raised.value.reason == reason
 
 
+@pytest.mark.parametrize(
+    ("kind", "blocks", "reason"),
+    [
+        ("no_go", (shapes(10, WALL), shapes(12, TURNED)), "no block 9"),
+        ("no_mop", (shapes(9, TURNED), shapes(10, WALL)), "no block 12"),
+        ("walls", (shapes(9, TURNED), shapes(12, TURNED)), "no block 10"),
+        # A corner short, and two zones counted for one.
+        (
+            "no_go",
+            (shapes(9, TURNED[:6]), shapes(10, WALL), shapes(12, TURNED)),
+            "block 9 unreadable",
+        ),
+        (
+            "no_mop",
+            (shapes(9, TURNED), shapes(10, WALL), block(12, bytes(16), count=2)),
+            "block 12 unreadable",
+        ),
+        (
+            "walls",
+            (shapes(9, TURNED), shapes(10, WALL[:3]), shapes(12, TURNED)),
+            "block 10 unreadable",
+        ),
+    ],
+)
+def test_a_kind_that_cannot_be_read_hides_no_other(
+    kind: str, blocks: tuple[bytes, ...], reason: str
+) -> None:
+    whole = limits_file(shapes(9, TURNED), shapes(10, WALL), shapes(12, TURNED))
+    frame = frame_of(the_grid())
+
+    found = read_map_limits(limits_file(*blocks), frame)
+
+    # Not known, never none, and the others as in the whole file.
+    assert found == dataclasses.replace(
+        read_map_limits(whole, frame), **{kind: None}, unknown=(reason,)
+    )
+
+
 def test_a_hundred_zones_and_walls_are_read() -> None:
     data = limits_file(shapes(9, *[TURNED] * 60), shapes(10, *[WALL] * 40), block(12))
 
     found = read_map_limits(data, frame_of(the_grid()))
 
+    assert found.no_go is not None
+    assert found.walls is not None
     assert (len(found.no_go), len(found.walls)) == (60, 40)
 
 

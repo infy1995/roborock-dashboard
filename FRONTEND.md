@@ -1199,7 +1199,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   its count, and is there only where they could be chosen by hand, so not while a page of Room settings
   stands in the place of Clean.
 - **No-go zones and walls** (`ui/map-limits.tsx`; the boards `now-map-limits-*`). The last switch of the
-  menu, off until turned on and then kept; it is there only when the map has any, also without the grid of the
+  menu, off until turned on and then kept; it is there only when the map has any or one kind is not known while another is, also without the grid of the
   rooms, and the button never calls them hidden. They lie over the dimmed or coloured rooms and under the
   names, pins and drawn zones, end at the edge of the map, take no tap, and stay in the full screens where zones or an area are drawn.
   A no-go zone has a full red line and a no-entry sign, a no-mop zone a dashed violet one and a crossed
@@ -1208,7 +1208,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   sign. The legend stands right under the map, above that of When cleaned: the kinds
   there are with their counts, and a line that they are from the last reading of the map and are changed in the
   Roborock app. The drawing itself is hidden from a screen reader, which reads the legend. Not known is
-  never shown as none: there is no switch and no word of it.
+  never shown as none: a kind that is not known stands in the legend as "No-mop zones: no data", also when the
+  map has none of the others; with no kind known there is no switch and no word of it.
 - **Choosing rooms** (the boards' `now-rooms-states-wide` and `now-docked-*`;
   `ui/room-choice.tsx`): What to clean offers Whole home, Rooms and Zones (see
   Drawing zones), only where Clean is offered. The room names are on

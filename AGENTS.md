@@ -674,7 +674,8 @@ state of a board says so (FRONTEND rule 10).
 - The no-go zones, the no-mop zones and the walls (`map_limits` of the live push) come from the
   same bytes too (blocks 9, 12 and 10): no request, no timer, nothing stored. They are only
   shown: nothing here changes or sends one. Unknown is never told as none: a block that is
-  missing or damaged, or a file that is cut off, makes all of them null. The log
+  missing or damaged makes its kind null, and the others are given; with no kind known, a file
+  that is cut off or more than 100 in all, all of it is null. The log
   holds counts and the reason, never a place, and the diagnostics nothing of them.
 - On patrol the robot tells a map without its number, so there is no current map: no
   rooms, no obstacles, no names, and every control that needs the map refuses. Only the

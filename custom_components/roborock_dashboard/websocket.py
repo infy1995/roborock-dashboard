@@ -351,11 +351,16 @@ def obstacles_payload(found: MapObstacles | None) -> dict[str, Any] | None:
 
 
 def limits_payload(found: MapLimits | None) -> dict[str, Any] | None:
-    """Return the no-go zones, the no-mop zones and the walls as plain JSON."""
+    """Return the no-go zones, the no-mop zones and the walls as plain JSON.
+
+    A kind that is not known is null, and so is all of it when none is known.
+    """
     if found is None:
         return None
     return {
-        kind: [[list(corner) for corner in shape] for shape in shapes]
+        kind: None
+        if shapes is None
+        else [[list(corner) for corner in shape] for shape in shapes]
         for kind, shapes in (
             ("no_go", found.no_go),
             ("no_mop", found.no_mop),
