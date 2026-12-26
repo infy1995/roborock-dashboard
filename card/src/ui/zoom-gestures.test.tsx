@@ -1526,3 +1526,77 @@ describe('map zoom where a tap chooses a room', () => {
     expect(capture).not.toHaveBeenCalled();
   });
 });
+
+describe('map zoom gestures and a drawing in place of the picture', () => {
+  /** The card with an <svg class="map"> where the loaded picture stood. */
+  async function drawn({ at }: { at?: Zoom } = {}) {
+    if (at) {
+      memory.places.set('image.map', at);
+    }
+    const onTap = vi.fn();
+    const card = () => (
+      <MapPicture picture={{ url: '/a?_=1', name: 'Downstairs' }} failed={failed} shape={shape} entity="image.map" zoom={memory} fixed={false} onTap={onTap} t={t} />
+    );
+    const root = await mount(card());
+    const picture = image(root);
+    Object.defineProperties(picture, { naturalWidth: { value: 200 }, naturalHeight: { value: 100 } });
+    await fire(picture, new Event('load'));
+    const map = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    map.setAttribute('class', 'map');
+    picture.replaceWith(map);
+    return { root, map, onTap, redraw: () => mount(card(), root) };
+  }
+
+  it('zooms by the wheel', async () => {
+    const { map } = await drawn();
+    expect(await wheel(map, { ctrlKey: true, deltaY: -100 })).toBe(true);
+    expectZoomedAtTopLeft(Math.exp(0.25));
+  });
+
+  it('moves by a drag, and a double click shows it whole', async () => {
+    const { root, map } = await drawn({ at: TWICE });
+    await pointer(map, 'pointerdown');
+    await pointer(view(root), 'pointermove', { x: 20 });
+    await pointer(view(root), 'pointerup');
+    expect(zoom().x).toBeCloseTo(0.45);
+    await pointer(map, 'pointerdown');
+    await doubleClick(map);
+    expect(zoom()).toEqual(WHOLE);
+  });
+
+  it('zooms by a pinch', async () => {
+    const { map } = await drawn();
+    await touch(map, 'touchstart', [[1, 80, 50], [2, 120, 50]]);
+    await touch(map, 'touchmove', [[1, 60, 50], [2, 140, 50]]);
+    await touch(map, 'touchend', [[1, 60, 50], [2, 140, 50]]);
+    expect(zoom().scale).toBeCloseTo(2);
+  });
+
+  it('takes a tap, at the spot of the map', async () => {
+    const { map, onTap } = await drawn();
+    await fire(map, new MouseEvent('click', { bubbles: true, clientX: 50, clientY: 25 }));
+    expect(onTap).toHaveBeenCalledWith(0.25, 0.25);
+  });
+
+  it('hears the release of a drag as the drawing leaves the page', async () => {
+    const { root, map, redraw } = await drawn({ at: TWICE });
+    await pointer(map, 'pointerdown');
+    await pointer(view(root), 'pointermove', { x: 20 });
+    const written = vi.spyOn(Storage.prototype, 'setItem');
+    map.remove();
+    await redraw();
+    expect(written).toHaveBeenCalledOnce();
+  });
+
+  it('has none without a map in the view', async () => {
+    const { root, map } = await drawn({ at: TWICE });
+    map.remove();
+    const beside = root.querySelector('.map-zoom')!;
+    expect(await wheel(beside, { ctrlKey: true, deltaY: -100 })).toBe(false);
+    await pointer(beside, 'pointerdown');
+    await pointer(view(root), 'pointermove', { x: 20 });
+    await doubleClick(beside);
+    expect((await touch(beside, 'touchstart', [[1, 10, 10]])).defaultPrevented).toBe(false);
+    expect(zoom()).toEqual(TWICE);
+  });
+});

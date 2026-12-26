@@ -3,7 +3,7 @@
 // and what a choice sends is in the unit tests (src/ui/settings.test.tsx), and the
 // sheet of a phone, which needs a real modal dialog.
 import type { Locator, Page } from '@playwright/test';
-import { chooseArea, drawn, expect, keepLog, loadedMap, openDemo, openTab, resize, test, touchSession, swapped } from './card';
+import { chooseArea, drawn, expect, keepLog, loadedMap, openDemo, openTab, resize, test, touchSession, swapped, mapOf } from './card';
 
 /**
  * Counts the controls the card sends, by its debug line at the moment it sends one
@@ -289,7 +289,7 @@ test('a tap inside a room chooses it', { tag: '@desktop' }, async ({ page }) => 
   const at = { x: x + width / 2, y: y + height + 4 };
   expect(
     await card.evaluate(
-      (host, point) => host.shadowRoot!.elementFromPoint(point.x, point.y)?.matches('img.map') ?? false,
+      (host, point) => host.shadowRoot!.elementFromPoint(point.x, point.y)?.matches('.map-clip > .map') ?? false,
       at,
     ),
   ).toBe(true);
@@ -465,7 +465,7 @@ test('the rooms of a clean, chosen or running, do not widen the page where the p
       for (const spot of root.querySelectorAll<HTMLElement>('.map-over > :not(.map-cut, .map-rooms-dim, .map-rooms-shade, .map-room-ring)')) {
         spot.style.display = 'none';
       }
-      const { left, right } = root.querySelector('img.map')!.getBoundingClientRect();
+      const { left, right } = root.querySelector('.map-clip > .map')!.getBoundingClientRect();
       const drawn = root.querySelector(layer)!.getBoundingClientRect();
       return {
         beyond: right > document.documentElement.clientWidth,
@@ -610,10 +610,10 @@ test('a room clean dims the other rooms on the map and rings the room the robot 
       shadeMode: shade ? getComputedStyle(shade).mixBlendMode : null,
       zoom: getComputedStyle(zoom).isolation,
       over: getComputedStyle(over).isolation,
-      together: zoom.contains(desaturate) && zoom.contains(root.querySelector('img.map')),
+      together: zoom.contains(desaturate) && zoom.contains(root.querySelector('.map-clip > .map')),
       isolating: [...root.querySelectorAll<HTMLElement>('*')].filter(
         (element) => element.contains(desaturate) && getComputedStyle(element).isolation === 'isolate',
-      ).every((element) => element.contains(root.querySelector('img.map'))),
+      ).every((element) => element.contains(root.querySelector('.map-clip > .map'))),
     };
   });
   expect(blend).toEqual({
@@ -637,7 +637,7 @@ test('a room clean dims the other rooms on the map and rings the room the robot 
     const dimmed = pixels.filter((value, index) => index % 4 === 3 && value > 0).length;
     const line = root.querySelector<SVGPathElement>('.map-room-ring-line')!;
     return {
-      img: box('img.map').toJSON() as DOMRect,
+      img: box('.map-clip > .map').toJSON() as DOMRect,
       dim: box('canvas.map-rooms-dim').toJSON() as DOMRect,
       ring: box('svg.map-room-ring').toJSON() as DOMRect,
       path: line.getBoundingClientRect().toJSON() as DOMRect,
@@ -773,7 +773,7 @@ test('an area drawn during a clean stays in its place of the home with a new gri
   await loadedMap(card);
   await card.getByRole('button', { name: 'Add an area', exact: true }).click();
   await expect(card.locator('.map-hint')).toHaveText('Drag on the map to draw an area');
-  const image = (await card.locator('img.map').boundingBox())!;
+  const image = (await mapOf(card).boundingBox())!;
   // From a quarter to 40% of the picture each way.
   const at = (part: number) => [image.x + part * image.width, image.y + part * image.height] as const;
   await page.mouse.move(...at(0.25));

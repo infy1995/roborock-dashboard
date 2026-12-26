@@ -5,7 +5,7 @@
 // zooms; a tap on a pin hits the pin. Conditions of what it shows (which map,
 // which reason) are unit tests.
 import type { Locator, Page } from '@playwright/test';
-import { CORE_MAP, drawn, expect, openDemo, openTab, RECORDED_AT, setNarrow, sticking, test } from './card';
+import { CORE_MAP, drawn, expect, openDemo, openTab, RECORDED_AT, setNarrow, sticking, test, mapOf } from './card';
 
 /**
  * The row of the demo, newest first, of the clean with obstacles on its map: the
@@ -225,7 +225,7 @@ for (const where of ['panel', 'narrow'] as const) {
     });
     await drawn(page);
     const box = (await pin.boundingBox())!;
-    const picture = (await card.locator('.past-map img.map').boundingBox())!;
+    const picture = (await mapOf(card.locator('.past-map')).boundingBox())!;
     expect(Math.abs(box.x + box.width / 2 - picture.x)).toBeLessThanOrEqual(2);
     // What is at the left of the head and at its top, where the panel (which
     // scrolls in a fixed view) or the card would cut the pin off, is the pin.

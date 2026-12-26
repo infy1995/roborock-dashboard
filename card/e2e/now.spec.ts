@@ -3,12 +3,12 @@
 // failed gives back, and the keyboard on the tabs. What each block says, in each
 // state, is in the unit tests.
 import type { Locator } from '@playwright/test';
-import { expect, expectWarningInk, loadedMap, openDemo, openParts, RECORDED_AT, shot, swapped, test } from './card';
+import { expect, expectWarningInk, loadedMap, openDemo, openParts, RECORDED_AT, shot, swapped, test, mapOf } from './card';
 
 /** Stage says that there is no map, and Details takes the rest of its column. */
 async function expectNoMap(card: Locator) {
   await expect(card.locator('.zone-stage > .no-map')).toHaveText('No map. It appears here once Home Assistant provides it.');
-  await expect(card.locator('img.map')).toHaveCount(0);
+  await expect(mapOf(card)).toHaveCount(0);
   await expect(card.locator('.zone-details > .steps .step').first()).toBeVisible();
 }
 
@@ -107,7 +107,7 @@ test('a map picture that cannot be loaded gives its room back', async ({ page })
   await expect.poll(() => failures).toBe(1);
   await expect(frame).toHaveCount(1);
   await expect(frame).toBeHidden();
-  await expect(card.locator('img.map')).toHaveCount(0);
+  await expect(mapOf(card)).toHaveCount(0);
   await expectNoMap(card);
 });
 

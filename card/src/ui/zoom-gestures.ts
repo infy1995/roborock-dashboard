@@ -37,8 +37,8 @@ function measure(touches: Touch[]): Fingers {
 }
 
 /**
- * `view` is the box that shows the map; the gestures work while it holds the
- * image. `fixed`: the page does not scroll, so the wheel alone zooms, else only
+ * `view` is the box that shows the map; the gestures work while it holds a
+ * map (`.map`). `fixed`: the page does not scroll, so the wheel alone zooms, else only
  * with Ctrl, which is also how a browser reports a pinch on a touchpad.
  * `set` stores a zoom it changes unless told not to: a drag or a pinch is stored
  * once, as it ends, by `store`, which stores where its last move left the map.
@@ -69,8 +69,8 @@ export function useZoomGestures(
   const release = useRef<() => void>(undefined);
   useLayoutEffect(() => {
     setElement(view.current);
-    // The release on an image that left the page is not heard of.
-    if (!view.current?.querySelector('img')) {
+    // The release on a map that left the page is not heard of.
+    if (!view.current?.querySelector('.map')) {
       release.current?.();
     }
   });
@@ -140,7 +140,7 @@ export function useZoomGestures(
         keep();
       }
     };
-    const hasImage = () => element.querySelector('img') !== null;
+    const hasMap = () => element.querySelector('.map') !== null;
     const onButtons = (target: EventTarget | null) =>
       (target as Element).closest('.map-controls, .map-tools, .map-layers') !== null;
     /** The zones being edited, which take a press of the mouse or of one finger themselves. */
@@ -158,7 +158,7 @@ export function useZoomGestures(
     const onWheel = (event: WheelEvent) => {
       const { current, set, fixed } = latest.current;
       // The menu of the layers may scroll on its own.
-      if (!hasImage() || !(event.ctrlKey || fixed) || (event.target as Element).closest('.map-layers-menu')) {
+      if (!hasMap() || !(event.ctrlKey || fixed) || (event.target as Element).closest('.map-layers-menu')) {
         return;
       }
       // A wheel turned sideways is not for zooming; with Ctrl, any wheel is.
@@ -199,7 +199,7 @@ export function useZoomGestures(
       if (event.button !== 0 || tapped || onButtons(event.target) || editing()) {
         return;
       }
-      if (!hasImage()) {
+      if (!hasMap()) {
         return;
       }
       const whole = isWhole(latest.current.current());
@@ -216,7 +216,7 @@ export function useZoomGestures(
       if (event.pointerId !== drag?.pointer) {
         return;
       }
-      if ((event.buttons & 1) === 0 || !hasImage()) {
+      if ((event.buttons & 1) === 0 || !hasMap()) {
         endDrag();
         return;
       }
@@ -248,7 +248,7 @@ export function useZoomGestures(
       }
     };
     const onDoubleClick = (event: MouseEvent) => {
-      if (!hasImage() || tapped || onButtons(event.target) || onPin(event.target) || onZones(event.target)) {
+      if (!hasMap() || tapped || onButtons(event.target) || onPin(event.target) || onZones(event.target)) {
         return;
       }
       // The browser counts a drag that follows a click as a double click too.
@@ -308,7 +308,7 @@ export function useZoomGestures(
       // One finger on the whole map in the middle scrolls the page. One that is
       // moving the map goes on, also through the middle.
       const wanted = fingers.length === 2 || (fingers.length === 1 && (held !== null || !isWhole(current())));
-      if (!hasImage() || !wanted) {
+      if (!hasMap() || !wanted) {
         letGo();
         return;
       }

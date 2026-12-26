@@ -4,7 +4,7 @@
 // map; their photos are drawings.
 import type { Locator, Page } from '@playwright/test';
 import type { RoborockDashboardCard } from '../src/card/element';
-import { chooseArea, CORE_MAP, drawn, expect, loadedMap, openDemo, openTab, resize, test, touchSession } from './card';
+import { chooseArea, CORE_MAP, drawn, expect, loadedMap, openDemo, openTab, resize, test, touchSession, mapOf } from './card';
 
 /** Where the recording has its obstacles, in pixels of its map picture of 736 x 496. */
 const SPOTS = {
@@ -59,7 +59,7 @@ const transformOf = (card: Locator) =>
 
 /** Where on the page a spot of the picture is drawn. */
 async function spot(card: Locator, at: { x: number; y: number }) {
-  const image = await box(card.locator('img.map'));
+  const image = await box(mapOf(card));
   return {
     x: image.x + (at.x / CORE_MAP.width) * image.width,
     y: image.y + (at.y / CORE_MAP.height) * image.height,
@@ -264,7 +264,7 @@ test('the buttons of the map stay over a pin with the focus', { tag: '@desktop' 
   const fabric = pin(card, 'fabric');
   await fabric.evaluate((element: HTMLElement, at) => {
     const root = element.getRootNode() as ShadowRoot;
-    const picture = root.querySelector('img.map')!.getBoundingClientRect();
+    const picture = root.querySelector('.map-clip > .map')!.getBoundingClientRect();
     // Its tip a little below the middle of the button, its head over it.
     element.style.setProperty('--x', String((at.x - picture.x) / picture.width));
     element.style.setProperty('--y', String((at.y + 10 - picture.y) / picture.height));
@@ -752,7 +752,7 @@ test('zones past the map are drawn to the edge of its frame and widen nothing', 
   }
   // The zone that ends at 1.15 of the picture stands past it.
   const zone = map.locator('.limit.no_go').nth(2);
-  const [line, picture] = [await box(zone.locator('.limit-line')), await box(map.locator('img.map'))];
+  const [line, picture] = [await box(zone.locator('.limit-line')), await box(mapOf(map))];
   expect(line.x + line.width).toBeGreaterThan(picture.x + picture.width + 10);
   await card.getByRole('button', { name: 'Zoom out', exact: true }).click();
   await card.getByRole('button', { name: 'Zoom out', exact: true }).click();

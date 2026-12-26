@@ -14,6 +14,7 @@ import {
   test,
   touchSession,
   withoutContainerUnits,
+  mapOf,
 } from './card';
 
 const box = async (found: Locator) => (await found.boundingBox())!;
@@ -171,7 +172,7 @@ for (const view of ['card', 'panel'] as const) {
     test('moves with the arrow keys', async ({ page }) => {
       const card = await openDemo(page, { view });
       await loadedMap(card);
-      const image = card.locator('img.map');
+      const image = mapOf(card);
       const frame = card.locator('.map-view');
       const first = await box(image);
       await button(card, 'Zoom in').focus();
@@ -268,7 +269,7 @@ test('all buttons stay usable on a very narrow map', { tag: '@desktop' }, async 
   expect(map.right - right).toBeLessThanOrEqual(13);
   expect(map.bottom - bottom).toBeGreaterThanOrEqual(-1);
   expect(map.bottom - bottom).toBeLessThanOrEqual(13);
-  const image = card.locator('img.map');
+  const image = mapOf(card);
   const first = await box(image);
   await button(card, 'Zoom in').click();
   await expect.poll(async () => (await box(image)).width).toBeGreaterThan(first.width);
@@ -730,7 +731,7 @@ test.describe('fingers on the map', { tag: '@phone' }, () => {
     return {
       card,
       frame,
-      image: card.locator('img.map'),
+      image: mapOf(card),
       swipe,
       /** The middle of the view, away from the buttons. */
       middle: { x: x + width / 2, y: y + height / 2 },
@@ -872,7 +873,7 @@ test.describe('the mouse on the map', { tag: '@desktop' }, () => {
         heard.push({ ctrlKey, defaultPrevented }),
       );
     });
-    return { card, image: card.locator('img.map'), frame: card.locator('.map-view') };
+    return { card, image: mapOf(card), frame: card.locator('.map-view') };
   }
 
   /** The middle of the view, away from the buttons. */
