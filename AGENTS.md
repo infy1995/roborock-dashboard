@@ -762,15 +762,23 @@ state of a board says so (FRONTEND rule 10).
   map of the patrol, `roborock_dashboard/patrol_photos`), for one place per command, with
   `get_random_pkey` and `get_patrol_photo` (small size only, `type` 1), under the gates of a
   tap on an obstacle: never in the background, on an update or on an open, and never again
-  without another tap. One tap has the card ask for the places one after another, until the
-  first refusal, or until the patrol is closed. Silence counts towards the pause as any photo request
+  without another tap. One tap has the card ask for the places one after another. A place the robot
+  has no photos of any more (`no_photo`) is dropped and the same tap goes on; two of them in
+  a row end it, so that a robot without the command does not get a request for each place.
+  Any other refusal ends it at once, as does closing the patrol. An answer that cannot be read
+  is an answer, not silence. Silence counts towards the pause as any photo request
   does; neither an answer nor silence gives anything up of the photos of obstacles or the maps.
 - They are kept in memory only, those of one patrol, for 10 minutes, and are never saved,
   starred, deleted or listed among the saved photos. Beside the kept map of a patrol lie its
   places with photos: the robot's number of the task, the place and how many photos, never
   the robot's names of the files. A map read before the integration kept them has none. A
   client is told only how many each place has. No key, nonce, number of the task, place, name or link goes into a
-  log line, the diagnostics or an error, also not through the library's loggers.
+  log line, the diagnostics or an error of ours. The library's device logs every message it
+  gets at debug level: the replies to these two requests and every frame of a picture or a
+  map are kept out of its log while a request runs and for `QUIET_REPLY_SECONDS` (60 s) after it.
+  An answer that comes later still is logged as any message.
+- Tried on a robot: one small photo of one search for pets. Everything else about the photos of
+  a patrol was tried on the simulated vacuum only.
 - The integration keeps one row of figures per finished clean
   (`roborock_dashboard.cleans.<hash>`): the record's raw codes and numbers,
   counts from its timeline, the obstacles of its kept map by kind and the cells

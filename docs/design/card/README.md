@@ -742,10 +742,10 @@ redraws a board only for a state it adds.
   for them. After the tap a row of thumbnails takes its place (`history-patrols-wide-photos`, the third
   screen of the phone): those of the viewer's strip, 88 px wide at most, 4:3, 8 px between them, four
   across on a phone and then a new line, with "The photos are not saved in Home Assistant." in 12 px under
-  them. A tap opens the viewer of the card, without star and delete. When the vacuum has them no more, the info icon
+  them. More rows than one scroll within the height of one, but on a phone and in a card. A tap opens the viewer of the card, without star and delete. When the vacuum has them no more, the info icon
   and "The vacuum no longer has the photos of this patrol." stand in place of the button (the fourth screen).
   On wide the map gives up the height for the photos from the start, so that it stays where it is at the tap. No board draws the wait, "Getting the photos from the vacuum…"
-  with the ring in place of the button, nor a refusal, which is the line of a pin's photo under the button, nor the viewer. Its facts are rows only
+  with the ring in place of the button, nor a refusal, which is the line of a pin's photo under the button, nor "The vacuum no longer has some of the photos of this patrol." in the same place, nor the viewer. Its facts are rows only
   (Time, Started from, Type, Finish reason, Error), as a patrol cleans nothing.
 - **Statistics** (`history-statistics-wide`, `-medium`, `-phone`): in three
   equal columns Cleans over time; Rooms and Most frequent obstacles; Errors and

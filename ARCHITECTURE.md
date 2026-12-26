@@ -18,6 +18,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean for a refresh of its current map (see [Live clean](#live-clean)), runs core's own refresh of the vacuum on a client's request (`async_refresh_state`, see [Writes to the vacuum](#writes-to-the-vacuum)) and once per clean when the dock is done (`_schedule_core_refresh`, see [Live clean](#live-clean)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`) and `LayerStore` (`layers`): it prunes both to the history's records at the start, keeps the layers of a kept map from the same answer and reads them back once for a map kept without them, and flushes both and tells the history's change listeners of a kept map. It also holds the vacuum's `CleanRowStore` (`clean_rows`) and keeps it up in the background (`_request_rows_sync`, see [Clean rows storage](#clean-rows-storage)). It also reads the settings of the vacuum and the dock that core does not have, for a client (`async_read_device_settings`), holds what our controls set of them, tells whether a clean runs (`task_running`) and keeps what is learned of a robot once per run (`ROBOT_RUNS`; see [Settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock)). It reads the schedules of the vacuum for a client (`async_read_schedules`) and around a control of one (`async_find_timer`, `async_timer_ids`, `async_robot_now`), and takes what a control found (`note_timer`, `note_timer_ids`, `doubt_schedules`, for a save also `note_save` and `forget_save`; `schedule_entry` shows it in the answer; see [Schedules of the vacuum](#schedules-of-the-vacuum)). It says which job of its own the dock does (`_follow_dock_task`, see [Live clean](#live-clean)) and watches one that we started (`note_dock_action`, see [Jobs of the dock](#jobs-of-the-dock)). |
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, the photo failures counted for the Home Assistant run, and the vacuum's pause of photo and map requests as the requests and core's map show it (`may_send`, `note_timeout`, `note_answer`, `observe_core_map`). |
 | `patrol_photos.py` | `PatrolPhotos`, one per vacuum: the request for the photos of one place of a recorded patrol, its failures, and the pictures in memory, those of one patrol ([The photos of a patrol](#the-photos-of-a-patrol)). |
+| `quiet_replies.py` | `QuietReplies`: a filter that keeps the answers about the photos of a patrol out of the log of the library's device, while a request runs and a while after ([The photos of a patrol](#the-photos-of-a-patrol)). |
 | `request_pause.py` | `RequestPause`, one per vacuum in `PhotoRun`: the row of timeouts, the steps of the pause and its probe, the signs that MQTT works, the map timeouts per record and the photos asked again after a timeout (`retry_delay`). Pure state with the time passed in; it sends and logs nothing. |
 | `activity.py` | Clean activity from core's status trait: `is_clean_open` (what core reports), and `CleanActivity` with the start and end of a clean (also one seen from the state before core reports it), the dock tail and the history gate, and `DockMapRefresh`, when the one map refresh after a clean is due (`is_on_dock`). It sends nothing and does not log. |
 | `live.py` | `LiveClean`, the state the listeners receive: its fields from the status trait, the current room, the obstacles of the map, the version of its rooms (`map_rooms_version`), the rooms of a room clean that runs (`task_rooms`), what the card's buttons and warnings need of core's status (`clean_open`, core's open clean, which `active` may run ahead of; `returning`; `unknown_errors`; `dock_tray`, whether the dock has a cleaning tray, from the library's dock features on `source.py`'s `dock_has_tray`; `back_type`, why the robot goes to its dock; `control_features`, which actions the robot has), the rows of the settings of the vacuum and the dock (`DeviceRow`, which the manager fills), the job the dock does (`dock_task`) and those it can be told to do (`DockAction`, both from the manager), the schedules of the vacuum with the clean it starts next (`ScheduleView`, from `schedules.py`), and which timeline events are new. |
@@ -2058,7 +2059,7 @@ read again for them. A robot without the feature (`supports_patrol_photos`) show
 in memory answer at once, and a tap for the place that is being asked waits for it. Else the gates and the claim are
 those of [a tap on an obstacle](#a-tap-on-an-obstacle) (`_tap_blocker`, `_start_photo` with
 `kind="patrol photo"`), and the task is `PatrolPhotos.async_fetch`. Its answers are final for that
-tap: `PhotoMissing` (an error answer, or an answer without a whole picture) is `no_photo`, a refused key
+tap: `PhotoMissing` (an error answer, one that cannot be read, or one without a whole picture) is `no_photo`, a refused key
 `unavailable`, no answer `busy`. They end or feed the pause of the photos and maps as any request of them, but
 give up no obstacle photo and no map, and nothing is asked again by itself. The pictures stay in memory for
 `PATROL_PHOTO_HELD_SECONDS`, of one patrol at a time, at most `PATROL_PHOTO_HELD_MAX` and
@@ -2068,10 +2069,21 @@ an id of our own (`held_photo`), only while the history holds the record.
 `RawCommandSource.patrol_photos` sends two requests: `get_random_pkey`, as for the large photo of an
 obstacle, and `get_patrol_photo` over the blob channel with the place. `_PatrolReply` lets an
 error reply, or an "ok" without a picture, end the wait, which the library's blob channel would
-sit out. The library logs the parameters of a request at debug level, among them the key and the
-place, so the second goes with a logger that says nothing (`_silent_logger`). Its device logs every
-message that comes over the local connection, so the line with the key is left out while the first
-is answered (`_key_not_logged`). An error that leaves the source has only the type of what caused it.
+sit out. So does an answer to this request that the decoder refuses: our log has the type of the error only.
+
+The library would log what must stay private, in two places. Its channel logs the parameters of a
+request and the text of an error answer, so both requests go with a logger that says nothing
+(`_silent_logger`). Its device logs every message it gets, over the local connection and over
+MQTT, with the first kilobyte of the payload: the key, the text of an error, and of a photo the header with
+the place and the start of the picture. `QuietReplies` (`quiet_replies.py`) is a filter on
+that logger. It drops the replies with the ids of these two requests, replies that cannot be read, and all
+frames of pictures and maps (protocols 300 and 301), as only the first frame of one tells whose it is;
+every other line stays. An answer may come after its request was abandoned, timed out or was cut off by a stop, so
+the filter goes only `QUIET_REPLY_SECONDS` after the last request ended, by one single wait
+that the next request cancels. What comes later than that is logged as any message. An error that
+leaves the source has only the type of what caused it.
+
+One small photo of one search for pets was tried on a robot; all else here on the simulated vacuum only.
 
 #### The layers of a kept map
 
@@ -2286,7 +2298,7 @@ nothing is deleted.
   most `PAST_MAP_MAX_BYTES` is kept; anything else is refused and logged.
 - Beside the picture of a patrol with photos lies `<record id>.photos.json`, its places:
   the robot's number of the task, the place in millimetres and how many photos. It is written
-  after the index lists the map, read at the load, and goes with the picture; one that is
+  before the index lists the map, read at the load, and goes with the picture; one that is
   damaged gives no places and harms nothing else.
 - One `Store` per vacuum (`roborock_dashboard.maps.<vacuum>`, version
   `PAST_MAP_STORAGE_VERSION`) lists the maps: record id, when kept, and the
