@@ -7,6 +7,7 @@ fixtures are in ``tests/integration/conftest.py``.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -89,6 +90,9 @@ class Robot:
         # Whether core holds every map of the robot (``core_holds_every_map``):
         # off, the map refresh after a clean is never asked.
         self.every_map = False
+        # Tells the manager of a save of the map, and how often it stopped listening.
+        self.map_saved: Callable[[], None] = lambda: None
+        self.unwatched = 0
         # The errors of the next answers of a kind; ``None`` answers.
         self.errors: dict[str, list[Exception | None]] = {}
         self.requests: list[str] = []
@@ -165,6 +169,14 @@ class Robot:
 
     def core_holds_every_map(self) -> bool:
         return self.every_map
+
+    def watch_map_saves(self, callback: Callable[[], None]) -> Callable[[], None]:
+        self.map_saved = callback
+
+        def stop() -> None:
+            self.unwatched += 1
+
+        return stop
 
     def obstacle_photos(self) -> list[ObstaclePhotoRef]:
         if self.map_error is not None:

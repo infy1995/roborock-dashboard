@@ -87,9 +87,14 @@ from roborock.protocols.v1_protocol import (
     SecurityData,
     create_blob_response_decoder,
     create_map_response_decoder,
+    decode_data_protocol_message,
     decode_rpc_response,
 )
-from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
+from roborock.roborock_message import (
+    RoborockDataProtocol,
+    RoborockMessage,
+    RoborockMessageProtocol,
+)
 from roborock.roborock_typing import RoborockCommand
 from vacuum_map_parser_base.map_data import MapData
 
@@ -129,6 +134,8 @@ from custom_components.roborock_dashboard.source import (
     robot_answered,
 )
 from tests.live_helpers import core_device_info
+
+DEVICE_MANAGER = "roborock.devices.device_manager"
 
 coordinator_module = pytest.importorskip(
     "homeassistant.components.roborock.coordinator"
@@ -285,6 +292,27 @@ def test_library_builds_the_blob_channel_as_the_source_rebuilds_it() -> None:
     # The trait's channel is of that kind.
     channel = inspect.getsource(v1_channel.V1Channel.blob_rpc_channel.fget)
     assert "BlobRpcChannel(" in channel
+
+
+def test_library_hands_out_the_pushes_as_the_source_listens_to_them() -> None:
+    # ``source.py`` hears of a save of the map through this private attribute.
+    assert "add_dps_listener" in inspect.signature(PropertiesApi.__init__).parameters
+    _sets(PropertiesApi.__init__, "_add_dps_listener")
+    # It is the channel's own method: a listener gets a dict of the values of one
+    # push, and the call gives back what removes it.
+    manager = inspect.getsource(importlib.import_module(DEVICE_MANAGER))
+    assert "channel.add_dps_listener," in manager
+    add = inspect.getsource(v1_channel.V1Channel.add_dps_listener)
+    assert "return self._dps_listeners.add_callback(listener)" in add
+    handler = inspect.getsource(v1_channel.V1Channel._on_mqtt_message)
+    assert "self._dps_listeners(datapoints)" in handler
+    message = RoborockMessage(
+        protocol=RoborockMessageProtocol.GENERAL_RESPONSE,
+        payload=json.dumps({"dps": {"128": 4}, "t": 1}).encode(),
+    )
+    assert decode_data_protocol_message(message) == {
+        RoborockDataProtocol.ADDITIONAL_PROPS: 4
+    }
 
 
 def test_library_still_words_a_timeout_as_the_source_expects() -> None:

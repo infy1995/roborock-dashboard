@@ -9,7 +9,9 @@ neither ``READ_ONLY`` nor ``WRITES``).
 
 from __future__ import annotations
 
+import json
 import logging
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -19,11 +21,12 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from roborock import RoborockInCleaning, RoborockStateCode
+from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 
 from custom_components.roborock_dashboard import source as source_module
 from tests.sim.core import Simulated
 from tests.sim.history import build_history
-from tests.sim.house import KITCHEN
+from tests.sim.house import HOUSE, KITCHEN
 from tests.sim.script import RoomSettings, Script
 from tests.sim.vacuum import SimulatedVacuum
 
@@ -158,6 +161,61 @@ async def test_a_robot_with_maps_core_does_not_hold_gets_no_request(
         f"Map of {SHORT}: refresh after the clean skipped: core does not hold every map"
     )
     assert caplog.messages.count(skipped) == 1
+    assert not vacuum.unknown_commands()
+
+
+def push_props(vacuum: SimulatedVacuum, value: int) -> None:
+    """The robot pushes a value of ``ADDITIONAL_PROPS`` (128) over MQTT."""
+    vacuum.mqtt_channel.notify_subscribers(
+        RoborockMessage(
+            protocol=RoborockMessageProtocol.GENERAL_RESPONSE,
+            payload=json.dumps({"dps": {"128": value}, "t": 1}).encode(),
+        )
+    )
+
+
+async def test_a_wall_drawn_in_the_app_shows_while_the_robot_rests(
+    hass: HomeAssistant,
+    simulated: Simulated,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    script = Script(hass, simulated, freezer)
+    await script.settle()
+    manager, vacuum = script.manager(), simulated.vacuum
+    before = manager.live.map_limits
+    assert before is not None
+    assert before.walls is not None
+    house = replace(HOUSE, walls=(*HOUSE.walls, HOUSE.walls[0][::-1]))
+    vacuum.answer_map("get_map_v1", lambda params: house.map_bytes(vacuum.map_state))
+    reads = counts(simulated, *MAP_READS, "load_multi_map")
+
+    async def poll(seconds: int) -> None:
+        """A poll of core's so many seconds later; the robot's state is the same."""
+        freezer.tick(timedelta(seconds=seconds))
+        await simulated.coordinator.async_refresh()
+        await script.settle()
+
+    push_props(vacuum, 4)
+    push_props(vacuum, 0)
+    # Core itself reads no map of a robot that rests.
+    await poll(9)
+    assert counts(simulated, *MAP_READS, "load_multi_map") == reads
+    assert manager.live.map_limits == before
+    await poll(1)
+
+    after = manager.live.map_limits
+    assert after is not None
+    assert after.walls is not None
+    assert len(after.walls) == len(before.walls) + 1
+    assert counts(simulated, *MAP_READS, "load_multi_map") == {
+        method: count + (method in MAP_READS) for method, count in reads.items()
+    }
+    done = (
+        f"Map of {SHORT} refreshed after a save of the map, 10 s after the last save "
+        "was told"
+    )
+    assert caplog.messages.count(done) == 1
     assert not vacuum.unknown_commands()
 
 

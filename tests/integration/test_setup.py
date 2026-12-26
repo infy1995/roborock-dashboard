@@ -15,7 +15,7 @@ from homeassistant.components.roborock.coordinator import (
 )
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -121,6 +121,72 @@ async def test_unload_stops_managers(hass: HomeAssistant, make_roborock_entry) -
         assert await hass.config_entries.async_unload(entry.entry_id)
     assert stop_mock.await_count == len(managers)
     assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+async def _setup_that_fails(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(domain=DOMAIN)
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+@pytest.mark.parametrize(
+    "error", [HomeAssistantError("no platform"), asyncio.CancelledError()]
+)
+async def test_a_setup_that_fails_at_the_platforms_stops_its_managers(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    monkeypatch: pytest.MonkeyPatch,
+    error: BaseException,
+) -> None:
+    vacuums = [_coordinator("a"), _coordinator("b")]
+    make_roborock_entry(vacuums)
+    forward = AsyncMock(side_effect=error)
+    monkeypatch.setattr(hass.config_entries, "async_forward_entry_setups", forward)
+    entry = await _setup_that_fails(hass)
+    forward.assert_awaited_once()
+    assert [manager._stopped for manager in entry.runtime_data] == [True, True]
+    # Core tells nobody of ours of its next update.
+    assert [vacuum.listeners for vacuum in vacuums] == [[], []]
+
+
+async def test_a_manager_that_does_not_start_stops_the_ones_before_it(
+    hass: HomeAssistant, make_roborock_entry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vacuums = [_coordinator("a"), _coordinator("b")]
+    make_roborock_entry(vacuums)
+    start = VacuumManager.async_start
+
+    async def fail_the_second(manager: VacuumManager) -> None:
+        await start(manager)
+        if manager.duid == vacuums[1].duid:
+            raise HomeAssistantError("no start")
+
+    monkeypatch.setattr(VacuumManager, "async_start", fail_the_second)
+    entry = await _setup_that_fails(hass)
+    assert [manager._stopped for manager in entry.runtime_data] == [True, True]
+    assert [vacuum.listeners for vacuum in vacuums] == [[], []]
+
+
+async def test_the_managers_stop_only_after_the_platforms_unloaded(
+    hass: HomeAssistant, make_roborock_entry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_roborock_entry([_coordinator("a")])
+    entry = await _setup_ours(hass)
+    (manager,) = entry.runtime_data
+    unload = hass.config_entries.async_unload_platforms
+    stopped: list[bool] = []
+
+    async def unload_and_look(*args: Any) -> bool:
+        done = await unload(*args)
+        stopped.append(manager._stopped)
+        return done
+
+    monkeypatch.setattr(hass.config_entries, "async_unload_platforms", unload_and_look)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert stopped == [False]
+    assert manager._stopped
 
 
 async def test_core_device_lookup_finds_the_core_device(

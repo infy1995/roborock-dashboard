@@ -662,6 +662,17 @@ state of a board says so (FRONTEND rule 10).
   abandons nothing (a control waits for it within its 5 s, a tap or an open is
   told `busy`), and is not asked again after a failure. Requests to a robot
   stay few, and a vacuum has at most one in flight.
+- The same refresh goes after the vacuum told that it saved its map (it pushes 128 = 4 over MQTT: after a
+  change of the zones or walls in the app, a write of ours to the settings of the rooms and as the drying
+  starts), as core reads no map of a robot that rests. The push only notes the time; there is no timer: the
+  refresh goes at the first core update, or the end of a request of ours that held it back, at least 10 s
+  after the last such push and 30 s after the previous refresh of this kind began, with the same request,
+  slot, order and every-map rule. A series of saves gives one refresh. It is dropped while a clean is open or
+  the robot patrols, and without every map. The refresh after a clean goes first, and replaces it only when it
+  began 10 s or more after the last push; core's own time of its last read never does, as it is the end of
+  that read. While core has no connection it stays due. It is not asked again after a failure and is kept in
+  memory only. Known limits: a save that the vacuum does not tell, or while Home Assistant is off the cloud,
+  shows with core's next read of the map as before.
 - A user's tap on an obstacle of the map may ask for that one photo, also during
   a clean and with saving off, and without the question whether the robot takes
   photos. It keeps the one-request-per-vacuum gate and the one photo request of
@@ -700,8 +711,8 @@ state of a board says so (FRONTEND rule 10).
   progress is read only after it ended.
 - On its own (without a tap), the integration may read obstacle photos while a
   clean runs, one at a time, only with the option to save them on. They go after
-  live reads, core's refresh when the dock is done and the one map refresh after
-  a clean, and before the history and
+  live reads, core's refresh when the dock is done and the map refresh after
+  a clean or a save of the map, and before the history and
   the past maps (while a series of reads of the settings of the vacuum or the dock or of
   the schedules is under way, all three wait for its end): the robot serves only the
   photos of its newest clean, while records, timelines and maps stay readable as
@@ -727,8 +738,8 @@ state of a board says so (FRONTEND rule 10).
   next step; failed on our side (no answer), the same step again. A tap or an
   opened clean may be the
   probe of a step, once; else it is told `busy`. A new map of core's from the
-  robot ends a step at once, once until a request is answered. The one map
-  refresh after a clean (above) is neither held back by the pause nor counted
+  robot ends a step at once, once until a request is answered. The map
+  refresh after a clean or after a save of the map (above) is neither held back by the pause nor counted
   towards it, but its new map is one of core's (it ends a step and is a sign
   that MQTT works). Without timeouts nothing waits. The pause is checked on core's updates and a client's requests
   only (no timer), is kept through a reload and cleared by a restart.
@@ -833,7 +844,7 @@ state of a board says so (FRONTEND rule 10).
   ARCHITECTURE.md (Suggested settings of each room). The dirt flags of a map are not
   used. The log holds counts and reason codes only, no room, kind or day.
 - In the background the map is the last job of a core update, after live reads,
-  core's refresh when the dock is done, the map refresh after a clean, the
+  core's refresh when the dock is done, the map refresh after a clean or a save, the
   photos and the history, and only when nothing else is due, with no clean,
   patrol or dock work on, one request per update: for any record the history holds
   (not only news of this run) that is read for good, is listed by the robot,
@@ -903,8 +914,10 @@ state of a board says so (FRONTEND rule 10).
   from Home Assistant, follows the library's naming and types, and never logs or
   echoes payloads.
 - Private attributes of `python-roborock` are touched only in `source.py`, each
-  pinned in `test_core_compat.py`; the ones there now (all for the large photo)
-  go once the library joins its frames (its issue 991). The map of a past clean
+  pinned in `test_core_compat.py`. There are two kinds now: those for the large photo
+  go once the library joins its frames (its issue 991), and `_add_dps_listener` of its
+  `PropertiesApi`, which tells of a save of the map, goes once the library hands out that push
+  publicly; without it the map is refreshed as before. The map of a past clean
   is read through public attributes only.
 - Private members of `roborock.testing` (the library's simulator) are used only
   in `tests/sim/`, without pins: `test_simulated_setup.py` fails naming the

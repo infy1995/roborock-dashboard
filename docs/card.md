@@ -762,7 +762,9 @@ clean the robot's own map may still show it where the clean ended. So once
 per clean, from about 20 seconds to a minute after the robot starts charging
 on its dock, Roborock Dashboard asks the core integration to read the map once
 more, so that it shows the robot on its dock (see
-[Troubleshooting](troubleshooting.md), the lines that start with `Map of`).
+[Troubleshooting](troubleshooting.md), the lines that start with `Map of`). It does the same when the vacuum says that it
+saved its map, for example after you changed a zone in the Roborock app or as its dock
+starts to dry the mop.
 
 Where the map stands goes by the width of the card, see
 [Where things stand](#where-things-stand). In a card the map is as high as its
@@ -865,9 +867,11 @@ The button in the upper right corner of the map opens a menu with a switch for e
   screen has no sign. One that reaches past the map is drawn on beside it, as far as the frame goes; zoom out or
   move the map to see the rest. Under the map stands how many there are of each; "no data" means that the
   map did not tell that kind, not that there are none. The card only shows them: you
-  change them in the Roborock app, and the map shows the change once Home Assistant has read the map
-  again. The switch is there only when the map has any, or did not tell one of the kinds; without it, there
-  are none or the map told nothing of them. If you turned on the no-go zones, no mopping zones or virtual walls in the map
+  change them in the Roborock app. While the vacuum rests, the map usually shows the change within 10 to 40
+  seconds, or up to 70 seconds when Home Assistant reaches the vacuum only over the Roborock
+  cloud. A second change right after one that is already shown, or one made while the dock still works after a
+  clean, takes longer. During a clean, it shows with the next map that Home Assistant reads. The switch is there only when the map
+  has any, or did not tell one of the kinds; without it, there are none or the map told nothing of them. If you turned on the no-go zones, no mopping zones or virtual walls in the map
   options of Home Assistant's Roborock integration (they are off by default), they are already in the picture
   of the map: this layer then draws them a second time, and its switch does not remove those of the picture.
 
