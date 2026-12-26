@@ -7,7 +7,7 @@
 // (`chooseRoom`, data/room-settings.ts), the schedules (data/schedules.ts) and a part's counter
 // (`resetPart`), the cleaning order of the rooms (`saveOrder`), the two jobs of
 // the dock (`runDockAction`), the whole home,
-// the way back to a clean and, during one, the skip of the place (`act`) and an
+// the way back to a clean (also Resume of one that stayed on the dock) and, during one, the skip of the place (`act`) and an
 // added area (`addArea`). A routine (`pressRoutine`, data/routines.ts) is a call of core's
 // button, a call of the first path. Only a tap or a key sends
 // anything; a mount, a re-render, a push, a read or a reconnect never does, and

@@ -146,7 +146,8 @@ for (const [width, height] of [
     await card.getByRole('radio', { name: 'Patrols', exact: true }).click();
     await card.locator('.record').first().click();
     const map = card.getByRole('img', { name: 'Map: this patrol', exact: true });
-    await expect(map).toBeVisible();
+    // It has its size once its picture is there.
+    await expect.poll(() => map.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     const before = await map.boundingBox();
     await card.getByRole('button', { name: 'Show photos (2)', exact: true }).click();
     const strip = card.locator('.patrol-photos .viewer-strip');

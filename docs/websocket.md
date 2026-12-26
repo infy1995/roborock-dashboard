@@ -13,7 +13,7 @@ a [`delete_schedule`](#delete_schedule) and a [`save_schedule`](#save_schedule) 
 all users, one of the group `camera`, turning on a schedule that starts no clean,
 a [`photo_delete`](#roborock_dashboardphoto_delete) of anybody else and
 some of [`photo_update`](#roborock_dashboardphoto_update). Most commands only read. Pause,
-resume, a start in an error, the way to the dock, Find the vacuum, the routines and
+resume (but for a clean that stayed on the dock), a start in an error, the way to the dock, Find the vacuum, the routines and
 the dock's emptying, mop washing and drying shown by the card use core's Home Assistant services instead of this websocket API. `photo_update` and `photo_delete`
 change the photos saved in Home Assistant, `obstacle_photo` may ask the robot
 for a photo and, with saving on, saves it, and `record_map` may ask the robot
@@ -917,7 +917,7 @@ The message of an error is `No photos of this patrol now: <reason>`, with a reas
 A user's control of the vacuum: settings, also of the vacuum itself and the dock, passes, rooms, zones, the whole home,
 the reset of a part's counter, the order and the settings of the rooms, two jobs of the dock, turning a schedule on or off, deleting or saving it, and the
 actions during a clean. Core's own start, pause,
-resume, the way to the dock, the station's actions, Find the vacuum and the
+resume (but for a clean that stayed on the dock: [`back_to_clean`](#back_to_clean)), the way to the dock, the station's actions, Find the vacuum and the
 app's routines are not here: the card calls the core Roborock integration's own
 services and buttons for them. The integration
 checks each control itself against its allowlist, as any signed-in client can

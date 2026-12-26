@@ -109,8 +109,8 @@ card tap on a map obstacle -> websocket -> VacuumManager -> PhotoCollector
 ### Writes to the vacuum
 
 The requests above only read. The first path of the writes is built (the card's
-start, pause, resume, the way to the dock, the station's actions, Find the vacuum
-and the app's routines). Of the
+start, pause, resume (but for a clean that stayed on the dock: `back_to_clean`), the way
+to the dock, the station's actions, Find the vacuum and the app's routines). Of the
 second, the command, the control slot and the allowlist are built; the
 allowlist holds the settings and the passes (`set_setting`), the settings of the
 vacuum and the dock (`set_device_setting`), a clean of
