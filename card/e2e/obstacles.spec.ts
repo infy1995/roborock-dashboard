@@ -4,7 +4,7 @@
 // map; their photos are drawings.
 import type { Locator, Page } from '@playwright/test';
 import type { RoborockDashboardCard } from '../src/card/element';
-import { CORE_MAP, drawn, expect, loadedMap, openDemo, openTab, resize, test, touchSession } from './card';
+import { chooseArea, CORE_MAP, drawn, expect, loadedMap, openDemo, openTab, resize, test, touchSession } from './card';
 
 /** Where the recording has its obstacles, in pixels of its map picture of 736 x 496. */
 const SPOTS = {
@@ -581,7 +581,7 @@ test('the obstacles hidden in the menu of the layers let a tap through to the ma
   const layers = (card: Locator) => card.getByRole('button', { name: /^Map layers/ });
   const card = await openObstacles(page);
   await page.getByRole('button', { name: 'Next update' }).click();
-  await card.getByRole('radio', { name: 'Rooms' }).click();
+  await chooseArea(card, 'Rooms');
   const at = await spot(card, SPOTS.wire);
   // Above the tip, where the pin is drawn.
   const tap = () => page.mouse.click(at.x, at.y - 10);
@@ -654,7 +654,7 @@ test('the names and days of the rooms keep clear of the buttons on a phone map',
 test('the words of When cleaned leave each room its own taps on a narrow map', { tag: '@phone' }, async ({ page }) => {
   const card = await openDemo(page, { state: 'when-cleaned' });
   await loadedMap(card);
-  await card.getByRole('radio', { name: 'Rooms' }).click();
+  await chooseArea(card, 'Rooms');
   await card.getByRole('button', { name: 'Map layers' }).click();
   await card.getByRole('switch', { name: 'When cleaned' }).click();
   await card.getByRole('button', { name: 'Map layers' }).click();
@@ -681,7 +681,7 @@ test('the words of When cleaned leave each room its own taps on a narrow map', {
 test('a tap on a no-go zone drawn on the map chooses the room under it', { tag: '@desktop' }, async ({ page }) => {
   const card = await openObstacles(page);
   await page.getByRole('button', { name: 'Next update' }).click();
-  await card.getByRole('radio', { name: 'Rooms' }).click();
+  await chooseArea(card, 'Rooms');
   const layers = card.getByRole('button', { name: 'Map layers' });
   await layers.click();
   await card.getByRole('switch', { name: 'No-go zones and walls' }).click();

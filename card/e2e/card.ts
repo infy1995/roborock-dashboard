@@ -260,6 +260,16 @@ export async function loadedMap(card: Locator): Promise<Locator> {
 }
 
 /**
+ * Chooses what to clean, once the card can: a click before the rooms of the map came is
+ * tried again by Playwright, which then scrolls the page, and a map out of view is not drawn.
+ */
+export async function chooseArea(card: Locator, name: 'Rooms' | 'Zones'): Promise<void> {
+  const area = card.getByRole('radio', { name });
+  await expect(area).toBeEnabled();
+  await area.click();
+}
+
+/**
  * Makes the photo of a tile a favorite, as a user would: the recordings have
  * none. From the keyboard, as a click right after the viewer opened is ignored.
  */
