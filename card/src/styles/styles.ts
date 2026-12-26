@@ -324,7 +324,7 @@ nav button[aria-current] {
 }
 /* The warnings: the one variant, a tinted block without a head. The tint is
    opaque, so that a list that scrolls under it does not show through. */
-.section-warning {
+.section-warning, .room-reset-warning {
   background: color-mix(in srgb, var(--warning-color) 12%, var(--rr-section));
   color: var(--rr-warning-ink-strong);
 }
@@ -3300,8 +3300,6 @@ button.setting-row {
   gap: 10px;
   padding: 16px;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--warning-color) 12%, var(--rr-section));
-  color: var(--rr-warning-ink-strong);
   overflow-wrap: anywhere;
 }
 .room-reset-warning > .icon {

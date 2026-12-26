@@ -8,7 +8,7 @@ import type { SettingKey } from './controls';
 import type { Hass } from './hass';
 import { keyOf, requestOfMap } from './map-read';
 import type { RoomGrid } from './map-rooms';
-import { ROOM_KEYS, roomText, withValue, type RoomSettingsView } from './room-settings';
+import { NO_WATER, ROOM_KEYS, roomText, withValue, type RoomSettingsView } from './room-settings';
 import type { AdviceGoal, AdvisedRoom, AdviceReason, RoomAdviceAnswer, RoomModeSettings, RoomRow, RoomValues } from './types';
 
 export const ROOM_ADVICE = 'roborock_dashboard/room_advice';
@@ -97,7 +97,6 @@ interface Draft {
   rows: readonly RoomRow[];
 }
 
-const NO_WATER = 200;
 const STEP_MINUTES = 5;
 const NO_MINUTES = { quick: null, usual: null, thorough: null } as const;
 

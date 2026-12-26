@@ -244,6 +244,30 @@ describe('the page', () => {
     expect(page()).toBeNull();
   });
 
+  it('keeps the rooms and the switch of the tap while it is on its way, also once the card forgot the settings', async () => {
+    await open();
+    await tap(flip());
+    const said = root.querySelector('.room-reset-warning p')!.textContent;
+    await tap(red());
+    const controls = { resettingRooms: true, choiceDisabled: true };
+    await again({ rooms: [], version: null, controls });
+    expect(root.querySelector('.room-reset-warning p')!.textContent).toBe(said);
+    expect(flip().getAttribute('aria-checked')).toBe('true');
+    // Nor what a read brings meanwhile.
+    await again({ rooms: owned(2), version: 'b', controls });
+    expect(root.querySelector('.room-reset-warning p')!.textContent).toBe(said);
+    expect(flip().getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('has the switch off for other settings after a tap that sent nothing', async () => {
+    await open();
+    await tap(flip());
+    await tap(red());
+    await again({ rooms: owned(2), version: 'b' });
+    expect(root.querySelector('.room-reset-warning p')!.textContent).toContain('Bathroom');
+    expect([flip().getAttribute('aria-checked'), waits(red())]).toEqual(['false', true]);
+  });
+
   it('keeps the settings of the rooms on screen for the card', async () => {
     await open();
     expect(shown).toHaveBeenLastCalledWith(true);

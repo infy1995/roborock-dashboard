@@ -5,6 +5,7 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Controls } from '../data/controls';
 import type { RoomSettingsView } from '../data/room-settings';
+import type { RoomRow } from '../data/types';
 import type { Translate } from '../i18n';
 import { ActionButton } from './controls';
 import { Icon } from './icon';
@@ -39,7 +40,8 @@ type ResetControls = Pick<
  * (`allowed`) and a room has settings of its own; while the deletion is on its way it
  * stays, as its first step takes Room settings away. It closes as that is over, however
  * it ended. The switch is on only for the settings it was turned on for: others, and
- * another opening, find it off. It also closes as what shows it goes (`left`).
+ * another opening, find it off. While the deletion is on its way the page shows what it
+ * was confirmed for: the card forgets the settings before the page is over. It also closes as what shows it goes (`left`).
  */
 export function useRoomReset(
   table: Pick<RoomSettingsView, 'version' | 'rooms'>,
@@ -47,12 +49,13 @@ export function useRoomReset(
   controls: ResetControls,
   names: Pick<RoomsShown, 'names' | 'language'>,
 ): { page: RoomReset | null; offered: boolean; open(): void } {
-  const [state, setState] = useState<{ agreed: string | null } | null>(null);
+  const [state, setState] = useState<{ agreed: string | null; confirmed?: readonly RoomRow[] } | null>(null);
   const { version, rooms } = table;
   const sending = controls.resettingRooms;
   const offered = allowed && version !== null && rooms.some(({ own }) => own);
   const shown = offered || sending ? state : null;
   const wasSending = useRef(sending);
+  const confirmed = sending ? shown?.confirmed : undefined;
   // For `left`, which the page of an earlier render calls.
   const leaves = useRef(false);
   leaves.current = shown !== null && !sending;
@@ -70,13 +73,16 @@ export function useRoomReset(
     open: () => setState({ agreed: null }),
     page: shown && {
       ...names,
-      rooms,
-      agreed: shown.agreed !== null && shown.agreed === version,
+      rooms: confirmed ?? rooms,
+      agreed: confirmed !== undefined || (shown.agreed !== null && shown.agreed === version),
       agree: (on) => setState({ agreed: on ? version : null }),
       sending,
       blocked: controls.settingsBlocked('rooms') || controls.settingsBlocked('cleaning'),
       busy: controls.choiceDisabled || controls.pendingSettings.size > 0 || controls.roomValues.size > 0,
-      confirm: () => controls.resetRooms(version!),
+      confirm: () => {
+        setState({ agreed: version, confirmed: rooms });
+        controls.resetRooms(version!);
+      },
       close: () => setState(null),
       left: () => {
         if (leaves.current) {

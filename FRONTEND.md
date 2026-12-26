@@ -402,7 +402,8 @@ Checking) and does not renumber this rule as 6. -->
     the zones of a tab), the way back of what opens in place of a list on a phone `Back` (`ui/back.tsx`), the row of a
     thing that opens and has a switch of its own `EntryRow` (`ui/setting-list.tsx`), the question before
     what cannot be undone `Question` (`ui/question.tsx`: a part's counter, Delete of a schedule), Save and Cancel in the place of Clean
-    `SaveRow` (`ui/save-row.tsx`: the order, the suggestion for the rooms), the choice of one of a
+    `SaveRow` (`ui/save-row.tsx`: the order, the suggestion for the rooms), what a button of Room settings opens over them
+    `RoomPage` (`ui/room-page.tsx`: the suggestion and the deletion, in the place of the Clean section or in the sheet of a phone), the choice of one of a
     few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History shows, weeks or months, the goals of a suggestion with a `note` under each; its arrow keys are `onRadioKey`), a value as a level that a list compares `Level` (`ui/level.tsx`: an icon and a few bars, with the value in words as its name), one figure over time as bars of which one is chosen `Bars` (`ui/bars.tsx`: the statistics), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`) with `RowChoices` around it (the choices

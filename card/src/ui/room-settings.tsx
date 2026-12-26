@@ -268,9 +268,11 @@ function RoomSettings({
   const head = useRef<HTMLElement>(null);
   const rows = useRef(new Map<number, HTMLElement | null>());
   useRowFocus(box, () => [openRoom === null ? null : rows.current.get(openRoom), head.current], 'room settings');
-  // Not over a change on its way, whose answer the suggestion would not know.
+  // Not over a change on its way, whose answer the suggestion would not know; nor does a
+  // room change while the suggestion is on its way, which would propose to undo it.
   const { suggest, reset } = table;
-  const waits = disabled || controls.roomValues.size > 0 || status !== 'ready' || suggest?.asking === true;
+  const asking = suggest?.asking === true;
+  const waits = disabled || controls.roomValues.size > 0 || status !== 'ready' || asking;
 
   return (
     <div ref={box}>
@@ -315,7 +317,7 @@ function RoomSettings({
               name={name}
               modes={table.modes}
               controls={controls}
-              disabled={disabled}
+              disabled={disabled || asking}
               open={openRoom === room.id}
               rowRef={(element) => rows.current.set(room.id, element)}
               onTap={() => setOpened(openRoom === room.id ? null : { map, id: room.id })}

@@ -398,7 +398,7 @@ change, compare the rooms in the Roborock app.
   - A clean that begins, another mode, choosing Zones, another map or changed rooms on it close the suggestion without
     saving. If the settings were changed elsewhere meanwhile, the card says so and you save again.
 - **Delete the room settings…**, the last row of the list, deletes the settings of all rooms, which cannot be
-  undone. A page names the rooms, and its red button works only once you turned on the switch
+  undone; every signed-in user may do it, whatever the options on who can change settings say. A page names the rooms, and its red button works only once you turned on the switch
   "I understand that this cannot be undone".
   - The vacuum first switches to **Vacuum**, then the settings are deleted. You can choose another mode afterwards.
     Schedules and routines that use Customize then clean these rooms with the defaults.
