@@ -339,6 +339,34 @@ describe('the question before a part counter starts again', () => {
     expect(questions()).toEqual([]);
   });
 
+  it('keeps the focus on its row, or in its question, as the row moves in the order', async () => {
+    // Due soon now, it moves over the filter, under the main brush.
+    const moved = [made('filter'), made('main_brush', 18), made('sensor', 15), made('strainer')];
+    root = await mount(view(stationControls()));
+    row('Sensors').focus();
+    await again(stationControls(), moved);
+    expect(texts(root, '.part-name')).toEqual(['Main brush', 'Sensors', 'Filter', 'Dock strainer']);
+    expect(document.activeElement).toBe(row('Sensors'));
+    expect(lines()).toEqual(['roborock-dashboard-card: parts: the focused row moved; it keeps the focus']);
+    await tap(row('Sensors'));
+    pills()[1].focus();
+    await again(stationControls());
+    expect(document.activeElement).toBe(pills()[1]);
+  });
+
+  it('gives its focus back to its row, when that moves with the answer', async () => {
+    const others = [made('filter'), made('main_brush'), made('strainer')];
+    const due = [...others, { ...made('sensor', 0), overdue: true, soon: false }];
+    root = await mount(view(stationControls(), due));
+    await tap(row('Sensors'));
+    pills()[0].focus();
+    await again(stationControls([], { busy: true, pendingPart: 'sensor', partSending: true }), due);
+    await again(stationControls(), [...others, made('sensor', 100)]);
+    expect(questions()).toEqual([]);
+    expect(texts(root, '.part-name')).toEqual(['Filter', 'Main brush', 'Dock strainer', 'Sensors']);
+    expect(document.activeElement).toBe(row('Sensors'));
+  });
+
   it('is no place for the focus of another row that went: that goes to the first row', async () => {
     root = await mount(view(stationControls()));
     await tap(row('Main brush'));
