@@ -232,6 +232,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
         hass.data.setdefault(_PAST_MAP_STORES, {})[vacuum] = manager.past_maps
         hass.data.setdefault(_LAYER_STORES, {})[vacuum] = manager.layers
         managers.append(manager)
+        # Stopped also when the setup fails or is cancelled later on: Home Assistant
+        # runs this then, and after an unload, where the managers have stopped already.
+        # Known limit: right after it Home Assistant cancels the entry's background
+        # tasks, so core's own refresh of a vacuum that we asked for and that runs
+        # just then is cancelled: core shows the vacuum as failed until its next poll.
+        entry.async_on_unload(manager.async_stop)
         _LOGGER.debug(
             "Attached V1 coordinator %s of core entry %s",
             short_id(coordinator.duid),
