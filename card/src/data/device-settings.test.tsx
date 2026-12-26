@@ -342,10 +342,10 @@ describe('useDeviceSettings', () => {
   /** What the hook gave in each render. */
   let asking: boolean[];
   const unasked = row('dry_time', null, [], { status: 'unasked' });
-  type Props = { open?: boolean; epoch?: number; entityId?: string; group?: DeviceSettingsGroup };
+  type Props = { open?: boolean; epoch?: number; entityId?: string; group?: DeviceSettingsGroup; forgotten?: boolean; live?: object };
   let hass: ReturnType<typeof fakeHass>;
-  function Probe({ open = true, epoch = 0, entityId = VACUUM, group = 'dock' }: Props) {
-    reads = useDeviceSettings(hass, entityId, group, open, epoch);
+  function Probe({ open = true, epoch = 0, entityId = VACUUM, group = 'dock', forgotten, live }: Props) {
+    reads = useDeviceSettings(hass, entityId, group, open, epoch, forgotten, live);
     asking.push(deviceRowStands(unasked, reads) === 'reading');
     return null;
   }
@@ -378,6 +378,100 @@ describe('useDeviceSettings', () => {
     expect(sent()).toHaveLength(1);
     expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings of %s: asking for the values', 'dock');
     expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings of %s: asked, %s', 'dock', 'ok');
+  });
+
+  it('asks once more when rows that were read turn to unasked, as after a reload', async () => {
+    // As the group opens they belong to its own request.
+    await show({ forgotten: true });
+    await answer(0, { code: 'ok' });
+    await again({ forgotten: true });
+    await again({ forgotten: false });
+    expect(sent()).toHaveLength(1);
+    await again({ forgotten: true });
+    expect(sent()).toEqual([ask, ask]);
+    expect(deviceRowStands(unasked, reads)).toBe('reading');
+    await answer(1, { code: 'ok' });
+    await again({ forgotten: true });
+    expect(sent()).toHaveLength(2);
+  });
+
+  it('asks once more after a request that brought nothing, when a later live payload still has unasked rows', async () => {
+    const first = {};
+    await show({ forgotten: true, live: first });
+    await answer(0, { code: 'unavailable' });
+    // The payload it went with is no later one, and with the values there is nothing to ask for.
+    await again({ forgotten: true, live: first });
+    await again({ forgotten: false, live: {} });
+    expect(sent()).toHaveLength(1);
+    await again({ epoch: 1, forgotten: true, live: first });
+    await answer(1, { code: 'unavailable' });
+    expect(sent()).toHaveLength(2);
+    await again({ epoch: 1, forgotten: true, live: {} });
+    expect(sent()).toHaveLength(3);
+    expect(deviceRowStands(unasked, reads)).toBe('reading');
+    expect(console.debug).toHaveBeenCalledWith('roborock-dashboard-card: settings of %s: asked once more, the first request brought nothing', 'dock');
+    // The first push can still be that of before the reload: once more, then no longer.
+    await answer(2, { code: 'unavailable' });
+    await again({ epoch: 1, forgotten: true, live: {} });
+    expect(sent()).toHaveLength(4);
+    await answer(3, { code: 'unavailable' });
+    await again({ epoch: 1, forgotten: true, live: {} });
+    await again({ epoch: 1, forgotten: true, live: {} });
+    expect(sent()).toHaveLength(4);
+    // Closed and opened again, as in a second reload.
+    await again({ epoch: 1, open: false, forgotten: true, live: {} });
+    await again({ epoch: 1, forgotten: true, live: {} });
+    expect(sent()).toHaveLength(5);
+    await answer(4, { code: 'unavailable' });
+    await again({ epoch: 1, forgotten: true, live: {} });
+    expect(sent()).toHaveLength(6);
+  });
+
+  it('asks as often again after the next reload with the group still open', async () => {
+    await show({ forgotten: true, live: {} });
+    for (let index = 0; index < 4; index += 1) {
+      await answer(Math.min(index, 2), { code: 'unavailable' });
+      await again({ forgotten: true, live: {} });
+    }
+    expect(sent()).toHaveLength(3);
+    await again({ forgotten: false, live: {} });
+    await again({ forgotten: true, live: {} });
+    expect(sent()).toHaveLength(4);
+    await answer(3, { code: 'unavailable' });
+    await again({ forgotten: true, live: {} });
+    expect(sent()).toHaveLength(5);
+  });
+
+  it('asks once more also when the push came before the answer, and not after an ok', async () => {
+    await show({ forgotten: true, live: {} });
+    await again({ forgotten: true, live: {} });
+    expect(sent()).toHaveLength(1);
+    await answer(0, { code: 'unavailable' });
+    expect(sent()).toHaveLength(2);
+    await again({ epoch: 1, forgotten: true, live: {} });
+    await answer(2, { code: 'ok' });
+    await again({ epoch: 1, forgotten: true, live: {} });
+    expect(sent()).toHaveLength(3);
+  });
+
+  it('sends one request for rows that turn to unasked as the group opens, or after one that brought nothing', async () => {
+    await show({ open: false, forgotten: false, live: {} });
+    await again({ forgotten: true, live: {} });
+    expect(sent()).toHaveLength(1);
+    await again({ epoch: 1, forgotten: false, live: {} });
+    await answer(1, { code: 'unavailable' });
+    await again({ epoch: 1, forgotten: true, live: {} });
+    expect(sent()).toHaveLength(3);
+  });
+
+  it('asks nothing for rows of a group that is not on screen, nor twice for another one', async () => {
+    await show({ open: false, forgotten: false });
+    await again({ open: false, forgotten: true });
+    expect(sent()).toEqual([]);
+    await again({ forgotten: false });
+    expect(sent()).toHaveLength(1);
+    await again({ group: 'floor', forgotten: true });
+    expect(sent()).toHaveLength(2);
   });
 
   it('asks nothing while it cannot be seen, says nothing failed, and asks once on each return', async () => {
@@ -506,6 +600,20 @@ describe('useDeviceSettings', () => {
     expect(deviceRowStands(unread, reads)).toBe('unread');
     await act(() => reads.retry('dry_time'));
     expect(sent()).toHaveLength(3);
+  });
+
+  it('a retry stays out while the group is asked for once more', async () => {
+    await show({ live: {} });
+    await answer(0, { code: 'unavailable' });
+    await act(() => reads.retry('dry_time'));
+    expect(sent()).toHaveLength(2);
+    await again({ forgotten: true, live: {} });
+    expect(sent()).toHaveLength(3);
+    expect([...reads.retrying]).toEqual(['dry_time']);
+    await act(() => reads.retry('dry_time'));
+    expect(sent()).toHaveLength(3);
+    await answer(1, { code: 'ok' });
+    expect([...reads.retrying]).toEqual([]);
   });
 
   it('a retry on a new connection does not wait for one of the old', async () => {

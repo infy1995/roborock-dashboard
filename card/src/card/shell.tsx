@@ -303,7 +303,7 @@ export function Shell(props: {
   // The rooms of the current map, asked as their version changes, and what Clean cleans. Schedule
   // shows its rooms on them also where the controls are hidden.
   const roomsWanted = stated && (controlsOn || position.panel === 'schedule');
-  const mapRooms = useMapRooms(hass, entityId, ready?.map_rooms_version, roomsWanted, epoch);
+  const mapRooms = useMapRooms(hass, entityId, ready?.map_rooms_version, roomsWanted, epoch, ready);
   const choice = useRoomChoice(mapRooms, ready?.rooms ?? NO_ROOMS, ready?.map_rooms_version);
   // In an error Clean is always the whole home (the integration refuses rooms and zones then):
   // the one value for what it sends, its name and What to clean; the choice comes back after it.
@@ -548,7 +548,10 @@ export function Shell(props: {
       return useRecord(hass, entityId, recordId, pushed, ask);
     },
     usePastMap: (recordId, past, ask) => usePastMap(hass, entityId, recordId, past, ask),
-    useDeviceSettings: (group, visible) => useDeviceSettings(hass, entityId, group, visible, epoch),
+    useDeviceSettings: (group, visible) => {
+      const unasked = ready?.device_settings?.[group]?.rows.some((row) => row.status === 'unasked');
+      return useDeviceSettings(hass, entityId, group, visible, epoch, unasked, ready);
+    },
     settingsGroups: memory.settingsGroups,
     useSchedules: (panel) =>
       useSchedules(hass, entityId, panel, ready?.schedules?.status ?? null, stated, epoch, (offer) => {

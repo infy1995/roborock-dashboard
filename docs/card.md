@@ -472,7 +472,8 @@ In Rooms:
 
 The card asks the integration for the rooms of the map when it first shows the
 controls (also when they turn on), after every reconnect, when it switches to
-another vacuum and when the rooms change; it asks the vacuum nothing for them.
+another vacuum and when the rooms change. After a reload of the integration, which may not know the rooms yet,
+it asks again, three times in all. It asks the vacuum nothing for them.
 
 #### Cleaning order
 

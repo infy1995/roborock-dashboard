@@ -63,6 +63,9 @@ changes bump the minor version.
 
 ### Fixed
 
+- **Rooms on the map after a reload.** When the Roborock integration was reloaded, the card could say that the rooms
+  of the map are not known yet until you opened the page again. The settings that were open showed "Not read".
+  Now both come back by themselves.
 - A quick double tap on "Delete" or "Remove from favorites" can no longer delete a photo without your answer.
 - Saving the settings of the rooms or the order of the rooms usually takes about a second
   instead of more than ten. The vacuum usually does not answer these two over the local

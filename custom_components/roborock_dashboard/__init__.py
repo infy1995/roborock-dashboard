@@ -179,6 +179,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
     _async_clear_core_missing(hass)
 
     managers: list[VacuumManager] = []
+    # The managers to announce once the entry is loaded.
+    unannounced: list[VacuumManager] = []
     reload_on_unload: set[str] = set()
     active = True
 
@@ -237,9 +239,38 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
         )
         _remember_history(hass, entry, coordinator.duid)
         await manager.async_start()
+        if entry.state is ConfigEntryState.SETUP_IN_PROGRESS:
+            # The commands find a vacuum only once the entry is loaded, so a client
+            # that hears of it sooner, and asks at once, is told there is none.
+            unannounced.append(manager)
+        elif active and entry.state is ConfigEntryState.LOADED:
+            announce(manager)
+        else:
+            # An unload began meanwhile, or a reload is over, whose setup has a manager
+            # of its own: this one is stopped.
+            _LOGGER.debug(
+                "Coordinator %s ready only after an unload; not announced",
+                short_id(coordinator.duid),
+            )
+
+    @callback
+    def announce(manager: VacuumManager) -> None:
         async_dispatcher_send(
             hass, SIGNAL_MANAGER_ADDED.format(entry.entry_id), manager
         )
+
+    @callback
+    def announce_when_loaded() -> None:
+        if entry.state is ConfigEntryState.LOADED and unannounced:
+            _LOGGER.debug(
+                "Entry %s loaded; announcing %d manager(s)",
+                entry.entry_id,
+                len(unannounced),
+            )
+            now = unannounced.copy()
+            unannounced.clear()
+            for manager in now:
+                announce(manager)
 
     def watch(core_entry: ConfigEntry) -> None:
         async def coordinator_added(coordinator: Any) -> None:
@@ -283,6 +314,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
 
     entry.runtime_data = managers
     entry.async_on_unload(deactivate)
+    entry.async_on_unload(entry.async_on_state_change(announce_when_loaded))
     entry.async_on_unload(entry.add_update_listener(entry_updated))
     entry.async_on_unload(
         async_dispatcher_connect(

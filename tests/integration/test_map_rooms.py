@@ -1,16 +1,25 @@
 """The rooms and the frame of the current map: the source, the manager, the card."""
 
+import asyncio
 import dataclasses
 import logging
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
+from homeassistant.components.roborock.coordinator import RoborockCoordinators
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
 from pytest_homeassistant.common import MockConfigEntry
 from roborock import RoborockInCleaning, RoborockStateCode
 
 from custom_components.roborock_dashboard import manager as manager_module
+from custom_components.roborock_dashboard.const import DOMAIN
 from custom_components.roborock_dashboard.manager import VacuumManager
 from custom_components.roborock_dashboard.parsing import (
     MapLimits,
@@ -321,6 +330,201 @@ async def test_the_map_rooms_command_answers_with_the_grid_and_the_frame(
     )
     assert missing["error"]["code"] == "not_found"
     api.command.send.assert_not_called()
+
+
+async def test_after_a_reload_the_rooms_come_with_the_push_of_the_same_version(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """What the card meets after core's entry reloaded: it must ask once more.
+
+    Between the vacuum's manager and its first look at the map the rooms are null; then
+    the live subscription is pushed, with the version that the card holds already.
+    """
+
+    def vacuum_a() -> Any:
+        api = api_of(the_file())
+        api.status = FakeStatus(**IDLE)
+        return coordinator("a", properties_api=api)
+
+    core = make_roborock_entry([vacuum_a()])
+    vacuum = _register_core_vacuum(hass, core, "a", "Vac a")
+    entry = await setup_ours(hass)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {"type": "roborock_dashboard/subscribe_live", "entity_id": vacuum}
+    )
+    msg_id = (await client.receive_json())["id"]
+    version = (await client.receive_json())["event"]["map_rooms_version"]
+    assert version == read_map_rooms(the_file(), 1).version
+
+    async def rooms() -> dict[str, Any]:
+        await client.send_json_auto_id(
+            {"type": "roborock_dashboard/map_rooms", "entity_id": vacuum}
+        )
+        answer: dict[str, Any] = await client.receive_json()
+        return answer
+
+    # Core is back, and announces its vacuum only later.
+    core.runtime_data = RoborockCoordinators()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert (await rooms())["error"]["code"] == "not_found"
+
+    starting, go_on = asyncio.Event(), asyncio.Event()
+    load = VacuumManager._async_load_map_stores
+
+    async def held(manager: VacuumManager) -> None:
+        starting.set()
+        await go_on.wait()
+        await load(manager)
+
+    monkeypatch.setattr(VacuumManager, "_async_load_map_stores", held)
+    added = vacuum_a()
+    core.runtime_data.add(added)
+    async_dispatcher_send(hass, f"roborock_coordinator_added_{core.entry_id}", added)
+    await starting.wait()
+    assert (await rooms())["result"] is None
+
+    go_on.set()
+    pushed = await client.receive_json()
+    assert pushed["id"] == msg_id
+    assert pushed["event"]["map_rooms_version"] == version
+    assert (await rooms())["result"]["version"] == version
+
+
+async def test_a_reload_with_two_vacuums_tells_of_one_only_when_it_can_be_asked(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    hass_ws_client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The push that has the card ask again waits until every vacuum is set up.
+
+    The commands find no vacuum before that, and no later push would come.
+    """
+
+    def vacuum_a() -> Any:
+        api = api_of(the_file())
+        api.status = FakeStatus(**IDLE)
+        return coordinator("a", properties_api=api)
+
+    core = make_roborock_entry([vacuum_a(), coordinator("b")])
+    vacuum = _register_core_vacuum(hass, core, "a", "Vac a")
+    entry = await setup_ours(hass)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {"type": "roborock_dashboard/subscribe_live", "entity_id": vacuum}
+    )
+    msg_id = (await client.receive_json())["id"]
+    version = (await client.receive_json())["event"]["map_rooms_version"]
+
+    async def ask() -> None:
+        await client.send_json_auto_id(
+            {"type": "roborock_dashboard/map_rooms", "entity_id": vacuum}
+        )
+
+    second, go_on = asyncio.Event(), asyncio.Event()
+    load = VacuumManager._async_load_map_stores
+
+    async def held(manager: VacuumManager) -> None:
+        if manager.duid == "b":
+            second.set()
+            await go_on.wait()
+        await load(manager)
+
+    monkeypatch.setattr(VacuumManager, "_async_load_map_stores", held)
+    reload = hass.async_create_task(hass.config_entries.async_reload(entry.entry_id))
+    await second.wait()
+    # The first vacuum is ready, yet nothing was pushed: this answer comes next.
+    await ask()
+    early = await client.receive_json()
+    go_on.set()
+    assert await reload
+    assert early.get("error", {}).get("code") == "not_found"
+
+    pushed = await client.receive_json()
+    assert pushed["id"] == msg_id
+    assert pushed["event"]["map_rooms_version"] == version
+    await ask()
+    assert (await client.receive_json())["result"]["version"] == version
+
+
+@pytest.mark.parametrize("ready", ["during the unload", "after the reload"])
+async def test_a_vacuum_that_is_ready_only_after_an_unload_takes_over_no_card(
+    hass: HomeAssistant,
+    make_roborock_entry,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    ready: str,
+) -> None:
+    """The manager of the setup before is stopped: only that of the new one is told."""
+    caplog.set_level(logging.DEBUG)
+    core = make_roborock_entry([])
+    entry = await setup_ours(hass)
+    told: list[VacuumManager] = []
+    async_dispatcher_connect(
+        hass, f"{DOMAIN}_manager_added_{entry.entry_id}", told.append
+    )
+    starting, go_on = asyncio.Event(), asyncio.Event()
+    load = VacuumManager._async_load_map_stores
+
+    async def held(manager: VacuumManager) -> None:
+        if not starting.is_set():
+            starting.set()
+            await go_on.wait()
+        await load(manager)
+
+    monkeypatch.setattr(VacuumManager, "_async_load_map_stores", held)
+    started = asyncio.Event()
+    start, stop = VacuumManager.async_start, VacuumManager.async_stop
+
+    async def start_and_tell(manager: VacuumManager) -> None:
+        await start(manager)
+        started.set()
+
+    async def stop_while_it_gets_ready(manager: VacuumManager) -> None:
+        await stop(manager)
+        if ready == "during the unload":
+            go_on.set()
+            await started.wait()
+
+    monkeypatch.setattr(VacuumManager, "async_start", start_and_tell)
+    monkeypatch.setattr(VacuumManager, "async_stop", stop_while_it_gets_ready)
+    added = coordinator("a")
+    core.runtime_data.add(added)
+    async_dispatcher_send(hass, f"roborock_coordinator_added_{core.entry_id}", added)
+    await starting.wait()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    go_on.set()
+    await hass.async_block_till_done()
+    assert told == entry.runtime_data
+    assert "ready only after an unload; not announced" in caplog.text
+
+
+async def test_a_setup_that_failed_announces_nothing_also_not_after_the_next_one(
+    hass: HomeAssistant, make_roborock_entry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_roborock_entry([coordinator("a"), coordinator("b")])
+    entry = await setup_ours(hass)
+    told: list[VacuumManager] = []
+    async_dispatcher_connect(
+        hass, f"{DOMAIN}_manager_added_{entry.entry_id}", told.append
+    )
+    with monkeypatch.context() as broken:
+        broken.setattr(
+            hass.config_entries,
+            "async_forward_entry_setups",
+            AsyncMock(side_effect=HomeAssistantError("no platform")),
+        )
+        assert not await hass.config_entries.async_reload(entry.entry_id)
+    assert told == []
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert told == entry.runtime_data
+    assert len(told) == 2
 
 
 async def test_a_rotated_map_answers_null_and_has_no_version(
