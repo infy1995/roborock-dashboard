@@ -1280,7 +1280,7 @@ export function RoomLayer({
     ? clearOfPins(placed(labels, boxes), pins, new Map([...boxes].map(([id, box]) => [id, box.width])), clearing)
     : null;
   // A name that moved may have left a line, and the others on it their room.
-  const widths = !place.shown
+  const free = !place.shown
     ? null
     : !moves!.size
       ? new Map([...boxes].map(([id, box]) => [id, box.width]))
@@ -1291,6 +1291,15 @@ export function RoomLayer({
           (id) => boxes.get(id)!,
           share,
         );
+  // Beside its days a name that is cut is cut inside its room, not on the walls or in the next one; the days stay whole.
+  const widths = free && ages ? new Map(labels.map((one) => {
+    const width = free.get(one.id)!;
+    if (width >= boxes.get(one.id)!.needs) {
+      return [one.id, width];
+    }
+    const days = one.words === undefined ? 0 : boxesOf([{ ...one, name: null }]).get(one.id)!.needs;
+    return [one.id, Math.min(width, Math.max(roomOf(one.id).width, days))];
+  })) : free;
   const spots = new Map(labels.map((one) => [one.id, { ...one, y: one.y + (height ? (moves?.get(one.id) ?? 0) / height : 0) }]));
   if (drawn && place.shown && place.scale === place.settled) {
     rememberNames(drawn.model.drawing, kept.current.spots, spots, freeNames(placed([...spots.values()], boxes), pins, null, clearing));

@@ -851,6 +851,27 @@ describe('when the rooms were cleaned, on the map', () => {
     expect(label(await draw({ mode: 'read', ages: null }), 3).style.getPropertyValue('--name-height')).toBe('28px');
   });
 
+  it('cuts a name that is cut inside its room, but never the days for it', async () => {
+    // Ten pixels for a cell: three rooms side by side, 60 px, 90 px and 60 px wide.
+    const plan = drawingOf(rows(['a'.repeat(6) + '#' + 'b'.repeat(9) + '#' + 'c'.repeat(6), 20]), {
+      labels: [{ id: 1, x: 3 / 23, y: 0.5 }, { id: 2, x: 11.5 / 23, y: 0.5 }, { id: 3, x: 20 / 23, y: 0.5 }],
+    }).grid!;
+    const shown = { width: 230, height: 200 };
+    const draw = async (ages: Map<number, RoomAge | null> | null, name = 'Schlafzimmer') => {
+      const root = await layer({ choice: { ...choice, grid: plan, names: { '1': name, '2': name, '3': name }, chosen: [], toggle: vi.fn() }, ages, mode: 'read', place: place({ natural: shown, shown, whole: shown }) });
+      return [1, 2, 3].map((id) => Number.parseInt(label(root, id).style.getPropertyValue('--name-width')));
+    };
+    // 12 letters of 7 px and 12 px of padding would be 96 px: not whole in any of them.
+    const cut = await draw(new Map([[1, null], [2, null], [3, null]]));
+    expect(cut[0]).toBeLessThanOrEqual(60);
+    expect(cut[1]).toBeLessThanOrEqual(90);
+    // Without the days it may go on over the walls, up to the next name.
+    expect((await draw(null))[0]).toBeGreaterThan(60);
+    // "yesterday" is 75 px with its padding, wider than the room: it is not cut to it.
+    const words = await draw(new Map([[1, { days: 1, never: false }], [2, null], [3, null]]));
+    expect(words[0]).toBeGreaterThan(60);
+  });
+
   it('gives no second line that would take from a name the room it needs', () => {
     const long = 'not once since 30 Nov';
     const both = (dy: number) =>
