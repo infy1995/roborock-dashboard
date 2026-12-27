@@ -9,6 +9,13 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Changed
+
+- **History no longer shows today's map in place of the map of a past clean or
+  patrol.** Where the map is not there, a line says why, and where asking again
+  can help there is a button: "Try again", or "Load the map" for one not loaded
+  yet. The card asks again only when you tap.
+
 ## [0.22.0] - 2026-12-27
 
 The card now draws the map itself instead of showing a picture of it.

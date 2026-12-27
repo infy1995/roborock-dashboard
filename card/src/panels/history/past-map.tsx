@@ -1,18 +1,20 @@
 // The map of a past clean or of a patrol, in Stage: the map as it was kept, drawn by the
 // card where the integration has what that takes (from 0.22.0 on), else its picture, with
-// the obstacles the robot saw in a clean, or, where none is kept, today's map of the
-// floor the clean was made on (never for a patrol, which cleaned nothing on it), or
-// just the reason there is none. It is not a section.
+// the obstacles the robot saw in a clean, or, where none is shown, just a line that says
+// why, with a button where a tap can help (never today's map in its place). It is not a
+// section.
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { PastMapFallback, PastMapView } from '../../data/hooks';
 import type { MapObstacles, RecordPayload } from '../../data/types';
 import type { Translate } from '../../i18n';
 import type { MapModel } from '../../map/model';
 import { PICTURE_CELL } from '../../map/outline';
+import { AskPill } from '../../ui/ask-pill';
 import { clearAreas, drawnPicture, robotMin, UnderNames, useObstaclesOn } from '../../ui/drawn-map';
 import { DirtyLegend, dirtySaid, rowsOf } from '../../ui/dirty-places';
+import { focusFirstIfLost, held, holdsFocus } from '../../ui/focus';
 import { EVERYTHING } from '../../ui/map-drawing';
 import { MapDock, MapRobot } from '../../ui/map-moving';
 import { MapPicture, type Area, type OverlayPlace, type Picture } from '../../ui/map-picture';
@@ -31,8 +33,9 @@ interface PastMapShown {
   model: MapModel | null;
   /** Whether the kept map is drawn is not known yet: its frame is kept. */
   waiting: boolean;
-  /** Today's map of the floor, where the kept one is not shown; null for none. */
-  floor: Picture | 'held' | null;
+  /** A tap's request is on its way, and the tap that sends one (`usePastMap`). */
+  asking: boolean;
+  load(): void;
   /** Whether a frame of a map is in the page, which the layout needs to know. */
   framed: boolean;
   /** Tells that the picture of the kept map did not load, so that it is left out. */
@@ -41,6 +44,9 @@ interface PastMapShown {
 
 /** No room has a ring: it is the one of the robot, or a chosen one, and this clean is over. */
 const NO_RING: ReadonlySet<number> = new Set();
+
+/** Why a tap can help, which gets the button. */
+const ASKABLE: ReadonlySet<PastMapFallback> = new Set(['not_asked', 'busy', 'refused', 'later', 'picture']);
 
 /**
  * Whether the kept picture is of the grid of the drawing, by its size, so that its pins stand
@@ -56,7 +62,7 @@ function isOfDrawing({ drawing: { payload } }: MapModel, pins: MapObstacles | nu
  */
 function usePastMapShown(data: Data, record: RecordPayload, ask: boolean): PastMapShown {
   const [, redraw] = useState(0);
-  const asked = data.usePastMap(record.record_id, record.past_map, ask);
+  const { view: asked, asking, load } = data.usePastMap(record.record_id, record.past_map, ask);
   const drawing = data.useRecordDrawing(record.record_id, asked.kind === 'ready');
   const pins = asked.kind === 'ready' ? asked.map.obstacles : null;
   const drawn = drawing.status === 'ready' ? drawing.model : null;
@@ -73,31 +79,68 @@ function usePastMapShown(data: Data, record: RecordPayload, ask: boolean): PastM
       console.debug('roborock-dashboard-card: dirty places of a past map: %s', dirty);
     }
   }, [dirty]);
-  // A picture that did not load counts as no map: the floor map or the reason shows in
-  // its place, not an empty frame. Its link stays the same, so it stays failed until
-  // the integration signs a new one.
-  const view: PastMapView =
-    asked.kind === 'ready' && !model && data.failedPictures.has(asked.map.url)
-      ? { kind: 'fallback', reason: 'unavailable' }
-      : asked;
-  const floor =
-    view.kind === 'fallback' && record.map_entity && !record.patrol ? data.mapPicture(record.map_entity) : null;
+  // A picture that did not load counts as no map: its line shows in its place, not an
+  // empty frame. Its link stays failed until a tap brings it again, or a new one.
+  const broken = asked.kind === 'ready' && !model && data.failedPictures.has(asked.map.url);
+  useEffect(() => {
+    if (broken) {
+      console.debug('roborock-dashboard-card: the kept map of a past clean or patrol is not shown: %s', 'picture');
+    }
+  }, [broken]);
+  const view: PastMapView = broken ? { kind: 'fallback', reason: 'picture' } : asked;
   return {
     view,
     model,
     waiting: view.kind === 'loading' || (view.kind === 'ready' && drawing.status === 'waiting'),
-    floor,
-    framed: view.kind !== 'fallback' || floor !== null,
+    asking,
+    load,
+    framed: view.kind !== 'fallback',
     failed: () => redraw((count) => count + 1),
   };
 }
 
 /** What there is to say where no map is shown at all. */
 function nothingBecause(reason: PastMapFallback, patrol: boolean, t: Translate): string {
-  if (reason === 'saving_off') {
-    return t('details.map_saving_off');
+  switch (reason) {
+    case 'saving_off':
+      return t('details.map_saving_off');
+    case 'unavailable':
+    case 'missing':
+      return t(patrol ? 'details.map_none_patrol' : 'details.map_none');
+    case 'not_asked':
+      return t(patrol ? 'details.map_not_yet_patrol' : 'details.map_not_yet');
+    default:
+      return t(patrol ? 'details.map_not_loaded_patrol' : 'details.map_not_loaded');
   }
-  return t(patrol ? 'details.map_none_patrol' : 'details.map_none');
+}
+
+/** The line in place of the map and, where a tap can help, the button that asks again. */
+function NoPastMap({ reason, patrol, shown, preview, t }: {
+  reason: PastMapFallback;
+  patrol: boolean;
+  shown: PastMapShown;
+  preview: boolean;
+  t: Translate;
+}) {
+  const label = shown.asking ? t('details.map_loading') : reason === 'not_asked' ? t('details.map_load') : t('history.try_again');
+  return (
+    <>
+      <NoMapLine>{nothingBecause(reason, patrol, t)}</NoMapLine>
+      {/* A tap may ask the vacuum: not in the editor of the card, as the pins. */}
+      {ASKABLE.has(reason) && !preview && (
+        // It gives the focus to the map that came, else to the line or the heading.
+        <AskPill
+          class="past-map-ask"
+          icon="readAgain"
+          label={label}
+          waiting={shown.asking}
+          targets={(root) => [held(root, '.past-map .map-view'), held(root, '.past-map .no-map'), held(root, '.clean-head')]}
+          said={(next) => ['roborock-dashboard-card: the map of a past clean: the focused button went; the focus goes to %s', next ? next.className.split(' ')[0] : 'nothing']}
+          onPress={shown.load}
+        />
+      )}
+    </>
+  );
 }
 
 /** The rooms of a clean of rooms, the only ones that have their colours, as on Now while it ran; null for all. */
@@ -163,7 +206,7 @@ export function PastMap({
 }) {
   const patrol = !!record.patrol;
   const shown = usePastMapShown(data, record, ask);
-  const { view, model, waiting, floor } = shown;
+  const { view, model, waiting } = shown;
   const kept = view.kind === 'ready' ? view.map : null;
   const obstacles = useObstaclesOn(model, kept?.obstacles ?? null) ?? null;
   const {
@@ -181,22 +224,19 @@ export function PastMap({
   // In a fixed view the wheel over it zooms; elsewhere it scrolls the page, and
   // Ctrl with the wheel zooms.
   const common = { failed: data.failedPictures, fixed, t };
+  // The focus on the map goes with it when its picture does not load: to the button.
+  const block = useRef<HTMLDivElement>(null);
+  const hadFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (hadFocus.current && view.kind === 'fallback') {
+      hadFocus.current = false;
+      const root = block.current!.getRootNode() as Document | ShadowRoot;
+      focusFirstIfLost([root.querySelector<HTMLElement>('.past-map-ask'), held(root, '.past-map .no-map')]);
+    }
+  });
   let body;
   if (view.kind === 'fallback') {
-    body = floor ? (
-      <>
-        <MapPicture
-          picture={floor}
-          shape={data.mapShape}
-          entity={record.map_entity!}
-          zoom={data.mapZoom}
-          {...common}
-        />
-        <p class="past-map-note secondary">{t('details.map_floor')}</p>
-      </>
-    ) : (
-      <NoMapLine>{nothingBecause(view.reason, patrol, t)}</NoMapLine>
-    );
+    body = <NoPastMap reason={view.reason} patrol={patrol} shown={shown} preview={!!preview} t={t} />;
   } else {
     // One element for the kept map and for the room that holds its place, so that
     // the map comes into the frame that was there.
@@ -227,7 +267,10 @@ export function PastMap({
                 : undefined
           }
           onHidden={onHidden}
-          onFailed={shown.failed}
+          onFailed={() => {
+            hadFocus.current = holdsFocus(block.current);
+            shown.failed();
+          }}
         />
         {model && <DirtyLegend rows={rowsOf(model.dirty)} t={t} />}
         {!kept && (
@@ -253,7 +296,7 @@ export function PastMap({
   // Without a frame only its line stands, at the top of Stage (`no-frame`, which
   // the stylesheet and `sceneLine` of ui/panel-layout read).
   return (
-    <div class={shown.framed ? 'past-map' : 'past-map no-frame'}>
+    <div class={shown.framed ? 'past-map' : 'past-map no-frame'} ref={block}>
       {body}
       {obstacleView}
     </div>

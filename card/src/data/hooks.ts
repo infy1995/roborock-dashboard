@@ -377,21 +377,35 @@ export function useRecord(
   return again ? { status: 'ready', data: again, viaPush: true } : first;
 }
 
-/** Why History shows today's map of the floor, or nothing, in place of the kept one. */
+/** Why History shows a line in place of the kept map. */
 export type PastMapFallback =
-  | 'pending'
-  | 'unavailable'
-  | 'saving_off'
+  /** The record says pending and nobody asked. */
+  | 'not_asked'
   | 'busy'
   | 'refused'
+  /** An answer `pending`. */
+  | 'later'
+  /** The kept picture did not load (panels/history/past-map.tsx). */
+  | 'picture'
+  | 'unavailable'
+  | 'saving_off'
   | 'missing';
 
 /** What the map of a past clean is, as far as the card knows. */
 export type PastMapView =
   | { kind: 'ready'; map: Extract<PastMapPayload, { status: 'ready' }> }
-  /** `record_map` is on its way. */
+  /** `record_map` of the opening is on its way. */
   | { kind: 'loading' }
   | { kind: 'fallback'; reason: PastMapFallback };
+
+/** What `usePastMap` gives. */
+export interface PastMapAsked {
+  view: PastMapView;
+  /** A tap's `record_map` is on its way; the view stays what it was. */
+  asking: boolean;
+  /** A tap on the button: sends `record_map`, unless one is on its way. */
+  load(): void;
+}
 
 const fallback = (reason: PastMapFallback): PastMapView => ({ kind: 'fallback', reason });
 
@@ -405,7 +419,7 @@ function fromPayload(past: PastMapPayload | undefined): PastMapView {
     case 'ready':
       return { kind: 'ready', map: past };
     case 'pending':
-      return fallback('pending');
+      return fallback('later');
     case 'unavailable':
       return withoutMap(past);
     default:
@@ -418,26 +432,38 @@ function answered(result: PastMapPayload | { code: string }): PastMapView {
   return 'code' in result ? fallback(result.code === 'busy' ? 'busy' : 'refused') : fromPayload(result);
 }
 
+/** Whether an answer says that there is no map, which a later read of the record may take back. */
+const saysNone = (view: PastMapView): boolean =>
+  view.kind === 'fallback' && ['unavailable', 'saving_off', 'missing'].includes(view.reason);
+
 /** What the hook knows of one record, which it keeps for as long as the caller lives. */
 interface Known {
   /** Whether the first read of the record that was seen said `pending`. */
   firstPending: boolean;
-  /** Whether it was asked for. */
+  /** Whether it was asked for, by the opening or by a tap: the opening asks once. */
   asked: boolean;
+  /** What sent the request that is on its way. */
+  flight: 'opening' | 'tap' | null;
   answer?: PastMapPayload | { code: string };
+  /** The latest `past` seen, and the one that was seen when the answer came. */
+  past?: PastMapPayload;
+  answeredAt?: PastMapPayload;
 }
 
 /**
  * The map of a clean that was read, as `past` (its `past_map`): what the record
- * holds is what is shown, and a record read later with a ready map always wins.
- * With `ask`, which the user's opening of the clean allows, the integration is
- * asked for the map with `record_map` only if the record as first seen said
- * `pending`, and once for each connection, vacuum and record for as long as the
- * caller lives: not when a later read of the record turns to pending, not again
- * after a refusal or an answer without a map, nor after the record is read again
- * for a push of the history. What is known is kept by record, so a record shown
- * again neither asks anew nor loses its answer. Nothing is retried; what failed
- * is replaced when a later read of the record brings the map.
+ * holds is what is shown, and a record read later with a ready map always wins,
+ * but for a link that did not load (`failedPictures`) while an answer has one that
+ * did not fail. With `ask`, which the user's opening of the clean allows, the
+ * integration is asked for the map with `record_map` only if the record as first
+ * seen said `pending`, and once for each connection, vacuum and record for as long
+ * as the caller lives: not when a later read of the record turns to pending, not
+ * again after a refusal or an answer without a map, nor after the record is read
+ * again for a push of the history. A tap (`load`) sends one more, and takes the
+ * link it brings out of `failedPictures`, so that the picture is asked for again.
+ * What is known is kept by record, so a record shown again neither asks anew nor
+ * loses its answer. Nothing is retried; an answer that there is no map ends when a
+ * later read of the record says `pending`.
  */
 export function usePastMap(
   hass: Hass,
@@ -445,7 +471,8 @@ export function usePastMap(
   recordId: number,
   past: PastMapPayload | undefined,
   ask: boolean,
-): PastMapView {
+  failedPictures: Set<string>,
+): PastMapAsked {
   const { connection } = hass;
   const subject = `${entityId} ${recordId}`;
   const latest = useRef(hass);
@@ -469,36 +496,62 @@ export function usePastMap(
   const { known } = memory.current;
   let mine = known.get(subject);
   if (!mine) {
-    mine = { firstPending: past?.status === 'pending', asked: false };
+    mine = { firstPending: past?.status === 'pending', asked: false, flight: null };
     known.set(subject, mine);
   }
-  const asking = ask && mine.firstPending && past?.status === 'pending';
-  useEffect(() => {
-    const here = memory.current.known.get(subject);
-    if (!asking || !here || here.asked) {
+  mine.past = past;
+  if (mine.answer && past?.status === 'pending' && mine.answeredAt !== past && saysNone(answered(mine.answer))) {
+    mine.answer = undefined;
+  }
+
+  const send = (by: 'opening' | 'tap') => {
+    const asked = memory.current;
+    const here = asked.known.get(subject);
+    if (!here || here.flight || (by === 'opening' && here.asked)) {
       return;
     }
     here.asked = true;
-    console.debug('roborock-dashboard-card: asking for the map of a past clean');
+    here.flight = by;
+    console.debug(`roborock-dashboard-card: asking for the map of a past clean${by === 'tap' ? ' on a tap' : ''}`);
+    changed((count) => count + 1);
     void requestRecordMap(latest.current, entityId, recordId).then((result) => {
+      here.flight = null;
       if (mounted.current) {
         console.debug(
           'roborock-dashboard-card: the map of a past clean: %s',
           'code' in result ? result.code : result.status,
         );
         here.answer = result;
+        here.answeredAt = here.past;
+        // The same link may come again: its picture is asked for once more.
+        if (by === 'tap' && memory.current === asked && 'status' in result && result.status === 'ready') {
+          failedPictures.delete(result.url);
+        }
         changed((count) => count + 1);
       }
     });
-  }, [connection, subject, asking]);
+  };
+  const opening = ask && mine.firstPending && past?.status === 'pending';
+  useEffect(() => {
+    if (opening) {
+      send('opening');
+    }
+  }, [connection, subject, opening]);
 
+  const { answer } = mine;
   let view: PastMapView;
-  if (past?.status !== 'pending') {
+  if (
+    past?.status === 'ready' &&
+    failedPictures.has(past.url) &&
+    answer && 'status' in answer && answer.status === 'ready' && !failedPictures.has(answer.url)
+  ) {
+    view = { kind: 'ready', map: answer };
+  } else if (past?.status !== 'pending') {
     view = fromPayload(past);
-  } else if (mine.answer) {
-    view = answered(mine.answer);
+  } else if (answer) {
+    view = answered(answer);
   } else {
-    view = ask && mine.firstPending ? { kind: 'loading' } : fallback('pending');
+    view = mine.flight === 'opening' || (ask && mine.firstPending && !mine.asked) ? { kind: 'loading' } : fallback('not_asked');
   }
   // Said when it changes.
   const logged = useRef<string | null>(null);
@@ -509,10 +562,10 @@ export function usePastMap(
       if (reason !== null) {
         console.debug(
           'roborock-dashboard-card: the kept map of a past clean or patrol is not shown: %s',
-          reason,
+          reason === 'later' ? 'pending' : reason,
         );
       }
     }
   }, [reason]);
-  return view;
+  return { view, asking: mine.flight === 'tap', load: () => send('tap') };
 }

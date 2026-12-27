@@ -1622,7 +1622,7 @@ describe('shell and the map of a past clean', () => {
             icon: 'now',
             component: ({ data }) => {
               memories.push(data);
-              const view = data.usePastMap(7, past, ask);
+              const { view } = data.usePastMap(7, past, ask);
               return <p>{view.kind === 'fallback' ? `${view.kind} ${view.reason}` : view.kind}</p>;
             },
           },
@@ -1653,7 +1653,7 @@ describe('shell and the map of a past clean', () => {
     const { root, calls } = await card(() => Promise.resolve(ready), false, { status: 'pending' });
     await settle();
     expect(calls).toEqual([]);
-    expect(texts(root, 'p')).toEqual(['fallback pending']);
+    expect(texts(root, 'p')).toEqual(['fallback not_asked']);
   });
 
   it('gives the history its own shape memory and zoom, in memory only, and the same each time', async () => {

@@ -2308,6 +2308,11 @@ dialog > .viewer {
 .past-map-note:first-child {
   margin-top: 0;
 }
+/* The button under the line without a map: as wide as its words. */
+.past-map > .past-map-ask {
+  align-self: flex-start;
+  margin-top: 8px;
+}
 /* History beside its list (the side column and three columns): the list
    scrolls on its own under the totals, also in a card, as high as the map may be but never
    higher than the window; the page scrolls around it. It keeps its place by
@@ -3286,16 +3291,16 @@ dialog > .viewer {
   min-height: 44px;
 }
 /* The second selector out-ranks the 52px of a phone's \`.control\` further down. */
-.patrol-photos-ask,
-:is(.narrow, .split) .control.patrol-photos-ask {
+.ask-pill,
+:is(.narrow, .split) .control.ask-pill {
   height: auto;
   min-height: 44px;
   padding: 4px 14px;
 }
-.patrol-photos-ask {
+.ask-pill {
   color: var(--primary-text-color);
 }
-.patrol-photos-ask[aria-disabled] {
+.ask-pill[aria-disabled] {
   color: var(--secondary-text-color);
   cursor: default;
 }

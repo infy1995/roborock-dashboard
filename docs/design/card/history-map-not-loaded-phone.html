@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The map of a past clean that is not shown, on a phone: the line and its button</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111111}
+.board{width:390px;display:grid;gap:16px}
+.states{box-sizing:border-box;display:grid;gap:24px;padding:16px;background:var(--card-background-color);color:var(--primary-text-color);font:14px/1.45 Roboto,sans-serif}
+.card { display: block; --rr-primary-ink: color-mix(in srgb, var(--primary-color) 55%, var(--primary-text-color)); }
+.card[dark] { --rr-primary-ink: var(--primary-color); }
+h2, h3, p, ol, ul, dl, dd { margin: 0px; padding: 0px; }
+button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; background: none; color: var(--rr-primary-ink); font: inherit; cursor: pointer; }
+dialog.modal-dialog { box-sizing: border-box; max-width: none; padding: 0px; border: 0px; background: var(--card-background-color); color: var(--primary-text-color); overflow: auto; overscroll-behavior: contain; }
+.modal-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+dialog.media-viewer { width: min(56rem, -48px + 100vw); max-height: calc(100dvh - 48px); border-radius: 12px; box-shadow: rgba(0, 0, 0, 0.35) 0px 8px 32px; }
+.pill, :is(.narrow, .split) .photo-filter, .group-button, .control { display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 40px; padding: 0px 16px 0px 12px; border: 1px solid var(--divider-color); border-radius: 999px; font-size: 14px; line-height: 20px; }
+.past-map { overflow-anchor: none; }
+:is(.narrow, .split) .past-map { --map-max-height: min(28rem, 50dvh); }
+.past-map > .past-map-ask { align-self: flex-start; margin-top: 8px; }
+:is(.narrow, .split) .zones .zone-stage > * { order: 1; }
+.control { justify-content: center; padding: 0px 12px; text-align: center; }
+.ask-pill, :is(.narrow, .split) .control.ask-pill { height: auto; min-height: 44px; padding: 4px 14px; }
+.ask-pill { color: var(--primary-text-color); }
+:is(.narrow, .split) .control { min-height: 52px; }
+.info-line { display: flex; align-items: center; gap: 10px; margin: 0px; color: var(--secondary-text-color); }
+.info-line > .icon { flex: 0 0 auto; }
+.info-line.no-map { padding: 4px 0px; }
+.ask-pill[aria-disabled] { color: var(--secondary-text-color); cursor: default; }
+.control[aria-disabled="true"] { cursor: default; }
+.control-spinner { animation: 1s linear 0s infinite normal none running control-turn; }
+</style>
+</head>
+<body>
+<!-- Mockup board of the card (docs/design/card/README.md). Invented data. The line in place of the map of a past clean, from the card's own markup and styles: could not be loaded, loading after a tap, not loaded yet; the dark theme, then the light one. -->
+<div class="board">
+<div class="card" dark style="--primary-color:#009ac7;--primary-text-color:#e1e1e1;--secondary-text-color:#9b9b9b;--divider-color:#e1e1e11f;--card-background-color:#1c1c1c;--primary-background-color:#111111;--secondary-background-color:#282828;--text-primary-color:#ffffff;--warning-color:#ffa600;--error-color:#db4437">
+<div class="states">
+<div class="shell narrow"><div class="past-map no-frame"><p class="info-line no-map"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z"></path></svg><span>The map of this clean could not be loaded now.</span></p><button type="button" class="control ask-pill past-map-ask"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"></path></svg><span class="control-label">Try again</span></button><dialog class="modal-dialog media-viewer" aria-labelledby="P0-3"></dialog></div></div>
+<div class="shell narrow"><div class="past-map no-frame"><p class="info-line no-map"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z"></path></svg><span>The map of this clean could not be loaded now.</span></p><button type="button" class="control ask-pill past-map-ask" aria-disabled="true" aria-busy="true"><svg class="icon control-spinner" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-opacity=".3" stroke-width="2.5"></circle><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"></path></svg><span class="control-label">Loading the map…</span></button><dialog class="modal-dialog media-viewer" aria-labelledby="P0-3"></dialog></div></div>
+<div class="shell narrow"><div class="past-map no-frame"><p class="info-line no-map"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z"></path></svg><span>The map of this clean is not loaded yet.</span></p><button type="button" class="control ask-pill past-map-ask"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"></path></svg><span class="control-label">Load the map</span></button><dialog class="modal-dialog media-viewer" aria-labelledby="P0-3"></dialog></div></div>
+</div>
+</div>
+<div class="card" style="--primary-color:#009ac7;--primary-text-color:#141414;--secondary-text-color:#5e5e5e;--divider-color:#0000001f;--card-background-color:#ffffff;--primary-background-color:#fafafa;--secondary-background-color:#e5e5e5;--text-primary-color:#ffffff;--warning-color:#ffa600;--error-color:#db4437">
+<div class="states">
+<div class="shell narrow"><div class="past-map no-frame"><p class="info-line no-map"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z"></path></svg><span>The map of this clean could not be loaded now.</span></p><button type="button" class="control ask-pill past-map-ask"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"></path></svg><span class="control-label">Try again</span></button><dialog class="modal-dialog media-viewer" aria-labelledby="P0-3"></dialog></div></div>
+<div class="shell narrow"><div class="past-map no-frame"><p class="info-line no-map"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z"></path></svg><span>The map of this clean could not be loaded now.</span></p><button type="button" class="control ask-pill past-map-ask" aria-disabled="true" aria-busy="true"><svg class="icon control-spinner" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-opacity=".3" stroke-width="2.5"></circle><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"></path></svg><span class="control-label">Loading the map…</span></button><dialog class="modal-dialog media-viewer" aria-labelledby="P0-3"></dialog></div></div>
+<div class="shell narrow"><div class="past-map no-frame"><p class="info-line no-map"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z"></path></svg><span>The map of this clean is not loaded yet.</span></p><button type="button" class="control ask-pill past-map-ask"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"></path></svg><span class="control-label">Load the map</span></button><dialog class="modal-dialog media-viewer" aria-labelledby="P0-3"></dialog></div></div>
+</div>
+</div>
+</div>
+</body>
+</html>

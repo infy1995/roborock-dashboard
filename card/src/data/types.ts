@@ -711,14 +711,13 @@ export interface RecordPayload extends RecordSummary {
   /**
    * The entity id of the image entity of the map the clean was made on; null
    * when there is none. Missing in an older integration. Its picture is today's
-   * map of that floor: History shows it, labelled so, where the clean has no
-   * kept map of its own.
+   * map of that floor, which History never shows in place of a past one.
    */
   map_entity?: string | null;
   /**
    * The kept map of the clean, with its pins; History shows it. Missing in an
    * older integration, which counts as no map. A `pending` one may be asked for
-   * once with `record_map`, for a clean that the user opened.
+   * with `record_map`: once for a clean that the user opened, and on each tap.
    */
   past_map?: PastMapPayload;
 }

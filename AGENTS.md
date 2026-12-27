@@ -916,7 +916,8 @@ state of a board says so (FRONTEND rule 10).
   counts here nor is judged so, above). A record without an answer
   twice goes behind the others.
 - The card's own re-reads (after a history push, or a repeat of a read that the
-  integration answered) send `fetch: false`; only opening a record may let the
+  integration answered) send `fetch: false`; only opening a record, or a tap on Try again
+  or Load the map under the line of its map (one request per tap), may let the
   integration ask the robot, also when that read is repeated because the
   integration never answered it. The card asks for the photo of an obstacle only
   when the user selects or steps to it, once; the strip of the photo viewer, the

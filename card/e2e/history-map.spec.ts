@@ -188,7 +188,7 @@ for (const size of [
       [near(view.x, stage.x), near(view.y, stage.y), near(view.width, inner), near(view.height, stage.height)],
       JSON.stringify({ stage, inner, view }),
     ).toEqual([true, true, true, true]);
-    // A clean without a kept map nor a floor map: only the line, at the top.
+    // A clean without a kept map: only the line, at the top.
     await page.clock.setFixedTime(RECORDED_AT);
     const none = await openDemo(page, { state: 'no-map', view: 'panel' });
     await openTab(none, 'History');
@@ -338,4 +338,28 @@ test.describe('a low wide panel view with a map', { tag: '@desktop' }, () => {
     }
     expect(await sticking(card)).toEqual([]);
   });
+});
+
+// The line and its button stand in Stage over the heading of the clean: the layout of the fixed view measures them.
+test('a past map that is not loaded yet has its button over the clean in a panel view, and keeps the focus as the map comes', {
+  tag: '@desktop',
+}, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.clock.setFixedTime(RECORDED_AT);
+  const card = await openDemo(page, { state: 'past-map-pending', view: 'panel' });
+  await openTab(card, 'History');
+  // The newest clean is shown by itself, so nobody asked for its map.
+  const button = card.getByRole('button', { name: 'Load the map' });
+  const line = card.locator('.zone-stage .no-map');
+  await expect(line).toHaveText('The map of this clean is not loaded yet.');
+  await drawn(page);
+  const boxes = async () => Promise.all([line, button, card.locator('.zone-details > .clean-head')].map(async (one) => (await one.boundingBox())!));
+  const [words, pill, head] = await boxes();
+  expect(pill.y).toBeGreaterThanOrEqual(words.y + words.height);
+  expect(head.y).toBeGreaterThanOrEqual(pill.y + pill.height + 8);
+  expect(pill.width).toBeLessThan(words.width);
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect(card.locator('.past-map img.map')).toBeVisible();
+  await expect(card.locator('.past-map .map-view')).toBeFocused();
 });

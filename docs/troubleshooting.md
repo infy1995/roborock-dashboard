@@ -627,9 +627,9 @@ tools). The messages marked as debug appear only if the console shows the
 | `roborock-dashboard-card: obstacle photo: none, the obstacle has no photo` (debug) | The map names no photo for it, so nothing is asked. |
 | `roborock-dashboard-card: obstacle photo: of a kept map, nothing is asked` (debug) | A pin on the [map of a past clean](card.md#map-of-the-clean) was selected: its picture is the saved photo, or "No photo"; the card never asks the robot from such a pin. |
 | `roborock-dashboard-card: obstacle photo: deleted in this view, nothing is asked` (debug) | You stepped back to a pin whose photo you deleted in the open viewer; it says "No photo" until the viewer closes. |
-| `roborock-dashboard-card: asking for the map of a past clean` (debug) | You opened a clean in History whose map is not kept yet, and the card sent [`record_map`](websocket.md#roborock_dashboardrecord_map) for it, once; the integration may ask the robot (see `Past map of ...ABCD` above for what it did). |
+| `roborock-dashboard-card: asking for the map of a past clean` (debug) | You opened a clean in History whose map is not kept yet, and the card sent [`record_map`](websocket.md#roborock_dashboardrecord_map) for it, once; the integration may ask the robot (see `Past map of ...ABCD` above for what it did). After a tap on "Try again" or "Load the map" the line ends with `on a tap`. |
 | `roborock-dashboard-card: the map of a past clean: <answer>` (debug) | The answer to that request: `ready` (the map is shown), `pending`, `unavailable`, or the code of a refusal (`busy` among them). |
-| `roborock-dashboard-card: the kept map of a past clean or patrol is not shown: <reason>` (debug) | History shows today's map of the floor (never for a patrol), or only a line, instead of the kept map, logged when the reason changes: `pending` (none is kept yet, and the card did not or could not ask), `unavailable` (the integration has none for it and will not fetch one), `saving_off` (the option "Keep maps of past cleans" is off), `busy` (the integration was busy and nothing was asked again), `refused` (another refusal) or `missing` (an integration older than the card, which does not send the field). |
+| `roborock-dashboard-card: the kept map of a past clean or patrol is not shown: <reason>` (debug) | History shows only a line instead of the kept map, logged when the reason changes: `not_asked` (none is kept yet and nobody asked), `pending` (the integration still has none after asking), `picture` (the kept picture did not load), `unavailable` (the integration has none for it and will not fetch one), `saving_off` (the option "Keep maps of past cleans" is off), `busy` (the integration was busy and nothing was asked again), `refused` (another refusal) or `missing` (an integration older than the card, which does not send the field). |
 | `roborock-dashboard-card: obstacle photo: answer dropped, another one is shown` (debug) | The answer came after the view was closed or stepped on. |
 | `roborock-dashboard-card: obstacle photo: the picture did not load` (debug) | The browser could not load the picture; the view says that the photo is not available now. |
 | `roborock-dashboard-card: viewer closed by a click beside it` (debug) | A click on the dimmed page closed the viewer. |
@@ -746,7 +746,7 @@ map of a clean the card opens: the card asks once, but only when its first read
 of the clean says `pending`. A read that says `unavailable`
 (for instance because the robot's list of cleans cannot be read, so the clean
 is "not listed by the robot", or because of the option, or a robot without past
-maps) sends no request, and the card shows today's map. Look for the `Past map` lines above: `given up` says why
+maps) sends no request, and the card shows "No map of this clean is kept." or that keeping is off. Look for the `Past map` lines above: `given up` says why
 a map is not asked again, `maps stopped for this run` follows a `Past maps of
 ...ABCD: stopped for this run` line with its reason, and `paused for` means the
 robot did not answer for a while: the map is asked again when the pause ends. If the `Past map index` is unreadable, see its line.
@@ -763,8 +763,7 @@ browser console says what the card decided.
 
 **The map has no obstacle pins.** The [map](card.md#map) of "Now" and the
 [map of a past clean](card.md#map-of-the-clean) in History show them, not the
-card editor. A past clean's pins come only from its kept map; today's map shown
-in its place has none. Look for the `Obstacles of` line
+card editor. A past clean's pins come only from its kept map. Look for the `Obstacles of` line
 of the integration, which says how many there are and why others were left out,
 and the `obstacle markers` line in the browser console. After an update of the
 integration, reload the browser page.

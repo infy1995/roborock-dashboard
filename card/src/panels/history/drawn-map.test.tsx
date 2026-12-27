@@ -7,7 +7,7 @@ import type { RecordDrawing } from '../../data/record-drawing';
 import type { MapDrawingPayload, MapObstacles, RecordPayload } from '../../data/types';
 import { createTranslator } from '../../i18n';
 import { modelOf, newModelMemory } from '../../map/model';
-import { mount, stubWidth, texts, VACUUM } from '../../testing/fake-hass';
+import { mount, stubWidth, texts, VACUUM, pastMapOf } from '../../testing/fake-hass';
 import { drawingOf, rows } from '../../testing/maps';
 import { PastMap } from './past-map';
 
@@ -50,7 +50,7 @@ async function show(told: RecordDrawing, { patrol = false, obstacles = PINS, pho
   const useRecordDrawing = vi.fn(() => told);
   const data: Partial<DashboardData> = {
     ...viewer(),
-    usePastMap: () => ({ kind: 'ready', map: { status: 'ready', url: URL, obstacles: patrol ? null : obstacles, ...(photos && { photos }) } as never }),
+    usePastMap: () => pastMapOf({ kind: 'ready', map: { status: 'ready', url: URL, obstacles: patrol ? null : obstacles, ...(photos && { photos }) } as never }),
     useRecordDrawing,
     failedPictures: new Set(broken ? [URL] : []),
     mapPicture: () => null,
@@ -198,7 +198,7 @@ it('the drawn map of a patrol has no pin, the line of its route and its photos u
 it('asks for no drawing while no map of the record is kept', async () => {
   const useRecordDrawing = vi.fn((): RecordDrawing => ({ status: 'none' }));
   const data = {
-    usePastMap: () => ({ kind: 'loading' }), useRecordDrawing, mapPicture: () => null, ...newCardMemory(),
+    usePastMap: () => pastMapOf({ kind: 'loading' }), useRecordDrawing, mapPicture: () => null, ...newCardMemory(),
     ...viewer(), entityId: VACUUM,
   } as unknown as DashboardData;
   await mount(<PastMap record={record as unknown as RecordPayload} data={data} ask fixed={false} phone={false} t={createTranslator('en')} language="en" />);
