@@ -4,7 +4,7 @@ import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
 import { STYLES } from '../styles/styles';
 import { ICONS } from './icons';
-import { hasLimits, LimitsLayer, LimitsLegend, limitsSaid } from './map-limits';
+import { hasLimits, inLegend, LimitsLayer, LimitsLegend, limitsSaid } from './map-limits';
 import type { OverlayPlace } from './map-picture';
 
 const t = createTranslator('en');
@@ -17,6 +17,7 @@ const place = (more: Partial<OverlayPlace> = {}): OverlayPlace => ({
   shown: { width: 400, height: 300 },
   whole: { width: 400, height: 300 },
   scale: 1,
+  settled: 1,
   view: { x0: -0.125, y0: -0.125, x1: 1.125, y1: 1.125 },
   wholeView: { x0: -0.125, y0: -0.125, x1: 1.125, y1: 1.125 },
   seen: () => true,
@@ -65,6 +66,42 @@ describe('the no-go zones and the walls on the map', () => {
     expect((await layer({ ...ALL, no_carpet: null })).querySelector('.no_carpet')).toBeNull();
     // The legend has no words for them yet.
     expect((await mount(<LimitsLegend limits={{ ...ALL, no_carpet: [zone] } as MapLimits} t={t} />)).querySelectorAll('.limits-kinds > span')).toHaveLength(3);
+  });
+
+  describe('the thresholds', () => {
+    // 200 x 20 of the picture, whose units are half a pixel of the screen.
+    const SILL = [[0.5, 0.5], [0.75, 0.5], [0.75, 0.5333333333], [0.5, 0.5333333333]];
+    const sill = (root: ParentNode) => {
+      const rect = root.querySelector('.thresholds > .limit-sill')!;
+      return [rect.parentElement!.getAttribute('transform'), ...['x', 'y', 'width', 'height'].map((name) => Number(rect.getAttribute(name)))];
+    };
+
+    it('are ladders along their doorway, at least 10 px high, with rungs about 7 px apart', async () => {
+      const root = await layer({ ...NONE, thresholds: [SILL] });
+      expect(sill(root)).toEqual(['translate(500 310) rotate(0)', -100, -10, 200, 20]);
+      const rungs = root.querySelector('.limit-rungs')!.getAttribute('d')!;
+      expect([rungs.match(/M/g)!.length, rungs.slice(0, 14)]).toEqual([14, 'M-92.86 -6v12M']);
+      // The threshold itself is higher once the map is enlarged.
+      expect(sill(await layer({ ...NONE, thresholds: [SILL] }, place({ scale: 4 })))).toEqual(['translate(500 310) rotate(0)', -100, -10, 200, 20]);
+      expect(sill(await layer({ ...NONE, thresholds: [SILL] }, place({ scale: 0.5 })))[4]).toBe(40);
+    });
+
+    it('lie across where their longer side does, whichever corner comes first', async () => {
+      const upright = [[0.5, 0.5], [0.5125, 0.5], [0.5125, 0.75], [0.5, 0.75]];
+      expect(sill(await layer({ ...NONE, thresholds: [upright] }))).toEqual(['translate(405 375) rotate(90)', -75, -10, 150, 20]);
+    });
+
+    it('have no row in the legend yet, and are none where they are not known', async () => {
+      expect((await layer({ ...ALL, thresholds: null })).querySelector('.thresholds')).toBeNull();
+      expect((await mount(<LimitsLegend limits={{ ...ALL, thresholds: [SILL] } as MapLimits} t={t} />)).querySelectorAll('.limits-kinds > span')).toHaveLength(3);
+    });
+
+    it('alone offer the switch of the zones, but no legend; so does a zone without carpets', () => {
+      const alone = { ...NONE, thresholds: [SILL] };
+      expect([hasLimits(alone), inLegend(alone), hasLimits({ ...NONE, no_carpet: [SILL] })]).toEqual([true, false, true]);
+      expect([hasLimits({ ...NONE, thresholds: [], no_carpet: null }), inLegend(ALL)]).toEqual([false, true]);
+      expect(limitsSaid({ ...alone, no_carpet: [] })).toBe('0 no-go, 0 no-mop, 0 walls, 1 thresholds, 0 no-carpet');
+    });
   });
 
   it('keep their lines and signs as large at every size and zoom', async () => {

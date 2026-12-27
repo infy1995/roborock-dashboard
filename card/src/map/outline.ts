@@ -68,7 +68,7 @@ const CHANGED = 0.01;
 /** Rooms so many cells apart to the side and up or down meet at a corner. */
 const CORNER = 2;
 /** The size of a cell on core's picture. */
-const PICTURE_CELL = 4;
+export const PICTURE_CELL = 4;
 
 /** The room of each cell; on a map without rooms all that is inside is one. */
 function cellsOf({ kinds, rooms }: Drawing): Uint8Array {

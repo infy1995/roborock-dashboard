@@ -1,5 +1,6 @@
 import { render, type ComponentChildren } from 'preact';
 import { act } from 'preact/test-utils';
+import { nextModel } from '../map/model';
 import { MAP_DRAWING_STYLES } from '../styles/map-drawing';
 import { drawingOf, rows } from '../testing/maps';
 import { MapHome } from './map-drawing';
@@ -67,22 +68,22 @@ describe('the way', () => {
   const paths = () => [...page.querySelectorAll('path')].map((one) => [one.getAttribute('class'), one.getAttribute('d')]);
 
   it('has the trail of the mop on the floors only', () => {
-    draw(<MapHome.Provider value="home"><svg><MapRoute drawing={drawingOf(MAP, {}, route)} /></svg></MapHome.Provider>);
+    draw(<MapHome.Provider value="home"><svg><MapRoute model={nextModel(null, drawingOf(MAP, {}, route))} /></svg></MapHome.Provider>);
     expect(paths()).toEqual([['map-mop', 'M0 0L10 0'], ['map-way', 'M0 0L10 0L20 0'], ['map-drive', 'M20 0L30 0']]);
     expect(find('.map-mop').parentElement!.getAttribute('clip-path')).toBe('url(#home)');
   });
 
   it('is drawn again for another route, and for another grid', () => {
-    draw(<svg><MapRoute drawing={drawingOf(MAP, {}, { points: route.points })} /></svg>);
+    draw(<svg><MapRoute model={nextModel(null, drawingOf(MAP, {}, { points: route.points }))} /></svg>);
     const short = drawingOf(MAP, {}, { points: route.points.slice(0, 2) });
-    draw(<svg><MapRoute drawing={short} /></svg>);
+    draw(<svg><MapRoute model={nextModel(null, short)} /></svg>);
     expect(paths()).toEqual([['map-way', 'M0 0L10 0']]);
     // The points stay the same object where only the map grew.
-    draw(<svg><MapRoute drawing={{ ...short, payload: { ...short.payload, left: 190 } }} /></svg>);
+    draw(<svg><MapRoute model={nextModel(null, { ...short, payload: { ...short.payload, left: 190 } })} /></svg>);
     expect(paths()).toEqual([['map-way', 'M10 0L20 0']]);
     // At the top it grows by rows alone: `top` is that of the lowest one.
     const { height } = short.payload;
-    draw(<svg><MapRoute drawing={{ ...short, payload: { ...short.payload, left: 190, height: height + 3 } }} /></svg>);
+    draw(<svg><MapRoute model={nextModel(null, { ...short, payload: { ...short.payload, left: 190, height: height + 3 } })} /></svg>);
     expect(paths()).toEqual([['map-way', 'M10 3L20 3']]);
   });
 });
@@ -118,7 +119,7 @@ describe('the job', () => {
 describe('a map without them', () => {
   it('draws nothing where there is none, nor on a map that is held', () => {
     for (const drawing of [drawingOf(MAP), drawingOf(MAP, { task_zones: [] }), drawingOf(MAP, { held: true, robot: POSE, dock: POSE, target: [11250, 6500], task_zones: [[[10500, 7000], [11500, 7000], [11500, 6000]]] }, { points: [[10000, 7500], [11000, 7500]] })]) {
-      draw(<><svg class="in"><MapRoute drawing={drawing} /></svg><MapTask drawing={drawing} pin={32} /><MapDock drawing={drawing} /><MapRobot drawing={drawing} cleaning min={24} /></>);
+      draw(<><svg class="in"><MapRoute model={nextModel(null, drawing)} /></svg><MapTask drawing={drawing} pin={32} /><MapDock drawing={drawing} /><MapRobot drawing={drawing} cleaning min={24} /></>);
       expect(page.innerHTML).toBe('<svg class="in"></svg>');
     }
   });
