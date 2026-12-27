@@ -753,7 +753,7 @@ Between cleans it is the vacuum's current
 map, not the map of the last clean. The card draws it itself, from the map that the core Roborock
 integration holds, so it changes when that integration reads a new one:
 
-- **Rooms** each have a colour that their neighbours do not have, and keep it. Where the vacuum knows what a
+- **Rooms** each have a colour that, as far as possible, their neighbours do not have, and keep it. Where the vacuum knows what a
   floor is made of, it has planks or tiles. Darker spots are where the vacuum saw something stand.
 - **Carpets** are hatched, and **furniture** is a grey shape, with an icon where there is room for it.
 - **The way** of the vacuum is there during a clean, not between cleans: a faint line where it cleaned, dots where
@@ -765,8 +765,8 @@ The colours are the card's own, in a light and in a dark theme. The map options 
 change this map; they still change its own image entity.
 
 In some cases the card shows the picture of that image entity instead, as it did before 0.22.0: when the
-integration cannot make a drawing of the map (for example of a rotated one), when the browser is too old for it (as
-Safari before 16.4), and when the drawing arrived damaged. See
+integration cannot make a drawing of the map (for example of a rotated one), refuses it or is older than the card, when
+the browser is too old for it (as Safari before 16.4), and when the drawing arrived damaged or cannot be drawn. See
 [Troubleshooting](troubleshooting.md#the-map-is-a-picture-or-looks-wrong). The maps in History are pictures too.
 On a picture the rooms you did not choose dim instead of turning grey, and the ring of a clean is there only in a
 clean of rooms and goes by the core integration's current room sensor.
@@ -847,9 +847,9 @@ A click or tap on an [obstacle pin](#obstacles-on-the-map) opens it. A drag or a
 pinch that starts on a pin moves the map as anywhere else and opens nothing, and
 a double click on a pin does not show the whole map.
 
-The card asks for the map only while it can be seen: the card is on the
-page, in view, in a tab that is shown and on a panel that is open, and Home
-Assistant is connected. The rest holds for the picture. While Home Assistant restarts or the Roborock
+The card asks for the map only while the card can be seen: it is on the
+page and in view, in a browser tab that is shown, and Home Assistant is
+connected. The rest holds for the picture, which also needs an open panel with a map. While Home Assistant restarts or the Roborock
 integration reloads, it does not have the map for a moment, and it counts a
 request for it then as a failed login, which can ban the address if you set a
 limit for that. The address of the picture also carries a token that changes
@@ -879,7 +879,7 @@ The button in the upper right corner of the map opens a menu with a switch for e
   tell which rooms it cleaned, or the room was split or merged on the map. After such a later clean
   Statistics still tells the last day that is known, while the map says no data. No data never means
   "long ago". In a low room the name and the words stand on one line ("Hallway · today"), or the words alone. On a narrow
-  map a name is cut off at the edge of its room; zoom in on the map to read it in full.
+  map a name, and on a very narrow one the words, can be cut off; zoom in on the map to read them in full.
 - **No-go zones and walls** is off until you turn it on, and is then kept in the browser like the first
   two. It draws the no-go zones (red, with a no-entry sign), the no-mop zones (violet and dashed, with a
   crossed drop) and the virtual walls (a red line with a bar at each end). A zone that is small on the

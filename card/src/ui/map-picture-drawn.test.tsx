@@ -233,19 +233,23 @@ describe('a drawing that comes while the map moves', () => {
     const rest = () => act(() => void vi.advanceTimersByTime(WHEEL_REST + 1));
     beforeEach(() => void vi.useFakeTimers());
 
-    it('until what it would mean is on the screen, also of a tool of the map, but the buttons of the zoom work', async () => {
+    it('until what it would mean is on the screen, also of a tool of the map, but the buttons of the zoom and the layers work', async () => {
       const tool = vi.fn();
       const zoomed = () => zoom.places.get('image.map')!.scale;
       const tools = <button class="tool" onClick={tool} />;
       zoom.places.set('image.map', { scale: 2, x: 0.5, y: 0.5 });
-      const root = await mount(frame({ drawn: drawing('one'), tools }));
+      const layer = vi.fn();
+      const layers = <div class="map-layers"><button class="layer" onClick={layer} /></div>;
+      const root = await mount(frame({ drawn: drawing('one'), tools, layers }));
       await wheel(root);
-      await mount(frame({ drawn: drawing('two'), over: 'two', tools }), root);
+      await mount(frame({ drawn: drawing('two'), over: 'two', tools, layers }), root);
       await tap(root);
       // Nor by the keyboard.
       await tap(root, 0);
       await act(() => find(root, '.tool')!.click());
       expect([pressed, taps, tool.mock.calls]).toEqual([[], [], []]);
+      await act(() => find(root, '.layer')!.click());
+      expect(layer).toHaveBeenCalledTimes(1);
       const before = zoomed();
       await act(() => find(root, '.map-controls button')!.click());
       expect(zoomed()).toBeGreaterThan(before);
@@ -263,12 +267,13 @@ describe('a drawing that comes while the map moves', () => {
       await rest();
       await fire(find(root, '.map-room')!, new MouseEvent('click', { bubbles: true, detail: 1 }));
       expect(pressed).toEqual([]);
-      // A key has no press of its own.
+      // One without a press of its own, as of a screen reader, and one of a key.
+      await tap(root);
       await tap(root, 0);
-      expect(pressed).toEqual(['two']);
+      expect(pressed).toEqual(['two', 'two']);
       await pointer(find(root, '.map-room')!, 'pointerdown', 100);
       await tap(root);
-      expect(pressed).toEqual(['two', 'two']);
+      expect(pressed).toEqual(['two', 'two', 'two']);
     });
   });
 

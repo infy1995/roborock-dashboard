@@ -1265,7 +1265,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   line where one would cut them and no name loses by it, never a third, and end in an ellipsis where that is
   not enough; no word is broken. In a room too low for the name and its words they stand on one line
   ("Hallway · today"), and where that is wider than the room too the words stand alone (`inLowRooms`), the name being
-  there for a screen reader. A name that is cut is cut inside its room (its words stay whole for it), so that nothing lies on a wall or on the colour of the next room. The boxes of two rooms never meet, as each takes the taps of its room
+  there for a screen reader. A name that is cut is cut inside its room (its words are not cut for that, only where the neighbours leave no place), so that nothing lies on a wall or on the colour of the next room. The boxes of two rooms never meet, as each takes the taps of its room
   (`nameBoxes`). While it is on no room is dimmed, as the colours say something: a chosen room has its check, the
   room of a clean its ring. While the figures load, could not be asked for (the shared
   `ErrorNotice`, with its reason) or cannot be read, a line under the map says so and the map stays as it was,

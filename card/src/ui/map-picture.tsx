@@ -380,6 +380,10 @@ function Frame({
   // was pressed then (`early`; a key, whose click has no `detail`, was not). The buttons of the zoom and the layers are not of the map.
   const onClickCapture = (event: MouseEvent) => {
     const early = event.detail > 0 && !!pressed.current?.early;
+    if (pressed.current) {
+      // Of that one click only: a screen reader may click without a press.
+      pressed.current.early = false;
+    }
     if ((moving.current || early) && !(event.target as Element).closest('.map-controls, .map-layers')) {
       console.debug('roborock-dashboard-card: the map moves; a tap is ignored');
       event.preventDefault();
