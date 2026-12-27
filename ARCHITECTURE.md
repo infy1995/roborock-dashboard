@@ -3166,7 +3166,7 @@ Rules of the card:
   `record_map` answered. An answer that there is no map ends when a later read of
   the record says `pending` ("not loaded yet" again); a busy, refused or `pending`
   answer stays until the next tap. A kept picture that did not load is in
-  `failedPictures` and `past-map.tsx` shows the line for it; the integration gives the
+  `failedPictures` and `card/src/panels/history/past-map.tsx` shows the line for it; the integration gives the
   same signed link for hours, so a tap's answer with a map takes its link out of
   `failedPictures`, and the picture is asked for once more. While the record's link
   is failed and the answer's is another one that is not, the answer is shown. In a

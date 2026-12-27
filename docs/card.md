@@ -1228,7 +1228,7 @@ there is none (for example with the option off) is not asked for. The clean that
 asks for nothing. Where there is no kept map to show, a line says why instead, never
 with the map of another day or floor. Where a tap can help there is a button under
 it: one tap asks once, the button is dimmed and says "Loading the map…" meanwhile,
-and nothing is asked again by itself. The card editor's preview has no button. For a
+and nothing is asked again by itself, but once when the connection to Home Assistant comes back. The card editor's preview has no button. For a
 patrol the texts say "patrol".
 
 | Text | Meaning | Button |

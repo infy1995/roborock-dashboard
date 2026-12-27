@@ -553,7 +553,7 @@ null):
 | `timeline_status` | string | What there is of the steps of this clean, see below. |
 | `events` | list | The steps, in the order the robot sends them, each like an item of the [live payload](#live-payload); empty unless the status is `ready`. |
 | `rooms` | object | Room names of the map the clean was made on (`map_flag`), keyed by room number as a string, from the maps core holds, with the names that map has now; empty if the record names no map, the map is unknown or has no names, or they cannot be read. The names of the current map are never used instead. |
-| `map_entity` | string or null | The entity id of core's image entity of the map the clean was made on (`map_flag`), never that of the current map instead; null when it is unknown: the record names no map, core has no such map, or its image entity is not registered (a renamed map), disabled, not loaded or that of another map (see [troubleshooting](troubleshooting.md#log-messages-to-look-for)). It is the fallback of a clean without a [map of its own](#the-map-of-a-past-clean). |
+| `map_entity` | string or null | The entity id of core's image entity of the map the clean was made on (`map_flag`), never that of the current map instead; null when it is unknown: the record names no map, core has no such map, or its image entity is not registered (a renamed map), disabled, not loaded or that of another map (see [troubleshooting](troubleshooting.md#log-messages-to-look-for)). The card does not show it in place of a missing [map of the clean](#the-map-of-a-past-clean). |
 | `past_map` | object | The map of this clean as the robot drew it then, see [below](#the-map-of-a-past-clean). Read from what is kept, without a request to the robot, whatever `fetch` says. |
 
 | `timeline_status` | Meaning |
@@ -669,8 +669,7 @@ missing stays in the store's index (an unstarred one is dropped), but it is left
 out of the [photos](#roborock_dashboardphotos) list and its `photo_url` here is
 null. No id
 of the robot is in the payload. There is no floor
-field: the map is that of the clean, and `map_entity` is the fallback when there
-is no kept map.
+field: the map is that of the clean.
 
 ## `roborock_dashboard/record_map`
 
