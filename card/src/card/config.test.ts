@@ -24,6 +24,10 @@ describe('config', () => {
         selector: { entity: { domain: 'vacuum', integration: 'roborock' } },
       },
       { name: 'controls', selector: { boolean: {} } },
+      {
+        name: 'room_colors',
+        selector: { select: { mode: 'dropdown', options: [{ value: 'calm', label: 'Calm' }, { value: 'vivid', label: 'Vivid' }] } },
+      },
     ]);
   });
 
@@ -55,10 +59,27 @@ describe('the controls option', () => {
 
   it('is offered in the editor with a label in the language of the page', () => {
     const { schema, computeLabel } = configForm();
-    expect(schema.at(-1)).toEqual({ name: 'controls', selector: { boolean: {} } });
+    expect(schema[1]).toEqual({ name: 'controls', selector: { boolean: {} } });
     expect(computeLabel({ name: 'controls' })).toBe('Show the controls');
     document.documentElement.lang = 'pl';
     expect(computeLabel({ name: 'controls' })).toBe('Pokaż przyciski sterowania');
+    document.documentElement.lang = '';
+  });
+});
+
+describe('the colours of the rooms', () => {
+  it('are kept only when they are the vivid ones', () => {
+    expect(parseConfig({ type: 'x', room_colors: 'vivid' })).toEqual({ type: 'x', room_colors: 'vivid' });
+    for (const roomColors of ['calm', 'Vivid', true, null, undefined]) {
+      expect(parseConfig({ type: 'x', room_colors: roomColors })).toEqual({ type: 'x' });
+    }
+  });
+
+  it('are offered in the editor in the language of the page', () => {
+    document.documentElement.lang = 'pl';
+    const { schema, computeLabel } = configForm();
+    expect(computeLabel({ name: 'room_colors' })).toBe('Kolory pokoi');
+    expect(schema.at(-1)!.selector.select!.options.map(({ label }) => label)).toEqual(['Spokojne', 'Mocne']);
     document.documentElement.lang = '';
   });
 });

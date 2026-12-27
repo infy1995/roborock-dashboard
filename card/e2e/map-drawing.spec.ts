@@ -144,3 +144,15 @@ for (const [where, width] of [['a phone', 390], ['a wide card', 1280]] as const)
     expect(Math.abs(after.icon - before.icon)).toBeLessThan(0.5);
   });
 }
+
+test('the option of the card gives the rooms the vivid colours, in both themes', async ({ page }) => {
+  for (const theme of ['light', 'dark'] as const) {
+    const card = await openDemo(page, { state: 'dock-settings', theme });
+    const fill = () => card.locator('.map-floor').first().evaluate((floor) => getComputedStyle(floor).fill);
+    const calm = await fill();
+    await page.locator('#colors').selectOption('vivid');
+    await expect.poll(fill).not.toBe(calm);
+    await page.locator('#colors').selectOption('calm');
+    await expect.poll(fill).toBe(calm);
+  }
+});

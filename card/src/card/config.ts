@@ -7,19 +7,27 @@ export interface CardConfig {
   entity?: string;
   /** False hides every control (a read-only dashboard); shown by default. */
   controls?: boolean;
+  /** The stronger of the two sets of colours of the rooms; the calm one by default. */
+  room_colors?: 'vivid';
 }
 
 /** Reads a configuration. Unknown keys are ignored, so later versions can add some. */
 export function parseConfig(config: unknown): CardConfig {
-  const { type, entity, controls } = (config ?? {}) as Partial<Record<keyof CardConfig, unknown>>;
+  const { type, entity, controls, room_colors: roomColors } = (config ?? {}) as Partial<Record<keyof CardConfig, unknown>>;
   return {
     type: String(type),
     ...(typeof entity === 'string' && entity ? { entity } : {}),
     ...(controls === false ? { controls } : {}),
+    ...(roomColors === 'vivid' ? { room_colors: roomColors } : {}),
   };
 }
 
+/** The labels of the form, by the name of their field; that of the vacuum for all others. */
+const LABELS = { controls: 'editor.controls', room_colors: 'editor.room_colors' } as const;
+
 export function configForm() {
+  // Home Assistant sets the language of the page to the user's.
+  const t = () => createTranslator(document.documentElement.lang);
   return {
     schema: [
       {
@@ -28,10 +36,20 @@ export function configForm() {
         selector: { entity: { domain: 'vacuum', integration: 'roborock' } },
       },
       { name: 'controls', selector: { boolean: {} } },
+      {
+        name: 'room_colors',
+        selector: {
+          select: {
+            mode: 'dropdown',
+            options: [
+              { value: 'calm', label: t()('editor.room_colors.calm') },
+              { value: 'vivid', label: t()('editor.room_colors.vivid') },
+            ],
+          },
+        },
+      },
     ],
-    // Home Assistant sets the language of the page to the user's.
-    computeLabel: (field?: { name: string }) =>
-      createTranslator(document.documentElement.lang)(field?.name === 'controls' ? 'editor.controls' : 'editor.vacuum'),
+    computeLabel: (field?: { name: string }) => t()(LABELS[field?.name as keyof typeof LABELS] ?? 'editor.vacuum'),
   };
 }
 

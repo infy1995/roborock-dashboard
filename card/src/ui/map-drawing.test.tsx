@@ -42,7 +42,7 @@ const floor = (
   { outline = outlineOf(drawing), hues, shown = null, ring = NO_RING, aged = null, layers }: Look = {},
 ) => {
   model = nextModel(model, drawing);
-  model = { ...model, outline, paths: pathsOf(outline), hues: hues ?? huesOf(outline, new Map([[1, 9], [2, 8]]), new Map()) };
+  model = { ...model, outline, paths: pathsOf(outline), hues: hues ?? huesOf(outline, new Map()) };
   return (
     <MapFloor model={model} shown={shown} ring={ring} aged={aged} layers={layers} label="Map: Home">
       <MapRoute model={model} />
@@ -83,9 +83,9 @@ describe('the floors', () => {
 
   it('have the colours of their rooms, and grey for a room that is not shown', () => {
     draw(floor(drawingOf(MAP)));
-    expect(colours()).toEqual([[1, 'var(--rr-map-floor-0)'], [2, 'var(--rr-map-floor-1)']]);
+    expect(colours()).toEqual([[1, 'var(--rr-map-floor-5)'], [2, 'var(--rr-map-floor-6)']]);
     draw(floor(drawingOf(MAP), { shown: new Set([2]) }));
-    expect(colours()).toEqual([[1, 'var(--rr-map-off)'], [2, 'var(--rr-map-floor-1)']]);
+    expect(colours()).toEqual([[1, 'var(--rr-map-off)'], [2, 'var(--rr-map-floor-6)']]);
   });
 
   it('have the pattern of what they are made of, in the shape of the room, also of one that is not shown', () => {

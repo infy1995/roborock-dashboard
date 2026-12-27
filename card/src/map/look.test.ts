@@ -1,110 +1,111 @@
 import { MAP_DRAWING_STYLES } from '../styles/map-drawing';
 import { STYLES } from '../styles/styles';
-import { contrast, hexOf, mixed, tokensOf } from '../testing/colours';
+import { contrast, hexOf, LOOKS, mixed, paletteOf, tokensOf } from '../testing/colours';
 import { drawingOf, rows } from '../testing/maps';
 import { AGE_COLOURS, NO_AGE_COLOURS } from '../ui/room-choice';
 import { HUES, huesOf, inksOf } from './look';
 import { HOME, outlineOf, type Outline } from './outline';
 
-/** Rooms by their size, and which of them are neighbours. */
-const home = (sizes: Record<number, number>, pairs: readonly (readonly [number, number])[], atCorners: typeof pairs = []) => {
-  const rooms: Outline['rooms'] = new Map(Object.keys(sizes).map((room) => [Number(room), []]));
+/** Rooms by their ids, and which of them are neighbours or meet at a corner. */
+const home = (ids: readonly number[], pairs: readonly (readonly [number, number])[] = [], atCorners: typeof pairs = []): Pick<Outline, 'rooms' | 'near' | 'corners'> => {
+  const rooms: Outline['rooms'] = new Map(ids.map((room) => [room, []]));
   const sets = (of: typeof pairs): Outline['near'] => {
-    const all: Outline['near'] = new Map([...rooms.keys()].map((room) => [room, new Set()]));
+    const all: Outline['near'] = new Map(ids.map((room) => [room, new Set()]));
     of.forEach(([one, other]) => {
       all.get(one)!.add(other);
       all.get(other)!.add(one);
     });
     return all;
   };
-  return { outline: { rooms, near: sets(pairs), corners: sets(atCorners) }, cells: new Map(Object.entries(sizes).map(([room, size]) => [Number(room), size])), pairs };
+  return { rooms, near: sets(pairs), corners: sets(atCorners) };
 };
 const NONE = new Map<number, number>();
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_one, at) => from + at);
+const listed = (hues: ReadonlyMap<number, number>) => [...hues].sort(([a], [b]) => a - b).map(([, hue]) => hue);
 
 describe('the colours of the rooms', () => {
-  it('are never those of a neighbour, and spread over all five', () => {
-    // 1 in the middle of 2, 3, 4 and 5, which are a ring; 6 stands alone.
-    const { outline, cells, pairs } = home({ 1: 60, 2: 50, 3: 40, 4: 30, 5: 20, 6: 10 }, [[1, 2], [1, 3], [1, 4], [1, 5], [2, 3], [3, 4], [4, 5], [5, 2]]);
-    const hues = huesOf(outline, cells, NONE);
-    pairs.forEach(([one, other]) => expect(hues.get(one)).not.toBe(hues.get(other)));
-    // The largest takes the first one, and each next one a colour that nobody has yet.
-    expect([...hues].sort(([a], [b]) => a - b).map(([, hue]) => hue)).toEqual([0, 1, 2, 3, 4, 0]);
+  it('go by the id of a room, whatever its size: the ids 16 to 25 have all ten, in order', () => {
+    expect(listed(huesOf(home(range(16, 25)), NONE))).toEqual(range(0, 9));
+    // Also below the first number of the vacuum.
+    expect(listed(huesOf(home(range(1, 9)), NONE))).toEqual([5, 6, 7, 8, 9, 0, 1, 2, 3]);
   });
 
-  it('are free for a hallway too, small as it is, that touches six rooms', () => {
-    const { outline, cells, pairs } = home({ 1: 60, 2: 50, 3: 40, 4: 30, 5: 20, 6: 15, 7: 5 }, [1, 2, 3, 4, 5, 6].map((room) => [room, 7]));
-    const hues = huesOf(outline, cells, NONE);
-    pairs.forEach(([one, other]) => expect(hues.get(one)).not.toBe(hues.get(other)));
+  it('stay with a room when another id is added or gone, also in another order', () => {
+    const six = huesOf(home(range(16, 21)), NONE);
+    expect(listed(six)).toEqual(range(0, 5));
+    const more = huesOf(home([30, 21, 20, 19, 18, 17, 16]), NONE);
+    const fewer = huesOf(home([16, 18, 19, 21]), NONE);
+    for (const hues of [more, fewer]) {
+      for (const [room, hue] of hues) {
+        expect(six.get(room) ?? hue, `room ${room}`).toBe(hue);
+      }
+    }
+    expect(more.get(30)).toBe(6);
   });
 
-  it('are the one that the fewest neighbours have where all five are taken', () => {
-    const { outline, cells } = home({ 1: 90, 2: 80, 3: 70, 4: 60, 5: 50, 6: 40, 7: 5 }, [1, 2, 3, 4, 5, 6].map((room) => [room, 7]));
-    const old = new Map([[1, 0], [2, 1], [3, 2], [4, 3], [5, 4], [6, 0]]);
-    expect(huesOf(outline, cells, old).get(7)).toBe(1);
-    // Also where that one is the most frequent elsewhere.
-    const rooms = home({ 1: 9, 2: 9, 3: 9, 4: 9, 5: 9, 6: 9, 7: 9, 8: 9, 9: 9, 10: 9, 12: 9, 11: 5 }, [1, 2, 3, 4, 5, 6, 7, 8, 9].map((room) => [room, 11]));
-    expect(huesOf(rooms.outline, rooms.cells, new Map([[12, 0], ...[0, 1, 1, 2, 2, 3, 3, 4, 4, 0].map((hue, room): [number, number] => [room + 1, hue])])).get(11)).toBe(0);
+  it('give a colour that two rooms prefer to the lowest id, and the other the next free one', () => {
+    // 26 prefers 0 as 16 does: first every room that prefers a free one takes it.
+    expect(huesOf(home([26, 17, 16]), NONE)).toEqual(new Map([[16, 0], [17, 1], [26, 2]]));
   });
 
-  it('are four for four rooms around one point', () => {
-    // The four others, each alone, have every colour but the first one.
-    const alone = ['e', 'f', 'g', 'h'].flatMap((room) => rows(['.'.repeat(26), 4], [room.repeat(26), 10]));
-    const picture = [...rows([`${'a'.repeat(12)}##${'b'.repeat(12)}`, 12], ['#'.repeat(26), 2], [`${'c'.repeat(12)}##${'d'.repeat(12)}`, 12]), ...alone];
-    const hues = huesOf(outlineOf(drawingOf(picture)), new Map(), new Map([[5, 1], [6, 2], [7, 3], [8, 4]]));
-    expect(new Set([1, 2, 3, 4].map((room) => hues.get(room))).size).toBe(4);
+  it('are never those of a neighbour with fourteen rooms', () => {
+    const ids = range(16, 29);
+    const pairs = ids.flatMap((id, at): [number, number][] => [at + 1, at + 5].filter((other) => other < ids.length).map((other) => [id, ids[other]]));
+    const hues = huesOf(home(ids, pairs), NONE);
+    pairs.forEach(([one, other]) => expect(hues.get(one), `${one} and ${other}`).not.toBe(hues.get(other)));
+    expect(new Set(hues.values()).size).toBe(HUES);
   });
 
-  it('are rather that of a room at the corner than that of a neighbour, and a room keeps its own there', () => {
-    const { outline, cells } = home({ 1: 9, 2: 8, 3: 7, 4: 6, 5: 5, 6: 4 }, [[1, 6], [2, 6], [3, 6], [4, 6]], [[5, 6]]);
-    const old = new Map([[1, 0], [2, 1], [3, 2], [4, 3], [5, 4]]);
-    expect(huesOf(outline, cells, old).get(6)).toBe(4);
-    const two = home({ 1: 9, 2: 8 }, [], [[1, 2]]);
-    expect(huesOf(two.outline, two.cells, new Map([[1, 3], [2, 3]]))).toEqual(new Map([[1, 3], [2, 3]]));
+  it('are the one that the fewest neighbours have where all ten are taken', () => {
+    // 26 and 27 prefer 0 and 1. 26 meets 16 to 24, so only the colour of 25 has no neighbour of it.
+    const ids = [...range(16, 25), 26];
+    expect(huesOf(home(ids, range(16, 24).map((room) => [room, 26])), NONE).get(26)).toBe(9);
+    // Then the fewest at a corner, then the fewest rooms.
+    expect(huesOf(home(ids, [], range(16, 24).map((room) => [room, 26])), NONE).get(26)).toBe(9);
+    expect(huesOf(home([...ids, 27]), NONE).get(27)).toBe(1);
   });
 
-  it('stay with a room as the map changes, also when the sizes trade places', () => {
-    const { outline, cells } = home({ 1: 60, 2: 50 }, [[1, 2]]);
-    const first = huesOf(outline, cells, NONE);
-    const grown = home({ 1: 60, 2: 500, 3: 900 }, [[1, 2], [2, 3], [1, 3]]);
-    const next = huesOf(grown.outline, grown.cells, first);
-    expect([next.get(1), next.get(2)]).toEqual([first.get(1), first.get(2)]);
-    expect([first.get(1), first.get(2)]).not.toContain(next.get(3));
-    // A room that is gone is forgotten.
-    expect(huesOf(outline, cells, next).has(3)).toBe(false);
-  });
-
-  it('change for the smaller room only where two of one colour have become neighbours', () => {
-    const { outline, cells } = home({ 1: 20, 2: 50, 3: 40 }, [[1, 2], [2, 3]]);
-    const next = huesOf(outline, cells, new Map([[1, 2], [2, 2], [3, 1]]));
-    expect([next.get(2), next.get(3)]).toEqual([2, 1]);
-    expect([1, 2]).not.toContain(next.get(1));
-  });
-
-  it('are there without the sizes of the rooms, as on a map that is held for a patrol', () => {
-    const { outline } = home({ 2: 1, 1: 1 }, [[1, 2]]);
-    expect(huesOf(outline, new Map(), NONE)).toEqual(new Map([[1, 0], [2, 1]]));
+  it('are kept by a room that came when all ten are used, unless a neighbour has it', () => {
+    const ids = [...range(16, 25), 26];
+    expect(huesOf(home(ids, [[16, 26]]), new Map([[26, 7]])).get(26)).toBe(7);
+    expect(huesOf(home(ids, [[23, 26]]), new Map([[26, 7]])).get(26)).not.toBe(7);
+    // A room that has the colour of its id keeps no other one.
+    expect(huesOf(home([16]), new Map([[16, 7]])).get(16)).toBe(0);
   });
 
   it('are one for a map without rooms', () => {
     const outline = outlineOf(drawingOf(rows(['__________', 10]), { map_rooms_version: null }));
-    expect([...huesOf(outline, new Map(), NONE)]).toEqual([[HOME, 0]]);
+    expect([...huesOf(outline, NONE)]).toEqual([[HOME, 0]]);
+  });
+});
+
+describe('the palettes', () => {
+  const PALETTES = {
+    'calm light': '#79d5c5 #c1b3f4 #f2c5e3 #cbd6b1 #febc91 #baf4fe #b6d6fd #a7f8cd #f8e1a2 #eaaba8',
+    'calm dark': '#3fa6a0 #9973b9 #dba8bb #9abf88 #d68b67 #59c2df #5c9ad9 #58914e #d9af5a #b07679',
+    'vivid light': '#adcafd #ff9994 #d4f795 #ffdeb8 #b1f0ff #9edd96 #4eecdc #c0a7fe #e3adce #edd366',
+    'vivid dark': '#4995e9 #c47b7b #98c188 #ff9961 #0dc5eb #4c983d #00a7a0 #9979c7 #f992d8 #caa80d',
+  };
+
+  it.each(LOOKS)('%s has the ten colours in their order', (name, blocks) => {
+    const colours = paletteOf(blocks);
+    expect(range(0, HUES - 1).map((hue) => colours.get(`floor-${hue}`)).join(' ')).toBe(PALETTES[name]);
   });
 });
 
 describe('the contrast of the names', () => {
-  it.each([['light', ':host {'], ['dark', ':host([dark]) {']])('is enough on the colour of every floor of a %s card, which their halo has', (_, from) => {
-    const colours = tokensOf(from);
+  it.each(LOOKS)('is enough on the colour of every floor of a %s card, which their halo has', (_, blocks) => {
+    const colours = paletteOf(blocks);
     const colourOf = (ink: string) => colours.get(ink.match(/^var\(--rr-map-([\w-]+)\)$/)![1])!;
     const inks = Array.from({ length: HUES }, (_one, hue) => inksOf(hue, false));
-    expect(new Set(inks.map(({ floor }) => colourOf(floor))).size).toBe(HUES);
     inks.forEach(({ floor, name }) => expect(contrast(colourOf(name), colourOf(floor)), floor).toBeGreaterThanOrEqual(4.5));
     const off = inksOf(3, true);
     expect(off).toEqual(inksOf(0, true));
     expect(contrast(colourOf(off.name), colourOf(off.floor))).toBeGreaterThanOrEqual(6);
   });
 
-  it.each([['light', ':host {'], ['dark', ':host([dark]) {']])('is enough where the vacuum mopped in a %s card, also in a grey room, and the halo has the colour of that floor', (_, from) => {
-    const colours = tokensOf(from);
+  it.each(LOOKS)('is enough where the vacuum mopped in a %s card, also in a grey room, and the halo has the colour of that floor', (_, blocks) => {
+    const colours = paletteOf(blocks);
     const wet = parseInt(colours.get('wet')!, 10) / 100;
     // The trail itself is white as strong as that: over a floor it gives the colour that is mixed.
     expect(STYLES.match(/--rr-map-mop: ([^;]*);/g)).toEqual(['--rr-map-mop: rgba(255, 255, 255, var(--rr-map-wet));']);

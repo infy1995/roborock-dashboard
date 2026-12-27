@@ -1,11 +1,11 @@
 import { mdiGrain, mdiWater } from '@mdi/js';
 import type { DirtyPlace } from '../data/types';
 import { createTranslator } from '../i18n';
-import { inksOf } from '../map/look';
+import { HUES, inksOf } from '../map/look';
 import { nextModel } from '../map/model';
 import { MAP_DRAWING_STYLES } from '../styles/map-drawing';
 import { STYLES } from '../styles/styles';
-import { contrast, mixed, tokensOf } from '../testing/colours';
+import { contrast, LOOKS, mixed, paletteOf } from '../testing/colours';
 import { mount, texts } from '../testing/fake-hass';
 import { drawingOf, rows } from '../testing/maps';
 import { DirtyAreas, DirtyIcons, DirtyLegend, dirtyIcons, dirtySaid, dirtySize, legendRows, rowsOf, type LegendMemory } from './dirty-places';
@@ -134,16 +134,15 @@ it('the log says how many there are, and that they are not known, never where', 
 });
 
 describe('the mark of a dirty place', () => {
-  const all = tokensOf(':host {');
-  it.each([['light', ':host {'], ['dark', ':host([dark]) {']])('stands out from every floor of a %s card, from its own area and from the card, and its glyph from it', (_, from) => {
-    const own = tokensOf(from);
-    const colour = (name: string) => own.get(name) ?? all.get(name)!;
+  it.each(LOOKS)('stands out from every floor of a %s card, from its own area and from the card, and its glyph from it', (_, blocks) => {
+    const own = paletteOf(blocks);
+    const colour = (name: string) => own.get(name)!;
     const sign = colour('dirty-sign');
     // A white ring around a brown disc: on any ground one of them stands out.
     const stands = (ground: string) => Math.max(contrast(sign, ground), contrast('#ffffff', ground));
     const strength = Number(STYLES.match(/--rr-map-dirty: rgba\(138, 90, 43, ([\d.]+)\);/)![1]);
     const wet = parseInt(colour('wet'), 10) / 100;
-    const floors = [0, 1, 2, 3, 4].map((hue) => colour(inksOf(hue, false).floor.match(/--rr-map-([\w-]+)/)![1]));
+    const floors = Array.from({ length: HUES }, (_one, hue) => hue).map((hue) => colour(inksOf(hue, false).floor.match(/--rr-map-([\w-]+)/)![1]));
     const grounds = [...floors, colour('off'), ...[...floors, colour('off')].map((floor) => mixed('#ffffff', floor, wet)), '#1c1c1c', '#ffffff'];
     for (const ground of grounds) {
       expect(stands(ground), ground).toBeGreaterThanOrEqual(3);

@@ -15,7 +15,7 @@ describe('the model of a drawing', () => {
   it('has the shapes, their colours, the way and the box of the map', () => {
     const model = nextModel(null, drawingOf(MAP, THINGS, ROUTE));
     expect([...model.paths.rooms.keys()]).toEqual([1, 2]);
-    expect([...model.hues]).toEqual([[2, 0], [1, 1]]);
+    expect([...model.hues]).toEqual([[1, 5], [2, 6]]);
     expect([model.way.full, model.pieces.length, model.carpet !== '']).toEqual(['M10 10L18 10', 1, true]);
     // The map with a margin of 2 % of its larger side, to a quarter of a cell.
     expect(model.box).toEqual({ x0: 1.5, y0: 3.5, x1: 28.5, y1: 16.5 });
@@ -26,6 +26,14 @@ describe('the model of a drawing', () => {
     const place = [[10 / 30, 4 / 20], [20 / 30, 4 / 20], [20 / 30, 12 / 20], [10 / 30, 12 / 20]];
     expect(limits).toEqual({ no_go: [place], no_mop: [], walls: null, thresholds: [place], no_carpet: null });
     expect(nextModel(null, drawingOf(MAP)).limits).toBeNull();
+  });
+
+  it('gives a room the same colour on a map that differs otherwise, as Now and History do', () => {
+    const map = (floor: string) => drawingOf(rows(['.'.repeat(30), 3], [`..${floor}..`, 14], ['.'.repeat(30), 3]));
+    const now = nextModel(null, map('a'.repeat(20) + 'b'.repeat(6)));
+    // Room 2 alone, and larger, on another map.
+    const past = nextModel(null, map('b'.repeat(26)));
+    expect(past.hues.get(2)).toBe(now.hues.get(2));
   });
 
   it('counts the rooms also of a drawing whose grid is gone with its connection', () => {
@@ -63,7 +71,7 @@ describe('the model of a drawing', () => {
     expect([grown.outline === first.outline, grown.way.full, grown.pieces[0].y - first.pieces[0].y, grown.box.y0]).toEqual([true, 'M10 13L18 13', 3, 6.5]);
     // A room keeps its colour as the shapes change.
     const other = nextModel(first, drawingOf(MAP.map((row) => row.replace(/b{4}/, 'cccc')), THINGS));
-    expect([other.outline === first.outline, other.hues.get(1), other.hues.get(2)]).toEqual([false, 1, 0]);
+    expect([other.outline === first.outline, other.hues.get(1), other.hues.get(2)]).toEqual([false, 5, 6]);
   });
 });
 

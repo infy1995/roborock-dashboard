@@ -60,6 +60,7 @@ const switches = {
   theme: element<HTMLSelectElement>('theme'),
   width: element<HTMLSelectElement>('width'),
   view: element<HTMLSelectElement>('view'),
+  colors: element<HTMLSelectElement>('colors'),
 };
 
 for (const [value, label] of Object.entries(SCENARIOS)) {
@@ -102,6 +103,9 @@ const hassOf = (connection: ReturnType<typeof createFakeHass>) => ({
   ...(lost ? { connected: false } : {}),
 });
 
+/** The card's configuration, by the switches. */
+const configOf = () => ({ type: `custom:${CARD_TYPE}`, entity: fake.entityId, room_colors: switches.colors.value });
+
 /** A new card and a new connection: each state starts afresh. */
 function start(): void {
   const created = createFakeHass(
@@ -124,7 +128,7 @@ function start(): void {
   lose.disabled = false;
   next.disabled = false;
   card = document.createElement(CARD_TYPE) as RoborockDashboardCard;
-  card.setConfig({ type: `custom:${CARD_TYPE}`, entity: fake.entityId });
+  card.setConfig(configOf());
   card.layout = layout();
   card.hass = hassOf(fake);
   stage.replaceChildren(card);
@@ -146,6 +150,10 @@ switches.width.addEventListener('change', applyLook);
 switches.view.addEventListener('change', () => {
   applyLook();
   card.layout = layout();
+});
+switches.colors.addEventListener('change', () => {
+  applyLook();
+  card.setConfig(configOf());
 });
 next.addEventListener('click', () => {
   fake.next();

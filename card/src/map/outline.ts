@@ -630,6 +630,30 @@ export function outlineOf(d: Drawing): Outline {
   };
 }
 
+/**
+ * The room whose painted shape holds a place, in cells of a grid laid as `shiftOf` has it:
+ * the cells that its outline fills, also the holes that it closed; null outside every room.
+ */
+export function paintedRoom(outline: Outline, grid: Parameters<typeof shiftOf>[1], x: number, y: number): number | null {
+  const [across, down] = shiftOf(outline, grid);
+  const [u, v] = [x - across, y - down];
+  for (const [room, rings] of outline.rooms) {
+    let inside = false;
+    for (const ring of rings) {
+      ring.forEach(([ax, ay], index) => {
+        const [bx, by] = ring[(index + 1) % ring.length];
+        if (ay > v !== by > v && u < ax + ((v - ay) * (bx - ax)) / (by - ay)) {
+          inside = !inside;
+        }
+      });
+    }
+    if (inside) {
+      return room;
+    }
+  }
+  return null;
+}
+
 /** The closed lines around the marked cells of a grid, as far off them as those of the rooms; that of a hole goes the other way. */
 export function ringsAround(marked: Uint8Array, width: number, height: number): Ring[] {
   const wide = width + 2;
