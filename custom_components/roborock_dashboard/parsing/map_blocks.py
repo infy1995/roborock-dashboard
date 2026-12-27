@@ -68,9 +68,9 @@ FURNITURE_SIZE = 23
 _FURNITURE_FLAGS = 5
 PLANK_SIZE = 3
 MODE_ZONE_SIZE = QUAD_SIZE + 4
-_DIRTY_SIZE = 2 + QUAD_SIZE
+DIRTY_SIZE = 2 + QUAD_SIZE
 # The robot's name of a photo stands behind the area.
-_DIRTY_NAMED_SIZE = _DIRTY_SIZE + 16
+DIRTY_NAMED_SIZE = DIRTY_SIZE + 16
 _PATH_KIND_SIZE = 1
 _WHOLE_INTEGER_MAX_SIZE = 8
 
@@ -647,7 +647,7 @@ def decode_dirty_places(
     The name is never read. Not yet seen on a real robot. Over ``most`` nothing is
     decoded.
     """
-    stride = _DIRTY_NAMED_SIZE if block.type == BlockType.DIRTY_PHOTOS else _DIRTY_SIZE
+    stride = DIRTY_NAMED_SIZE if block.type == BlockType.DIRTY_PHOTOS else DIRTY_SIZE
     if len(block.payload) // stride > most:
         raise MapBlockError(f"over {most}")
     return _each(block, stride, _dirty_place)

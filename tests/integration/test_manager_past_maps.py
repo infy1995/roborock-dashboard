@@ -597,7 +597,7 @@ async def test_a_clean_that_waits_for_its_retry_holds_no_patrol_back(
     assert await setup.poll() == [f"map {N2}"]
 
 
-async def test_only_the_picture_of_a_patrol_is_kept(
+async def test_a_patrol_keeps_its_picture_and_its_file_but_no_pins(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
     robot_of(setup).found = PastMap(
@@ -611,13 +611,33 @@ async def test_only_the_picture_of_a_patrol_is_kept(
     assert stored is not None
     assert stored.obstacles is None
     assert setup.manager.past_map_state(N1) == stored
-    assert layer_files(setup) == {}
-    assert lines(caplog, "Layers ") == []
+    assert layer_files(setup) == {N1: LAYERS}
     assert STORED in caplog.messages
     assert f"Past map of {SHORT}: stored without pins, a patrol" in caplog.messages
-    # Nor are they read back: only the map of the clean is still due.
+    # Nothing more is asked: only the map of the clean is still due.
     assert await setup.poll() == [f"map {OLD}"]
     assert await setup.poll() == []
+
+
+@pytest.mark.parametrize(
+    ("found", "why"),
+    [
+        (PastMap(PNG, MapObstacles(100, 100, ()), None, "truncated"), "truncated"),
+        (PastMap(PNG, None, layers=LAYERS), "rotated map"),
+    ],
+)
+async def test_a_patrol_without_a_file_stays_a_picture_and_is_not_asked_again(
+    setup: Setup, caplog: pytest.LogCaptureFixture, found: PastMap, why: str
+) -> None:
+    robot_of(setup).found = found
+    await patrol(setup, N1)
+    assert await asked(setup, N1) == PastMapAnswer("ready")
+    assert layer_files(setup) == {}
+    assert f"{LAYER}none of a patrol, which stays a picture ({why})" in caplog.messages
+    robot_of(setup).found = PastMap(PNG, MapObstacles(100, 100, ()), layers=LAYERS)
+    assert await setup.poll() == [f"map {OLD}"]
+    assert await setup.poll() == []
+    assert robot_of(setup).maps() == [N1, OLD]
 
 
 @pytest.mark.parametrize("options", [{}, {CONF_KEEP_PAST_MAPS: False}])

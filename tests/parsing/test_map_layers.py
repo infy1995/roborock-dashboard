@@ -16,7 +16,7 @@ from custom_components.roborock_dashboard.parsing import (
 )
 from tests.map_helpers import block, layered_map_file, le, map_file
 
-KEPT = {1, 2, 3, 6, 11, 17, 18, 42}
+KEPT = {1, 2, 3, 6, 8, 9, 10, 11, 12, 17, 18, 19, 22, 24, 25, 28, 32, 36, 39, 42, 45}
 
 
 def test_the_layer_blocks_and_version_are_the_agreed_ones() -> None:
@@ -89,7 +89,7 @@ def test_mopped_is_bit_four_of_the_carpet_flags(flags: bytes, mopped: bool) -> N
 
 
 def test_a_file_without_any_layer_block_cuts_to_nothing() -> None:
-    assert cut_layers(map_file(block(9, b"x"), block(13, b"y"))) == b""
+    assert cut_layers(map_file(block(7, b"x"), block(13, b"y"))) == b""
     assert cut_layers(map_file()) == b""
 
 

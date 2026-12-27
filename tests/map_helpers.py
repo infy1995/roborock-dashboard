@@ -77,7 +77,7 @@ def layered_map_file(
     The charger (1), the grid (2), the path (3), the clean zones (6), the
     selected rooms (11), the carpet and mopped flags (17, left out for
     ``flags=None``), the mop path flags (18) and the dirt rectangles (42), with
-    a block the layers drop (9, no-go zones) between them and, with
+    a block the layers drop (7, the target of a drive) between them and, with
     ``obstacles``, the obstacle blocks (13, 15) that are never kept.
     ``header`` is the major, minor, index and sequence of ``map_file``.
     """
@@ -86,7 +86,7 @@ def layered_map_file(
         grid_block(4, 3, LAYER_GRID_CELLS, origin=(3, 5)),
         block(3, le(1, 4) * 4, count=2, header_extra=le(2, 4) + le(5, 4)),
         block(6, le(100, 2) * 4 + le(1, 2), count=1),
-        block(9, le(7, 2) * 8, count=1),
+        block(7, le(7, 2) * 2),
         block(11, bytes([16, 17]), count=2),
     ]
     if obstacles:

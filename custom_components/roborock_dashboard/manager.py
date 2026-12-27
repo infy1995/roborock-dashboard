@@ -6351,8 +6351,8 @@ class VacuumManager:
     ) -> None:
         """Keep a map that came, if its record still wants it.
 
-        Of a patrol only the picture: the pins and the mopped flags of its map are
-        what the robot still knew of the cleans before it.
+        Of a patrol without the pins: they are what the robot still knew of the cleans
+        before it. Its file is for the drawing of its map alone.
 
         ``early``: the request was made after the clean ended, so its map is
         that of the whole clean, also if a new clean started meanwhile.
@@ -6396,6 +6396,17 @@ class VacuumManager:
                 short,
                 len(found.patrol_points),
             )
+            # It is never read back: without its file it stays a picture for good, and a
+            # rotated map cannot be drawn anyway.
+            why = "rotated map" if found.obstacles is None else found.layers_error
+            if found.layers is None or found.obstacles is None:
+                _LOGGER.debug(
+                    "Layers %s: none of a patrol, which stays a picture (%s)",
+                    self._layers_name,
+                    why or "no layers in the answer",
+                )
+                return
+            await self._write_layers(record_id, found.layers)
             return
         if found.obstacles is None:
             _LOGGER.debug("Past map of %s: stored without pins, rotated map", short)
