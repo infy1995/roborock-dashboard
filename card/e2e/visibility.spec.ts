@@ -1,19 +1,19 @@
 // The card out of view, off the page and without a connection: what happens to
-// the map, whose picture is requested only while it can be seen.
-import { expect, loadedMap, openDemo, setWidth, test } from './card';
+// core's picture of the map, which is requested only while it can be seen.
+import { expect, loadedMap, openDemo, setWidth, test, mapOf } from './card';
 
 // The tests that compare heights use a card of 360 px, where the frame is below
 // its cap, so that a placeholder without the remembered ratio would differ. The
 // frame of core's picture, wider than it is high, is about 219 px there.
 
 test('the picture leaves the page while the card is out of view', async ({ page }) => {
-  const card = await openDemo(page);
+  const card = await openDemo(page, { state: 'cleaning-rooms-picture' });
   await setWidth(page, 360);
   const frame = await loadedMap(card);
   await expect.poll(async () => (await frame.boundingBox())!.height).toBeGreaterThan(210);
   const before = (await frame.boundingBox())!.height;
   await page.locator('#stage').evaluate((stage: HTMLElement) => (stage.style.marginTop = '3000px'));
-  await expect(card.locator('img.map')).toHaveCount(0);
+  await expect(mapOf(card)).toHaveCount(0);
   await expect(card.locator('.map-placeholder')).toHaveCount(1);
   expect((await frame.boundingBox())!.height).toBeCloseTo(before, 0);
   // The map, near the top of a card that is longer than the window.
@@ -38,7 +38,7 @@ test('a lost connection holds the room of the map and keeps every step of the ti
 }) => {
   // The clock is the test's, so that it need not wait for the connection.
   await page.clock.install();
-  const card = await openDemo(page);
+  const card = await openDemo(page, { state: 'cleaning-rooms-picture' });
   await setWidth(page, 360);
   const frame = await loadedMap(card);
   const steps = await card.locator('.steps .step').count();
@@ -51,7 +51,7 @@ test('a lost connection holds the room of the map and keeps every step of the ti
   const next = page.getByRole('button', { name: 'Next update' });
   await expect(next).toBeDisabled();
   await expect(card.locator('.map-placeholder')).toHaveCount(1);
-  await expect(card.locator('img.map')).toHaveCount(0);
+  await expect(mapOf(card)).toHaveCount(0);
   expect((await frame.boundingBox())!.height).toBeCloseTo(before, 0);
   // The demo brings it back after 5 s.
   await page.clock.runFor(5000);

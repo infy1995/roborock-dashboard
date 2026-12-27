@@ -3,11 +3,11 @@ import { act } from 'preact/test-utils';
 import roomAdvice from '../../../tests/fixtures/websocket/room_advice.json';
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import historyExample from '../../../tests/fixtures/websocket/history.json';
-import liveActive from '../../../tests/fixtures/websocket/live_active.json';
+import recorded from '../../../tests/fixtures/websocket/live_active.json';
 import liveCarpetSettings from '../../../tests/fixtures/websocket/live_carpet_settings.json';
 import liveDockSettings from '../../../tests/fixtures/websocket/live_dock_settings.json';
 import liveFloorSettings from '../../../tests/fixtures/websocket/live_floor_settings.json';
-import liveIdle from '../../../tests/fixtures/websocket/live_idle.json';
+import recordedIdle from '../../../tests/fixtures/websocket/live_idle.json';
 import liveSchedules from '../../../tests/fixtures/websocket/live_schedules.json';
 import statisticsExample from '../../../tests/fixtures/websocket/statistics.json';
 import type { Hass } from '../data/hass';
@@ -36,6 +36,10 @@ import type { RoomChoice } from '../ui/room-choice';
 import { CLEAN_OVER_MS } from '../data/clean-actions';
 import { newCardMemory, Shell } from './shell';
 import { STYLES } from '../styles/styles';
+
+/** Without a drawing of the map, whose rooms come of `map_rooms` then; with one: shell-map.test.tsx. */
+const liveActive = { ...recorded, map_drawing: undefined };
+const liveIdle = { ...recordedIdle, map_drawing: undefined };
 
 function History({ data, nav }: PanelProps) {
   const record = data.useRecord(7);
@@ -755,7 +759,10 @@ describe('shell and the photos', () => {
     ['the list, where it opens no clean', 375, null, '.schedule-list'],
   ])('the link of the next clean gives its focus to %s', async (_name, width, next, place) => {
     // The cards of the tests before: a real one looks for a place in its own shadow root only.
-    document.body.replaceChildren();
+    for (const before of [...document.body.children]) {
+      render(null, before);
+      before.remove();
+    }
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     const wide = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
     onTestFinished(() => {

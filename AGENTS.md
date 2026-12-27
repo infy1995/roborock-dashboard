@@ -703,24 +703,43 @@ state of a board says so (FRONTEND rule 10).
   that core already holds (`home_map_content[flag]`, the content the map picture
   and the obstacles come from, never the last map core fetched, which may be
   another floor's): no request to the robot, no timer, nothing written. The live
-  push carries only their version; the card asks for the grid when it first
+  push carries only their version; the card takes the grid out of the drawing of the map (below), and asks for it only where there is no
+  drawing: when it first
   shows the controls (also when they turn on), on every reconnect and when the
   version changes, and again, three times in all, when a later live payload still names a version that was
   answered with none or `not_found`, as after a reload; never on a timer. A rotated map or no such bytes give none.
   The rooms of a room clean that runs (`task_rooms` of the live push) come from
   the same bytes in the same way (block 11, a set, not an order), only while
   core's status says a room clean runs.
+- The whole current map for the card to draw (`roborock_dashboard/map_drawing`: floors and what they are made of, carpets, furniture,
+  walls, route, robot, dock, zones, thresholds, dirty places, pins) is read from the same bytes by the same rule: no
+  request to the robot, no timer, nothing written. The live push carries only its version and
+  map; the card asks for it when that changes, while the card is seen and shows the map or needs its rooms, and else shows what it has. Core's picture of the map is shown
+  only when there is surely no drawing. One answer has one version, which moves with
+  anything in it, and is built out of one core update, never out of the live state. It is there also without core's image entity of
+  the map, as the obstacles are. The zones of a clean and the place that the robot was sent to stay in the map after the job, so they
+  are told only while core's status says that it runs. A block that holds something we do not draw is named with its count. The layout of a home and the route go over the websocket, for
+  every signed-in user, and never into the log or the diagnostics: those hold counts, block
+  numbers, unknown kinds of cells (never the whole value, which may name a room) and reasons,
+  and the log also the version.
+- The kept map of a past clean or patrol is drawn by the card too (`roborock_dashboard/record_drawing`), out of the
+  layers beside its picture: for every signed-in user, asked once per opening when the map of a record is there and the card does not hold its drawing, and never of
+  the robot. Only a file that holds the place of the robot (block 8, kept since 0.22.0) is drawn; every other record keeps
+  its picture, and no older map is read again for it. The zones and rooms of the job are told only of a clean of zones
+  or of rooms, a target never. The log holds counts, the version and reasons, no record id.
 - The no-go zones, the no-mop zones and the walls (`map_limits` of the live push) come from the
   same bytes too (blocks 9, 12 and 10): no request, no timer, nothing stored. They are only
   shown: nothing here changes or sends one. Unknown is never told as none: a block that is
   missing or damaged makes its kind null, and the others are given; with no kind known, a file
   that is cut off or more than 100 in all, all of it is null. The log
-  holds counts and the reason, never a place, and the diagnostics nothing of them.
+  holds counts and the reason, never a place, and the diagnostics only which of these blocks are missing or damaged.
 - On patrol the robot tells a map without its number, so there is no current map: no
   rooms, no obstacles, no names, and every control that needs the map refuses. Only the
   picture of the last map it told stays (`map_entity` of the live push, with `map_before_patrol`), kept in memory, also
   after the patrol until the robot tells its map, at most 120 s (judged at core's updates, no
-  timer): nothing may be placed on it. A patrol, a drive by hand and one by remote are no clean,
+  timer): nothing may be placed on it. The drawing of that map is held for the same time, under
+  a version of its own: the plan with its floors, carpets, furniture and the dock only, without the robot, the route, names, pins,
+  limits, dirty places and zones of a job. A patrol, a drive by hand and one by remote are no clean,
   begin no start of ours, and hold back every change of the cleaning's settings.
 - While a clean runs the history may read older, finished cleans; the clean in
   progress is read only after it ended.
@@ -773,9 +792,11 @@ state of a board says so (FRONTEND rule 10).
   is fetched or stored, in the background or on a user's open, and the maps
   already kept stay, are served and are pruned with their records. A map that
   its record no longer has is not served. Beside its picture the integration
-  keeps, from the same answer and only with a kept picture, the map file's
+  keeps, from the same answer and written just before the picture (a file whose picture did not come is no kept map), the map file's
   blocks of the path, the grid, the mopped flags, the dock, the asked zones and
-  rooms and the dirt rectangles (no obstacle block), gzip, one file per clean
+  rooms and the dirt rectangles, and since 0.22.0 of the whole plan (the robot, the limits, the thresholds, the
+  carpets, the floors, the furniture and the dirty places; no obstacle block, and the name of a photo that a
+  dirty place carries is zeroed, and that block dropped when its form is not the known one: `LAYER_BLOCKS`), gzip, one file per clean
   under `layers/<hash>`, pruned and deleted with the picture. For a picture
   kept without them (before 0.13.0, or a cut that failed) the robot is asked
   once more (`get_clean_record_map`), as the last job, in the map's slot and
@@ -794,10 +815,9 @@ state of a board says so (FRONTEND rule 10).
   in the background after the maps of all cleans that are due, the newest first (a clean
   whose map got no answer twice waits behind the patrols), or on a
   user's open, and never early nor while the robot patrols (then an open still gets that of a
-  clean, the background asks for none). Only its
-  picture is kept, drawn without the
-  obstacles, the mop path and the asked zones, which are of earlier cleans. It has no pins (nor has
-  one that an older version kept), no layers, not by a back-read either, and gives nothing
+  clean, the background asks for none). Its picture and its layers are kept without the
+  obstacles, the mop path, the dirty places and the asked zones and rooms, which are of earlier cleans. It has no pins (nor has
+  one that an older version kept), its layers come with the map only, never by a back-read, and it gives nothing
   to its row of figures. A timeout of it counts towards the pause as any, but gives up at
   most that record (after a sign since its previous timeout, or at the third; after the third the next
   sign that MQTT works has it asked once more (a failure on our side does not count), and its silence is then final for the run) and never
@@ -842,7 +862,7 @@ state of a board says so (FRONTEND rule 10).
   cleans. What is not known is told as not known: never as 0, as no error or as "long
   ago". The log and the diagnostics hold only how many rows, weeks and months there are.
   The layer When cleaned of Now's map goes by the same figures, subscribed only while it is on. Of the map's
-  layers only the switches of the names, the obstacles and the no-go zones are stored, in the browser. By map the browser keeps the zoom and the proportions of its
+  layers the switches are stored, in the browser, but for that of When cleaned. By map the browser keeps the zoom and the proportions of its
   picture (two numbers), never of the map of a past clean or patrol.
 - The settings suggested for each room (`roborock_dashboard/room_advice`) are worked out
   of what is in memory, on a client's request only, for every signed-in user: no request

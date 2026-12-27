@@ -1,11 +1,12 @@
 import { render } from 'preact';
+import { useRef } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import { createTranslator } from '../i18n';
 import { STYLES } from '../styles/styles';
 import { mount } from '../testing/fake-hass';
 import { MapPicture, type Picture, type ShapeMemory } from './map-picture';
 import { MAX_SCALE, WHOLE, type Zoom } from './zoom';
-import { WHEEL_REST } from './zoom-gestures';
+import { useZoomGestures, WHEEL_REST } from './zoom-gestures';
 import type { ZoomMemory } from './zoom-store';
 
 const t = createTranslator('en');
@@ -127,6 +128,20 @@ describe('map zoom with the wheel', () => {
     );
     await wheel(image(root), { ctrlKey: true, deltaY: -100, clientX: 50, clientY: 20 });
     expectZoomedAtTopLeft(Math.exp(0.25));
+  });
+
+  it('leaves out a border under the view, where the legend of a past map stands', async () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(125);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    vi.mocked(Element.prototype.getBoundingClientRect).mockReturnValue(new DOMRect(0, 0, 200, 125));
+    const root = await shown();
+    // The lower left corner of the map, not of the border.
+    await wheel(image(root), { ctrlKey: true, deltaY: -100, clientX: 0, clientY: 100 });
+    const scale = Math.exp(0.25);
+    const place = zoom();
+    expect(place.scale).toBeCloseTo(scale);
+    expect(place.x).toBeCloseTo(0.5 / scale);
+    expect(place.y).toBeCloseTo(1 - 0.5 / scale);
   });
 
   it('follows a pinch of a touchpad, which turns the wheel only a little', async () => {
@@ -1524,5 +1539,277 @@ describe('map zoom where a tap chooses a room', () => {
     const { name } = await withRooms(TWICE);
     await pointer(name, 'pointerdown', { x: 10, y: 10, pointerId: 3 });
     expect(capture).not.toHaveBeenCalled();
+  });
+});
+
+describe('map zoom gestures and a drawing in place of the picture', () => {
+  /** The card with a drawing of 50 x 25 cells, as large as the picture of the other tests. */
+  async function drawn({ at }: { at?: Zoom } = {}) {
+    if (at) {
+      memory.places.set('image.map', at);
+    }
+    const onTap = vi.fn();
+    const drawing = { width: 50, height: 25, box: { x0: 0, y0: 0, x1: 50, y1: 25 }, floor: <svg class="map" /> };
+    const card = () => (
+      <MapPicture picture={null} drawn={drawing} failed={failed} shape={shape} entity="image.map" zoom={memory} fixed={false} onTap={onTap} t={t} />
+    );
+    const root = await mount(card());
+    return { root, map: root.querySelector('svg.map')!, onTap, redraw: () => mount(card(), root) };
+  }
+
+  it('zooms by the wheel', async () => {
+    const { map } = await drawn();
+    expect(await wheel(map, { ctrlKey: true, deltaY: -100 })).toBe(true);
+    expectZoomedAtTopLeft(Math.exp(0.25));
+  });
+
+  it('moves by a drag, and a double click shows it whole', async () => {
+    const { root, map } = await drawn({ at: TWICE });
+    await pointer(map, 'pointerdown');
+    await pointer(view(root), 'pointermove', { x: 20 });
+    await pointer(view(root), 'pointerup');
+    expect(zoom().x).toBeCloseTo(0.45);
+    await pointer(map, 'pointerdown');
+    await doubleClick(map);
+    expect(zoom()).toEqual(WHOLE);
+  });
+
+  it('zooms by a pinch', async () => {
+    const { map } = await drawn();
+    await touch(map, 'touchstart', [[1, 80, 50], [2, 120, 50]]);
+    await touch(map, 'touchmove', [[1, 60, 50], [2, 140, 50]]);
+    await touch(map, 'touchend', [[1, 60, 50], [2, 140, 50]]);
+    expect(zoom().scale).toBeCloseTo(2);
+  });
+
+  it('takes a tap, at the spot of the map', async () => {
+    const { map, onTap } = await drawn();
+    await fire(map, new MouseEvent('click', { bubbles: true, clientX: 50, clientY: 25 }));
+    expect(onTap).toHaveBeenCalledWith(0.25, 0.25);
+  });
+
+  it('hears the release of a drag as the drawing leaves the page', async () => {
+    const { root, map, redraw } = await drawn({ at: TWICE });
+    await pointer(map, 'pointerdown');
+    await pointer(view(root), 'pointermove', { x: 20 });
+    const written = vi.spyOn(Storage.prototype, 'setItem');
+    map.remove();
+    await redraw();
+    expect(written).toHaveBeenCalledOnce();
+  });
+
+  it('has none without a map in the view', async () => {
+    const { root, map } = await drawn({ at: TWICE });
+    map.remove();
+    const beside = root.querySelector('.map-zoom')!;
+    expect(await wheel(beside, { ctrlKey: true, deltaY: -100 })).toBe(false);
+    await pointer(beside, 'pointerdown');
+    await pointer(view(root), 'pointermove', { x: 20 });
+    await doubleClick(beside);
+    expect((await touch(beside, 'touchstart', [[1, 10, 10]])).defaultPrevented).toBe(false);
+    expect(zoom()).toEqual(TWICE);
+  });
+});
+
+describe('map zoom gestures tell when one runs', () => {
+  const moving = (root: ParentNode) => root.querySelector('.map-zoom')!.classList.contains('moving');
+  const later = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each<[string, (root: HTMLElement) => Promise<unknown>]>([
+    ['the button is released', (root) => pointer(view(root), 'pointerup')],
+    ['the pointer is cancelled', (root) => pointer(view(root), 'pointercancel')],
+    ['the window loses the focus', () => act(() => void window.dispatchEvent(new Event('blur')))],
+  ])('a drag from its first move until %s', async (_, end) => {
+    const root = await shown({ at: TWICE });
+    await pointer(image(root), 'pointerdown');
+    expect(moving(root)).toBe(false);
+    await pointer(view(root), 'pointermove', { x: 20 });
+    expect(moving(root)).toBe(true);
+    await end(root);
+    expect(moving(root)).toBe(false);
+  });
+
+  it.each(['touchend', 'touchcancel'] as const)('a pinch from its first move until %s', async (type) => {
+    const root = await shown();
+    await touch(image(root), 'touchstart', [[1, 80, 50], [2, 120, 50]]);
+    expect(moving(root)).toBe(false);
+    await touch(image(root), 'touchmove', [[1, 60, 50], [2, 140, 50]]);
+    expect(moving(root)).toBe(true);
+    await touch(image(root), type, [[1, 60, 50], [2, 140, 50]]);
+    expect(moving(root)).toBe(false);
+  });
+
+  it('keeps one gesture as two fingers become one', async () => {
+    const root = await shown();
+    await touch(image(root), 'touchstart', [[1, 80, 50], [2, 120, 50]]);
+    await touch(image(root), 'touchmove', [[1, 60, 50], [2, 140, 50]]);
+    await touch(image(root), 'touchend', [[2, 140, 50]], { rest: [[1, 60, 50]] });
+    expect(moving(root)).toBe(true);
+    await touch(image(root), 'touchend', [[1, 60, 50]]);
+    expect(moving(root)).toBe(false);
+  });
+
+  it('runs none for a press or a tap', async () => {
+    const root = await shown({ at: TWICE });
+    await pointer(image(root), 'pointerdown');
+    await pointer(view(root), 'pointerup');
+    expect(moving(root)).toBe(false);
+    await touch(image(root), 'touchstart', [[1, 100, 50]]);
+    expect(moving(root)).toBe(false);
+    await touch(image(root), 'touchend', [[1, 100, 50]]);
+    expect(moving(root)).toBe(false);
+  });
+
+  it('runs one for the wheel, until it rested for 200 ms', async () => {
+    const root = await shown();
+    vi.useFakeTimers();
+    await wheel(image(root), { ctrlKey: true, deltaY: -100 });
+    expect(moving(root)).toBe(true);
+    await later(150);
+    await wheel(image(root), { ctrlKey: true, deltaY: -100 });
+    await later(199);
+    expect(moving(root)).toBe(true);
+    await later(1);
+    expect(moving(root)).toBe(false);
+  });
+
+  it.each<[string, Zoom, number]>([
+    ['out to the whole map', { scale: 1.1, x: 0.5, y: 0.5 }, 100],
+    ['in at the largest scale', { scale: MAX_SCALE - 0.1, x: 0.5, y: 0.5 }, -100],
+  ])('keeps one for the wheel %s, while it goes on turning there', async (_, at, deltaY) => {
+    const root = await shown({ at });
+    vi.useFakeTimers();
+    await wheel(image(root), { ctrlKey: true, deltaY });
+    expect(moving(root)).toBe(true);
+    const reached = zoom();
+    await later(150);
+    await wheel(image(root), { ctrlKey: true, deltaY });
+    expect(zoom()).toEqual(reached);
+    await later(199);
+    expect(moving(root)).toBe(true);
+    await later(1);
+    expect(moving(root)).toBe(false);
+  });
+
+  it.each([
+    ['both lifted after it left', false],
+    ['one lifted before it left', true],
+  ])('hears the end of fingers whose target left the page, %s', async (_, early) => {
+    const root = await shown();
+    const mark = document.createElement('span');
+    root.querySelector('.map-zoom')!.append(mark);
+    const written = vi.spyOn(Storage.prototype, 'setItem');
+    const [first, second]: Finger[] = [[1, 60, 50], [2, 140, 50]];
+    await touch(mark, 'touchstart', [[1, 80, 50], [2, 120, 50]]);
+    await touch(mark, 'touchmove', [first, second]);
+    if (early) {
+      await touch(mark, 'touchend', [second], { rest: [first] });
+    }
+    mark.remove();
+    expect(moving(root)).toBe(true);
+    await touch(mark, 'touchend', early ? [first] : [first, second]);
+    expect(moving(root)).toBe(false);
+    expect(written).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the gesture of a drag although a wheel before it rested', async () => {
+    const root = await shown({ at: TWICE });
+    vi.useFakeTimers();
+    await wheel(image(root), { ctrlKey: true, deltaY: -10 });
+    await pointer(image(root), 'pointerdown');
+    await pointer(view(root), 'pointermove', { x: 20 });
+    await later(300);
+    expect(moving(root)).toBe(true);
+    // Nor does one turned while the drag goes on.
+    await wheel(image(root), { ctrlKey: true, deltaY: -10 });
+    await later(300);
+    expect(moving(root)).toBe(true);
+    await pointer(view(root), 'pointerup');
+    expect(moving(root)).toBe(false);
+  });
+
+  it('runs none for an arrow key or the buttons', async () => {
+    const root = await shown({ at: TWICE });
+    await fire(view(root), new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowLeft' }));
+    expect(moving(root)).toBe(false);
+    await fire(root.querySelector('.map-controls button')!, new MouseEvent('click', { bubbles: true }));
+    expect(zoom().scale).toBeGreaterThan(2);
+    expect(moving(root)).toBe(false);
+  });
+
+  /** The hook alone, on a view that only records what it is told. */
+  async function gestured() {
+    const told = vi.fn();
+    function Gestured() {
+      const box = useRef<HTMLDivElement>(null);
+      const at = useRef<Zoom>(TWICE);
+      useZoomGestures(box, () => at.current, (next) => (at.current = next), () => {}, true, { x: 1, y: 1 }, false, told);
+      return (
+        <div class="map-view" ref={box}>
+          <svg class="map" />
+        </div>
+      );
+    }
+    return { root: await mount(<Gestured />), told };
+  }
+
+  it('ends a gesture as the map leaves the page', async () => {
+    const { root, told } = await gestured();
+    await pointer(view(root), 'pointerdown');
+    await pointer(view(root), 'pointermove', { x: 20 });
+    await act(() => render(null, root));
+    expect(told.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('ends the gesture of a wheel as the map leaves the page, and tells nothing after', async () => {
+    const { root, told } = await gestured();
+    vi.useFakeTimers();
+    await wheel(view(root), { deltaY: -100 });
+    await act(() => render(null, root));
+    expect(told.mock.calls).toEqual([[true], [false]]);
+    await later(300);
+    expect(told.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('ends the gesture of a wheel although a press that never became a drag is pending', async () => {
+    const root = await shown();
+    vi.useFakeTimers();
+    // Its release, outside the view, is not heard of.
+    await pointer(image(root), 'pointerdown');
+    await wheel(image(root), { ctrlKey: true, deltaY: -100 });
+    expect(moving(root)).toBe(true);
+    await later(200);
+    expect(moving(root)).toBe(false);
+  });
+
+  it('keeps the gesture of a pinch through a wheel turned during it', async () => {
+    const root = await shown();
+    vi.useFakeTimers();
+    await touch(image(root), 'touchstart', [[1, 80, 50], [2, 120, 50]]);
+    await touch(image(root), 'touchmove', [[1, 60, 50], [2, 140, 50]]);
+    await wheel(image(root), { ctrlKey: true, deltaY: -10 });
+    await later(300);
+    expect(moving(root)).toBe(true);
+    await touch(image(root), 'touchend', [[1, 60, 50], [2, 140, 50]]);
+    expect(moving(root)).toBe(false);
+  });
+
+  it('ends a pinch whose end is heard only outside the view, once no finger of it is left', async () => {
+    const root = await shown();
+    await touch(image(root), 'touchstart', [[1, 80, 50], [2, 120, 50]]);
+    await touch(image(root), 'touchmove', [[1, 60, 50], [2, 140, 50]]);
+    // As a browser does for a node that left a shadow root.
+    await touch(document.body, 'touchend', [[2, 140, 50]], { rest: [[1, 60, 50]] });
+    expect(moving(root)).toBe(true);
+    await touch(document.body, 'touchcancel', [[1, 60, 50]]);
+    expect(moving(root)).toBe(false);
+  });
+
+  it('is what the browser is told to move as a layer of its own', () => {
+    expect(STYLES).toMatch(/\.map-zoom\.moving \{\s*will-change: transform;\s*\}/);
   });
 });

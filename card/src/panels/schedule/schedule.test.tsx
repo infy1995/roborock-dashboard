@@ -6,6 +6,8 @@ import { PhotoChanges } from '../../data/photo-changes';
 import type { ScheduleControls, ScheduleReads } from '../../data/schedules';
 import type { LivePayload, ScheduleEntry, SchedulesPayload } from '../../data/types';
 import { createTranslator } from '../../i18n';
+import { nextModel, type MapModel } from '../../map/model';
+import { drawingOf, rows as plan } from '../../testing/maps';
 import { button, mount, noFacts, noSchedules, texts, VACUUM } from '../../testing/fake-hass';
 import { houseGrid } from '../../testing/zones';
 import type { Form } from '../../ui/form';
@@ -411,6 +413,84 @@ describe('Schedule', () => {
       expect(root.querySelectorAll('.map-room:not(.dim)')).toHaveLength(2);
       expect([rooms.choose, rooms.toggle, rooms.setZones, rooms.clear].some((one) => one.mock.calls.length > 0)).toBe(false);
       expect(rooms.chosen).toEqual([17]);
+    });
+
+    describe('that the card draws', () => {
+      const PLAN = plan(['a'.repeat(15) + '#'.repeat(10) + 'b'.repeat(15), 20]);
+      const labels = [{ id: 1, x: 0.18, y: 0.5 }, { id: 2, x: 0.8, y: 0.5 }];
+      const modelOf = (more: Parameters<typeof drawingOf>[1] = {}) =>
+        nextModel(null, drawingOf(PLAN, { labels, robot: { x: 10500, y: 5500, angle: 0 }, dock: { x: 11500, y: 5500, angle: 0 }, ...more }, { points: [[10100, 5900], [10500, 5500]] }));
+      const given = (model: MapModel, more: Partial<DashboardData> = {}): Partial<DashboardData> => ({
+        mapDrawing: { model, fallback: false, name: 'Home' }, mapPicture: () => picture, mapRooms: { grid: model.drawing.grid, names: { '1': 'Bedroom', '2': 'Kitchen' } }, ...more,
+      });
+      const entry = { ...recorded(5), rooms: [{ id: 2, name: 'Kitchen', on_map: true }] } as unknown as ScheduleEntry;
+      const has = (root: ParentNode, ...names: string[]) => names.map((name) => root.querySelector(name) !== null);
+
+      it('greys the other rooms and rings those of the clean, without the way of the robot', async () => {
+        const { root } = await show({ schedules: { entries: [entry] }, data: given(modelOf()) });
+        expect(has(root, 'svg.map-drawing', 'img', '.map-rooms-shade', '.map-way', '.robot-halo', '.map-robot', '.map-dock')).toEqual([true, false, false, false, false, true, true]);
+        expect([...root.querySelectorAll('.map-floor')].map((one) => one.getAttribute('style')!.includes('--rr-map-off'))).toEqual([true, false]);
+        expect(root.querySelectorAll('.map-ring')).toHaveLength(1);
+        expect(texts(root, '.map-room')).toEqual(['Bedroom', 'Kitchen']);
+      });
+
+      it('has the names make way for a robot that stands, never for one that moves', async () => {
+        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+        vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400);
+        vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+        const model = modelOf({ robot: { x: 10350, y: 5500, angle: 0 } });
+        const at = async (state: string) => {
+          const { root } = await show({ data: given(model, { live: { status: 'ready', data: { ...liveSchedules, state, schedules: { ...ALL, entries: [entry] } } } as unknown as DashboardData['live'] }) });
+          return root.querySelector('.map-room[data-room="1"]')!.getAttribute('style');
+        };
+        expect(await at('returning_home')).toBe(await at('segment_cleaning'));
+        expect(await at('charging')).not.toBe(await at('segment_cleaning'));
+      });
+
+      it('has the icon of the furniture light in a room that is not of the clean', async () => {
+        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+        vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400);
+        vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+        const bed = [[10100, 5900], [10300, 5900], [10300, 5700], [10100, 5700]];
+        const { root } = await show({ schedules: { entries: [entry] }, data: given(modelOf({ furniture: [{ kind: 45, points: bed }], robot: null })) });
+        expect([...root.querySelectorAll('.map-furniture-icon')].map((one) => one.classList.contains('off'))).toEqual([true]);
+      });
+
+      it('has no dirty places, neither their areas nor their icons', async () => {
+        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+        vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400);
+        vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+        const box = [[10100, 5900], [10500, 5900], [10500, 5500], [10100, 5500]];
+        const { root } = await show({ schedules: { entries: [entry] }, data: given(modelOf({ dirty: [{ kind: 'dry', points: box }], furniture: [{ kind: 45, points: box }] })) });
+        // On a map with a size: the furniture has its icon, also where the dirt would have its own.
+        expect(has(root, '.map-furniture-icon', '.map-dirty', '.map-dirty-icon', '.map-legend')).toEqual([true, false, false, false]);
+        // Nor do its names make way for them: one lies in the middle of the first room.
+        const middle = [[10200, 5700], [10500, 5700], [10500, 5300], [10200, 5300]];
+        const names = async (dirty: { kind: 'dry'; points: number[][] }[]) =>
+          [...(await show({ schedules: { entries: [entry] }, data: given(modelOf({ dirty })) })).root.querySelectorAll('.map-room')].map((one) => one.outerHTML);
+        const usual = await names([]);
+        expect(usual).toHaveLength(2);
+        expect(await names([{ kind: 'dry', points: middle }])).toEqual(usual);
+      });
+
+      it('keeps its zoom and its proportions with those of the same map in Now', async () => {
+        const mapShape: DashboardData['mapShape'] = {};
+        const model = modelOf();
+        const live = { status: 'ready', data: { ...liveSchedules, map_entity: null, map_drawing: { map: 0, version: 'd1' }, schedules: { ...ALL, entries: [entry] } } } as unknown as DashboardData['live'];
+        await show({ data: given(model, { mapShape, live }) });
+        expect(mapShape.entity).toBe(`${VACUUM} map 0`);
+      });
+
+      it('reads the rooms of the drawing while those of a newer map are on their way', async () => {
+        const model = modelOf();
+        const { root } = await show({ schedules: { entries: [entry] }, data: given(model, { mapRooms: { grid: null, names: { '1': 'Bedroom' } } }) });
+        expect(root.querySelectorAll('.map-room')).toHaveLength(2);
+      });
+
+      it('on patrol is the plan with the dock alone, and with when it is of', async () => {
+        const { root } = await show({ schedules: { entries: [entry] }, data: given(modelOf({ held: true, map_rooms_version: null }), { mapRooms: { grid: null, names: {} } }) });
+        expect(has(root, 'svg.map-drawing', '.map-room', '.map-ring', '.map-robot', '.map-dock', '.zone-stage .map-note')).toEqual([true, false, false, false, true, true]);
+      });
     });
 
     it('leaves out a room that the vacuum no longer has, also while the grid still has it', async () => {

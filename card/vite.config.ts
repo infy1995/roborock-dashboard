@@ -51,6 +51,14 @@ export default defineConfig(({ command }) => ({
         // The websocket commands, the hooks that hold the card's state, and what
         // is checked and derived from the payloads.
         'src/data/**': CRITICAL,
+        // The shapes, colours and places of the drawn map: gaps, a room of another's colour, a wrong room.
+        'src/map/**': CRITICAL,
+        // The drawn map, and what moves on it: a robot at a wrong place, or a map drawn at every step.
+        'src/ui/map-drawing.tsx': CRITICAL,
+        'src/ui/map-moving.tsx': CRITICAL,
+        'src/ui/furniture.tsx': CRITICAL,
+        'src/ui/dirty-places.tsx': CRITICAL,
+        'src/ui/map-legend.tsx': CRITICAL,
         // What turns the payloads into what the card shows.
         'src/format/**': CRITICAL,
         'src/card/config.ts': CRITICAL,
@@ -62,6 +70,8 @@ export default defineConfig(({ command }) => ({
         'src/ui/map-layers.tsx': CRITICAL,
         // The no-go zones and the walls: not known is never none, and a tap goes to the room.
         'src/ui/map-limits.tsx': CRITICAL,
+        // Which map stands in the frame, the drawing or core's picture, and what the names keep clear of.
+        'src/ui/drawn-map.tsx': CRITICAL,
         // When each room was cleaned, and the button that chooses rooms by it.
         'src/panels/now/when-cleaned.tsx': CRITICAL,
         // The zones Clean sends to the robot: drawn, resized, removed, checked as the integration does.

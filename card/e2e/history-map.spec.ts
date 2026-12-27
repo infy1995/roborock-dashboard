@@ -5,13 +5,15 @@
 // zooms; a tap on a pin hits the pin. Conditions of what it shows (which map,
 // which reason) are unit tests.
 import type { Locator, Page } from '@playwright/test';
-import { CORE_MAP, drawn, expect, openDemo, openTab, RECORDED_AT, setNarrow, sticking, test } from './card';
+import { drawn, expect, loadedMap, openDemo, openTab, RECORDED_AT, setNarrow, sticking, test, mapOf } from './card';
 
 /**
  * The row of the demo, newest first, of the clean with obstacles on its map: the
  * whole home, the day before the newest.
  */
 const ROW = 1;
+/** One whose map the demo has as a picture only, as every map from before 0.22.0. */
+const OLD_ROW = 4;
 
 type Where = 'panel' | 'narrow';
 
@@ -27,7 +29,7 @@ async function openClean(page: Page, where: Where) {
   }
   await openTab(card, 'History');
   await card.locator('.record').nth(ROW).click();
-  await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', CORE_MAP.width);
+  await loadedMap(card.locator('.past-map'));
   // Its seven obstacles, three of which lie close enough to share a pin.
   await expect(card.locator('.past-map .map-pin')).toHaveCount(5);
   await drawn(page);
@@ -89,6 +91,74 @@ test('in a fixed view the map stays in view while the clean scrolls, the wheel o
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
+test('the map of a new clean is drawn, that of an old one is its picture, and nothing moves between them', {
+  tag: '@desktop',
+}, async ({ page }) => {
+  const card = await openClean(page, 'panel');
+  const map = mapOf(card.locator('.past-map'));
+  await expect(map).toHaveJSProperty('tagName', 'svg');
+  // Where the frame is in every picture that the browser paints of a clean. Stage is not as high
+  // for each clean, so each is looked at by itself.
+  const watch = () =>
+    card.evaluate((host) => {
+      const seen = new Set<string>();
+      const left = host.shadowRoot!.querySelector('.clean-head')!.textContent;
+      const painted = () => {
+        const past = host.shadowRoot!.querySelector('.past-map');
+        if (past && host.shadowRoot!.querySelector('.clean-head')?.textContent !== left) {
+          const { x, y, width, height } = past.querySelector('.map-frame')?.getBoundingClientRect() ?? new DOMRect();
+          seen.add([x, y, width, height].map(Math.round).join(' '));
+        }
+        requestAnimationFrame(() => setTimeout(painted));
+      };
+      painted();
+      Object.assign(window, { seen });
+    });
+  const places = () => page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen]);
+  await watch();
+  // The clean that is older than those whose files hold a plan.
+  await card.locator('.record').nth(OLD_ROW).click();
+  await expect(map).toHaveJSProperty('tagName', 'IMG');
+  await loadedMap(card.locator('.past-map'));
+  await drawn(page);
+  expect(await places()).toHaveLength(1);
+  await watch();
+  await card.locator('.record').nth(0).click();
+  await expect(map).toHaveJSProperty('tagName', 'svg');
+  await drawn(page);
+  expect(await places()).toHaveLength(1);
+});
+
+test('on a phone nothing below the map of a clean moves as its drawing comes with a legend', { tag: '@phone' }, async ({ page }) => {
+  await page.clock.setFixedTime(RECORDED_AT);
+  const card = await openDemo(page, { state: 'past-map' });
+  await setNarrow(page, card);
+  await openTab(card, 'History');
+  // Another map first: the shape of the first one of the page is not known before it.
+  await card.locator('.record').nth(0).click();
+  await loadedMap(card.locator('.past-map'));
+  await card.locator('.back').click();
+  await card.evaluate((host) => {
+    const seen = new Set<string>();
+    const painted = () => {
+      const [head, map] = ['.clean-head', '.past-map'].map((one) => host.shadowRoot!.querySelector(one)?.getBoundingClientRect());
+      if (head && map) {
+        seen.add([head.top - map.top, map.height].map(Math.round).join(' '));
+      }
+      requestAnimationFrame(() => setTimeout(painted));
+    };
+    painted();
+    Object.assign(window, { seen });
+  });
+  await card.locator('.record').nth(ROW).click();
+  await expect(card.locator('.past-map > .map-legend')).toBeVisible();
+  await drawn(page);
+  expect(await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen])).toHaveLength(1);
+  // The legend stands under the map, not on it.
+  const view = await card.locator('.past-map .map-view').evaluate((one) => one.getBoundingClientRect().top + one.clientHeight);
+  expect((await card.locator('.past-map > .map-legend').boundingBox())!.y).toBeCloseTo(view + 8, 0);
+});
+
 // The map fills Stage: in three columns and in the side column it touches its
 // top and bottom (or, where it is wider than high, its sides); without a map
 // frame the line stands at the top of Stage and the clean takes its place.
@@ -104,7 +174,7 @@ for (const size of [
     await page.clock.setFixedTime(RECORDED_AT);
     const card = await openDemo(page, { state: 'past-map', view: 'panel' });
     await openTab(card, 'History');
-    await expect(card.locator('.past-map img.map')).toHaveJSProperty('naturalWidth', CORE_MAP.width);
+    await loadedMap(card.locator('.past-map'));
     await drawn(page);
     const stage = (await card.locator('.zone-stage').boundingBox())!;
     // Its content: in the side column 8 px at the right are kept for the pins.
@@ -225,7 +295,7 @@ for (const where of ['panel', 'narrow'] as const) {
     });
     await drawn(page);
     const box = (await pin.boundingBox())!;
-    const picture = (await card.locator('.past-map img.map').boundingBox())!;
+    const picture = (await mapOf(card.locator('.past-map')).boundingBox())!;
     expect(Math.abs(box.x + box.width / 2 - picture.x)).toBeLessThanOrEqual(2);
     // What is at the left of the head and at its top, where the panel (which
     // scrolls in a fixed view) or the card would cut the pin off, is the pin.

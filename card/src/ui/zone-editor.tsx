@@ -216,7 +216,7 @@ export function ZoneLayer({
 
   /** A place of the screen on the picture, in fractions of it (zoom included), kept on it. */
   const onPicture = (x: number, y: number) => {
-    const image = layer.current?.closest('.map-zoom')?.querySelector('img.map');
+    const image = layer.current?.closest('.map-zoom')?.querySelector('.map');
     const box = image?.getBoundingClientRect();
     if (!box || box.width <= 0 || box.height <= 0) {
       return null;
@@ -510,7 +510,7 @@ function ZoneBox({
  */
 export function visiblePart(element: Element | null): Zone {
   const view = element?.closest('.map-view')?.getBoundingClientRect();
-  const picture = element?.closest('.map-view')?.querySelector('img.map')?.getBoundingClientRect();
+  const picture = element?.closest('.map-view')?.querySelector('.map')?.getBoundingClientRect();
   if (!view || !picture || view.width <= 0 || view.height <= 0 || picture.width <= 0 || picture.height <= 0) {
     return WHOLE;
   }

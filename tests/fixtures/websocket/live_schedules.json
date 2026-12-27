@@ -17,6 +17,7 @@
   "map_rooms_version": "0123456789abcdef",
   "task_rooms": null,
   "map_limits": null,
+  "map_drawing": null,
   "clean_open": false,
   "returning": false,
   "unknown_errors": [],

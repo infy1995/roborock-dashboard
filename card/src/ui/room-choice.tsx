@@ -33,9 +33,15 @@ import { customZonesCall, zoneFrame, zonesCall, zonesLabel, zonesProblem, type Z
 import { roomName } from '../format/labels';
 import { ageStep, ageText, type AgeStep, type RoomAge } from '../format/room-age';
 import type { Translate } from '../i18n';
+import type { Drawing } from '../data/map-drawing';
+import { inksOf } from '../map/look';
+import type { MapModel } from '../map/model';
+import { nearRoom } from '../map/places';
+import { isMopped } from '../map/route';
 import { useChoiceFocusFallback } from './focus';
 import { Icon } from './icon';
-import { spotStyle, type OverlayPlace } from './map-picture';
+import { spotStyle, type Area, type OverlayPlace } from './map-picture';
+import { PHONE_PIN } from '../styles/map-drawing';
 import { PIN_RATIO } from './obstacles';
 import { RadioTabs } from './radio-tabs';
 
@@ -84,6 +90,13 @@ interface Held {
 /** No zone: one array, so that what draws them sees no change. */
 const NO_ZONES: readonly Zone[] = [];
 
+const nothing = () => {};
+/** A choice of rooms apart from what Clean cleans, of none and to look at: what a panel has of its own goes over it. */
+export const OWN_CHOICE: Omit<RoomChoice, 'grid' | 'names'> = {
+  area: 'rooms', chosen: [], zones: NO_ZONES, frame: null,
+  choose: nothing, toggle: nothing, select: nothing, setZones: nothing, clear: nothing,
+};
+
 /** What a grid is told apart by: the map and the version of its rooms. */
 const keyOf = (grid: RoomGrid) => `${grid.payload.map} ${grid.payload.version}`;
 
@@ -124,32 +137,31 @@ export function useRoomChoice(
       return { ...old, area };
     });
   };
+  /** Whether the rooms of this drawing are still those of now: what the map held back during a gesture may be of older ones. */
+  const holds = () => key !== null && key === latest.current;
   const toggle = (id: number) => {
-    const on = latest.current;
-    if (on === null) {
+    if (!holds()) {
       return;
     }
     setHeld((old) => {
-      const was = old.on === on ? old.chosen : [];
+      const was = old.on === key ? old.chosen : [];
       const next = was.includes(id) ? was.filter((one) => one !== id) : [...was, id];
       console.debug('roborock-dashboard-card: rooms: %s chosen', next.length);
-      return { ...old, chosen: next, zones: old.on === on ? old.zones : NO_ZONES, on };
+      return { ...old, chosen: next, zones: old.on === key ? old.zones : NO_ZONES, on: key };
     });
   };
   const select = (ids: readonly number[]) => {
-    const on = latest.current;
-    if (on === null) {
+    if (!holds()) {
       return;
     }
     console.debug('roborock-dashboard-card: what to clean: rooms, %s chosen at once', ids.length);
-    setHeld((old) => ({ area: 'rooms', chosen: [...ids], zones: old.on === on ? old.zones : NO_ZONES, on }));
+    setHeld((old) => ({ area: 'rooms', chosen: [...ids], zones: old.on === key ? old.zones : NO_ZONES, on: key }));
   };
   const setZones = (next: readonly Zone[]) => {
-    const on = latest.current;
-    if (on === null) {
+    if (!holds()) {
       return;
     }
-    setHeld((old) => ({ ...old, chosen: old.on === on ? old.chosen : [], zones: next.length > 0 ? next : NO_ZONES, on }));
+    setHeld((old) => ({ ...old, chosen: old.on === key ? old.chosen : [], zones: next.length > 0 ? next : NO_ZONES, on: key }));
   };
   const clear = (version: string) => {
     setHeld((old) => {
@@ -353,9 +365,12 @@ export function roomsLabel(choice: RoomChoice, t: Translate): string | null {
   return t('controls.clean_rooms', { rooms: chosen.map((id) => roomName(id, choice.names, t)!).join(', ') });
 }
 
-/** Chooses the room at a spot of the picture, if there is one; says whether there was. */
-export function tapRoom(choice: RoomChoice, x: number, y: number): boolean {
-  const id = choice.grid && roomAt(choice.grid, x, y);
+/**
+ * Chooses the room at a spot of the map, if there is one, or within `reach` cells of it on a
+ * drawn map, whose walls are drawn over the edges of the rooms; says whether there was.
+ */
+export function tapRoom(choice: RoomChoice, x: number, y: number, reach = 0): boolean {
+  const id = choice.grid && nearRoom(choice.grid, x, y, reach);
   if (!id) {
     return false;
   }
@@ -470,12 +485,16 @@ const LETTER = 7;
 const PADDING = 12;
 /** What the check of a chosen room adds before its text: 20 px and the 4 px gap. */
 const CHECK = 24;
+/** Between the parts of a line. */
+const LINE_GAP = 4;
+/** The words as they stand beside a name. */
+const besideName = (words: string) => `· ${words}`;
 /** The width a name needs, in pixels. */
 const textWidth = (text: string, check = false) => text.length * LETTER + PADDING + (check ? CHECK : 0);
 /**
  * In pixels: a line of a name of two lines or of the words under a name, the padding above and
  * below both, and the name (or its check) with When cleaned; the stylesheet draws the same
- * (.map-room.aged, .map-room-name.long).
+ * (.map-room.aged, .map-room-name.long, .map-room-head.beside).
  */
 const TEXT_LINE = 16;
 const BOX_PADDING = 4;
@@ -572,6 +591,8 @@ interface NameLabel {
   words?: string;
   /** Whether a check or a number stands before the name. */
   check?: boolean;
+  /** The words stand beside the name on its one line, not under it (`inLowRooms`). */
+  beside?: boolean;
 }
 
 /** How a name is drawn: the lines of it and of its words, how high and wide its box may be, and how wide it has to be to be whole. */
@@ -624,14 +645,19 @@ export function nameBoxes(
   const byId = new Map(labels.map((one) => [one.id, one]));
   const longWords = new Set<number>();
   const longNames = new Set<number>();
-  const wordsWidth = ({ id, words = '' }: NameLabel) =>
-    words === '' ? 0 : lineWidth(words, 'words', text, longWords.has(id)) + text.padding;
-  const nameWidth = ({ id, name, check }: NameLabel) =>
-    name === null ? (check ? CHECK - 4 + text.padding : 0) : lineWidth(name, 'name', text, longNames.has(id)) + text.padding + (check ? CHECK : 0);
+  const wordsWidth = ({ id, words = '', beside }: NameLabel) =>
+    words === '' || beside ? 0 : lineWidth(words, 'words', text, longWords.has(id)) + text.padding;
+  const nameWidth = ({ id, name, check, beside, words = '' }: NameLabel) =>
+    beside
+      ? (check ? CHECK : 0) + (name === null ? 0 : lineWidth(name, 'name', text, false) + LINE_GAP) + lineWidth(name === null ? words : besideName(words), 'words', text, false) + text.padding
+    : name === null ? (check ? CHECK - 4 + text.padding : 0) : lineWidth(name, 'name', text, longNames.has(id)) + text.padding + (check ? CHECK : 0);
   const needs = (one: NameLabel) => Math.max(nameWidth(one), wordsWidth(one));
   const tall = (id: number) => {
-    const { name, words } = byId.get(id)!;
+    const { name, words, beside, check } = byId.get(id)!;
     const long = longNames.has(id);
+    if (beside) {
+      return (check ? AGED_NAME : TEXT_LINE) + BOX_PADDING;
+    }
     if (words === undefined) {
       return long ? 2 * TEXT_LINE + BOX_PADDING : single;
     }
@@ -663,7 +689,7 @@ export function nameBoxes(
     if (one.words?.includes(' ') && mayTake(one) < wordsWidth(one)) {
       fold(one, longWords, false);
     }
-    if (one.name?.includes(' ') && mayTake(one) < nameWidth(one)) {
+    if (one.name?.includes(' ') && !one.beside && mayTake(one) < nameWidth(one)) {
       fold(one, longNames, true);
     }
   }
@@ -671,9 +697,31 @@ export function nameBoxes(
 }
 
 /**
+ * With When cleaned, on a map that is whole or zoomed in: where a room (`roomOf`, as for
+ * `wholeNames`) is too low for its name and its words in the lines of `boxes`, they stand on one
+ * line, and where the room is too narrow for that the words alone, which the layer is for, so
+ * that none lies on the walls or on the colour of the next room.
+ */
+function inLowRooms(
+  labels: readonly NameLabel[],
+  boxesOf: (some: readonly NameLabel[]) => ReadonlyMap<number, NameBox>,
+  roomOf: (id: number) => { width: number; height: number },
+): readonly NameLabel[] {
+  const boxes = boxesOf(labels);
+  return labels.map((one) => {
+    const room = roomOf(one.id);
+    if (one.name === null || one.words === undefined || boxes.get(one.id)!.tall - BOX_PADDING <= room.height) {
+      return one;
+    }
+    const line = { ...one, beside: true };
+    return boxesOf([line]).get(one.id)!.needs <= room.width ? line : { ...one, name: null, beside: one.check };
+  });
+}
+
+/**
  * On a map drawn smaller than whole: the names and the words that are whole in their room
  * (`roomOf`: how wide and high it is where the name stands, in pixels); the others are left
- * out, not cut. Of a name and its words that do not fit together the words stay, which the
+ * out, not cut. Of a name and its words that do not fit together, on one line either, the words stay, which the
  * layer is for, else the name. Only the room bounds them, no share of the map. The rest as
  * for `nameBoxes`.
  */
@@ -695,7 +743,7 @@ export function wholeNames(
   const none = (one: NameLabel): NameLabel => ({ ...one, name: null, words: undefined });
   let kept = labels.map(
     (one) =>
-      [one, { ...one, name: null }, { ...one, words: undefined }].find((less) => fits(less, boxesOf([less]).get(one.id)!)) ?? none(one),
+      [one, ...(one.name !== null && one.words !== undefined ? [{ ...one, beside: true }] : []), { ...one, name: null }, { ...one, words: undefined }].find((less) => fits(less, boxesOf([less]).get(one.id)!)) ?? none(one),
   );
   // And beside each other: where two meet, one goes, and the other has the place.
   for (;;) {
@@ -908,33 +956,35 @@ export interface Clearing {
   cells?: { width: number; height: number };
   /** The buttons on the map, which cover a name as a pin does. */
   taken?: readonly Taken[];
+  /** What else covers one, as the dock on a drawn map. */
+  clear?: readonly Area[];
 }
 
-/**
- * How far, in pixels of the shown map, each name moves down or up to stand
- * clear of the pins (as they are drawn: the markers of `shownPins`), in steps of
- * the height of a name (down, up, then two steps down or up), and where none of these does it by the least that does. Only a name that a pin
- * or a button of the map (`taken`) would cover moves, or one that its neighbour cuts (`cut`)
- * to where it is whole, and only to a spot where its whole box is in its own room,
- * clear of every pin and button and of the box of every other name; else it stays. A pin
- * is a box of its width above its tip, as the obstacles draw it.
- */
-export function clearOfPins(
-  labels: readonly { id: number; x: number; y: number; name: string; check?: boolean; needs?: number; cut?: boolean; tall?: number }[],
+/** A name as it is placed: at a spot of the picture, with what its box needs. */
+interface PlacedName {
+  id: number;
+  x: number;
+  y: number;
+  name: string;
+  check?: boolean;
+  needs?: number;
+  cut?: boolean;
+  tall?: number;
+}
+
+/** The box of a name, in pixels of the shown map. */
+interface Box extends Area {
+  id: number;
+}
+
+/** What a name on the map can meet: `boxOf` it, moved by `dy`, `whole` as if nothing cut it. */
+function aroundNames(
   pins: readonly { x: number; y: number }[],
   widths: ReadonlyMap<number, number> | null,
-  clearing: Clearing,
-): Map<number, number> {
-  const { width, height, pin, nameHeight, inRoom, cells, taken = [] } = clearing;
+  { width, height, pin, nameHeight, inRoom, cells, taken = [], clear = [] }: Clearing,
+) {
   const tall = pin * PIN_RATIO;
-  interface Box {
-    id: number;
-    x0: number;
-    x1: number;
-    y0: number;
-    y1: number;
-  }
-  const boxOf = (one: (typeof labels)[number], dy: number, whole = false): Box => {
+  const boxOf = (one: PlacedName, dy: number, whole = false): Box => {
     // As rendered: the text and padding, and the check of a chosen room.
     const own = one.needs ?? textWidth(one.name, one.check);
     const half = Math.min((whole ? null : widths?.get(one.id)) ?? Infinity, own) / 2;
@@ -948,10 +998,12 @@ export function clearOfPins(
       y1: middle + high / 2,
     };
   };
-  const underButton = (box: Box) =>
-    taken.some((at) => at.x0 * width < box.x1 && at.x1 * width > box.x0 && at.y0 * height < box.y1 && at.y1 * height > box.y0);
+  const touches = (areas: readonly Area[], box: Box) =>
+    areas.some((at) => at.x0 * width < box.x1 && at.x1 * width > box.x0 && at.y0 * height < box.y1 && at.y1 * height > box.y0);
+  const underButton = (box: Box) => touches(taken, box);
   const covered = (box: Box) =>
     underButton(box) ||
+    touches(clear, box) ||
     pins.some((at) => {
       const tipX = at.x * width;
       const tipY = at.y * height;
@@ -975,13 +1027,38 @@ export function clearOfPins(
     }
     return true;
   };
+  /** Whether a name may stand there: whole in its room, or, where it is wider than that (`wide`), with its middle, as it stands over the walls beside it already. */
+  const fits = (box: Box, wide: boolean) => {
+    const middle = (box.x0 + box.x1) / 2;
+    return inside(wide ? { ...box, x0: middle, x1: middle + 1 } : box);
+  };
+  return { boxOf, underButton, covered, inside, fits };
+}
+
+const meet = (one: Box, other: Box) => one.x0 < other.x1 && one.x1 > other.x0 && one.y0 < other.y1 && one.y1 > other.y0;
+
+/**
+ * How far, in pixels of the shown map, each name moves down or up to stand
+ * clear of the pins (as they are drawn: the markers of `shownPins`), in steps of
+ * the height of a name (down, up, then two steps down or up), and where none of these does it by the least that does. Only a name that a pin
+ * or a button of the map (`taken`) would cover moves, or one that its neighbour cuts (`cut`)
+ * to where it is whole, and only to a spot where its whole box is in its own room,
+ * clear of every pin and button and of the box of every other name; else it stays. A pin
+ * is a box of its width above its tip, as the obstacles draw it.
+ */
+export function clearOfPins(
+  labels: readonly PlacedName[],
+  pins: readonly { x: number; y: number }[],
+  widths: ReadonlyMap<number, number> | null,
+  clearing: Clearing,
+): Map<number, number> {
+  const { nameHeight } = clearing;
+  const { boxOf, underButton, covered, inside, fits } = aroundNames(pins, widths, clearing);
   const boxes = labels.map((one) => boxOf(one, 0));
   const moves = new Map<number, number>();
   labels.forEach((one, index) => {
     const meets = (box: Box) =>
-      boxes.some(
-        (other, at) => at !== index && box.x0 < other.x1 && box.x1 > other.x0 && box.y0 < other.y1 && box.y1 > other.y0,
-      );
+      boxes.some((other, at) => at !== index && meet(box, other));
     // Not one cut by a name that moved away before it.
     const cut = !!one.cut && meets(boxOf(one, 0, true));
     if (!covered(boxes[index]) && !cut) {
@@ -991,12 +1068,11 @@ export function clearOfPins(
     for (let dy = FINE; dy < 2 * nameHeight; dy += FINE) {
       steps.push(dy, -dy);
     }
-    // A name wider than its room stands over the walls beside it already: to clear a button only its middle has to stay.
+    // To clear a button.
     const wide = underButton(boxes[index]) && !inside(boxes[index]);
-    const kept = (box: Box) => inside(wide ? { ...box, x0: one.x * width, x1: one.x * width + 1 } : box);
     for (const dy of steps) {
       const box = boxOf(one, dy, cut);
-      if (!covered(box) && !meets(box) && kept(box)) {
+      if (!covered(box) && !meets(box) && fits(box, wide)) {
         moves.set(one.id, dy);
         boxes[index] = box;
         return;
@@ -1004,6 +1080,144 @@ export function clearOfPins(
     }
   });
   return moves;
+}
+
+/** How far a name goes for a free place, in heights of a name: down or up, and to the side; and in which steps, in pixels. */
+const ASIDE = { down: 4, across: 7, step: 6 };
+/** The air that two names on a line keep between them, in pixels (`nameWidths`). */
+const AIR = 4;
+
+/**
+ * On a map that the card draws: the names that no step up or down clears (`clearOfPins`), each at the nearest free
+ * place of its room, also to the side; those without one stay where they are. One that has no
+ * place whole in its room, as it is wider, stands over the walls beside it already: it goes down or up only, with its middle in the room.
+ */
+export function asideNames<Label extends { id: number; x: number; y: number }>(
+  labels: readonly Label[],
+  placed: readonly PlacedName[],
+  pins: readonly { x: number; y: number }[],
+  widths: ReadonlyMap<number, number>,
+  clearing: Clearing,
+): readonly Label[] {
+  const { width, height, nameHeight } = clearing;
+  const { boxOf, covered, inside, fits } = aroundNames(pins, widths, clearing);
+  const moves = clearOfPins(placed, pins, widths, clearing);
+  const steps = (heights: number) => {
+    const most = Math.floor((heights * nameHeight) / ASIDE.step);
+    return Array.from({ length: 2 * most + 1 }, (_, at) => (at - most) * ASIDE.step);
+  };
+  // The nearest first; made once, and only when a name needs them.
+  let ways: { dx: number; dy: number }[] | null = null;
+  const boxes = placed.map((one) => boxOf(one, moves.get(one.id) ?? 0));
+  const spots = new Map<number, { x: number; y: number }>();
+  placed.forEach((one, index) => {
+    if (moves.has(one.id) || !covered(boxes[index])) {
+      return;
+    }
+    ways ??= steps(ASIDE.down)
+      .flatMap((dy) => steps(ASIDE.across).map((dx) => ({ dx, dy })))
+      .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
+    const isWide = !inside(boxes[index]);
+    // Only what a name can reach is looked at for each of the places.
+    const own = boxOf(one, 0, true);
+    const [far, high] = [ASIDE.across * nameHeight, ASIDE.down * nameHeight];
+    const near = ({ x0, y0, x1, y1 }: Area) => x0 * width < own.x1 + far && x1 * width > own.x0 - far && y0 * height < own.y1 + high && y1 * height > own.y0 - high;
+    const { covered: hidden } = aroundNames(pins, widths, { ...clearing, clear: clearing.clear?.filter(near) });
+    // One that pokes over a wall looks for a place whole in its room first.
+    const tries = [...ways.map((way) => ({ ...way, wide: false })), ...(isWide ? ways.filter(({ dx }) => dx === 0).map((way) => ({ ...way, wide: true })) : [])];
+    for (const { dx, dy, wide } of tries) {
+      const spot = { x: one.x + dx / width, y: one.y + dy / height };
+      const box = boxOf({ ...one, ...spot }, 0, true);
+      const airy = { ...box, x0: box.x0 - AIR, x1: box.x1 + AIR };
+      if (!hidden(box) && !boxes.some((other, at) => at !== index && meet(airy, other)) && fits(box, wide)) {
+        spots.set(one.id, spot);
+        boxes[index] = box;
+        return;
+      }
+    }
+  });
+  return spots.size === 0 ? labels : labels.map((one) => (spots.has(one.id) ? { ...one, ...spots.get(one.id) } : one));
+}
+
+/** The names that stand in their rooms whole, clear of the pins, of the buttons and of each other. */
+export function freeNames(
+  labels: readonly PlacedName[],
+  pins: readonly { x: number; y: number }[],
+  widths: ReadonlyMap<number, number> | null,
+  clearing: Clearing,
+): Set<number> {
+  const { boxOf, covered, inside } = aroundNames(pins, widths, clearing);
+  const boxes = labels.map((one) => boxOf(one, 0));
+  return new Set(boxes.filter((box) => !covered(box) && inside(box) && !boxes.some((other) => other !== box && meet(box, other))).map(({ id }) => id));
+}
+
+/** What the names need of a map that the card draws. */
+export interface DrawnNames {
+  model: MapModel;
+  /** The rooms that are not grey; null for all. */
+  shown: ReadonlySet<number> | null;
+  /** The way of the robot is drawn: a name that lies on the trail of the mop has the colours for it. */
+  route: boolean;
+  /** What no name may cover, in fractions of the map. */
+  clear: readonly Area[];
+}
+
+/** What the layer keeps of the names on a drawn map, by room. */
+interface NamesMemory {
+  /** Where each stood, in cells of the robot's map, which do not move as the grid grows. */
+  spots: Map<number, readonly [number, number]>;
+  /** Whether each stood on the trail of the mop, of which way and where. */
+  wet: Map<number, { flags: Uint8Array | null; x: number; y: number; mopped: boolean }>;
+}
+
+/** The names where they stood (`spots`), those that still have their place there (`free` of all of them); the others at their own. */
+export function keptNames<Label extends { id: number; x: number; y: number }>(
+  { payload: { left, top, width, height } }: Drawing,
+  spots: NamesMemory['spots'],
+  labels: readonly Label[],
+  free: (labels: readonly Label[]) => ReadonlySet<number>,
+): readonly Label[] {
+  const stood = labels.map((one) => {
+    const spot = spots.get(one.id);
+    return spot ? { ...one, x: (spot[0] - left) / width, y: (top + height - spot[1]) / height } : one;
+  });
+  if (stood.every((one, at) => one === labels[at])) {
+    return labels;
+  }
+  const still = free(stood);
+  return stood.map((one, at) => (still.has(one.id) ? one : labels[at]));
+}
+
+/** Remembers where the names stand, and forgets those that have no place of their own (not in `free`). */
+function rememberNames(
+  { payload: { left, top, width, height } }: Drawing,
+  spots: NamesMemory['spots'],
+  labels: ReadonlyMap<number, { x: number; y: number }>,
+  free: ReadonlySet<number>,
+): void {
+  for (const id of [...spots.keys()]) {
+    if (!labels.has(id)) {
+      spots.delete(id);
+    }
+  }
+  for (const [id, { x, y }] of labels) {
+    if (free.has(id)) {
+      spots.set(id, [left + x * width, top + height - y * height]);
+    } else {
+      spots.delete(id);
+    }
+  }
+}
+
+/** The colours of a name on a drawn map, for its style (`inksOf`). */
+function inkStyle({ model: { drawing, hues }, shown, route }: DrawnNames, wet: NamesMemory['wet'], id: number, { x, y }: { x: number; y: number }) {
+  let known = wet.get(id);
+  if (!known || known.flags !== drawing.flags || known.x !== x || known.y !== y) {
+    known = { flags: drawing.flags, x, y, mopped: isMopped(drawing, x * drawing.payload.width, y * drawing.payload.height) };
+    wet.set(id, known);
+  }
+  const { under, name } = inksOf(hues.get(id) ?? 0, shown !== null && !shown.has(id), route && known.mopped);
+  return { '--name': name, '--under': under };
 }
 
 /**
@@ -1022,6 +1236,8 @@ export function clearOfPins(
  * `bare` that stands without the name, in 'read' only. `under` is drawn over the dimmed
  * rooms and under the names. Under the pins,
  * which are drawn over the names and so take a tap first.
+ * Over a map that the card draws (`drawn`) the rooms are not dimmed here, as the drawing has them in
+ * grey: there each name has the colours of its floor, and stays where it was (`keptNames`).
  */
 export function RoomLayer({
   choice,
@@ -1036,6 +1252,7 @@ export function RoomLayer({
   language = 'en',
   pins = [],
   pin = 32,
+  drawn = null,
   under,
   t,
 }: {
@@ -1057,15 +1274,22 @@ export function RoomLayer({
   pins?: readonly { x: number; y: number }[];
   /** The width of a pin, in pixels. */
   pin?: number;
-  /** What lies between the dimmed rooms and the names (the no-go zones); also without a grid. */
-  under?: ComponentChildren;
+  /** The map is drawn by the card. */
+  drawn?: DrawnNames | null;
+  /**
+   * What lies between the dimmed rooms and the names (the no-go zones); also without a grid.
+   * As a function it is told where the names stand, in fractions of the map.
+   */
+  under?: ComponentChildren | ((names: Area[]) => ComponentChildren);
   t: Translate;
 }) {
   const { grid } = choice;
   const chosen = mode === 'read' ? NONE : choice.chosen;
   useLoadedFonts();
+  const kept = useRef<NamesMemory>({ spots: new Map(), wet: new Map() });
+  const below = (names: Area[]) => (typeof under === 'function' ? under(names) : under);
   if (!grid) {
-    return <>{under}</>;
+    return <>{below([])}</>;
   }
   const some = mode === 'choose' && !ages && chosen.length > 0;
   const width = place.shown ? place.shown.width * place.scale : 0;
@@ -1085,44 +1309,56 @@ export function RoomLayer({
   const small = place.scale < 1 && width > 0 && height > 0;
   // The room bounds a name there (`wholeNames`), no share of the map.
   const share = small ? 1 : undefined;
-  const labels = small
-    ? wholeNames(all, width, height, text, nameHeight, (id) => ({ width: widthInRoom(grid, id) * width, height: heightInRoom(grid, id) * height }))
-    : all;
-  const shown = new Map(labels.map((one) => [one.id, one]));
   // Not measured yet: as if there were room for all.
-  const boxes = nameBoxes(labels, width || Infinity, height || Infinity, text, nameHeight, (id) => widthInRoom(grid, id) * (width || Infinity), share);
+  const boxesOf = (some: readonly NameLabel[]) =>
+    nameBoxes(some, width || Infinity, height || Infinity, text, nameHeight, (id) => widthInRoom(grid, id) * (width || Infinity), share);
+  const roomOf = (id: number) => ({ width: widthInRoom(grid, id) * width, height: heightInRoom(grid, id) * height });
+  const own = small ? wholeNames(all, width, height, text, nameHeight, roomOf) : ages && place.shown ? inLowRooms(all, boxesOf, roomOf) : all;
+  // The names that something is drawn of, with what they take.
+  const placed = (some: readonly NameLabel[], taking: ReturnType<typeof boxesOf>): PlacedName[] =>
+    some
+      .filter((one) => one.name !== null || one.words !== undefined || one.check)
+      .map((one) => {
+        const { tall, needs, width: may } = taking.get(one.id)!;
+        return { ...one, name: one.name ?? '', tall, needs, cut: may < needs };
+      });
+  const clearing: Clearing = {
+    width,
+    height,
+    pin: narrow ? pin * PHONE_PIN : pin,
+    nameHeight,
+    inRoom: (id, x, y) => roomAt(grid, x, y) === id,
+    cells: grid.payload,
+    taken: place.taken,
+    clear: drawn?.clear,
+  };
+  const stood = drawn && place.shown
+    ? keptNames(drawn.model.drawing, kept.current.spots, own, (some) => freeNames(placed(some, boxesOf(some)), pins, null, clearing))
+    : own;
+  const widthsOf = (taking: ReturnType<typeof boxesOf>) => new Map([...taking].map(([id, box]) => [id, box.width]));
+  const standing = boxesOf(stood);
+  const aside = drawn && place.shown ? asideNames(stood, placed(stood, standing), pins, widthsOf(standing), clearing) : stood;
+  const asideBoxes = aside === stood ? standing : boxesOf(aside);
+  // Its place was judged with the box that it had: one of two lines, which its neighbour made it take, may be wider away from it.
+  const labels = aside.every((one, at) => one === stood[at] || asideBoxes.get(one.id)!.needs <= standing.get(one.id)!.needs) ? aside : stood;
+  const shown = new Map(labels.map((one) => [one.id, one]));
+  const boxes = labels === stood ? standing : asideBoxes;
   const words = new Map(
     all.flatMap(({ id, words: said }) => {
       const age = ages?.get(id) ?? null;
       return said === undefined
         ? []
-        : [[id, { text: said, long: boxes.get(id)!.lines > 1, light: age !== null && LIGHT_STEPS.has(ageStep(age.days)) }] as const];
+        : [[id, { text: said, long: boxes.get(id)!.lines > 1, beside: !!shown.get(id)!.beside, light: age !== null && LIGHT_STEPS.has(ageStep(age.days)) }] as const];
     }),
   );
   const moves = place.shown
-    ? clearOfPins(
-        labels.filter((one) => one.name !== null || one.words !== undefined || one.check).map((one) => {
-          const { tall, needs, width: may } = boxes.get(one.id)!;
-          return { ...one, name: one.name ?? '', tall, needs, cut: may < needs };
-        }),
-        pins,
-        new Map([...boxes].map(([id, box]) => [id, box.width])),
-        {
-          width,
-          height,
-          pin,
-          nameHeight,
-          inRoom: (id, x, y) => roomAt(grid, x, y) === id,
-          cells: grid.payload,
-          taken: place.taken,
-        },
-      )
+    ? clearOfPins(placed(labels, boxes), pins, widthsOf(boxes), clearing)
     : null;
   // A name that moved may have left a line, and the others on it their room.
-  const widths = !place.shown
+  const free = !place.shown
     ? null
     : !moves!.size
-      ? new Map([...boxes].map(([id, box]) => [id, box.width]))
+      ? widthsOf(boxes)
       : boxWidths(
           labels.map((one) => ({ ...one, y: one.y + (moves!.get(one.id) ?? 0) / height })),
           width,
@@ -1130,23 +1366,43 @@ export function RoomLayer({
           (id) => boxes.get(id)!,
           share,
         );
+  // Beside its days a name that is cut is cut inside its room, not on the walls or in the next one; the days stay whole.
+  const widths = free && ages ? new Map(labels.map((one) => {
+    const width = free.get(one.id)!;
+    if (width >= boxes.get(one.id)!.needs) {
+      return [one.id, width];
+    }
+    const days = one.words === undefined ? 0 : boxesOf([{ ...one, name: null }]).get(one.id)!.needs;
+    return [one.id, Math.min(width, Math.max(roomOf(one.id).width, days))];
+  })) : free;
+  const spots = new Map(labels.map((one) => [one.id, { ...one, y: one.y + (height ? (moves?.get(one.id) ?? 0) / height : 0) }]));
+  if (drawn && place.shown && place.scale === place.settled) {
+    rememberNames(drawn.model.drawing, kept.current.spots, spots, freeNames(placed([...spots.values()], boxes), pins, null, clearing));
+  }
+  /** Where the names stand, for what gives way to them. */
+  const areas = place.shown
+    ? placed([...spots.values()], boxes).map(({ id, x, y, tall }): Area => {
+        const [across, down] = [widths!.get(id)! / width / 2, tall! / height / 2];
+        return { x0: x - across, y0: y - down, x1: x + across, y1: y + down };
+      })
+    : [];
   return (
     <>
-      {mode === 'choose' && !ages && (
+      {mode === 'choose' && !ages && !drawn && (
         <MapCut>
           <RoomDim grid={grid} bright={chosen} />
         </MapCut>
       )}
-      {under}
-      {grid.payload.labels.map(({ id, x, y }) => {
+      {below(areas)}
+      {labels.map(({ id, x, y }) => {
         const on = chosen.includes(id);
         const name = roomName(id, choice.names, t)!;
         const word = words.get(id);
         const { tall, nameLines } = boxes.get(id)!;
         const long = nameLines > 1;
         const { name: whole, words: said } = shown.get(id)!;
-        // Left out on a small map, to be read by a screen reader only.
-        const hides = { name: small && whole === null, words: small && said === undefined };
+        // Left out for want of room, to be read by a screen reader only.
+        const hides = { name: !bare && whole === null, words: small && said === undefined };
         const look = word ? (word.light ? ' aged on-light' : ' aged') : '';
         const style = {
           ...spotStyle(x, y),
@@ -1154,10 +1410,11 @@ export function RoomLayer({
           // In the pixels of the layer, which is zoomed with the map.
           '--name-height': `${tall}px`,
           ...(moves?.has(id) ? { '--spot-dy': `${moves.get(id)! / place.scale}px` } : {}),
+          ...(drawn && !ages ? inkStyle(drawn, kept.current.wet, id, spots.get(id)!) : {}),
         };
         if (mode === 'read') {
           return (
-            <span key={id} class={`map-spot map-room read${look}${lit && !ages && !lit.includes(id) ? ' dim' : ''}`} data-room={id} style={style}>
+            <span key={id} class={`map-spot map-room read${look}${lit && !drawn && !ages && !lit.includes(id) ? ' dim' : ''}`} data-room={id} style={style}>
               <RoomText name={bare ? null : name} long={long} words={word} hides={hides} />
             </span>
           );
@@ -1190,10 +1447,11 @@ export function RoomLayer({
 /** The steps whose colour is light: dark words stand on it. */
 const LIGHT_STEPS: ReadonlySet<AgeStep> = new Set([2, 3]);
 
-/** When a room was cleaned, in words, and whether they take two lines. */
+/** When a room was cleaned, in words, and whether they take two lines or stand beside the name. */
 interface Words {
   text: string;
   long: boolean;
+  beside: boolean;
 }
 
 /** What of a name is not drawn, as it does not fit its room (`wholeNames`). */
@@ -1202,19 +1460,24 @@ interface Hides {
   words: boolean;
 }
 
-/** The name of a room, after the check of a chosen one, and, with the layer When cleaned, its words under both. */
+/** The name of a room, after the check of a chosen one, and, with the layer When cleaned, its words under both, or beside them. */
 function RoomText({ name, long, words, check, hides }: { name: string | null; long: boolean; words: Words | undefined; check?: ComponentChildren; hides: Hides }) {
   const unseen = 'visually-hidden';
+  const beside = words?.beside;
+  const said = words && (
+    <span class={hides.words ? unseen : words.long ? 'map-room-words long' : 'map-room-words'}>{beside && !hides.name ? besideName(words.text) : words.text}</span>
+  );
   const head = (
     <>
       {check}
       {name !== null && <span class={hides.name ? unseen : long ? 'map-room-name long' : 'map-room-name'}>{name}</span>}
+      {beside && said}
     </>
   );
   return (
     <>
-      {words && name !== null && (check || !hides.name) ? <span class="map-room-head">{head}</span> : head}
-      {words && <span class={hides.words ? unseen : words.long ? 'map-room-words long' : 'map-room-words'}>{words.text}</span>}
+      {words && name !== null && (check || !hides.name) ? <span class={beside ? 'map-room-head beside' : 'map-room-head'}>{head}</span> : head}
+      {!beside && said}
     </>
   );
 }

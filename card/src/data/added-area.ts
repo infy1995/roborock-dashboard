@@ -20,7 +20,7 @@ export interface AddedArea {
   ready: boolean;
   /** Starts with nothing drawn; ignored without a grid. */
   start(): void;
-  /** Keeps this zone of the grid of now, or none; ignored while not `ready`. */
+  /** Keeps this zone of the grid of this drawing, or none; ignored while not `ready`, and once the grid is another one. */
   set(zone: Zone | null): void;
   cancel(): void;
   /** What closed the last drawing other than `cancel`, until the next start. */
@@ -80,7 +80,8 @@ export function useAddedArea(grid: RoomGrid | null, frame: MapFrame | null, open
     },
     set: (next) => {
       const now = latest.current.on;
-      if (now) {
+      // A zone of an older grid, as the map holds it during a gesture, is another place now.
+      if (now && now.grid === on?.grid) {
         setHeld({ map: now.grid.payload.map, mm: next && areaMm(now.frame, next) });
       }
     },

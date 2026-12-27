@@ -48,6 +48,7 @@ from .parsing import (
     CleanTimelineEvent,
     CleanTimelineEventType,
     CleanTimelineParseError,
+    MapDrawing,
     MapFileParseError,
     MapObstacles,
     MapRooms,
@@ -64,6 +65,7 @@ from .parsing import (
     parse_record_response,
     parse_timeline_page,
     past_map_from_content,
+    read_map_drawing,
     read_map_rooms,
     read_patrol_points,
     split_patrol_photos,
@@ -500,8 +502,8 @@ class CleanDataSource(Protocol):
         a rotated map. ``layers`` is the layer file cut from the same answer
         before the picture is read (``cut_layers``), ``None`` with the error's
         type in ``layers_error`` when the cut failed, which never fails the
-        picture. With ``patrol`` the picture is drawn without what is of
-        earlier cleans (``without_clean_marks``), no layers are cut, and a file
+        picture. With ``patrol`` the picture is drawn, and the layers are cut,
+        without what is of earlier cleans (``without_clean_marks``), and a file
         that is cut off is ``unparseable`` too.
         """
         ...
@@ -663,6 +665,13 @@ class CleanDataSource(Protocol):
         Sends nothing. ``None`` without a current map or bytes of that very map
         (never those of another floor). Raises ``MapRotated`` for a rotated one
         and ``MapRoomsError`` for bytes that hold no usable grid.
+        """
+        ...
+
+    def map_drawing(self) -> MapDrawing | None:
+        """Return the whole current map for the card to draw, from the same bytes.
+
+        Sends nothing. ``None`` and the errors are those of ``map_rooms``.
         """
         ...
 
@@ -1189,7 +1198,7 @@ def _patrol_photo_error(err: RoborockException) -> Exception:
     return RoborockException(f"a patrol photo request failed: {kind}")
 
 
-def _cut(raw: bytes) -> tuple[bytes | None, str | None]:
+def _cut(raw: bytes, *, patrol: bool = False) -> tuple[bytes | None, str | None]:
     """Return the layers of a past map's bytes, or ``None`` and why not.
 
     Any failure of the cut is caught: it never fails the picture. Why: the
@@ -1197,7 +1206,7 @@ def _cut(raw: bytes) -> tuple[bytes | None, str | None]:
     error's type.
     """
     try:
-        return cut_layers(raw), None
+        return cut_layers(raw, patrol=patrol), None
     except Exception as err:
         # Only a fixed word or the type: another message may hold what the
         # robot sent.
@@ -1555,7 +1564,7 @@ class RawCommandSource:
     async def record_map(self, begin: int, *, patrol: bool = False) -> PastMap:
         raw = await self._record_map_bytes(begin)
         # Before the picture: a failure of either leaves the other as it is.
-        layers, layers_error = (None, None) if patrol else _cut(raw)
+        layers, layers_error = _cut(raw, patrol=patrol)
         points = read_patrol_points(raw) if patrol else ()
         try:
             if patrol:
@@ -1691,13 +1700,23 @@ class RawCommandSource:
         picture and the obstacles come from, not the last map core fetched (which
         may be another floor's after a switch).
         """
+        found = self._current_map_bytes()
+        return None if found is None else read_map_rooms(*found)
+
+    def map_drawing(self) -> MapDrawing | None:
+        """Return the whole current map, from the bytes of its rooms; sends nothing."""
+        found = self._current_map_bytes()
+        return None if found is None else read_map_drawing(*found)
+
+    def _current_map_bytes(self) -> tuple[bytes, int] | None:
+        """Return the bytes of the current map and its flag, if core holds them."""
         flag = self.current_map_flag()
         content, raw = self.map_rooms_origin()
         if flag is None or not isinstance(raw, bytes) or not raw:
             return None
         if is_rotated_map(content):
             raise MapRotated("the current map is rotated")
-        return read_map_rooms(raw, flag)
+        return raw, flag
 
     def _has_other_dock(self) -> bool:
         """Whether core reports a dock that is more than the plain charging one."""

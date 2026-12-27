@@ -42,9 +42,18 @@ _TASK_ROOMS = 11
 _NO_GO = 9
 _WALLS = 10
 _NO_MOP = 12
+_DRAWN_CARPETS = 22
+_FURNITURE = 25
+_PLANKS = 32
+_CARPET_ZONES = 39
+_DIRTY_PLACES = 42
 
 # The length of a photo's id on the robot's map, in ASCII characters.
 PHOTO_ID_LENGTH = 16
+
+
+def _corners(shape: tuple[Point, ...]) -> bytes:
+    return b"".join(struct.pack("<HH", *point) for point in shape)
 
 
 class Point(NamedTuple):
@@ -101,8 +110,10 @@ class MapState:
     """What the map shows at a moment: the path, the robot and the obstacles.
 
     `obstacles` None shows those of the house (`House.obstacles`). `task_rooms`
-    are those of the room clean that runs. `patrol` is the id of the task of a patrol
-    and `patrol_points` where it took how many photos; `video` says of which kind.
+    are those of the room clean that runs. `dirty` are the places it found dirty, each
+    the robot's number of its kind and its corners. `patrol` is the id of the task of
+    a patrol and `patrol_points` where it took how many photos; `video` says of which
+    kind.
     """
 
     path: list[Point] = field(default_factory=list)
@@ -110,6 +121,7 @@ class MapState:
     angle: int = 90
     obstacles: tuple[Obstacle, ...] | None = None
     task_rooms: tuple[int, ...] = ()
+    dirty: tuple[tuple[int, tuple[Point, ...]], ...] = ()
     patrol: int = 0
     patrol_points: tuple[tuple[Point, int], ...] = ()
     video: bool = True
@@ -136,6 +148,13 @@ class House:
     no_go: tuple[tuple[Point, ...], ...] = ()
     no_mop: tuple[tuple[Point, ...], ...] = ()
     walls: tuple[tuple[Point, ...], ...] = ()
+    # The rooms whose planks lie from south to north; the others lie from west to east.
+    turned_floors: tuple[int, ...] = ()
+    # The carpets, by corners: those that the user drew, and those the robot found.
+    drawn_carpets: tuple[tuple[Point, ...], ...] = ()
+    found_carpets: tuple[tuple[Point, ...], ...] = ()
+    # The furniture: the robot's number of its kind, and its corners.
+    furniture: tuple[tuple[int, tuple[Point, ...]], ...] = ()
     # The picture's place on the robot's map and its size, in cells.
     left: int = 400
     top: int = 400
@@ -223,6 +242,37 @@ class House:
                     pixels[x + self.width * y] = _WALL if wall else floor
         return bytes(pixels)
 
+    def _floor_blocks(self) -> list[bytes]:
+        """Return the blocks of the floors and of what lies or stands on them."""
+        # The robot tells the carpets that the user drew among its own, too.
+        carpets = (*self.drawn_carpets, *self.found_carpets)
+        return [
+            # One byte for each room number, 0 where the robot tells nothing.
+            block(_FLOORS, bytes(self.floors.get(room, 0) for room in range(32))),
+            block(
+                _PLANKS,
+                b"".join(struct.pack("<BH", room, 90) for room in self.turned_floors),
+            ),
+            block(
+                _DRAWN_CARPETS,
+                b"".join(map(_corners, self.drawn_carpets)),
+                count=len(self.drawn_carpets),
+            ),
+            block(
+                _CARPET_ZONES,
+                b"".join(map(_corners, carpets)) + bytes(4 * len(carpets)),
+                count=len(carpets),
+            ),
+            block(
+                _FURNITURE,
+                b"".join(
+                    _corners(shape) + struct.pack("<HB4x", 0, kind)
+                    for kind, shape in self.furniture
+                ),
+                count=len(self.furniture),
+            ),
+        ]
+
     def map_bytes(self, state: MapState) -> bytes:
         """Return the map file (map v1) of the house as `state` shows it.
 
@@ -235,6 +285,17 @@ class House:
         obstacles = self.obstacles if state.obstacles is None else state.obstacles
         rooms = state.task_rooms
         task = [block(_TASK_ROOMS, bytes(rooms), count=len(rooms))] if rooms else []
+        if state.dirty:
+            task.append(
+                block(
+                    _DIRTY_PLACES,
+                    b"".join(
+                        struct.pack("<H", kind) + _corners(shape)
+                        for kind, shape in state.dirty
+                    ),
+                    count=len(state.dirty),
+                )
+            )
         points = [(*place, photos) for place, photos in state.patrol_points]
         if points:
             task.append(patrol_points_block(state.patrol, *points, video=state.video))
@@ -256,7 +317,7 @@ class House:
             *(
                 block(
                     kind,
-                    b"".join(struct.pack("<HH", *p) for shape in shapes for p in shape),
+                    b"".join(map(_corners, shapes)),
                     count=len(shapes),
                 )
                 for kind, shapes in (
@@ -265,8 +326,7 @@ class House:
                     (_NO_MOP, self.no_mop),
                 )
             ),
-            # One byte for each room number, 0 where the robot tells nothing.
-            block(_FLOORS, bytes(self.floors.get(room, 0) for room in range(32))),
+            *self._floor_blocks(),
         )
         return with_digest(data)
 
@@ -332,6 +392,20 @@ _OBSTACLES = (
     _obstacle((110, 30), 5, None, 77),
 )
 
+
+def _box(x0: int, y0: int, x1: int, y1: int) -> tuple[Point, ...]:
+    """Return the corners of cells ``x0 <= x < x1``, ``y0 <= y < y1``."""
+    return _corner(x0, y0), _corner(x1, y0), _corner(x1, y1), _corner(x0, y1)
+
+
+# A dry place in the living room and a wet one in the bedroom, by the robot's numbers
+# (any but 64 is wet; made up). On the map of the cleans that found them only.
+DIRTY = ((64, _box(56, 102, 74, 115)), (65, _box(142, 77, 162, 91)))
+
+# The furniture, by the robot's numbers.
+_TELEVISION, _TOILET, _BED, _SOFA, _DINNER_TABLE = 43, 44, 45, 46, 47
+_WARDROBE, _CHAIR, _PLANT_POT = 51, 63, 68
+
 HOUSE = House(
     rooms={
         KITCHEN: "Kitchen",
@@ -361,4 +435,25 @@ HOUSE = House(
     ),
     no_mop=((_corner(60, 75), _corner(80, 73), _corner(82, 93), _corner(62, 95)),),
     walls=((_corner(53, 14), _corner(95, 18)),),
+    turned_floors=(DINING_ROOM,),
+    # Under the pins of the living room, and a turned one in the office.
+    drawn_carpets=(_box(14, 82, 46, 104),),
+    found_carpets=(
+        (_corner(132, 16), _corner(152, 12), _corner(156, 30), _corner(136, 34)),
+    ),
+    furniture=(
+        (_SOFA, _box(12, 108, 42, 121)),
+        # Too low for its icon, but not too narrow.
+        (_TELEVISION, _box(16, 73, 40, 77)),
+        (_BED, _box(90, 98, 114, 121)),
+        (_WARDROBE, _box(170, 76, 181, 100)),
+        (_DINNER_TABLE, _box(66, 36, 84, 48)),
+        (_TOILET, _box(98, 44, 108, 57)),
+        # Turned, and one too small for its icon.
+        (
+            _CHAIR,
+            (_corner(160, 40), _corner(170, 44), _corner(166, 54), _corner(156, 50)),
+        ),
+        (_PLANT_POT, _box(6, 50, 10, 54)),
+    ),
 )

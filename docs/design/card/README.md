@@ -102,6 +102,38 @@ Avoiding obstacles, Obstacle recognition, the timeline, the route, the area, a z
 A vacuum on its dock has the bolt beside its battery. A room skipped has the icon of Skip among the steps
 (`now-clean-actions-wide`). No board draws a clean paused there (the icon of Pause), the row of a cleaning tray among the parts, nor an obstacle of an unknown kind (a red pin with a traffic cone).
 
+## The drawn map
+
+`now-map-{rest,choose,clean,zones,target,limits-drawn,no-rooms,aged,dirty,menu}-{phone,wide}` are the approved boards of the map that the card
+draws itself in place of core's picture, on Now and Schedule, and `history-map-*` in History. The boards of whole screens and of states
+draw it too, in the state that each one shows, made of the card's own components and of the same made-up house; for the map itself these ones count.
+No board draws core's picture any more, which the card shows only where it has no drawing.
+Each of these `now-map-*` and `history-map-*` boards has the map alone, without its buttons (but `menu`), and with the legend of what it shows, in the dark theme and below it in the light one, as its colours are of its own in both. They are
+made of the demo page `card/demo/map.html` (its HTML with the styles in use), which draws the made-up house with the card's own components:
+
+- **Floors** in five colours, none beside itself while one is free; straight walls, a line of the card's colour in an open
+  door, and darker spots where the laser saw something stand. A map without rooms has one colour.
+- **What the floors are made of**: planks along the room or across it, or tiles, also in a room that is grey; a floor that the vacuum does not know is plain.
+- **Carpets** are hatched, inside the walls only, all of them as one shape. **Furniture** is a grey shape at its own angle, over the way of the robot,
+  with an icon as large as the glyph in a pin (on a phone, where the pins are smaller, a little larger) at every zoom, where the piece is as large as it, or where a narrower one has room for it beside the names, the pins and the
+  other icons. The icon is dark and flat, and light on a grey room in the dark theme. A piece of an unknown kind has no icon.
+- **Chosen rooms** (`choose`) keep their colour and have a ring inside their walls; the others are grey. In a clean
+  (`clean`) the rooms of the clean keep it, and the ring is of the room of the robot.
+- **The way** of a clean: faint where the robot cleaned, dotted where it only drove, and lighter floor where it
+  mopped. On a phone all lines are thinner.
+- **The robot** lies over everything, at least 19 px large on a phone and 24 px elsewhere, with a halo during a clean; the dock is drawn from above, a green tower with an upright bolt behind the robot and a light ramp under it (the shape and its colour chosen by the owner on 2026-12-27).
+- **The zones of a clean** (`zones`) are dashed as those that the user draws, while it runs; a pin in the primary colour with a white eye (`target`) shows the place that the robot is on its way to. A pin of several obstacles is slate, not in that colour. On a phone the pins are drawn smaller (26 px) than what takes the tap (32 px).
+- **A zone without carpets**, where the robot treats a carpet as a plain floor (`limits-drawn`), is dotted and of no colour, with a crossed rug (accepted by the owner on 2026-12-27). A threshold is a ladder in its doorway. The legend counts both.
+- **Dirty places** (`dirty`, accepted by the owner on 2026-12-27) are soft brown areas with a brown disc in the middle, dots for dry and a drop for wet, and
+  the legend under the map says how many. The disc is darker than on the accepted picture (#693d16, not #7a4a1e), so that it or its ring has 3:1 on every floor.
+- **The menu of the layers** (`menu`, its rows accepted on 2026-12-27) with all its switches; Furniture, Floors and carpets and Dirty places are each there only when the map has some.
+- **A past clean in History** (`history-map-{phone,wide}`, not yet seen by the owner; `map.html?state=history`, with the zoom buttons) has the
+  same map, as the vacuum knew it then: its names and pins, the dirty places, the whole way, faint, and the vacuum at rest where the clean ended. In the card the map is lower by the legend under it. There is no
+  ring and nothing to tap but the pins. A patrol has no pins. Cleans and patrols from before 0.22.0 keep their picture, which no board draws.
+- **When cleaned** (`aged`) fills the rooms with the colours of its steps, hatched for no data, without the spots, the patterns, the carpets, the furniture and the dirty places. The walls are near-black with a white edge
+  on both sides in both themes, and so is the thinner line of an open door (accepted by the owner on 2026-12-27). Its pins are left out here.
+- The names are today's, dark on the floors, with a halo of 3 px in the colour of the floor under them, the lighter one where the vacuum mopped (not with When cleaned); on a phone the two lines of a low hallway, and a name wider than its room, reach over the walls as today.
+
 ## The group Maintenance
 
 Parts stand in Settings and not on Now, which has one row that leads there. Every other board of Now and Settings follows these:
@@ -487,8 +519,8 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol, the hin
   says why, and opens nothing.
 - `now-map-layers-phone`, `now-map-layers-wide`: one button of 44 px in the upper right
   corner of the map, 8 px from its edges as the zoom pill, opens a menu of three switches:
-  Room names, Obstacles and When cleaned. The card has a fourth, No-go zones and walls, only on a map
-  that has any, which these boards do not draw. With something hidden the button says it
+  Room names, Obstacles and When cleaned. The card has more, each only on a map
+  that has some of it, which the menus of these boards leave out: `now-map-menu-*` has them all. With something hidden the button says it
   ("Hidden: obstacles") and is tinted, also with the menu closed. In Rooms and Order the
   names are there whatever the switch says, as they are the buttons, and the button does
   not name them. The hint of Rooms wraps beside the button, down to 150 px; where a long
@@ -497,9 +529,10 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol, the hin
 - `now-when-cleaned-phone`, `now-when-cleaned-wide`: the layer When cleaned colours the
   rooms in one hue from dark (0–1 days) to light (7 days or more), hatched without data,
   with the words under the name ("today", "3 days", and "7+ days" for a room not cleaned once since the data began), which are there also with the
-  names hidden. They take two lines at most, and are cut where those are not enough. The steps are
+  names hidden. They take two lines at most, and are cut where those are not enough. In a room too low for two lines, as the hallway of `now-when-cleaned-phone`,
+  both stand on one line ("Hallway · today"), or the words alone, which no board draws. The steps are
   even in lightness, and the words have 4.5:1 or more on each, as on the hatching. On the two light steps the words are near-black without a shadow, on
-  the others white as every name of the map. The room that no other board names is "Study" here.
+  the others white, where the names on the floors of the drawn map are dark.
   The legend and "Select those not cleaned for 7 days (2)" stand right under the map, on a wide map in one line;
   in the panel view under the lower edge of the map's box, where its buttons stand, not at the end of a high column.
   The layer changes nothing else: Clean stays as it was. Select chooses Rooms and these rooms, each with a check, so the pins go, as always in Rooms;
@@ -509,21 +542,21 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol, the hin
 - `now-patrol-phone`, `now-patrol-states-wide`: on patrol and while driven by hand no
   button but Find the vacuum (no Clean, Pause or To the dock, no What to clean, Order,
   Routines or buttons of the dock); a sentence with the info icon stands in their place and the
-  settings wait, dimmed. On patrol only the picture of the last map stays, with
-  the zoom pill and a line under it: no room names, pins, choice of rooms or button of the layers, as
+  settings wait, dimmed. On patrol only the plan of the last map stays (floors, carpets, furniture without icons and the dock), with
+  the zoom pill and a line under it: no robot, room names, pins, choice of rooms or button of the layers, as
   the vacuum does not tell which map it is on. Driven by hand it keeps its names and layers. The state pill on the way to the dock names the reason. In
   Mop, more than 72 hours after the last clean, a plain 12 px line stands over Clean, never a warning.
 - Recorded patrols and the map of a patrol (`history-patrols-wide`, `history-patrols-wide-photos`,
   `history-patrols-wide-no-map`, `history-patrols-phone`): see Patrols below.
 - `now-map-limits-phone`, `now-map-limits-wide`, `now-map-limits-cleaned-wide`: the layer "No-go zones and
-  walls", the fourth switch of the menu, off at first, and only there when the map has any
+  walls", the last switch of the menu, off at first, and only there when the map has any
   (`now-map-layers-*` draw a map without them). On, it tints the button; it is never named in "Hidden: …".
   The shape says the same as the colour: a no-go zone has a full red outline and the no-entry sign, a
   no-mop zone a dashed violet outline and a crossed drop, a virtual wall is a thick red line with a bar
   at each end. All have a dark edge, for light and dark rooms, and a light tint, never hatching, which
   means "no data". Lines and signs keep their size at every zoom, and a zone narrower than 24 px has
   no sign (the small one of the living room on a phone). They lie under the
-  names and the pins, over the picture (also coloured by When cleaned) and so over the robot, and a tap goes through to the room.
+  names and the pins, over the floors (also coloured by When cleaned), the dock and the robot stand over them, and a tap goes through to the room.
 - Its legend stands right under the map, over that of When cleaned: the signs with the counts, only of the kinds
   that the map has, and "From the last reading of the map. You can change them in the Roborock app."
   No board draws the layer in Rooms, Zones or during a clean, where it is the same, nor on the full
@@ -658,9 +691,8 @@ redraws a board only for a state it adds.
   check), each at the middle of its room: the point of the room farthest from
   its edge (the largest circle that fits in it), never at an edge of an L-shaped
   room, the name centred on that point. A chosen room's check stands left of its
-  name and the pair is centred on the point, slid along the line into the room
-  where it would cross a wall (Living room on `now-rooms-states-wide`). With no
-  grid of the map (the last map of that board) there are no names. On the boards a name stays clear of a pin, the robot and a ring where it can (Living room on `now-cleaning-rooms-wide`; Hallway there stays under a pin, with no clear place). The names on the boards carry the card's dark text shadow (contrast on light fills), and on the boards of a clean Living room stands clear of the robot marker. The card differs from the boards in four things: (1) it moves a name aside from the obstacle pins only, so a name can stand under the robot marker or a ring (they are not in the layer's reach); (2) it does not slide a chosen room's check and name sideways into the room (Living room on `now-rooms-states-wide`; the pair is centred on the point and the name is cut where it would reach the next one); (3) it moves a name that a pin would cover one or two of its heights down or up, where the boards nudge by hand; (4) `now-settings-sheet-phone` marks the chosen rooms of its docked maps with the numbers 1 and 2, as the card does with an order stored (with none, checks).
+  name and the pair is centred on the point. With no
+  grid of the map (the fifth map of `now-rooms-states-wide`) there are no names. The names of the boards stand where the card puts them: it moves a name that a pin would cover one or two of its heights down or up, else to the nearest free place of its room, and off a robot that stands, but not off one that moves or a ring, and it does not slide a chosen room's check and name sideways into the room (the pair is centred on the point and the name is cut where it would reach the next one). `now-settings-sheet-phone` marks the chosen rooms of its docked maps with the numbers 1 and 2, as the card does with an order stored (with none, checks).
   Each room on the map is also reached with Tab and chosen with Enter or Space,
   so the map is the one place to choose rooms. The order of the taps does not
   count, as in the Roborock app, which sends the same command: the vacuum keeps
@@ -672,8 +704,8 @@ redraws a board only for a state it adds.
   numbers; Order, in `now-order-*`, shows and changes the order). No numbers
   during a clean.
   The states
-  are on `now-rooms-states-wide`: with Whole home chosen the map is core's,
-  with its room names and pins, read only, and without rooms to focus or tap; in Rooms and in Order no pins stand on the map, as they cover the rooms to tap, and they come back with Whole home; Rooms with
+  are on `now-rooms-states-wide`: with Whole home chosen the map has every room
+  in its colour, with its room names and pins (that board draws no pins), read only, and without rooms to focus or tap; in Rooms and in Order no pins stand on the map, as they cover the rooms to tap, and they come back with Whole home; Rooms with
   none chosen dims no room, says "Tap rooms to choose them" and has Clean
   disabled as "Choose rooms"; with some chosen the hint is gone, the other rooms dim, a chosen
   room has a check, and Clean names up to two rooms ("Clean: Bedroom, Living
@@ -682,19 +714,16 @@ redraws a board only for a state it adds.
   clears the choice and stays in Rooms with none chosen. While the rooms of
   the map are not known (no grid of it, or it is still being read) Rooms is
   dimmed with the line "The rooms of the map are not known yet." The card
-  draws it so, with one difference: the colours of the rooms under the names are those of core's map picture
-  (the card desaturates and lightly darkens the rooms not chosen over it, it does not paint the chosen
-  ones; the boards draw the same two layers over the rooms, with the same blend). On a phone, compared with `now-docked-phone`: the names are smaller
-  (12 px, where the board's names, drawn in the map's own units, come out
-  about as small), each cut with an ellipsis where it would reach the next
-  name on its line (the board has room for whole names), the hint is there until a room is chosen,
-  and a chosen room has the board's order number only with an order stored,
+  draws it so. Where it has only core's picture, it desaturates and lightly darkens the rooms not chosen over that. On a phone the names are smaller
+  (12 px), each cut with an ellipsis where it would reach the next
+  name on its line, the hint is there until a room is chosen,
+  and a chosen room has the order number of `now-docked-phone` only with an order stored,
   and What to clean offers Zones only where the map has a frame. Two names on
   almost one spot are cut,
   down to nothing where the gap leaves no room (their labels stay whole), so
-  that they never overlap; no board shows a cut-down name, nor a map that is smaller than whole or moved past its edge. A name of two words that would be cut, or is
+  that they never overlap; no board shows a name cut down to nothing, nor a map that is smaller than whole or moved past its edge. A name of two words that would be cut, or is
   wider than its room, takes two lines, and names and ages keep clear of the zoom pill and the button of
-  the layers as they do of the pins, where their room has the place; the boards draw the names on one line in the middle of the rooms.
+  the layers as they do of the pins, where their room has the place.
 - **Drawing zones** (`now-docked-zones-wide`, `now-docked-zones-phone`,
   `now-zones-fullscreen-phone`, demo state `long-clean` with Zones chosen and
   Add zone pressed twice; on a phone through Edit zones, then Done for the
@@ -717,40 +746,37 @@ redraws a board only for a state it adds.
   bottom of the screen, and the zoom buttons stand at the picture's lower right
   corner as everywhere. As in the card, a room's name stays at its
   place under a zone and the number and size stand at the zone's upper left
-  corner, the size on a dark plate as the × has, so that it reads over the name; the boards draw zone 2 below the
-  name "Living room", so that the name and the size stay apart.
+  corner, the size on a dark plate as the × has, so that it reads over the name; the boards draw zone 2 over
+  the kitchen and the dining room.
 - **The rooms of a running room clean** (`now-cleaning-rooms-wide`, demo state
-  `cleaning-rooms`): the rooms the robot reports for the clean keep the colours
-  of core's picture and the other rooms are dimmed as in the choice, and the
-  room the robot is in, by the name core's sensor gives, is ringed in white
-  over a near-black halo, colours core's rooms and paths do not use, along the
-  room's outer edge only (no ring round a hole of furniture in it); no hint; read-only (the names stand over the dimmed rooms, grey there, no checks, no tap), only while a room
+  `cleaning-rooms`): the rooms the robot reports for the clean keep their colours
+  and the other rooms are grey as in the choice, with near-white names; no hint; read-only (no checks, no tap). The
+  room at the robot's place on the map has the ring inside its walls, also in a clean of the whole home, where no room is grey; there is none while
+  the robot is on its way to the dock or at the dock's work, nor in a clean of zones. Over core's picture (demo state `cleaning-rooms-picture`), which no board draws,
+  the other rooms are dimmed and the ring is only there in a room clean, on the room that core's sensor names (none without a name, or with one that two rooms have), white
+  over a near-black halo, along the
+  room's outer edge only (no ring round a hole of furniture in it). The grey is there only while a room
   clean runs; nothing dims for a whole-home, zone or spot clean. While it shows,
   no choice of rooms is drawn on the map, also when Clean comes back during the
   clean (dock work, a recharge on the dock) with Rooms chosen. The ring is the
   robot's position, which may lag a map refresh, while the state pill names the
   room of the clean's current step, so the two may differ. The card draws it
-  so, as the board draws it (the ring along the edge of the room's cells, 3 px
-  over a 7 px halo on screen at every size and zoom of the map), with these
-  differences:
-  1. with no ring (no name from core's sensor, a name that two rooms have, or
-     the robot in a room outside the clean) only the dimming shows, a state no
+  so, with these notes:
+  1. with the robot in a room outside the clean, or in no room, there is no ring and only the grey shows, a state no
      board draws;
   2. no board draws this state at medium, phone or section widths, where the
      card draws the same layer over its map;
   3. the recorded `cleaning` state has no rooms of the clean (its simulated
      vacuum sends none), so `cleaning-rooms` adds them and core's sensor to
      that recording;
-  4. while the room clean is paused (or the robot recharges or works at its
-     dock during it) the layer stays; the board draws only the running state;
-  5. with the card option `controls: false` the card reads no rooms of the map,
+  4. while the room clean is paused (or the robot recharges on its dock during it) the grey and the ring stay; on the way to the dock
+     and at its work the grey stays and the ring goes; the board draws only the running state;
+  5. with the card option `controls: false` the grey and the ring stay, as the drawing has the rooms; over core's picture the card then reads no rooms,
      so nothing dims and nothing is ringed; no board draws it;
-  6. the board's room is a plain rectangle, while a room of core's picture has
-     holes of furniture, which the ring leaves out (the outer edge only);
-  7. from a tap on Clean in Rooms until the robot's rooms come (core's map
+  6. from a tap on Clean in Rooms until the robot's rooms come (core's map
      refresh, about 30 s), the card draws the rooms sent the same way, a state
      no board draws;
-  8. the board's other regions (its pins and setting rows) belong to
+  7. the board's other regions (its pins and setting rows) belong to
      other stages and are not part of this comparison.
 - **States** (`now-controls-states-wide`): what each state of the robot puts
   in these places, a pending button (Pause and To the dock, or End and go to
@@ -792,7 +818,7 @@ redraws a board only for a state it adds.
   and "7 min, App" under it. The result is the same icon and word as of a clean.
   Over the list "Recorded patrols, since 26 November" gives their number
   and total time from what the card recorded; it is not called In total, as the vacuum counts them for itself.
-  An opened patrol has its map where a clean has it: the picture alone, with the rooms,
+  An opened patrol has its map where a clean has it: the drawn map, with the rooms and their names,
   a thin route, the dock and the robot, without pins, a mopped band or a mark of the patrol's place,
   and right under it a 12 px line, "The recorded route of a patrol may be incomplete." Without a kept
   map (`history-patrols-wide-no-map`, the fifth screen of the phone) "No map of this patrol is kept."
@@ -908,11 +934,33 @@ guard.
 | [now-room-suggestion-states-wide](now-room-suggestion-states-wide.html) | Now, the states of the suggestion for the rooms | 1440 wide | none for the guard (a made board of states); compared by hand with `room-settings` and `room-advice-basic`; the changed settings and saving on made states | now |
 | [now-room-reset-wide](now-room-reset-wide.html) | Now, deleting the room settings | 1440 wide | none for the guard (a made board of states); compared by hand with `room-settings`, panel: Room settings, Delete the room settings, and with `room-settings-admins`; only the mode changed on a made answer | now |
 | [now-room-reset-phone](now-room-reset-phone.html) | Now, deleting the room settings on a phone | 1800 wide (five screens of 390×844) | none for the guard (a made board of states); compared by hand with `room-settings`, card: How to clean, Room settings, Delete the room settings, and with `room-settings-admins`; only the mode changed on a made answer | now |
-| [now-map-layers-wide](now-map-layers-wide.html) | Now, the layers of the map | 1440×900 | `when-cleaned`, panel view, with the menu open; on a map with zones or walls the card has a fourth row, No-go zones and walls, which the board does not draw | now |
-| [now-map-layers-phone](now-map-layers-phone.html) | Now, the layers of the map on a phone | 1800 wide (four screens of 390×844) | `when-cleaned`, card view, with the menu open; on a map with zones or walls the card has a fourth row, No-go zones and walls, which the board does not draw | now |
+| [now-map-layers-wide](now-map-layers-wide.html) | Now, the layers of the map | 1440×900 | `when-cleaned`, panel view, with the menu open; the card has more rows on a map that has more, see `now-map-menu-*` | now |
+| [now-map-layers-phone](now-map-layers-phone.html) | Now, the layers of the map on a phone | 1800 wide (four screens of 390×844) | `when-cleaned`, card view, with the menu open; the card has more rows on a map that has more, see `now-map-menu-*` | now |
 | [now-map-limits-wide](now-map-limits-wide.html) | Now, the no-go zones and the walls | 1440×900 | `when-cleaned`, panel view, with No-go zones and walls on | now |
 | [now-map-limits-cleaned-wide](now-map-limits-cleaned-wide.html) | Now, the zones and the walls with When cleaned | 1440×900 | `when-cleaned`, panel view, with No-go zones and walls and When cleaned on | now |
-| [now-map-limits-phone](now-map-limits-phone.html) | Now, the no-go zones and the walls on a phone | 1330 wide (three screens of 390×844) | `when-cleaned`, card view, with No-go zones and walls on: the menu open, closed, and with When cleaned | now |
+| [now-map-limits-phone](now-map-limits-phone.html) | Now, the no-go zones and the walls on a phone | 1330 wide (three screens of 390×844) | `when-cleaned`, card view, with No-go zones and walls on: the menu open, closed, and with When cleaned; the whole menu of a drawn map is on `now-map-menu-*` | now |
+| [now-map-rest-wide](now-map-rest-wide.html) | The drawn map: the vacuum on its dock | 792 wide (two themes) | none for the guard (`map.html?state=rest`) | redesign |
+| [now-map-rest-phone](now-map-rest-phone.html) | The drawn map on a phone: the vacuum on its dock | 390 wide (two themes) | none for the guard (`map.html?state=rest`) | redesign |
+| [now-map-choose-wide](now-map-choose-wide.html) | The drawn map: two rooms chosen, with their numbers | 792 wide (two themes) | none for the guard (`map.html?state=choose`) | redesign |
+| [now-map-choose-phone](now-map-choose-phone.html) | The drawn map on a phone: two rooms chosen, with their numbers | 390 wide (two themes) | none for the guard (`map.html?state=choose`) | redesign |
+| [now-map-clean-wide](now-map-clean-wide.html) | The drawn map: a clean of two rooms, the second half done | 792 wide (two themes) | none for the guard (`map.html?state=clean`) | redesign |
+| [now-map-clean-phone](now-map-clean-phone.html) | The drawn map on a phone: a clean of two rooms, the second half done | 390 wide (two themes) | none for the guard (`map.html?state=clean`) | redesign |
+| [now-map-zones-wide](now-map-zones-wide.html) | The drawn map: a clean of two zones | 792 wide (two themes) | none for the guard (`map.html?state=zones`) | redesign |
+| [now-map-zones-phone](now-map-zones-phone.html) | The drawn map on a phone: a clean of two zones | 390 wide (two themes) | none for the guard (`map.html?state=zones`) | redesign |
+| [now-map-target-wide](now-map-target-wide.html) | The drawn map: on the way to a place | 792 wide (two themes) | none for the guard (`map.html?state=target`) | redesign |
+| [now-map-target-phone](now-map-target-phone.html) | The drawn map on a phone: on the way to a place | 390 wide (two themes) | none for the guard (`map.html?state=target`) | redesign |
+| [now-map-limits-drawn-wide](now-map-limits-drawn-wide.html) | The drawn map: the zones and the walls | 792 wide (two themes) | none for the guard (`map.html?state=limits`) | redesign |
+| [now-map-limits-drawn-phone](now-map-limits-drawn-phone.html) | The drawn map on a phone: the zones and the walls | 390 wide (two themes) | none for the guard (`map.html?state=limits`) | redesign |
+| [now-map-no-rooms-wide](now-map-no-rooms-wide.html) | The drawn map: a map without rooms yet | 792 wide (two themes) | none for the guard (`map.html?state=no-rooms`) | redesign |
+| [now-map-no-rooms-phone](now-map-no-rooms-phone.html) | The drawn map on a phone: a map without rooms yet | 390 wide (two themes) | none for the guard (`map.html?state=no-rooms`) | redesign |
+| [now-map-aged-wide](now-map-aged-wide.html) | The drawn map: When cleaned | 792 wide (two themes) | none for the guard (`map.html?state=aged`) | redesign |
+| [now-map-aged-phone](now-map-aged-phone.html) | The drawn map on a phone: When cleaned | 390 wide (two themes) | none for the guard (`map.html?state=aged`) | redesign |
+| [now-map-dirty-wide](now-map-dirty-wide.html) | The drawn map: a clean that found two dirty places | 792 wide (two themes) | none for the guard (`map.html?state=dirty`) | redesign |
+| [now-map-dirty-phone](now-map-dirty-phone.html) | The drawn map on a phone: a clean that found two dirty places | 390 wide (two themes) | none for the guard (`map.html?state=dirty`) | redesign |
+| [now-map-menu-wide](now-map-menu-wide.html) | The drawn map: the menu of its layers | 792 wide (two themes) | none for the guard (`map.html?state=menu`) | redesign |
+| [now-map-menu-phone](now-map-menu-phone.html) | The drawn map on a phone: the menu of its layers | 390 wide (two themes) | none for the guard (`map.html?state=menu`) | redesign |
+| [history-map-wide](history-map-wide.html) | The drawn map of a past clean | 792 wide (two themes) | none for the guard (`map.html?state=history`) | redesign |
+| [history-map-phone](history-map-phone.html) | The drawn map of a past clean on a phone | 390 wide (two themes) | none for the guard (`map.html?state=history`) | redesign |
 | [now-when-cleaned-wide](now-when-cleaned-wide.html) | Now, when each room was cleaned | 1440×900 | `when-cleaned`, panel view, with When cleaned on | now |
 | [now-when-cleaned-phone](now-when-cleaned-phone.html) | Now, when each room was cleaned, on a phone | 1330 wide (three screens of 390×844) | `when-cleaned`, card view, with When cleaned on | now |
 | [now-patrol-states-wide](now-patrol-states-wide.html) | Now, on patrol, driven by hand and on the way to the dock | 1440 wide | `patrol`, card view, 1400 px wide | redesign |

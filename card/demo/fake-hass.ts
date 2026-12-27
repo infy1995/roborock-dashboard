@@ -17,6 +17,8 @@ import {
 } from '../src/data/client';
 import { CONTROL, REFRESH } from '../src/data/controls';
 import { DEVICE_SECTIONS, DEVICE_SETTINGS } from '../src/data/device-settings';
+import { MAP_DRAWING } from '../src/data/map-drawing';
+import { RECORD_DRAWING } from '../src/data/record-drawing';
 import { MAP_ROOMS } from '../src/data/map-rooms';
 import { CLEAN_ORDER } from '../src/data/order';
 import { ROOM_ADVICE } from '../src/data/room-advice';
@@ -33,6 +35,7 @@ import type {
   HistoryPayload,
   LiveNotes,
   LivePayload,
+  MapDrawingPayload,
   MapRoomsPayload,
   PastMapPayload,
   PastMapObstacle,
@@ -132,8 +135,10 @@ export const SCENARIOS = {
   'schedules-elsewhere': 'Schedule: the vacuum saves another place',
   'when-cleaned': 'Rooms cleaned at different times',
   'limits-past-map': 'No-go zones and a wall that reach past the map',
+  'map-picture': "The map as core's picture, where the card has no drawing of it",
   'dock-task': 'The dock cleans its tray',
   'cleaning-rooms': 'Cleaning rooms: the rooms of the clean on the map',
+  'cleaning-rooms-picture': "Cleaning rooms, on core's picture of the map",
   'new-grid': 'Cleaning, a new grid of the map',
   'long-room': 'Cleaning a room with a long name',
   'dock-work': 'The dock works during the clean (washing the mop)',
@@ -176,10 +181,14 @@ const NEW_GRID = 'new-grid';
 /** How many cells further to the right that grid begins. */
 const GRID_SHIFT = 4;
 
+/** The states where the card has no drawing of the map. */
+const isPicture = (scenario: Scenario) => scenario === 'map-picture' || scenario === 'cleaning-rooms-picture';
+
 /**
  * The grid of a map cut out anew a few cells further to the right, as it comes
  * while the vacuum cleans: every place of the home is then elsewhere on it. The
- * picture of the recording stays, so the rooms no longer lie on theirs.
+ * picture of the recording stays, so the rooms no longer lie on theirs. The drawing says the
+ * same by where its first column is (`shiftedDrawing`).
  */
 function shiftedGrid(rooms: MapRoomsPayload): MapRoomsPayload {
   const all = rooms.cells.replace(/([a-zA-Z])(\d+)/g, (_, room: string, count: string) => room.repeat(Number(count)));
@@ -192,6 +201,22 @@ function shiftedGrid(rooms: MapRoomsPayload): MapRoomsPayload {
     labels: rooms.labels.map((label) => ({ ...label, x: label.x - by })),
     frame: { ...rooms.frame, c: rooms.frame.c + rooms.frame.a * by },
   };
+}
+
+/** The drawing with that grid. */
+const shiftedDrawing = (drawing: MapDrawingPayload): MapDrawingPayload => ({
+  ...drawing,
+  version: `${drawing.version}-${NEW_GRID}`,
+  map_rooms_version: NEW_GRID,
+  left: drawing.left + GRID_SHIFT,
+  frame: drawing.frame && { ...drawing.frame, c: drawing.frame.c + (drawing.frame.a * GRID_SHIFT) / drawing.width },
+});
+
+/** What `limits-past-map` adds to the drawing, whose places are in mm. */
+function drawnPastMap(drawing: MapDrawingPayload): MapDrawingPayload {
+  const { left, top, width, height, limits } = drawing;
+  const place = (shapes: number[][][]) => shapes.map((shape) => shape.map(([x, y]) => [Math.round((left + x * width) * 50), Math.round((top + height - y * height) * 50)]));
+  return limits ? { ...drawing, limits: { ...limits, no_go: [...limits.no_go!, ...place(PAST_MAP.no_go)], walls: [...limits.walls!, ...place(PAST_MAP.walls)] } } : drawing;
 }
 
 /** How long an answer takes, and how long a lost connection stays lost. */
@@ -1446,13 +1471,19 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     (scenario === 'history-loading' && type === SUBSCRIBE_HISTORY) ||
     (scenario === 'record-loading' && type === RECORD);
 
+  /** How many answers are on their way, but for those that never come. */
+  let coming = 0;
+
   /** Answers after a moment; not over a lost connection. */
   function answer<T>(type: string, limit: number, make: () => T): Promise<T> {
     if (silent(type)) {
       return new Promise(() => {});
     }
+    coming += 1;
     return new Promise((resolve, reject) => {
       setTimeout(() => {
+        // After the first message of a subscription, which its answer puts off.
+        setTimeout(() => setTimeout(() => (coming -= 1)));
         try {
           if (lost) {
             // As home-assistant-js-websocket rejects for a lost connection.
@@ -1523,13 +1554,16 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             payload = { ...(payload as LivePayload), rooms };
           }
           if (scenario === 'new-grid' && updated) {
-            payload = { ...(payload as LivePayload), map_rooms_version: NEW_GRID };
+            payload = { ...(payload as LivePayload), map_rooms_version: NEW_GRID, map_drawing: live.map_drawing && { ...live.map_drawing, version: `${live.map_drawing.version}-${NEW_GRID}` } };
+          }
+          if (isPicture(scenario)) {
+            payload = { ...(payload as LivePayload), map_drawing: null };
           }
           if (scenario === 'limits-past-map' && live.map_limits) {
             const { no_go, walls } = live.map_limits;
             payload = { ...(payload as LivePayload), map_limits: { ...live.map_limits, no_go: [...no_go!, ...PAST_MAP.no_go], walls: [...walls!, ...PAST_MAP.walls] } };
           }
-          if (scenario === 'cleaning-rooms') {
+          if (scenario === 'cleaning-rooms' || scenario === 'cleaning-rooms-picture') {
             const ids = Object.keys(live.rooms).filter((id) => TASK_ROOMS.includes(live.rooms[id]));
             payload = { ...(payload as LivePayload), task_rooms: ids.map(Number).sort((a, b) => a - b) };
           }
@@ -1605,7 +1639,7 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     const base = recorded
       ? { states: frame().states, entities: recorded.entities, devices: recorded.devices }
       : madeStates();
-    if (scenario === 'cleaning-rooms') {
+    if (scenario === 'cleaning-rooms' || scenario === 'cleaning-rooms-picture') {
       base.entities = {
         ...base.entities,
         [CURRENT_ROOM]: { entity_id: CURRENT_ROOM, platform: 'roborock', device_id: 'demo', translation_key: 'current_room' },
@@ -1741,9 +1775,23 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             const { map, version } = recordedRooms();
             return { code: 'ok', map, map_rooms_version: version, segments: storedOrder } as T;
           }
+          if (type === RECORD_DRAWING) {
+            // The recordings hold the drawings of the newest cleans and patrols only: the
+            // older ones, and those of the made states, are from before their files held a plan.
+            const drawing = recorded && !isPicture(scenario) && frame().drawingOf(message);
+            report(`answered ${type} ${record_id}`);
+            return (drawing || { code: 'none', reason: 'no_data' }) as T;
+          }
           if (recorded) {
             const answered = fromRecording(() => frame().reply(message)) as T;
             report(`answered ${type}${record_id === undefined ? '' : ` ${record_id}`}`);
+            if (type === MAP_DRAWING && scenario !== 'new-grid') {
+              const drawing = answered as MapDrawingPayload;
+              return (isPicture(scenario) ? { code: 'none', reason: 'rotated' } : scenario === 'limits-past-map' ? drawnPastMap(drawing) : drawing) as T;
+            }
+            if (type === MAP_DRAWING && updated) {
+              return shiftedDrawing(answered as MapDrawingPayload) as T;
+            }
             return type === MAP_ROOMS && scenario === 'new-grid' && updated
               ? (shiftedGrid(answered as MapRoomsPayload) as T)
               : answered;
@@ -1805,5 +1853,5 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
     subscribed.forEach((push) => push());
   }
 
-  return { entityId, hass, loseConnection, next };
+  return { entityId, hass, loseConnection, next, coming: () => coming };
 }

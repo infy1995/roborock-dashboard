@@ -397,7 +397,7 @@ the [websocket API](websocket.md#roborock_dashboardhistory) lists them, and the
 The robot lists its patrols (video, pet and object) among its cleans. Their
 records and timelines are read and kept the same way, but a patrol is not a
 clean: the history gives them as a list of their own, they fire no
-"Clean finished", and of [its map](#clean-history) only the picture is kept. The length of
+"Clean finished", and [its map](#clean-history) is kept without the marks of earlier cleans. The length of
 the history set in the [options](#options) is for cleans and patrols together.
 
 How the history is filled:
@@ -524,8 +524,8 @@ Maps of past cleans:
   integration has read the end of its task: an earlier open is refused, and the
   clean has to be opened again.
 - The map of a patrol is read the same way, after those of the cleans (but for one that got no answer twice), and
-  never while the robot patrols. Its picture with the route is kept, without
-  obstacle pins and layers, which would be of earlier cleans. If the robot took photos, a small file
+  never while the robot patrols. Its picture with the route is kept, and from 0.22.0 on its layers (below), without the
+  obstacles, the dirt and the zones, which would be of earlier cleans. If the robot took photos, a small file
   beside the picture, also in the backups, keeps the robot's number of the patrol, the places on the map where it took them and
   how many at each, but not the photos. A patrol whose map gets no
   answer is given up alone, after three requests without one at the latest. If no photo and no new map of the vacuum
@@ -552,8 +552,11 @@ Maps of past cleans:
   reading and keeps what is kept, which is still shown.
 - Beside each map the integration keeps, from the same answer, the layers of
   that clean: the robot's route, the floor grid, where it mopped and found dirt, the dock
-  and the rooms and zones it was asked to clean (no obstacles), which gives the
-  [statistics](card.md#statistics) the size of each room. They lie in `layers/<hash>/<id>.v1.map.gz` of the same
+  and the rooms and zones it was asked to clean (no obstacles, and no name of a photo), which gives the
+  [statistics](card.md#statistics) the size of each room. From 0.22.0 on they hold the whole plan too: the
+  vacuum's place, the no-go zones and walls, carpets, furniture and what the floors are made of. With it the card
+  [draws the map](card.md#map-of-the-clean); maps and layers that were kept before stay as they are, so those maps
+  stay pictures, while an older clean whose map or layers are read only after the update is drawn too. They lie in `layers/<hash>/<id>.v1.map.gz` of the same
   folder, one file per clean, so they are in the backups too, and go with the
   map. The map of a clean kept before 0.13.0 has none: for each such clean that
   the robot still lists, the robot is asked once more, in the background, as the

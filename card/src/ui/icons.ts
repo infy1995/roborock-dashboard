@@ -33,10 +33,13 @@ import {
   mdiGestureTapButton,
   mdiFlagCheckered,
   mdiHistory,
+  mdiGrain,
   mdiHomeImportOutline,
   mdiImageMultipleOutline,
   mdiInformationOutline,
   mdiLayersOutline,
+  mdiLightningBolt,
+  mdiMapMarker,
   mdiMapMarkerRadius,
   mdiMinus,
   mdiPause,
@@ -69,6 +72,7 @@ import {
   mdiVacuumOutline,
   mdiVectorSquare,
   mdiVolumeHigh,
+  mdiWater,
   mdiWaterOff,
   mdiWaterOutline,
   mdiWeatherNight,
@@ -103,6 +107,8 @@ export const ICONS = {
   // The header's button that makes the robot say where it is, and the section of
   // the app's routines.
   find: mdiMapMarkerRadius,
+  target: mdiMapMarker,
+  bolt: mdiLightningBolt,
   routines: mdiPlaylistPlay,
   // What a clean has.
   currentClean: mdiPlayCircleOutline,
@@ -214,6 +220,9 @@ export const ICONS = {
   layers: mdiLayersOutline,
   // Where the vacuum may not mop (ui/map-limits.tsx).
   noMop: mdiWaterOff,
+  // A dirty place on the map and in its legend (ui/dirty-places.tsx).
+  dryDirt: mdiGrain,
+  wetDirt: mdiWater,
   // A new thing of a list; the thin plus is that of the zoom.
   add: mdiPlusThick,
   // The cleaning order of the rooms (ui/order-section.tsx), and starting it over.

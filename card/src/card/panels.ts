@@ -6,6 +6,7 @@ import type { Controls } from '../data/controls';
 import type { DeviceReads, SettingsGroup } from '../data/device-settings';
 import type { VacuumFacts } from '../data/facts';
 import type { Loadable, PastMapView } from '../data/hooks';
+import type { RecordDrawing } from '../data/record-drawing';
 import type { RoomGrid } from '../data/map-rooms';
 import type { MapView } from '../data/map-view';
 import type { PhotoChanges } from '../data/photo-changes';
@@ -29,6 +30,8 @@ import { PhotosPanel } from '../panels/photos';
 import { ScheduleTab } from '../panels/schedule';
 import { SettingsPanel } from '../panels/settings';
 import type { CleanOrder } from '../data/order';
+import type { LegendMemory } from '../ui/dirty-places';
+import type { MapDrawingState } from '../ui/drawn-map';
 import type { Form } from '../ui/form';
 import type { Picture, ShapeMemory } from '../ui/map-picture';
 import type { Suggestion } from '../ui/room-advice';
@@ -113,6 +116,11 @@ export interface DashboardData {
    * it (once), which may make it ask the robot.
    */
   usePastMap(recordId: number, past: PastMapPayload | undefined, ask: boolean): PastMapView;
+  /**
+   * A hook: call it as one. The kept map of a record as the card draws it, asked once
+   * while `wanted`, which says that a map of it is kept; the robot is never asked.
+   */
+  useRecordDrawing(recordId: number, wanted: boolean): RecordDrawing;
   /** The controls; null (or missing) where the card option `controls: false` hides them. */
   controls?: PanelControls | null;
   /** The vacuum the card shows, which what is kept by clean is kept under. */
@@ -126,6 +134,8 @@ export interface DashboardData {
   useDeviceSettings(group: DeviceSettingsGroup, visible: boolean): DeviceReads;
   /** The group of Settings chosen last, by vacuum, kept for the life of the card. */
   settingsGroups: Map<string, SettingsGroup>;
+  /** What `legendRows` keeps of the legend of the dirty places, for the life of the card. */
+  legendMemory: LegendMemory;
   /**
    * A hook: call it as one. Has the integration read the schedules while `panel`
    * shows them, null while it does not; they come with `live`.
@@ -163,6 +173,8 @@ export interface DashboardData {
    * or to the code of a refusal.
    */
   patrolPhotos(recordId: number, place: number): Promise<{ urls: string[] } | { code: string }>;
+  /** The current map as the card draws it; core's picture (`mapPicture`) only takes its place (ui/drawn-map.tsx: `mapOnPage`). */
+  mapDrawing: MapDrawingState;
   /**
    * The picture to show for an image entity; `held` while it must not be asked
    * for but comes back by itself (not connected, states not refreshed yet); null

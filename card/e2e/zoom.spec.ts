@@ -14,6 +14,7 @@ import {
   test,
   touchSession,
   withoutContainerUnits,
+  mapOf,
 } from './card';
 
 const box = async (found: Locator) => (await found.boundingBox())!;
@@ -120,14 +121,13 @@ async function inSight(card: Locator) {
 
 for (const view of ['card', 'panel'] as const) {
   test.describe(`the zoom of the map in the ${view} view`, () => {
-    test('enlarges the loaded picture within its frame, and back', async ({ page }, testInfo) => {
+    test('enlarges the map within its frame, and back', async ({ page }, testInfo) => {
       const card = await openDemo(page, { view });
       await loadedMap(card);
-      const image = card.locator('img.map');
+      const image = mapOf(card);
       const frame = card.locator('.map-view');
       const first = await placed(card, image);
       const kept = await placed(card, frame);
-      const src = await image.getAttribute('src');
       await image.evaluate((element) => Object.assign(element, { seenBefore: true }));
       // The picture of the whole map has the round corners of the view, which is
       // wider than it.
@@ -150,11 +150,8 @@ for (const view of ['card', 'panel'] as const) {
       expect(await placed(card, frame)).toEqual(kept);
       // Zoomed, only the view clips.
       await expect.poll(corners).toEqual(['0px', 'visible']);
-      // The same element with the same `src`: that is what shows that the picture
-      // is not asked for again, as the demo's is a data: URL, which makes no
-      // request to hear of. Nothing else is asked for either.
+      // The same element, and nothing is asked for.
       await expect(image).toHaveJSProperty('seenBefore', true);
-      expect(await image.getAttribute('src')).toBe(src);
       expect(requests).toEqual([]);
       expect(await sticking(card)).toEqual([]);
       await shot(card, testInfo, `zoomed-${view}`);
@@ -171,7 +168,7 @@ for (const view of ['card', 'panel'] as const) {
     test('moves with the arrow keys', async ({ page }) => {
       const card = await openDemo(page, { view });
       await loadedMap(card);
-      const image = card.locator('img.map');
+      const image = mapOf(card);
       const frame = card.locator('.map-view');
       const first = await box(image);
       await button(card, 'Zoom in').focus();
@@ -240,7 +237,7 @@ test('the view of the map cannot be scrolled', async ({ page }) => {
 // layer of the buttons), which is that narrow.
 test('all buttons stay usable on a very narrow map', { tag: '@desktop' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 660 });
-  const card = await openDemo(page, { view: 'panel' });
+  const card = await openDemo(page, { state: 'map-picture', view: 'panel' });
   await loadedMap(card);
   await showPicture(card, 200, 1000);
   const frame = card.locator('.map-view');
@@ -268,7 +265,7 @@ test('all buttons stay usable on a very narrow map', { tag: '@desktop' }, async 
   expect(map.right - right).toBeLessThanOrEqual(13);
   expect(map.bottom - bottom).toBeGreaterThanOrEqual(-1);
   expect(map.bottom - bottom).toBeLessThanOrEqual(13);
-  const image = card.locator('img.map');
+  const image = mapOf(card);
   const first = await box(image);
   await button(card, 'Zoom in').click();
   await expect.poll(async () => (await box(image)).width).toBeGreaterThan(first.width);
@@ -283,7 +280,7 @@ for (const view of ['card', 'panel'] as const) {
   test(`all buttons stay usable on a very low map in the ${view} view`, async ({
     page,
   }, testInfo) => {
-    const card = await openDemo(page, { view });
+    const card = await openDemo(page, { state: 'map-picture', view });
     await loadedMap(card);
     await showPicture(card, 2000, 50);
     const frame = card.locator('.map-view');
@@ -312,7 +309,7 @@ for (const view of ['card', 'panel'] as const) {
   test(`without container units the map fits its view in the ${view} view`, async ({
     page,
   }, testInfo) => {
-    const card = await openDemo(page, { view });
+    const card = await openDemo(page, { state: 'map-picture', view });
     await loadedMap(card);
     if (view === 'panel' && testInfo.project.name === 'desktop') {
       await expect(card.locator('.shell')).toHaveClass(/ fixed$/);
@@ -562,7 +559,7 @@ async function openForCornerPin(page: Page, view: 'card' | 'panel') {
       real(name, constructor, options);
     };
   });
-  const card = await openDemo(page, { state: 'obstacles', view });
+  const card = await openDemo(page, { state: 'map-picture', view });
   await loadedMap(card);
   await expect(card.locator('.map-pin')).not.toHaveCount(0);
   /** One obstacle, a wire, with its tip at `at`: fractions of the whole map. */
@@ -642,7 +639,7 @@ for (const [name, width, height, down] of [
 for (const view of ['card', 'panel'] as const) {
   test.describe(`a tall map in the ${view} view`, () => {
     async function open(page: Page) {
-      const card = await openDemo(page, { view });
+      const card = await openDemo(page, { state: 'map-picture', view });
       await loadedMap(card);
       await showPicture(card, 300, 600);
       return card;
@@ -730,7 +727,8 @@ test.describe('fingers on the map', { tag: '@phone' }, () => {
     return {
       card,
       frame,
-      image: card.locator('img.map'),
+      image: mapOf(card),
+      send,
       swipe,
       /** The middle of the view, away from the buttons. */
       middle: { x: x + width / 2, y: y + height / 2 },
@@ -822,6 +820,35 @@ test.describe('fingers on the map', { tag: '@phone' }, () => {
     expect(await page.evaluate(() => window.visualViewport!.scale)).toBe(1);
   });
 
+  // Only a browser shows where the end of a finger goes once its target left the
+  // shadow root of the card: to the document, not to that node. Chromium only,
+  // as the fingers are made with its protocol.
+  test('a pinch ends although what its fingers touched left the map', async ({ page }) => {
+    const { card, send, middle } = await open(page);
+    const layer = card.locator('.map-zoom');
+    await layer.evaluate((zoomed) => {
+      const cover = document.createElement('div');
+      cover.className = 'cover';
+      cover.style.cssText = 'position: absolute; inset: 0; z-index: 10';
+      zoomed.append(cover);
+    });
+    const { x, y } = middle;
+    await send('touchStart', [[x - 40, y], [x + 40, y]]);
+    await send('touchMove', [[x - 60, y], [x + 60, y]]);
+    await send('touchMove', [[x - 80, y], [x + 80, y]]);
+    await expect(layer).toHaveClass(/\bmoving\b/);
+    await card.locator('.cover').evaluate((cover) => cover.remove());
+    await send('touchEnd', []);
+    await expect(layer).not.toHaveClass(/\bmoving\b/);
+    const stored = () =>
+      page.evaluate(() =>
+        Object.entries(localStorage)
+          .filter(([key]) => key.startsWith('roborock-dashboard-card:map-zoom:'))
+          .map(([, value]) => (JSON.parse(value as string) as { scale: number }).scale),
+      );
+    await expect.poll(stored).toEqual([expect.closeTo(2, 0)]);
+  });
+
   test('one finger moves a zoomed map, and not the page', async ({ page }) => {
     const { card, frame, image, swipe, middle } = await open(page);
     await button(card, 'Zoom in').tap();
@@ -872,7 +899,7 @@ test.describe('the mouse on the map', { tag: '@desktop' }, () => {
         heard.push({ ctrlKey, defaultPrevented }),
       );
     });
-    return { card, image: card.locator('img.map'), frame: card.locator('.map-view') };
+    return { card, image: mapOf(card), frame: card.locator('.map-view') };
   }
 
   /** The middle of the view, away from the buttons. */

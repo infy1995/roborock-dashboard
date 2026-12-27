@@ -11,6 +11,8 @@ const MOST = 25;
 const LINE = 16;
 /** How long the wheel rests, in milliseconds, before it zooms out past the whole map. */
 export const WHEEL_REST = 250;
+/** How long the wheel rests, in milliseconds, before the gesture it runs is over. */
+export const WHEEL_STILL = 200;
 /** How far a press may stray, in pixels, and still be a click. */
 export const STILL = 4;
 
@@ -37,8 +39,8 @@ function measure(touches: Touch[]): Fingers {
 }
 
 /**
- * `view` is the box that shows the map; the gestures work while it holds the
- * image. `fixed`: the page does not scroll, so the wheel alone zooms, else only
+ * `view` is the box that shows the map; the gestures work while it holds a
+ * map (`.map`). `fixed`: the page does not scroll, so the wheel alone zooms, else only
  * with Ctrl, which is also how a browser reports a pinch on a touchpad.
  * `set` stores a zoom it changes unless told not to: a drag or a pinch is stored
  * once, as it ends, by `store`, which stores where its last move left the map.
@@ -49,6 +51,9 @@ function measure(touches: Touch[]): Fingers {
  * A press of the mouse or of one finger on the zones being edited
  * (ui/zone-editor.tsx) is theirs: it draws, never pans; two fingers still pan
  * and zoom.
+ * `onGesture`: whether a drag, a pinch or the wheel moves the map now: true at its
+ * first move, false once it is over (the wheel: once it rested). A press, a tap, a
+ * double click, the keys and the buttons are none.
  */
 export function useZoomGestures(
   view: RefObject<HTMLElement | null>,
@@ -58,10 +63,11 @@ export function useZoomGestures(
   fixed: boolean,
   room: Room,
   taps = false,
+  onGesture: (active: boolean) => void,
 ): void {
   // For the listeners, which stay while these change with every draw.
-  const latest = useRef({ current, set, store, fixed, room, taps });
-  latest.current = { current, set, store, fixed, room, taps };
+  const latest = useRef({ current, set, store, fixed, room, taps, onGesture });
+  latest.current = { current, set, store, fixed, room, taps, onGesture };
   // The view is removed when a picture fails and is a new element with the next
   // one, so the listeners follow the element.
   const [element, setElement] = useState<HTMLElement | null>(null);
@@ -69,8 +75,8 @@ export function useZoomGestures(
   const release = useRef<() => void>(undefined);
   useLayoutEffect(() => {
     setElement(view.current);
-    // The release on an image that left the page is not heard of.
-    if (!view.current?.querySelector('img')) {
+    // The release on a map that left the page is not heard of.
+    if (!view.current?.querySelector('.map')) {
       release.current?.();
     }
   });
@@ -102,22 +108,60 @@ export function useZoomGestures(
     let onMarker = false;
     /** Whether a drag or a pinch moved the map and that is not stored yet. */
     let unstored = false;
+    /** Whether a gesture runs, as told to `onGesture`. */
+    let running = false;
+    /** Ends the gesture of the wheel, once it rested. */
+    let wheelRest: ReturnType<typeof setTimeout> | undefined;
+    const tell = (active: boolean) => {
+      if (running !== active) {
+        running = active;
+        latest.current.onGesture(active);
+      }
+    };
+    /** A gesture is over. */
+    const rest = () => {
+      clearTimeout(wheelRest);
+      tell(false);
+    };
     /** Moves the map while a drag or a pinch goes on. */
     const move = (next: Zoom) => {
       const { current, set } = latest.current;
       const before = current();
       set(next, false);
-      unstored ||= !same(current(), before);
+      if (!same(current(), before)) {
+        unstored = true;
+        tell(true);
+      }
+    };
+    /** A turn of the wheel: it takes the map to `next`, or nowhere. */
+    const turn = (next: Zoom | null) => {
+      const { current, set } = latest.current;
+      const before = current();
+      if (next) {
+        set(next);
+      }
+      if (running || !same(current(), before)) {
+        tell(true);
+        clearTimeout(wheelRest);
+        wheelRest = setTimeout(() => {
+          // A drag or a pinch that moved the map ends the gesture itself.
+          if (!unstored) {
+            tell(false);
+          }
+        }, WHEEL_STILL);
+      }
     };
     /** Where the whole map lies on the screen: in the middle of the view. */
     const area = () => {
       const box = element.getBoundingClientRect();
       const { room } = latest.current;
+      // A border under the view, where a legend stands (a past map), is no part of it.
+      const inside = box.height * (element.offsetHeight ? element.clientHeight / element.offsetHeight : 1);
       const width = box.width / room.x;
-      const height = box.height / room.y;
+      const height = inside / room.y;
       return {
         left: box.left + (box.width - width) / 2,
-        top: box.top + (box.height - height) / 2,
+        top: box.top + (inside - height) / 2,
         width,
         height,
       };
@@ -138,9 +182,10 @@ export function useZoomGestures(
           move(settle(latest.current.current(), false, area()));
         }
         keep();
+        rest();
       }
     };
-    const hasImage = () => element.querySelector('img') !== null;
+    const hasMap = () => element.querySelector('.map') !== null;
     const onButtons = (target: EventTarget | null) =>
       (target as Element).closest('.map-controls, .map-tools, .map-layers') !== null;
     /** The zones being edited, which take a press of the mouse or of one finger themselves. */
@@ -156,9 +201,9 @@ export function useZoomGestures(
         .filter(({ target }) => element.contains(target as Node) && !onButtons(target))
         .slice(0, 2);
     const onWheel = (event: WheelEvent) => {
-      const { current, set, fixed } = latest.current;
+      const { current, fixed } = latest.current;
       // The menu of the layers may scroll on its own.
-      if (!hasImage() || !(event.ctrlKey || fixed) || (event.target as Element).closest('.map-layers-menu')) {
+      if (!hasMap() || !(event.ctrlKey || fixed) || (event.target as Element).closest('.map-layers-menu')) {
         return;
       }
       // A wheel turned sideways is not for zooming; with Ctrl, any wheel is.
@@ -180,16 +225,17 @@ export function useZoomGestures(
       const now = Date.now();
       if (zoom.scale > 1 && next.scale <= 1) {
         stopped = now;
-        set(WHOLE);
+        turn(WHOLE);
         return;
       }
       if (delta > 0 && stopped !== null && now - stopped < WHEEL_REST) {
         // Still the same turn.
         stopped = now;
+        turn(null);
         return;
       }
       stopped = null;
-      set(next);
+      turn(next);
     };
     const onDown = (event: PointerEvent) => {
       tapped = event.pointerType === 'touch';
@@ -199,7 +245,7 @@ export function useZoomGestures(
       if (event.button !== 0 || tapped || onButtons(event.target) || editing()) {
         return;
       }
-      if (!hasImage()) {
+      if (!hasMap()) {
         return;
       }
       const whole = isWhole(latest.current.current());
@@ -216,7 +262,7 @@ export function useZoomGestures(
       if (event.pointerId !== drag?.pointer) {
         return;
       }
-      if ((event.buttons & 1) === 0 || !hasImage()) {
+      if ((event.buttons & 1) === 0 || !hasMap()) {
         endDrag();
         return;
       }
@@ -248,7 +294,7 @@ export function useZoomGestures(
       }
     };
     const onDoubleClick = (event: MouseEvent) => {
-      if (!hasImage() || tapped || onButtons(event.target) || onPin(event.target) || onZones(event.target)) {
+      if (!hasMap() || tapped || onButtons(event.target) || onPin(event.target) || onZones(event.target)) {
         return;
       }
       // The browser counts a drag that follows a click as a double click too.
@@ -271,6 +317,7 @@ export function useZoomGestures(
         move(settle(latest.current.current(), resized, area()));
       }
       keep();
+      rest();
     };
     /** For a gesture that is cut off: its release is not heard of. */
     const cutOff = () => {
@@ -279,12 +326,35 @@ export function useZoomGestures(
       }
       endDrag();
       letGo();
+      // That of the wheel.
+      rest();
     };
     release.current = cutOff;
+    /**
+     * Some engines send the end of a finger whose target left the page to that
+     * node, where the view does not hear it: heard there then. The same function
+     * for every finger, so a target holds it once. A browser may send it to the
+     * document instead, as for a node that left a shadow root (`onAway`).
+     */
+    const onLost = (event: TouchEvent) => {
+      const target = event.target as Node;
+      if (!Array.from(event.touches).some((touch) => touch.target === target)) {
+        target.removeEventListener('touchend', onLost as EventListener);
+        target.removeEventListener('touchcancel', onLost as EventListener);
+      }
+      // One still on the map is heard by the view.
+      if (!element.contains(target)) {
+        onLift(event);
+      }
+    };
     // For a new finger and for a move. The card takes two fingers, and one on a map
     // that is not whole in the middle; the rest is the page's.
     const onTouch = (event: TouchEvent) => {
       if (event.type === 'touchstart') {
+        for (const { target } of Array.from(event.changedTouches)) {
+          target.addEventListener('touchend', onLost as EventListener, { signal });
+          target.addEventListener('touchcancel', onLost as EventListener, { signal });
+        }
         // A pen is a pointer and a touch at once, and must move the map once.
         endDrag();
         onMarker = false;
@@ -308,7 +378,7 @@ export function useZoomGestures(
       // One finger on the whole map in the middle scrolls the page. One that is
       // moving the map goes on, also through the middle.
       const wanted = fingers.length === 2 || (fingers.length === 1 && (held !== null || !isWhole(current())));
-      if (!hasImage() || !wanted) {
+      if (!hasMap() || !wanted) {
         letGo();
         return;
       }
@@ -388,6 +458,20 @@ export function useZoomGestures(
       element.addEventListener(type, onEnd, { signal });
     }
     element.addEventListener('dblclick', onDoubleClick, { signal });
+    window.addEventListener('blur', rest, { signal });
+    /** An end the view does not hear: the gesture is over once none of its fingers is left. */
+    const onAway = (event: TouchEvent) => {
+      if (!held || event.composedPath().includes(element)) {
+        return;
+      }
+      // By identifier: outside the shadow root the target of a touch is the card.
+      const left = Array.from(event.touches, (touch) => String(touch.identifier));
+      if (!held.ids.split(',').some((id) => left.includes(id))) {
+        letGo();
+      }
+    };
+    window.addEventListener('touchend', onAway, { signal });
+    window.addEventListener('touchcancel', onAway, { signal });
     return () => {
       listening.abort();
       // Also as the card leaves the page.

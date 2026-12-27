@@ -324,6 +324,7 @@ async function expectOneLine(rows: Locator) {
 test('the cleans before the last one keep the result icon on the right of a long day', async ({
   page,
 }) => {
+  test.slow(); // It opens the page for every day it looks at.
   await page.setViewportSize({ width: 320, height: 700 });
   // A week of days, so that every weekday is a day of one of the rows, the widest
   // ones (Polish Sunday, English Wednesday) included.
@@ -503,6 +504,7 @@ test('the find button takes a click with a long state in the header, which it do
 // On a phone the state has a row to itself, so nothing below the header moves when it changes. One that is
 // longer than the whole row is cut on the screen only.
 test('the header of a phone is as high in every state, in both languages @phone', async ({ page }) => {
+  test.slow(); // It opens the page for every state and language.
   const seen: string[] = [];
   for (const lang of ['en', 'pl'] as const) {
     for (const state of ['idle', 'unfinished', 'dock-work', 'error-open', 'long-room'] as const) {
@@ -548,7 +550,7 @@ test('what stands below the map keeps its place as the picture of a known map lo
     }
     await route.continue();
   });
-  const card = await openDemo(page);
+  const card = await openDemo(page, { state: 'map-picture' }, { wait: false });
   const image = card.locator('img.map');
   await card.locator('.map-view').scrollIntoViewIfNeeded();
   await expect(image).toBeAttached();

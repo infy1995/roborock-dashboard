@@ -156,8 +156,8 @@ but under the timeline), the map in the middle, and the timeline, or the
 | 700 to 1299 px (for example a panel view on a laptop) | The list on the left (30% of the width, 280 to 340 px), on its right the map, and below the map (in this side column) the timeline or the last clean. "Before that" is the last in the list. |
 | from 1300 px (for example a panel view on a monitor, or on a laptop with the side bar of Home Assistant closed) | Three columns: the list (340 px) on the left, the map in the middle, the timeline or the last clean (340 px) on the right, with "Before that" under it. "Now" is then at most 100rem wide (1600 px at the default text size), in the middle of the card. |
 
-While the vacuum is on patrol it does not tell which map it is on. The last map stays then, without
-room names and obstacles, and a line under it says that it is from before the patrol and does not
+While the vacuum is on patrol it does not tell which map it is on. The last map stays then, with its floors,
+furniture and dock but without the vacuum, room names and obstacles, and a line under it says that it is from before the patrol and does not
 show where the vacuum is. Both stay after the patrol until the vacuum tells its map again, for about 2 minutes at
 most. "Schedule" shows the same.
 
@@ -434,7 +434,7 @@ Clean in Customize:
 
 While the vacuum is docked or idle, "What to clean" at the top of the Clean
 section (on a phone in the Clean section under the buttons) offers **Whole
-home** and **Rooms**. With Whole home the map is the core integration's, with the names of the rooms on it (read only).
+home** and **Rooms**. With Whole home the map has the names of the rooms on it (read only).
 In Rooms:
 
 - the names of the rooms, on the map already, become buttons, and the line "Tap rooms to choose
@@ -442,7 +442,7 @@ In Rooms:
   second tap takes it back. A tap on an obstacle's pin still opens its photo.
   With the keyboard, Tab reaches each room's name and Enter or Space chooses it.
 - A chosen room has a check before its name, or its number in the
-  [cleaning order](#cleaning-order), and the other rooms dim (they lose their colour and darken a little, so the vacuum stays visible). The order
+  [cleaning order](#cleaning-order), and a ring inside its walls; the other rooms are grey. The order
   of the taps does not count, as in the Roborock app, which sends the same
   command: the vacuum cleans the rooms in the order stored in it. Only in Customize, on a
   vacuum that starts rooms with [settings of their own](#settings-of-each-room), the card sends the rooms with a
@@ -544,8 +544,7 @@ the vacuum's own coordinates), "What to clean" also offers **Zones**. In Zones:
 
 While the vacuum cleans, **Add an area** in "This clean" sends it to one more
 place right away; then it goes on with the rest. A vacuum that cannot do this
-has no such button. It is off while the rooms of the map are not known or the
-map has no picture.
+has no such button. It is off while the rooms of the map are not known or there is no map.
 
 - Drag on the map to draw the area. It has the handles, the size and the keys of
   a [zone](#drawing-zones); a new drag replaces it. **Add an area** in the map's
@@ -558,7 +557,7 @@ map has no picture.
   to the dock. **Cancel** drops the area; Pause and End stay where they were (on
   a phone after Cancel).
 - The area stays in its place of your home while the map grows. While the card
-  waits for the rooms or the picture of a new map, the area is hidden for a moment and nothing
+  waits for the rooms of a new map, the area is hidden for a moment and nothing
   can be sent.
 - While an added area is being cleaned, the new one replaces it; the card says so.
 - If the vacuum refuses it or does not answer, a notice says why and the area
@@ -634,22 +633,17 @@ is a fault. The card cannot change the map: check it in the Roborock app.
   it follows the newest step, and its title stays in place.
 - "Before that" (the cleans before this one) stays while the
   vacuum cleans, and so does the row Maintenance of the [Dock](#this-clean-and-dock).
-- During a clean of chosen rooms, also while it is paused, the map dims (takes the colour out of) the
-  rooms that are not among the rooms the robot reports for the clean and rings
-  the room the vacuum is in with a white line over a dark edge, along the
-  room's outside (no ring round furniture enclosed in the room). The names of the rooms stay on the map,
-  read only and grey on the dimmed rooms. Nothing on it can be tapped but the
+- During a clean of chosen rooms, also while it is paused, the rooms that are not
+  among those the robot reports for the clean are grey on the map. In such a clean and in one of the
+  whole home a ring marks the room the vacuum is in. The names of the rooms stay on the map,
+  read only. Nothing on it can be tapped but the
   obstacles, and no choice of rooms is drawn, also when Clean or Resume comes back
-  during the clean (a mop wash, a recharge on the dock). The ring follows the
-  name the core Roborock integration's current room sensor gives: it is the
-  vacuum's position on the map, which may lag a map refresh, while the state
+  during the clean (a mop wash, a recharge on the dock). The ring goes by the
+  vacuum's place on the map, which may lag a map refresh, while the state
   names the room of the clean's current step, so the two may differ for a
-  moment. There is no ring when that sensor is off or
-  unknown, when two rooms of the map have its name (rename one in the app) or
-  when the vacuum is in a room outside the clean; only the dimming shows then.
-  Nothing dims for a whole-home, zone or spot
-  clean, nor with the card option `controls: false`, which leaves out the rooms
-  of the map. The rooms of the clean come from the map the vacuum last sent,
+  moment. There is no ring while that place is in no room or in a room outside the clean,
+  and while the vacuum is on its dock or on the way to it.
+  No room is grey in a whole-home, zone or spot clean. The rooms of the clean come from the map the vacuum last sent,
   so they show with its next map refresh. Until then the rooms you chose stay
   marked as the rooms of the clean from the moment you tap Clean; they go if
   the clean is refused or ends, or after a minute if it never starts.
@@ -702,7 +696,9 @@ They are read from what the integration stored, without asking the robot (for th
 clean that just ended, from the steps it read while the clean ran, maybe without
 the last ones of the dock), so
 they are missing while the timeline of the clean has not been read yet or cannot
-be read, and for a robot without timelines of past cleans. While the history is
+be read, and for a robot without timelines of past cleans. Where something stands under
+them that they would push down (on a phone, and in three columns that scroll), steps that come
+later show only when you open Now again; "Details" has them before. While the history is
 still empty the card says so, or that older cleans are being loaded.
 
 "Before that" lists the three cleans before the last one, each with its day and
@@ -756,9 +752,31 @@ vacuum's device and on its dock device; nothing is asked of the robot for them.
 
 "Now" shows the map of the vacuum: in the middle of its zones.
 Between cleans it is the vacuum's current
-map, not the map of the last clean. The picture is the one the core Roborock
-integration draws in its image entity of that map, so the card shows what Home
-Assistant shows there, and it changes when the integration draws a new one.
+map, not the map of the last clean. The card draws it itself, from the map that the core Roborock
+integration holds, so it changes when that integration reads a new one:
+
+- **Rooms** each have a colour that, as far as possible, their neighbours do not have, and keep it. Where the vacuum knows what a
+  floor is made of, it has planks or tiles. Darker spots are where the vacuum saw something stand.
+- **Carpets** are hatched, and **furniture** is a grey shape, with an icon where there is room for it.
+- **Dirty places** are soft brown areas with a brown icon in the middle: dots for dry dirt, a drop for wet. Under the map
+  stands how many there are of each. The card shows those that the vacuum tells with its map; when it tells them is up to the vacuum. A tap on one is a tap on the room.
+- **The way** of the vacuum is there during a clean, not between cleans: a faint line where it cleaned, dots where
+  it only drove, and a lighter floor where it mopped.
+- **The zones** of a zone clean are dashed, and a blue pin with a white dot marks the place that you sent the vacuum to, while that job runs.
+- **The vacuum** lies on top of everything, and its dock is drawn from above: a green
+  tower with a bolt, and the light ramp that the vacuum stands on.
+
+The colours are the card's own, in a light and in a dark theme. The map options of the core Roborock integration do not
+change this map; they still change its own image entity.
+
+In some cases the card shows the picture of that image entity instead, as it did before 0.22.0: when the
+integration cannot make a drawing of the map (for example of a rotated one), refuses it or is older than the card, when
+the browser is too old for it (Safari before 16.4, Firefox before 121, Chrome and Edge before 105), and when the drawing arrived damaged or cannot be drawn. See
+[Troubleshooting](troubleshooting.md#the-map-is-a-picture-or-looks-wrong). The maps in History of
+cleans and patrols that were kept before 0.22.0 are pictures too ([Map of the clean](#map-of-the-clean)).
+On a picture the rooms you did not choose dim instead of turning grey, and the ring of a clean is there only in a
+clean of rooms and goes by the core integration's current room sensor.
+
 The core integration reads the map when the state changes, and right after a
 clean the robot's own map may still show it where the clean ended. So once
 per clean, from about 20 seconds to a minute after the robot starts charging
@@ -778,13 +796,13 @@ and fro, it returns to a narrower layout only 24 px below the width at which it
 took the wider one, also the three columns from 1300 px. In a
 [panel view](#panel-view) the map is as large as its place holds instead.
 
-If the picture has empty, transparent margins around the map, the card cuts them
+The map is drawn without the empty space around the rooms. If a picture has empty, transparent margins, the card cuts them
 off, all but a small border, so the map is drawn as large as its room allows. A
 picture without such margins, or one that the browser does not let the card
 read, is shown whole.
 
 The browser remembers the shape of each map (not that of a past clean), so that nothing below the map moves while
-its picture loads. The first time it shows a map, and when the map has a new shape, the
+it loads. The first time it shows a map, and when the map has a new shape, the
 page may still move once.
 
 The whole map is drawn a little smaller than its place on the card holds it
@@ -803,8 +821,8 @@ in every direction at any size, also past its edges, until half of it (or of the
 smaller) is left across or down, so it never leaves your sight, and down only so far that the upper half of a
 small map stays clear of the buttons. Once it is zoomed or moved, the
 Tab key reaches the map as well, before its pins (if it has any) and its buttons, and the arrow keys move it by a tenth
-of the frame. Zooming enlarges the picture the card already has and asks Home
-Assistant for nothing. Pins keep their size, so on the smaller whole map they lie
+of the frame. Zooming enlarges the map the card already has, which stays sharp, and asks Home
+Assistant for nothing. While you move or zoom the map, what is drawn on it stands still and taps do nothing. Pins keep their size, so on the smaller whole map they lie
 closer together, and more of them join into groups until you zoom in. On a map made
 still smaller a name, or the days since the last clean, is left out where it does not fit its room.
 
@@ -835,9 +853,9 @@ A click or tap on an [obstacle pin](#obstacles-on-the-map) opens it. A drag or a
 pinch that starts on a pin moves the map as anywhere else and opens nothing, and
 a double click on a pin does not show the whole map.
 
-The card asks for the picture only while it can be seen: the card is on the
-page, in view, in a tab that is shown and on a panel that is open, and Home
-Assistant is connected. While Home Assistant restarts or the Roborock
+The card asks for the map only while the card can be seen: it is on the
+page and in view, in a browser tab that is shown, and Home Assistant is
+connected. The rest holds for the picture, which also needs an open panel with a map. While Home Assistant restarts or the Roborock
 integration reloads, it does not have the map for a moment, and it counts a
 request for it then as a failed login, which can ban the address if you set a
 limit for that. The address of the picture also carries a token that changes
@@ -845,17 +863,18 @@ every few minutes, and an old one is refused. The card therefore sends no
 request otherwise, and when it is seen again it asks for the current picture
 only. A map that cannot be loaded is left out.
 
-There is no map when the vacuum has no map yet, or when core's image entity of
-the map is disabled or not available (enable it under Settings > Devices &
-services > Roborock; see [Troubleshooting](troubleshooting.md)).
+There is no map when the vacuum has no map yet. The map that the card draws needs no image entity. Only where
+the card needs the picture, it is missing while core's image entity of the map is disabled or not available (enable
+it under Settings > Devices & services > Roborock; see [Troubleshooting](troubleshooting.md)).
 
 #### Map layers
 
 The button in the upper right corner of the map opens a menu with a switch for each layer:
 
-- **Room names** and **Obstacles** are on until you hide them. While something is hidden, the button
-  says so ("Hidden: obstacles"). In Rooms and while you edit the cleaning order the names stay on the
-  map whatever the switch says, as they are the buttons there. Hidden names are also gone from the map that a phone
+- **Room names**, **Obstacles**, **Furniture**, **Floors and carpets** and **Dirty places** are on until you hide them. While something is hidden, the button
+  says so ("Hidden: obstacles"). The last three are there only when the map has some of it. Without the floors and
+  carpets a room has its plain colour. In Rooms and while you edit the cleaning order the names stay on the
+  map whatever the switch says, as they are the buttons there. What is hidden is also gone from the map that a phone
   opens full screen to draw zones or an area. What you hide is kept in the browser, for each vacuum, so
   each device has its own.
 - **When cleaned** is off each time the page is loaded. It colours each room by the days since it
@@ -866,9 +885,11 @@ The button in the upper right corner of the map opens a menu with a switch for e
   data**: Home Assistant does not know since when it has the cleans of that room, a later clean did not
   tell which rooms it cleaned, or the room was split or merged on the map. After such a later clean
   Statistics still tells the last day that is known, while the map says no data. No data never means
-  "long ago". On a narrow map names and words can be cut off; zoom in on the map to read them in full.
-- **No-go zones and walls** is off until you turn it on, and is then kept in the browser like the first
-  two. It draws the no-go zones (red, with a no-entry sign), the no-mop zones (violet and dashed, with a
+  "long ago". In a low room the name and the words stand on one line ("Hallway · today"), or the words alone. On a narrow
+  map a name, and on a very narrow one the words, can be cut off; zoom in on the map to read them in full.
+  The furniture, the floors, the carpets and the dirty places are not drawn meanwhile.
+- **No-go zones and walls** is off until you turn it on, and is then kept in the browser like those
+  above. It draws the no-go zones (red, with a no-entry sign), the no-mop zones (violet and dashed, with a
   crossed drop) and the virtual walls (a red line with a bar at each end). A zone that is small on the
   screen has no sign. One that reaches past the map is drawn on beside it, as far as the frame goes; zoom out or
   move the map to see the rest. Under the map stands how many there are of each; "no data" means that the
@@ -877,9 +898,9 @@ The button in the upper right corner of the map opens a menu with a switch for e
   seconds, or up to 70 seconds when Home Assistant reaches the vacuum only over the Roborock
   cloud. A second change right after one that is already shown, or one made while the dock still works after a
   clean, takes longer. During a clean, it shows with the next map that Home Assistant reads. The switch is there only when the map
-  has any, or did not tell one of the kinds; without it, there are none or the map told nothing of them. If you turned on the no-go zones, no mopping zones or virtual walls in the map
-  options of Home Assistant's Roborock integration (they are off by default), they are already in the picture
-  of the map: this layer then draws them a second time, and its switch does not remove those of the picture.
+  has any, or did not tell one of the kinds; without it, there are none or the map told nothing of them. Where the
+  map tells them, the layer also shows the zones in which the vacuum treats a carpet as a plain floor (dotted, with a
+  crossed rug) and thresholds (a ladder in the doorway), each counted under the map where there are some.
 
 While When cleaned is on, the button under the map **Select those not cleaned for 7 days** chooses
 Rooms and exactly those rooms; nothing is sent until you tap Clean. It is there only when there are such
@@ -924,9 +945,9 @@ dock, and none for an obstacle you ignored in the Roborock app. A vacuum with no
 pins at all may have no obstacles on its map (see
 [Troubleshooting](troubleshooting.md#common-checks)).
 
-The core Roborock integration can draw obstacles into the map picture itself
-("Obstacles" and "Obstacles with photo" in its options, off by default). If you
-turned them on and they double the pins, turn them off there.
+The core Roborock integration can draw obstacles into its own picture of the map
+("Obstacles" and "Obstacles with photo" in its options, off by default). Only where the card shows that
+picture can they double the pins; turn them off there.
 
 ## Schedule
 
@@ -1180,6 +1201,11 @@ keeps its remembered zoom as there. In a [panel view](#panel-view) the map
 fills its place and stays in view while the details scroll, and the wheel alone
 zooms it, as on "Now"; elsewhere the wheel scrolls the page and Ctrl with the
 wheel zooms. On a phone it is at most half the window high.
+
+The map of a clean or patrol that the integration kept with version 0.22.0 or later is drawn by the card, as the [map](#map) of "Now": the home as the
+vacuum knew it then, the names of its rooms, its carpets and furniture, the dirty places, the whole way, the zones of a zone clean, and the vacuum
+where it was at the end. After a clean of rooms the other rooms are grey. An older one stays the picture that was
+kept, and so does a map that is rotated in the Roborock app or cannot be drawn.
 
 A pin opens the obstacle in the [photo viewer](#the-photo-viewer) as on "Now",
 with the photo saved for it if the integration has it ([photos](photos.md)),

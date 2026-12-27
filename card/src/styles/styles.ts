@@ -4,6 +4,7 @@
 // section's title), 13 (the small chrome) and 12 px (labels). Nothing moves.
 import { TALL } from '../ui/form';
 import { INSET } from '../ui/zoom';
+import { MAP_DRAWING_STYLES, PHONE_PIN } from './map-drawing';
 
 /**
  * The largest box with the proportions of the map that the view holds, in
@@ -66,6 +67,48 @@ export const STYLES = `
      dark card that is the colour of the ring of the shown photo, so there it is
      white (the owner's decision, a named exception of FRONTEND rule 4). */
   --rr-photo-focus: var(--primary-color);
+  /* The map that the card draws: fixed colours, not the theme's (FRONTEND rule 4). The floors, the walls and the lines between rooms where there is no
+     wall, what the laser saw standing in a room, the names, a room that is not chosen,
+     the ring of one that is, the way of the robot and of its mop, the zones, the thresholds; the lines of
+     planks and tiles, the carpets and the furniture. */
+  --rr-map-floor-0: #b9d6ee;
+  --rr-map-floor-1: #f0dc9f;
+  --rr-map-floor-2: #f3c6b6;
+  --rr-map-floor-3: #aedfd5;
+  --rr-map-floor-4: #d8cbec;
+  --rr-map-wall: #56636b;
+  --rr-map-open: #ffffff;
+  --rr-map-marks: rgba(0, 0, 0, 0.13);
+  --rr-map-name: #16191b;
+  --rr-map-off: #eef0f1;
+  --rr-map-off-name: #4a5257;
+  --rr-map-ring: #16191b;
+  --rr-map-route: #0d3b5c;
+  --rr-map-route-edge: transparent;
+  --rr-map-wet: 60%;
+  --rr-map-mop: rgba(255, 255, 255, var(--rr-map-wet));
+  --rr-map-no-go: #d32f2f;
+  --rr-map-no-mop: #7b3fd0;
+  --rr-map-no-carpet: #455a64;
+  --rr-map-no-carpet-sign: #546e7a;
+  --rr-map-sill: #0b0b0b;
+  --rr-map-sill-edge: #ffffff;
+  --rr-map-lines: rgba(0, 0, 0, 0.14);
+  --rr-map-carpet: rgba(0, 0, 0, 0.28);
+  --rr-map-carpet-edge: rgba(0, 0, 0, 0.35);
+  --rr-map-piece: rgba(128, 128, 128, 0.22);
+  --rr-map-piece-edge: rgba(128, 128, 128, 0.85);
+  --rr-map-icon: #45545c;
+  --rr-map-dirty: rgba(138, 90, 43, 0.32);
+  --rr-map-dirty-edge: #8a5a2b;
+  --rr-map-dirty-sign: #693d16;
+  --rr-map-aged-wall: #0b0b0b;
+  --rr-map-aged-rim: #ffffff;
+  --rr-map-dock: #2e7d32;
+  --rr-map-ramp: #b0bec5;
+  --rr-map-group: #37474f;
+  --rr-map-bumper: #0277bd;
+  --rr-map-halo: rgba(3, 169, 244, 0.35);
 }
 :host([dark]) {
   --rr-favorite-ink: var(--rr-favorite);
@@ -75,6 +118,27 @@ export const STYLES = `
   --rr-primary-ink-strong: color-mix(in srgb, var(--primary-color) 70%, var(--primary-text-color));
   --rr-success-ink: var(--success-color, #43a047);
   --rr-photo-focus: #fff;
+  --rr-map-floor-0: #6f9ccb;
+  --rr-map-floor-1: #b39359;
+  --rr-map-floor-2: #c78479;
+  --rr-map-floor-3: #56aa9a;
+  --rr-map-floor-4: #a48bc3;
+  --rr-map-wall: #eef2f4;
+  --rr-map-open: #1c1c1c;
+  --rr-map-marks: rgba(0, 0, 0, 0.16);
+  --rr-map-name: #0f1418;
+  --rr-map-off: #41474b;
+  --rr-map-off-name: #eceff0;
+  --rr-map-ring: #ffffff;
+  --rr-map-route: #0b2a3d;
+  --rr-map-route-edge: rgba(255, 255, 255, 0.4);
+  --rr-map-icon: #1f282e;
+  --rr-map-wet: 40%;
+  --rr-map-no-go: #ff5a52;
+  --rr-map-no-mop: #b388ff;
+  --rr-map-no-carpet: #cfd8dc;
+  --rr-map-sill: #ffffff;
+  --rr-map-sill-edge: #0b0b0b;
 }
 ha-card {
   display: block;
@@ -781,13 +845,17 @@ dt {
   margin: auto;
 }
 /* The layer a zoom transforms, with the picture in it; the buttons stay as they
-   are. No \`will-change\`, which would draw the enlarged picture blurred. */
+   are. \`will-change\` only during a gesture: kept, it would draw the enlarged
+   picture blurred. */
 .map-zoom {
   transform-origin: 0 0;
   /* The stacking context of the picture and the layer over it: the blend of
      .map-rooms-dim stays inside it, and so do the ranks of the pins, under the
      buttons of the map (.map-whole). */
   isolation: isolate;
+}
+.map-zoom.moving {
+  will-change: transform;
 }
 /* The map keeps its round corners, as large on the screen at any size, also smaller than
    whole or moved; enlarged, the picture around it shows too, and the view clips it with
@@ -894,7 +962,7 @@ dt {
    and as large at any zoom: it undoes the zoom of its layer around its tip. Its
    drawing counts in units of a pin 32 px wide, so that the outline, the glyph and
    the count grow with it. Filled with the colour of its kind in every theme, with
-   a white outline and glyph; several in one are in the primary colour and
+   a white outline and glyph; several in one are slate and
    counted. */
 /* A spot of the picture on the layer over it, a pin or a room's name
    (spotStyle of ui/map-picture.tsx): --x and --y are fractions of the picture,
@@ -943,7 +1011,12 @@ dt {
   fill: #fff;
 }
 .map-pin.group {
-  color: var(--primary-color);
+  color: var(--rr-map-group);
+}
+/* On a phone it is drawn smaller than the button that takes its tap (PHONE_PIN), its tip in the same place. */
+:is(.narrow, .split) .map-pin svg:not(.pin-glyph) {
+  transform: scale(${PHONE_PIN});
+  transform-origin: 50% 100%;
 }
 .pin-count {
   fill: #fff;
@@ -1075,6 +1148,13 @@ dt {
   gap: 4px;
   max-width: 100%;
   min-height: 20px;
+}
+/* In a room too low for two lines the words stand beside the name, which alone gives way. */
+.map-room-head.beside {
+  min-height: 16px;
+}
+.map-room-head.beside .map-room-words {
+  flex: none;
 }
 .map-room.on-light {
   color: #0b0b0b;
@@ -1279,7 +1359,7 @@ dt {
 path.limit-mark {
   fill: #fff;
 }
-/* Their legend under the map. */
+/* The legends under the map (ui/map-legend.tsx): of the zones and walls, and of the dirty places. */
 .map-legend {
   display: flex;
   flex: none;
@@ -1288,17 +1368,21 @@ path.limit-mark {
   font-size: 12px;
   line-height: 16px;
 }
-.limits-kinds {
+.legend-rows {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
 }
-.limits-kinds > span {
+.legend-rows > span {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-.limits-kinds svg {
+/* One that only keeps the height of the legend (ui/dirty-places.tsx). */
+.legend-rows > .held {
+  visibility: hidden;
+}
+.legend-rows svg {
   flex: none;
 }
 /* Under the map with When cleaned: what its colours mean, and the button that selects. */
@@ -2206,6 +2290,20 @@ dialog > .viewer {
 }
 .past-map-note {
   margin-top: 8px;
+}
+.past-map > .map-legend {
+  margin-top: 8px;
+}
+/* Where the page scrolls the map gives up the height of its legend, a line and the gap over
+   it, so that nothing below moves as it comes with the drawing: a border keeps the
+   proportions of the view with it, and what lies in the view leaves it free. */
+.shell:not(.fixed) .past-map:has(> .map-legend) .map-view {
+  box-sizing: border-box;
+  border-bottom: 24px solid transparent;
+}
+.shell:not(.fixed) .past-map > .map-legend {
+  position: relative;
+  margin-top: -16px;
 }
 .past-map-note:first-child {
   margin-top: 0;
@@ -4449,6 +4547,17 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
 .last-steps {
   margin-top: 12px;
 }
+/* While the steps of the last clean are read, what is under them is not drawn and takes no
+   tap: its place is not known yet. Where the keyboard is in it, it stays drawn. Not in a fixed view, where "Before that"
+   stays at the bottom. */
+.steps-wait {
+  position: absolute;
+}
+:is(.narrow, .split) .zones-now:has(.steps-wait) > .zone-list > :is(.part-station, .previous-cleans):not(:has(:focus-visible)),
+.shell:not(.fixed) .zones-now > .zone-details:has(.steps-wait) > .previous-cleans:not(:has(:focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
+}
 /* A plain line in the place of something: of the map in Stage, or of the buttons
    while the vacuum patrols or is driven by hand. */
 .info-line {
@@ -4742,7 +4851,7 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
     outline-offset: -2px;
   }
 }
-/* A browser without container units cannot size the map in a wider view: the
+${MAP_DRAWING_STYLES}/* A browser without container units cannot size the map in a wider view: the
    view is then as large as the map, in the middle of its frame. Last, so that it
    also overrides the rules of a fixed card, which would leave the view without a
    height. The map is as wide as the view and keeps its proportions by its
@@ -4756,6 +4865,13 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
   .map-view {
     width: min(100%, calc(var(--map-max-height, 28rem) * var(--map-w, 4) / var(--map-h, 3)));
     margin: 0 auto;
+  }
+  /* The map is sized by the width alone: its legend comes under the whole of it. */
+  .shell:not(.fixed) .past-map:has(> .map-legend) .map-view {
+    border-bottom: 0;
+  }
+  .shell:not(.fixed) .past-map > .map-legend {
+    margin-top: 8px;
   }
   /* In a fixed view the frame is as high as its zone: the view takes that height
      and its width follows from its proportions, so that the map stays inside the

@@ -108,12 +108,13 @@ test('the built bundle shows a card', async ({ page }) => {
   const said = info.find((message) => message.text().startsWith('Roborock Dashboard card '));
   expect(await said?.args()[1]?.jsonValue(), 'the version in the console').toBe(version);
   // The last clean was not opened: the robot must not be asked for it. A smoke
-  // check: by the time it is checked, nothing but that record and the read of the
-  // cleaning settings has been asked, no control among them.
+  // check: by the time it is checked, nothing but that record, the read of the
+  // cleaning settings and the drawing of the map (which asks the robot for nothing) has
+  // been asked, no control among them.
   expect(
     await page.evaluate(() =>
       (window as { requests?: { type: string }[] }).requests!.filter(
-        (request) => request.type !== 'roborock_dashboard/read_cleaning',
+        (request) => !['roborock_dashboard/read_cleaning', 'roborock_dashboard/map_drawing'].includes(request.type),
       ),
     ),
     'commands asked for',

@@ -8,10 +8,12 @@ these tests with `ROBOROCK_UPDATE_SNAPSHOTS=1`, which writes the folders.
 
 from __future__ import annotations
 
+import base64
 import io
 import json
 import os
 import shutil
+import zlib
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -181,6 +183,21 @@ def test_another_encoder_changes_nothing(tmp_path: Path) -> None:
     assert difference(tmp_path, _sample()) is None
     write(tmp_path, _sample())
     assert (tmp_path / "map-0.png").read_bytes() == kept
+
+
+def test_another_zlib_changes_nothing(tmp_path: Path) -> None:
+    def drawing(level: int, cells: bytes = b"room" * 50) -> Snapshot:
+        packed = base64.b64encode(zlib.compress(cells, level)).decode()
+        route = {"points": packed, "flags": None}
+        result = {"code": "ok", "cells": packed, "route": route}
+        return Snapshot([{"replies": [{"result": result}]}], {}, "vacuum.demo_robot")
+
+    assert drawing(0) != drawing(9)
+    write(tmp_path, drawing(9))
+    assert difference(tmp_path, drawing(0)) is None
+    found = difference(tmp_path, drawing(9, b"doom" + b"room" * 49))
+    assert found is not None
+    assert "result.cells[0]: 114, now 100" in found
 
 
 def test_frames_are_written_line_by_line() -> None:

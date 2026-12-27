@@ -1,4 +1,4 @@
-import liveActive from '../../../tests/fixtures/websocket/live_active.json';
+import recorded from '../../../tests/fixtures/websocket/live_active.json';
 import {
   fakeConnection,
   fakeHass,
@@ -9,6 +9,9 @@ import {
   VACUUM,
 } from '../testing/fake-hass';
 import { CARD_TYPE, RoborockDashboardCard } from './element';
+
+/** Without a drawing of the map: core's picture is shown. */
+const liveActive = { ...recorded, map_drawing: undefined };
 
 customElements.define(CARD_TYPE, RoborockDashboardCard);
 

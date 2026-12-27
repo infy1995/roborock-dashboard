@@ -91,7 +91,7 @@ does today.
     middle column (12px between them), the timeline alone in the third; Details
     has no box of its own then, the stylesheet places its blocks, and the DOM
     keeps their order for Tab. Where a lower window would leave the map less
-    than 16rem with them (`cramped`, measured by History's `arrange`), the
+    than 16rem with its legend, with them (`cramped`, measured by History's `arrange`), the
     heading and the facts move into the third column above the timeline, which
     scrolls as a whole, and come back only when the window has grown by about
     150px more than where they moved (the bound is one way, decided by measured
@@ -137,7 +137,7 @@ does today.
   focus in the steps goes to it and back. In the side column Details, the
   heading, the facts and the timeline of the clean, scrolls as a whole (the
   region "Clean"; nothing inside it scrolls on its own); the map takes about
-  55% of the right column, at least 16rem, and gives way as "Now"'s does
+  55% of the right column, at least 16rem with its legend, and gives way as "Now"'s does
   (`fitMap`). Without a map frame its line stands at the top of Stage: in the
   side column Details takes the rest, in three columns the heading and the
   facts follow right under the line (the facts as high as their content), and
@@ -204,6 +204,8 @@ does today.
   it lies less than 24px from there. A press of the mouse on a name or a pin of the whole map moves it only
   from 24px on, so a shaky click still counts. The wheel stops at the whole map
   on the way out, and goes further once it rested for a quarter of a second.
+  The layer a zoom transforms has `will-change` only during a gesture (a drag, a pinch, a
+  turn of the wheel): kept, the enlarged picture would be drawn blurred.
 
 ## Look
 
@@ -365,7 +367,10 @@ does today.
    decision), the white focus of a photo tile in a dark theme
    (`--rr-photo-focus`, the owner's decision) and the grey of the controls of
    Settings, the border of the time field and the track of a switch that is off
-   (`#8a8a8a` in both themes, as on the boards; no theme variable gives it in both), are the exceptions. The type takes the theme's family in fixed sizes. The
+   (`#8a8a8a` in both themes, as on the boards; no theme variable gives it in both), are the exceptions. So are the
+   colours of the map that the card draws itself (`--rr-map-*`, a set for each theme by the card's `dark`; the boards
+   `now-map-*` under The drawn map): a name on it has 4.5:1 on the colour of every floor and of a room that is not chosen, also where the vacuum mopped, and in every state but When cleaned an opaque halo, 3 px wide, in the colour of the floor under its middle, so that no line of a pattern, a carpet or a piece of furniture touches a letter, two neighbours never have one
+   colour while another is free, a room keeps its colour as the map changes, its lines keep their width on the screen, and forced colours leave it and the names on it as they are. The type takes the theme's family in fixed sizes. The
    radius is the theme's card radius, at most 12px; in a panel view, which makes
    its card square, the radius the theme keeps aside. Light and dark both work,
    with text at 4.5:1 and icons and nodes at 3:1 against their background (the
@@ -452,7 +457,8 @@ Checking) and does not renumber this rule as 6. -->
     `AreaDialog` of `ui/added-area.tsx` for an area added to a clean), the menu of the map's layers
     `MapLayers` (`ui/map-layers.tsx`), what is drawn over the map and cut off a little
     beyond its edge `MapCut` (`ui/room-choice.tsx`; the zones further out, with room for their handles and ×), the no-go zones and the walls `LimitsLayer` with their
-    legend `LimitsLegend` (`ui/map-limits.tsx`)
+    legend `LimitsLegend` (`ui/map-limits.tsx`), the dirty places with theirs (`ui/dirty-places.tsx`), and the legend both are made of,
+    `MapLegend` (`ui/map-legend.tsx`)
     and the focus and scroll helpers (`ui/focus.ts`, `ui/stick.ts`). When a panel needs something that
     another panel already shows, it is extracted into one shared component that
     both use, never copied. A panel has no CSS of its own that repeats the
@@ -509,6 +515,13 @@ What the card does today, in every panel:
   come). A part with nothing to show is left out, also a tile or a section. A
   part read on its own (the steps of the last clean) is left out while it loads
   and after a failed read.
+- **What is under the steps of the last clean** (on a phone the Dock and "Before that", in three columns "Before that")
+  does not move as they come. While the history or the steps are read (at most `STEPS_WAIT_MS`, 2 s, each) it is not drawn and takes no
+  tap, unless the keyboard is in it. Once a wait was too long it is not left out again for the same clean; after a slow history
+  only the headline still moves it. Steps that come after it was drawn without them (a timeline still to be read, a failed or
+  slow read) stay out until "Now" is off the screen or opened again; "Details" has them meanwhile. Not where nothing
+  is under them, nor in a fixed view, where "Before that" stays at the bottom (it can still move in a cramped Details). A step or two that a later read
+  of the same clean adds is shown at once.
 - **Failed read:** where a read fails, data shown before stays while it is
   asked for again, and what then shows depends on the read:
   - Older cleans of the history: the list stays, with a notice in the alert
@@ -529,7 +542,11 @@ What the card does today, in every panel:
 - **Missing picture:** an empty frame keeps the room of a map that comes back by
   itself; a photo that cannot be loaded says so in its frame.
 - **The map of a past clean (History):** in Stage, the map as it was
-  kept, with the pins of the obstacles the robot saw. Its zoom is kept in memory
+  kept, with the pins of the obstacles the robot saw and the dirty places it found, whatever the layers of Now. It is drawn as that of Now (the boards `history-map-*`), with its names, the dock, the
+  whole way, faint, and the robot at rest, but without a ring, the bright end of the way, the layers and any tap on a room; after a
+  clean of rooms the others are grey, and a clean of zones has its zones. A record from before 0.22.0, and one that cannot be drawn,
+  has its kept picture. While it is not known which of the two, the frame is kept empty, so that nothing below moves, also as the legend of the dirty places comes with the drawing: the map gives up its height, in a view that is not fixed by a border under the map. The one exception: at the first map of a page it may move a little on a phone, as its shape is not known yet. One drawn before
+  on the same page is there at once. Its zoom is kept in memory
   only, apart from the zoom of "Now", for as long as the page is open: a clean
   opened again in the same session returns as it was zoomed, and a reload
   forgets it. The fallback below is the map of "Now" and shares its remembered,
@@ -543,7 +560,7 @@ What the card does today, in every panel:
   says why: "Keeping the maps of past cleans is switched off." or "No map of this
   clean is kept." The card asks for the map only once for each clean it is
   opened, never for the newest clean it shows by itself and never after a push of
-  the history. The map of a patrol is asked for and shown the same way, the picture alone, with
+  the history. The map of a patrol is asked for and shown the same way, without pins, with
   "The recorded route of a patrol may be incomplete." in 12px under the map's frame. Without one there is never
   a map of today, as the patrol cleaned nothing on it, only the line: "No map of this patrol is kept." or that
   keeping is switched off.
@@ -1242,7 +1259,24 @@ are the rules of the controls, which the pull requests that add them keep; where
   beside its buttons and note; while the vacuum is unavailable the section holds
   its note only, no rows, whatever settings are still held, and no read; with
   no state of the vacuum, nothing.
-- **When cleaned and the layers** (the boards `now-map-layers-*` and `now-when-cleaned-*`). Hidden names
+- **The drawn map** (the boards `now-map-*`; `ui/map-drawing.tsx`, `ui/map-moving.tsx`) of Now, Schedule and History. From below: the floors
+  with their patterns, the carpets, the way, the furniture, the dirty places and the walls, the zones and walls of the layer, the icons of the
+  dirty places and of the furniture, the names, drawn zones, the dock, the pins and, over everything, the robot. The robot, the dock and the icons take no tap: it is of the room under them.
+  The dock is seen from above: a green tower with a white bolt, which stays upright, and a light ramp under the robot. The place that the vacuum is sent to is a pin in the primary
+  colour with a white eye, over the names; a pin that stands for several obstacles is slate, so that the two are never taken for each other. On a phone the pins are drawn 26 px wide in their button of 32 px
+  (`PHONE_PIN`). The icons of the furniture are flat, without an outline: dark in a room with its colour, as its name in one that is grey. In the dark theme a light band lies under the dots of the way.
+  Core's picture is only the fallback, shown when there is surely no drawing: never while one is on its way, when
+  the frame is kept or the last drawing of the vacuum stays. Nothing below the map moves as one takes the place of the other, as the tab or a version changes or on a reconnect: while a drawing is on its way the legend of the dirty places keeps the
+  height that it had with the last one of that vacuum and map (`legendRows`, in memory only), and during a clean, once it is there, until the clean is over, also when no place is left. The one exception:
+  a first dirty place that turns up, also with the first load of the page.
+  A drawing that comes during a drag, a pinch or a turn of the wheel waits for its end, and no tap that began meanwhile counts.
+- **Dirty places** (`ui/dirty-places.tsx`; the boards `now-map-dirty-*`): a soft brown area that moves with the map, and in its middle a
+  brown disc with a white ring, 22px beside the narrowest pin, of one size at every zoom: dots for dry, a drop for wet, so the colour is never the only
+  sign. The disc or its ring has 3:1 on every floor and room colour in both themes; the edge of the area has less, as it is no sign of its own.
+  The names keep clear of the icon, the pins lie over it, the icons of the furniture give way to it, and of two that would lie on
+  each other the first stands until the map is enlarged; one whose middle lies beside the drawing has none, as furniture there has none. No tap and no photo. The legend under the map ("Dry dirt: 1") has only the kinds
+  there are and tells a screen reader; not known is no row, never 0. None on patrol, with When cleaned, on the map of a patrol and on Schedule.
+- **When cleaned and the layers** (the boards `now-map-layers-*`, `now-map-menu-*` and `now-when-cleaned-*`). Hidden names
   are gone where they only read, and stay in Rooms and in the editor of the order, where they are the
   buttons; the switch keeps the user's choice, and the button does not call them hidden there. In Rooms and in that
   editor the obstacles have no pins, which would cover the rooms to tap, and no switch in the menu; they come back with Whole home. Hidden obstacles
@@ -1252,12 +1286,18 @@ are the rules of the controls, which the pull requests that add them keep; where
   is not known, with the words under the names, near-black without a shadow on the two light steps, also with
   the names hidden. The words have 4.5:1 on every colour, over any place of the picture. They take a second
   line where one would cut them and no name loses by it, never a third, and end in an ellipsis where that is
-  not enough; no word is broken. The boxes of two rooms never meet, as each takes the taps of its room
+  not enough; no word is broken. In a room too low for the name and its words they stand on one line
+  ("Hallway · today"), and where that is wider than the room too the words stand alone (`inLowRooms`), the name being
+  there for a screen reader. A name that is cut is cut inside its room (its words are not cut for that, only where the neighbours leave no place), so that nothing lies on a wall or on the colour of the next room. The boxes of two rooms never meet, as each takes the taps of its room
   (`nameBoxes`). While it is on no room is dimmed, as the colours say something: a chosen room has its check, the
   room of a clean its ring. While the figures load, could not be asked for (the shared
   `ErrorNotice`, with its reason) or cannot be read, a line under the map says so and the map stays as it was,
   never "no data". The words are of days only: never clean, dirty, fresh or overdue.
-  Turning it on changes no choice; the button that selects goes to Rooms with exactly the rooms of
+  The walls and the lines of open doors are then the same in both themes: near-black with a white edge on both sides, so that they part any two
+  colours. Neither the furniture, the floors and carpets nor the dirty places are drawn, nor is the legend of these, which is gone while the figures load too; their switches stay as they are.
+  The switches Furniture, Floors and carpets and Dirty places are each there only where the drawing has some of it (`planLayers`), on at first and
+  named by the button while off; without the floors and carpets a room keeps its plain colour and the marks of what stands in it. The full screens follow them.
+  Turning When cleaned on changes no choice; the button that selects goes to Rooms with exactly the rooms of
   its count, and is there only where they could be chosen by hand, so not while a page of Room settings
   stands in the place of Clean.
 - **No-go zones and walls** (`ui/map-limits.tsx`; the boards `now-map-limits-*`). The last switch of the
@@ -1270,10 +1310,10 @@ are the rules of the controls, which the pull requests that add them keep; where
   sign. The sign stands in the middle of its zone, or, where the frame of the whole map would cut it there, in the middle
   of the part in that frame, at every zoom; a part too small for a sign leaves it in the middle of the zone, where the
   frame may cut it. The legend stands right under the map, above that of When cleaned: the kinds
-  there are with their counts, and a line that they are from the last reading of the map and are changed in the
+  there are with their counts, after them the zones without carpets and the thresholds, which only a drawing tells and which have no row where they are not known, and a line that they are from the last reading of the map and are changed in the
   Roborock app. The drawing itself is hidden from a screen reader, which reads the legend. Not known is
   never shown as none: a kind that is not known stands in the legend as "No-mop zones: no data", also when the
-  map has none of the others; with no kind known there is no switch and no word of it.
+  map has none of the others; with none of the three known there is no word of them, and a switch only where the drawing has a threshold or a zone without carpets.
 - **Choosing rooms** (the boards' `now-rooms-states-wide` and `now-docked-*`;
   `ui/room-choice.tsx`): What to clean offers Whole home, Rooms and Zones (see
   Drawing zones), only where Clean is offered. The room names are on
@@ -1286,11 +1326,13 @@ are the rules of the controls, which the pull requests that add them keep; where
   without the grid, or with `controls: false`, there are none. A name that a pin
   would cover moves one or two of its own heights down or up where that clears
   every pin and stays in its own room and off another name (`clearOfPins`), else it
-  stays; it does not avoid the robot marker or the ring, which the boards keep
-  clear (a named difference). In the same way names and ages keep clear of the zoom pill and the button of the
+  stays; it does not avoid the ring, which the boards keep
+  clear (a named difference). On the map that the card draws it goes to the nearest free place of its room then, also to the side (`asideNames`; a name wider than its room
+  only down or up), and keeps clear of the dock, the icon of a dirty place, the pin of the place that the vacuum is sent to and, with the zones shown, of their signs, the walls and the thresholds
+  too, and of the robot only while it stands: no name runs from one that moves. With no free place it stays, covered. In the same way names and ages keep clear of the zoom pill and the button of the
   layers while the map is whole in the middle (`taken` of the overlay's place); zoomed or moved, it can be moved
   from under them. On a map drawn smaller than whole no name is cut: one that is not whole in its room is hidden, and
-  with When cleaned the days stay where only they fit, else the name (`wholeNames`). A chosen room keeps its check or its number, its
+  with When cleaned both stand on one line where that fits, and the days stay where only they do, else the name (`wholeNames`). A chosen room keeps its check or its number, its
   button its label, and a name that is only read its text for a screen reader. A name of two or more
   words that would be cut, or is wider than its room, takes two lines, as long as no other name loses by it; the map is
   never made smaller for a name. Texts are measured in the card's font. A chosen room's check and name are not
@@ -1307,7 +1349,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   desaturated and lightly darkened, never covered by a dark layer, so that the
   robot and its trail stay visible: `.map-rooms-dim` blends with
   saturation, `.map-rooms-shade` is the light dark layer of the same mask, and
-  `.map-over` is not isolated from the picture for it; `.map-zoom` is), a
+  `.map-over` is not isolated from the picture for it; `.map-zoom` is; on the drawn map the floors of these rooms are
+  grey themselves, without a mask), a
   chosen room has its number in the stored cleaning order, counted among the
   chosen rooms only, or a check where it has none (see The cleaning order),
   and Clean names up to two rooms and
@@ -1333,7 +1376,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   that strayed, also one that came back.
   While the rooms of the map are not known Rooms is dimmed (`aria-disabled`)
   with the line "The rooms of the map are not known yet." There is no list or
-  chip of rooms beside the map. The card asks `map_rooms` when it first shows
+  chip of rooms beside the map. The rooms come with the drawing of the map; only where
+  there is none the card asks `map_rooms`, when it first shows
   the controls (also when they turn on), on every reconnect, when it switches
   to another vacuum and when `map_rooms_version` changes, and again (three times in all) when a later live
   payload still names a version that was answered with none or `not_found`, never on a timer; a grid whose version is not the

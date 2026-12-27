@@ -60,6 +60,7 @@ const SOURCES = {
   'settings-cleaning': { folder: 'cleaning', frames: [0, 2] },
   // The clean of the recording with its rooms on the map (fake-hass.ts adds them).
   'cleaning-rooms': { folder: 'cleaning', frames: [0] },
+  'cleaning-rooms-picture': { folder: 'cleaning', frames: [0] },
   // The clean of the recording whose map got another grid after an update (fake-hass.ts makes it).
   'new-grid': { folder: 'cleaning', frames: [0] },
   'dock-settings': { folder: 'dock-settings', frames: [0] },
@@ -98,6 +99,8 @@ const SOURCES = {
   'when-cleaned': { folder: 'schedules', frames: [0] },
   // The same map with no-go zones and a wall that reach past its picture (fake-hass.ts adds them).
   'limits-past-map': { folder: 'schedules', frames: [0] },
+  // A map that the integration does not draw (fake-hass.ts says it).
+  'map-picture': { folder: 'obstacles', frames: [0] },
   // The same dock while it cleans its tray (fake-hass.ts makes the job).
   'dock-task': { folder: 'dock-settings', frames: [0] },
   // The clean of the recording while the dock washes the mop (fake-hass.ts: core's vacuum Docked, the live state).
@@ -167,6 +170,8 @@ export interface RecordedFrame {
   pictureUrl(entityId: string): string;
   /** The answer of a command; throws its code (`{ code }`) for a refused one, an error for one the recording lacks. */
   reply(request: object): unknown;
+  /** The drawing of a kept map (`record_drawing`); null for a record that the recording has none of. */
+  drawingOf(request: object): unknown;
   /** The first message of a subscription; throws for one the recording lacks. */
   event(request: object): unknown;
 }
@@ -292,6 +297,10 @@ export function loadScenario(name: RecordedScenario, now: Date): RecordedScenari
           throw { code: refused };
         }
         return moved(result);
+      },
+      drawingOf(request) {
+        const wanted = keyOf(request);
+        return upTo.flatMap((one) => one.replies ?? []).find((one) => keyOf(one.request) === wanted)?.result ?? null;
       },
       event(request) {
         const payload = moved(

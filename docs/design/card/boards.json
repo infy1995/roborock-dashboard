@@ -7,7 +7,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "demo": [{ "state": "cleaning", "view": "panel" }]
+      "demo": [{ "state": "cleaning", "view": "panel", "wait": ".map-robot" }]
     },
     {
       "file": "now-cleaning-medium.html",
@@ -15,7 +15,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "demo": [{ "state": "cleaning", "view": "panel" }]
+      "demo": [{ "state": "cleaning", "view": "panel", "wait": ".map-robot" }]
     },
     {
       "file": "now-cleaning-phone.html",
@@ -112,8 +112,8 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The rest is built: the rooms of a running room clean in colour, the other rooms dimmed, the ring (white over a near-black halo, the outer edge only) on the room core's sensor puts the robot in; no hint.",
-      "demo": [{ "state": "cleaning-rooms", "view": "panel", "wait": ".map-room-ring" }]
+      "later": "The rest is built: the rooms of a running room clean in colour, the other rooms grey, the ring inside the walls of the room at the robot's place on the map; no hint.",
+      "demo": [{ "state": "cleaning-rooms", "view": "panel", "wait": ".map-ring" }]
     },
     {
       "file": "now-dock-work-wide.html",
@@ -121,7 +121,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "demo": [{ "state": "dock-work", "view": "panel" }]
+      "demo": [{ "state": "dock-work", "view": "panel", "wait": ".map-robot" }]
     },
     {
       "file": "now-docked-zones-wide.html",
@@ -348,7 +348,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "demo": [{ "state": "when-cleaned", "view": "panel", "click": [".map-layers-button >> visible=true"], "wait": ".map-layers-menu [role=\"switch\"]:nth-of-type(3)" }]
+      "demo": [{ "state": "when-cleaned", "view": "panel", "click": [".map-layers-button >> visible=true"], "wait": ".map-layers-menu [role=\"switch\"]:has-text(\"When cleaned\")" }]
     },
     {
       "file": "now-map-layers-phone.html",
@@ -357,7 +357,7 @@
       "height": null,
       "screens": "Four phone screens of 390×844 px: the menu, the obstacles hidden, the names hidden too, and Rooms.",
       "stage": "now",
-      "demo": [{ "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true"], "wait": ".map-layers-menu [role=\"switch\"]:nth-of-type(3)" }]
+      "demo": [{ "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true"], "wait": ".map-layers-menu [role=\"switch\"]:has-text(\"When cleaned\")" }]
     },
     {
       "file": "now-map-limits-wide.html",
@@ -365,7 +365,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "demo": [{ "state": "when-cleaned", "view": "panel", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(4)", ".map-layers-button >> visible=true"], "wait": ".map-legend" }]
+      "demo": [{ "state": "when-cleaned", "view": "panel", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:has-text(\"No-go zones and walls\")", ".map-layers-button >> visible=true"], "wait": ".map-legend" }]
     },
     {
       "file": "now-map-limits-cleaned-wide.html",
@@ -373,16 +373,214 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "demo": [{ "state": "when-cleaned", "view": "panel", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(4)", ".map-layers-menu [role=\"switch\"]:nth-of-type(3)", ".map-layers-button >> visible=true"], "wait": ".when-legend" }]
+      "demo": [{ "state": "when-cleaned", "view": "panel", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:has-text(\"No-go zones and walls\")", ".map-layers-menu [role=\"switch\"]:has-text(\"When cleaned\")", ".map-layers-button >> visible=true"], "wait": ".when-legend" }]
     },
     {
       "file": "now-map-limits-phone.html",
       "title": "Now, the no-go zones and the walls on a phone",
       "width": 1330,
       "height": null,
-      "screens": "Three phone screens of 390×844 px: the menu with the fourth row, the layer on, and together with When cleaned.",
+      "screens": "Three phone screens of 390×844 px: the menu with the row of the layer (the whole menu of a drawn map: now-map-menu-*), the layer on, and together with When cleaned.",
       "stage": "now",
-      "demo": [{ "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(4)"], "wait": ".map-legend" }, { "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(4)", ".map-layers-button >> visible=true"], "wait": ".map-legend" }, { "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(4)", ".map-layers-menu [role=\"switch\"]:nth-of-type(3)", ".map-layers-button >> visible=true"], "wait": ".when-legend" }]
+      "demo": [{ "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:has-text(\"No-go zones and walls\")"], "wait": ".map-legend" }, { "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:has-text(\"No-go zones and walls\")", ".map-layers-button >> visible=true"], "wait": ".map-legend" }, { "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:has-text(\"No-go zones and walls\")", ".map-layers-menu [role=\"switch\"]:has-text(\"When cleaned\")", ".map-layers-button >> visible=true"], "wait": ".when-legend" }]
+    },
+    {
+      "file": "now-map-rest-wide.html",
+      "title": "The drawn map: the vacuum on its dock",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-rest-phone.html",
+      "title": "The drawn map on a phone: the vacuum on its dock",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-choose-wide.html",
+      "title": "The drawn map: two rooms chosen, with their numbers",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-choose-phone.html",
+      "title": "The drawn map on a phone: two rooms chosen, with their numbers",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-clean-wide.html",
+      "title": "The drawn map: a clean of two rooms, the second half done",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-clean-phone.html",
+      "title": "The drawn map on a phone: a clean of two rooms, the second half done",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-zones-wide.html",
+      "title": "The drawn map: a clean of two zones",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-zones-phone.html",
+      "title": "The drawn map on a phone: a clean of two zones",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-target-wide.html",
+      "title": "The drawn map: on the way to a place",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-target-phone.html",
+      "title": "The drawn map on a phone: on the way to a place",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-limits-drawn-wide.html",
+      "title": "The drawn map: the zones and the walls",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-limits-drawn-phone.html",
+      "title": "The drawn map on a phone: the zones and the walls",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-no-rooms-wide.html",
+      "title": "The drawn map: a map without rooms yet",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-no-rooms-phone.html",
+      "title": "The drawn map on a phone: a map without rooms yet",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-aged-wide.html",
+      "title": "The drawn map: When cleaned",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-aged-phone.html",
+      "title": "The drawn map on a phone: When cleaned",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-dirty-wide.html",
+      "title": "The drawn map: a clean that found two dirty places",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-dirty-phone.html",
+      "title": "The drawn map on a phone: a clean that found two dirty places",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-menu-wide.html",
+      "title": "The drawn map: the menu of its layers",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-menu-phone.html",
+      "title": "The drawn map on a phone: the menu of its layers",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "history-map-wide.html",
+      "title": "The drawn map of a past clean",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "history-map-phone.html",
+      "title": "The drawn map of a past clean on a phone",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
     },
     {
       "file": "now-when-cleaned-wide.html",
@@ -390,7 +588,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "demo": [{ "state": "when-cleaned", "view": "panel", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(3)", ".map-layers-button >> visible=true"], "wait": ".when-legend" }]
+      "demo": [{ "state": "when-cleaned", "view": "panel", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:has-text(\"When cleaned\")", ".map-layers-button >> visible=true"], "wait": ".when-legend" }]
     },
     {
       "file": "now-when-cleaned-phone.html",
@@ -399,7 +597,7 @@
       "height": null,
       "screens": "Three phone screens of 390×844 px: the layer on, two rooms selected, and data of 7 days.",
       "stage": "now",
-      "demo": [{ "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(3)", ".map-layers-button >> visible=true"], "wait": ".when-legend" }]
+      "demo": [{ "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:has-text(\"When cleaned\")", ".map-layers-button >> visible=true"], "wait": ".when-legend" }]
     },
     {
       "file": "now-patrol-states-wide.html",
@@ -495,7 +693,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
+      "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map .map-clip > .map" }]
     },
     {
       "file": "history-wide-cramped.html",
@@ -503,7 +701,7 @@
       "width": 1440,
       "height": 644,
       "stage": "now",
-      "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
+      "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map .map-clip > .map" }]
     },
     {
       "file": "history-wide-no-map.html",
@@ -525,7 +723,7 @@
           "view": "panel",
           "tab": "History",
           "click": ".record >> nth=5",
-          "wait": ".past-map img.map"
+          "wait": ".past-map .map-clip > .map"
         }
       ]
     },
@@ -535,7 +733,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
+      "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map .map-clip > .map" }]
     },
     {
       "file": "history-phone.html",
@@ -546,7 +744,7 @@
       "stage": "now",
       "demo": [
         { "state": "past-map", "view": "card", "tab": "History" },
-        { "state": "past-map", "view": "card", "tab": "History", "click": ".record >> nth=3", "wait": ".past-map img.map" }
+        { "state": "past-map", "view": "card", "tab": "History", "click": ".record >> nth=3", "wait": ".past-map .map-clip > .map" }
       ]
     },
     {

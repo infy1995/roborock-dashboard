@@ -14,7 +14,7 @@ import dataclasses
 import json
 import logging
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, date, timedelta
 from pathlib import Path
 from types import MappingProxyType
@@ -48,9 +48,21 @@ from custom_components.roborock_dashboard.manager import (
     async_get_managers,
 )
 from custom_components.roborock_dashboard.map_bound import Kept
+from custom_components.roborock_dashboard.map_view import (
+    MapDrawingNone,
+    MapDrawingReason,
+    MapView,
+    RecordDrawingReason,
+    RecordOf,
+    record_view,
+)
 from custom_components.roborock_dashboard.parsing import (
+    MapObstacle,
+    MapObstacles,
     RoomPass,
     cells_by_room,
+    cut_layers,
+    read_map_drawing,
     read_map_rooms,
 )
 from custom_components.roborock_dashboard.parsing.clean_modes import (
@@ -76,17 +88,23 @@ from custom_components.roborock_dashboard.room_advice import (
 from custom_components.roborock_dashboard.source import NO_MAP, ControlFeatures
 from custom_components.roborock_dashboard.websocket import (
     ADMINS_ONLY,
+    COMMAND_MAP_DRAWING,
+    COMMAND_RECORD_DRAWING,
     CONTROL_FIELDS,
     SCHEDULE_ACTIONS,
     clean_order_payload,
     cleaning_payload,
+    map_drawing_payload,
     map_rooms_payload,
+    record_drawing_payload,
     room_advice_payload,
     room_settings_payload,
     schedules_answer_payload,
 )
 from tests.integration.test_websocket import _setup
 from tests.json_helpers import as_json
+from tests.map_drawings import MAPS, carpet, drawn_file, unpacked
+from tests.map_drawings import ROOMS as DRAWN_ROOMS
 from tests.parsing.test_clean_modes import SAROS_10R
 from tests.parsing.test_map_rooms import expand, the_file
 
@@ -144,6 +162,8 @@ async def test_every_request_of_the_card_is_accepted(
         ("record_without_fetch", {"fetch": "no"}),
         ("record_map", {"record_id": "1700090000"}),
         ("record_map_without_fetch", {"fetch": "no"}),
+        ("record_drawing", {"record_id": "1700090000"}),
+        ("record_drawing", {"fetch": False}),
         ("photo_update", {"uid": "0000000000000000000g"}),
         ("photo_delete", {"uid": "00000000000000000001" * 2}),
         ("obstacle_photo", {"uid": None}),
@@ -1271,6 +1291,97 @@ async def test_a_change_of_the_rooms_is_answered_with_their_settings(
     monkeypatch.setattr(manager, "_map_rooms", None)
     told = await _send(client, REQUESTS["control_room_settings"], entity)
     assert told["result"] == refused
+
+
+def map_drawing_examples() -> dict[str, Any]:
+    """The answers of ``map_drawing``, of made-up maps."""
+    raw = drawn_file(changes={17: carpet(DRAWN_ROOMS, [])})
+    drawing, rooms = read_map_drawing(raw, 1), read_map_rooms(raw, 1)
+    pin = MapObstacle(None, None, "0123456789abcdef", 1, None, 0.25, 0.75)
+    found = MapObstacles(100, 100, (pin,))
+    old = read_map_drawing(MAPS["old model"], 1)
+    views = {
+        "ok": MapView.of(drawing, rooms, found, (1,)),
+        "zones": MapView.of(drawing, rooms, found, None, "zones"),
+        "target": MapView.of(drawing, rooms, found, None, "target"),
+        "held": MapView(drawing.held(), held=True),
+        # Of an older model: no flags of the route, and what it does not tell is null.
+        "bare": MapView.of(old, read_map_rooms(MAPS["old model"], 1), None, None),
+        **{
+            reason: MapView(MapDrawingNone(reason))
+            for reason in get_args(MapDrawingReason.__value__)
+        },
+    }
+    return {
+        name: json.loads(json.dumps(map_drawing_payload(view)))
+        for name, view in views.items()
+    }
+
+
+def record_drawing_examples() -> dict[str, Any]:
+    """The answers of ``record_drawing``, of made-up maps."""
+    raw = drawn_file(changes={17: carpet(DRAWN_ROOMS, [])})
+    pin = MapObstacle(None, None, "0123456789abcdef", 1, None, 0.25, 0.75)
+    none = {"of_zones": False, "of_rooms": False}
+    views = {
+        "zones": record_view(
+            cut_layers(raw),
+            RecordOf(1, is_patrol=False, of_zones=True, of_rooms=False, pins=(pin,)),
+        ),
+        "patrol": record_view(
+            cut_layers(raw, patrol=True), RecordOf(1, is_patrol=True, **none, pins=())
+        ),
+        **{
+            reason: MapView(MapDrawingNone(reason))
+            for reason in get_args(RecordDrawingReason.__value__)
+        },
+    }
+    return {
+        name: json.loads(json.dumps(record_drawing_payload(view)))
+        for name, view in views.items()
+    }
+
+
+@pytest.mark.parametrize(
+    ("command", "built", "reasons", "refusals"),
+    [
+        (COMMAND_MAP_DRAWING, map_drawing_examples, MapDrawingReason, ["not_found"]),
+        (
+            COMMAND_RECORD_DRAWING,
+            record_drawing_examples,
+            RecordDrawingReason,
+            ["not_found", "unavailable"],
+        ),
+    ],
+)
+def test_the_examples_of_the_drawing_are_what_the_integration_builds(
+    command: str,
+    built: Callable[[], dict[str, Any]],
+    reasons: Any,
+    refusals: list[str],
+) -> None:
+    name = command.removeprefix("roborock_dashboard/")
+    answers = COMMANDS["answers"][name]
+
+    def plain(answer: dict[str, Any]) -> dict[str, Any]:
+        """Unpacked, as another build of zlib may pack the same bytes otherwise."""
+        if answer["code"] == "none":
+            return answer
+        route, carpets = answer["route"], answer["carpets"]
+        packed = carpets and carpets["cells"]
+        return answer | {
+            "carpets": carpets and carpets | {"cells": packed and unpacked(packed)},
+            "cells": unpacked(answer["cells"]),
+            "route": route
+            and {name: text and unpacked(text) for name, text in route.items()},
+        }
+
+    assert {name: plain(answer) for name, answer in built().items()} == {
+        name: plain(answer) for name, answer in answers["examples"].items()
+    }
+    assert answers["reasons"] == list(get_args(reasons.__value__))
+    assert REQUESTS[name]["type"] == command
+    assert ERRORS[name] == refusals
 
 
 def test_the_example_of_the_rooms_is_what_the_integration_builds() -> None:

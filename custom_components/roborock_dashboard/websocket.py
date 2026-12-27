@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import asdict
 from datetime import date
 from typing import Any, Final, get_args
@@ -54,15 +54,21 @@ from .manager import (
     VacuumManager,
     async_get_managers,
 )
+from .map_view import MapDrawingNone, MapView
 from .notes import StatusNotes
 from .options import CAMERA_GROUP, ROBOT_GROUP, may_change, save_photos
 from .parsing import (
     DEVICE_SETTINGS,
     MM_PER_CELL,
     CleanTimelineEvent,
+    MapFrame,
     MapLimits,
     MapObstacles,
+    MapPoint,
+    MapPose,
     MapRooms,
+    RoomFloor,
+    RoomLabel,
     obstacle_type,
 )
 from .parsing.clean_modes import AppMode, CleaningSettings, CleanModeFeatures
@@ -104,12 +110,14 @@ COMMAND_SUBSCRIBE_HISTORY = "roborock_dashboard/subscribe_history"
 COMMAND_SUBSCRIBE_STATISTICS = "roborock_dashboard/subscribe_statistics"
 COMMAND_RECORD = "roborock_dashboard/record"
 COMMAND_RECORD_MAP = "roborock_dashboard/record_map"
+COMMAND_RECORD_DRAWING = "roborock_dashboard/record_drawing"
 COMMAND_CONTROL = "roborock_dashboard/control"
 COMMAND_READ_CLEANING = "roborock_dashboard/read_cleaning"
 COMMAND_CLEAN_ORDER = "roborock_dashboard/clean_order"
 COMMAND_ROOM_SETTINGS = "roborock_dashboard/room_settings"
 COMMAND_ROOM_ADVICE = "roborock_dashboard/room_advice"
 COMMAND_MAP_ROOMS = "roborock_dashboard/map_rooms"
+COMMAND_MAP_DRAWING = "roborock_dashboard/map_drawing"
 COMMAND_REFRESH = "roborock_dashboard/refresh"
 COMMAND_DEVICE_SETTINGS = "roborock_dashboard/device_settings"
 COMMAND_SCHEDULES = "roborock_dashboard/schedules"
@@ -436,25 +444,138 @@ def map_rooms_payload(found: MapRooms | None) -> dict[str, Any] | None:
     """Return the rooms of the current map as plain JSON, ``None`` without them."""
     if found is None:
         return None
-    frame = found.frame
     return {
         "map": found.map,
         "version": found.version,
         "width": found.width,
         "height": found.height,
         "cells": found.cells,
-        "labels": [
-            {"id": label.id, "x": label.x, "y": label.y} for label in found.labels
-        ],
-        "frame": {
-            "a": frame.a,
-            "b": frame.b,
-            "c": frame.c,
-            "d": frame.d,
-            "e": frame.e,
-            "f": frame.f,
-        },
+        "labels": _labels_payload(found.labels),
+        "frame": _frame_payload(found.frame),
     }
+
+
+def _labels_payload(labels: Iterable[RoomLabel]) -> list[dict[str, Any]]:
+    return [{"id": label.id, "x": label.x, "y": label.y} for label in labels]
+
+
+def _frame_payload(frame: MapFrame) -> dict[str, float]:
+    return {
+        "a": frame.a,
+        "b": frame.b,
+        "c": frame.c,
+        "d": frame.d,
+        "e": frame.e,
+        "f": frame.f,
+    }
+
+
+def _pose_payload(pose: MapPose | None) -> dict[str, int | None] | None:
+    return None if pose is None else {"x": pose.x, "y": pose.y, "angle": pose.angle}
+
+
+def _corners_payload(corners: Iterable[MapPoint]) -> list[list[int]]:
+    return [[corner.x, corner.y] for corner in corners]
+
+
+def _shapes_payload(
+    shapes: tuple[tuple[MapPoint, ...], ...] | None,
+) -> list[list[list[int]]] | None:
+    if shapes is None:
+        return None
+    return [_corners_payload(shape) for shape in shapes]
+
+
+def _floors_payload(
+    floors: Mapping[int, RoomFloor] | None,
+) -> dict[str, dict[str, Any]] | None:
+    if floors is None:
+        return None
+    return {
+        str(room): {"kind": floor.kind, "angle": floor.angle}
+        for room, floor in floors.items()
+    }
+
+
+def map_drawing_payload(view: MapView) -> dict[str, Any]:
+    """Return the whole map for the card to draw, or why there is none.
+
+    All of it out of one view, so of one core update; a held one has nothing that
+    belongs on a map of now.
+    """
+    found = view.drawing
+    if isinstance(found, MapDrawingNone):
+        return {"code": "none", "reason": found.reason}
+    rooms = view.rooms
+    packed = found.packed
+    target = view.target
+    return {
+        "code": "ok",
+        "version": view.version,
+        "map": found.map,
+        "held": view.held,
+        "map_rooms_version": None if rooms is None else rooms.version,
+        "top": found.top,
+        "left": found.left,
+        "width": found.width,
+        "height": found.height,
+        "cells": packed.cells,
+        "labels": [] if rooms is None else _labels_payload(rooms.labels),
+        "frame": _frame_payload(found.frame),
+        "robot": _pose_payload(found.robot),
+        "dock": _pose_payload(found.dock),
+        "route": None
+        if packed.points is None
+        else {"points": packed.points, "flags": packed.flags},
+        "limits": None
+        if view.held
+        else {
+            "no_go": _shapes_payload(found.no_go),
+            "no_mop": _shapes_payload(found.no_mop),
+            "walls": _shapes_payload(found.walls),
+            "thresholds": _shapes_payload(found.thresholds),
+            "no_carpet": _shapes_payload(found.no_carpet),
+        },
+        "floors": _floors_payload(found.floors),
+        "carpets": None
+        if found.carpets is None
+        else {
+            "areas": _shapes_payload(found.carpets.areas),
+            "cells": packed.carpet_cells,
+            "cells_known": found.carpets.cells_known,
+        },
+        "furniture": None
+        if found.furniture is None
+        else [
+            {"kind": piece.kind, "points": _corners_payload(piece.points)}
+            for piece in found.furniture
+        ],
+        "dirty": None
+        if found.dirty is None
+        else [
+            {
+                "kind": "dry" if place.is_dry else "wet",
+                "points": _corners_payload(place.quad.points),
+            }
+            for place in found.dirty
+        ],
+        "pins": [{"key": pin.key, "x": pin.x, "y": pin.y} for pin in view.pins],
+        "task_rooms": None if view.task_rooms is None else list(view.task_rooms),
+        "task_zones": _shapes_payload(view.task_zones),
+        "target": None if target is None else [target.x, target.y],
+    }
+
+
+def record_drawing_payload(view: MapView) -> dict[str, Any]:
+    """Return the kept map of a record for the card to draw, or why there is none.
+
+    As ``map_drawing_payload``, but of no map of now: nothing of it can be chosen, so it
+    names neither the map nor the version of its rooms.
+    """
+    payload = map_drawing_payload(view)
+    if payload["code"] == "ok":
+        payload |= {"map": None, "map_rooms_version": None}
+    return payload
 
 
 def cleaning_payload(cleaning: CleaningSettings | None) -> dict[str, Any] | None:
@@ -819,6 +940,7 @@ def live_payload(
         "map_rooms_version": live.map_rooms_version,
         "task_rooms": None if live.task_rooms is None else list(live.task_rooms),
         "map_limits": limits_payload(live.map_limits),
+        "map_drawing": None if live.map_drawing is None else asdict(live.map_drawing),
         "clean_open": live.clean_open,
         "returning": live.returning,
         "unknown_errors": list(live.unknown_errors),
@@ -1177,6 +1299,39 @@ async def ws_record_map(
         return
     links = connection_links(hass, connection)
     connection.send_result(msg["id"], past_map_payload(manager, record_id, links))
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): COMMAND_RECORD_DRAWING,
+        probatio.Required("entity_id"): cv.entity_id,
+        probatio.Required("record_id"): int,
+    }
+)
+@websocket_api.async_response
+async def ws_record_drawing(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the kept map of a past clean or patrol for the card to draw.
+
+    Read-only, out of what is kept beside its picture: the robot is never asked.
+    """
+    manager = require_manager(hass, connection, msg, ERR_UNAVAILABLE)
+    if manager is None:
+        return
+    record_id = msg["record_id"]
+    if manager.history.get(record_id) is None:
+        _LOGGER.debug(
+            "record_drawing of %s refused: record not in the history", msg["entity_id"]
+        )
+        connection.send_error(
+            msg["id"], websocket_api.ERR_NOT_FOUND, "Record not found"
+        )
+        return
+    view = await manager.async_record_drawing(record_id)
+    connection.send_result(msg["id"], record_drawing_payload(view))
 
 
 def _fraction(value: object) -> float:
@@ -1702,6 +1857,28 @@ async def ws_map_rooms(
 
 @websocket_api.websocket_command(
     {
+        probatio.Required("type"): COMMAND_MAP_DRAWING,
+        probatio.Required("entity_id"): cv.entity_id,
+    }
+)
+@websocket_api.async_response
+async def ws_map_drawing(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the whole map for the card to draw.
+
+    Read-only, as ``map_rooms``: what the last core update left in the manager. The card
+    asks when ``map_drawing`` of the live payload changes; it is never pushed.
+    """
+    manager = require_manager(hass, connection, msg)
+    if manager is not None:
+        connection.send_result(msg["id"], map_drawing_payload(manager.map_view))
+
+
+@websocket_api.websocket_command(
+    {
         probatio.Required("type"): COMMAND_REFRESH,
         probatio.Required("entity_id"): cv.entity_id,
     }
@@ -1806,12 +1983,14 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_subscribe_statistics)
     websocket_api.async_register_command(hass, ws_record)
     websocket_api.async_register_command(hass, ws_record_map)
+    websocket_api.async_register_command(hass, ws_record_drawing)
     websocket_api.async_register_command(hass, ws_control)
     websocket_api.async_register_command(hass, ws_read_cleaning)
     websocket_api.async_register_command(hass, ws_clean_order)
     websocket_api.async_register_command(hass, ws_room_settings)
     websocket_api.async_register_command(hass, ws_room_advice)
     websocket_api.async_register_command(hass, ws_map_rooms)
+    websocket_api.async_register_command(hass, ws_map_drawing)
     websocket_api.async_register_command(hass, ws_refresh)
     websocket_api.async_register_command(hass, ws_device_settings)
     websocket_api.async_register_command(hass, ws_schedules)

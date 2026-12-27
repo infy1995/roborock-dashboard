@@ -3,10 +3,10 @@ the map of a past clean, the photos of a patrol, the map file, blob responses an
 settings of the dock, shaped like a future python-roborock module.
 
 Must not import anything from Home Assistant. The map file parser is read for
-the rooms of the current map (``map_rooms``), the rooms of its task
-(``read_selected_rooms``) and its no-go zones, no-mop zones and walls
-(``read_map_limits``), and cut into the layers kept of a past clean
-(``cut_layers``).
+the whole of the current map (``read_map_drawing``), its rooms alone
+(``map_rooms``), the rooms of its task (``read_selected_rooms``) and its no-go
+zones, no-mop zones and walls (``read_map_limits``), and cut into the layers kept
+of a past clean (``cut_layers``).
 """
 
 from .blob import BlobRefused, create_blob_response_decoder
@@ -76,6 +76,7 @@ from .map_blocks import (
     CarpetFlags,
     CarpetModeZone,
     CellKind,
+    DirtyPlace,
     Furniture,
     MapBlockError,
     MapData,
@@ -94,6 +95,15 @@ from .map_blocks import (
     floor_material,
     room_of,
     to_cells,
+)
+from .map_drawing import (
+    Carpets,
+    FurniturePiece,
+    MapDrawing,
+    PackedDrawing,
+    RoomFloor,
+    read_layers_drawing,
+    read_map_drawing,
 )
 from .map_file import (
     MAX_BLOCKS,
@@ -118,9 +128,11 @@ from .map_rooms import (
     MapRooms,
     MapRoomsError,
     RoomLabel,
+    build_map_rooms,
     cell_letters,
     cells_by_room,
     frame_of,
+    grid_of,
     map_rooms,
     read_floors,
     read_map_limits,
@@ -188,6 +200,7 @@ __all__ = [
     "BlockType",
     "CarpetFlags",
     "CarpetModeZone",
+    "Carpets",
     "CellKind",
     "CleanRecordDetail",
     "CleanRecordParseError",
@@ -204,12 +217,15 @@ __all__ = [
     "DeviceParams",
     "DeviceSetting",
     "DeviceValues",
+    "DirtyPlace",
     "DndSetting",
     "DryerSetting",
     "Furniture",
+    "FurniturePiece",
     "MapBlock",
     "MapBlockError",
     "MapData",
+    "MapDrawing",
     "MapFile",
     "MapFileParseError",
     "MapFrame",
@@ -227,6 +243,7 @@ __all__ = [
     "MapWall",
     "MapZone",
     "ObstaclePhotoRef",
+    "PackedDrawing",
     "PastMap",
     "PastMapUnavailable",
     "PatrolPoint",
@@ -234,6 +251,7 @@ __all__ = [
     "Problem",
     "ReadName",
     "RobotStatus",
+    "RoomFloor",
     "RoomLabel",
     "RoomPass",
     "SkippedObstacles",
@@ -241,6 +259,7 @@ __all__ = [
     "blocked",
     "build_dnd_actions",
     "build_dryer",
+    "build_map_rooms",
     "cell_letters",
     "cells_by_room",
     "classify_cell",
@@ -252,6 +271,7 @@ __all__ = [
     "floor_material",
     "frame_of",
     "get_device_settings",
+    "grid_of",
     "groups_reading",
     "has_mopped",
     "is_patrol",
@@ -283,6 +303,8 @@ __all__ = [
     "photo_uid",
     "read_floors",
     "read_layers",
+    "read_layers_drawing",
+    "read_map_drawing",
     "read_map_limits",
     "read_map_rooms",
     "read_patrol_points",

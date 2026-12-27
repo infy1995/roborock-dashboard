@@ -312,9 +312,12 @@ per width or per condition, and parametrise only where the layout really differs
 (the card view and the panel view, a narrow and a wide map). The rule is in
 [AGENTS.md](AGENTS.md#tests).
 
-Open a tab with `openTab` of `card/e2e/card.ts`, not with a plain `click()`: a
-click while the first data of the page moves the tabs can be lost, and the spec then
-fails now and then on a slow runner.
+A click while the card moves, as its first data or a picture comes, can be lost, and the
+spec then fails now and then on a slow runner. `openDemo` and `openTab` of
+`card/e2e/card.ts` therefore wait until the card stands still: open the page and its tabs
+with them, not with a plain `goto()` or `click()`, and call `ready` before a click after
+anything else that loads. A spec about what shows until then opens the page with
+`wait: false`.
 
 They do not cover a real Home Assistant, the integration or a robot: all but the
 bundle test run against the demo page, and the widths are numbers measured once
@@ -439,7 +442,8 @@ The critical modules are those where a bug costs most or shows least:
   (`websocket.py`), and the scripts that gate pull requests and releases
   (`scripts/check_*.py`).
 - Card: the websocket client and the hooks that hold the card's state
-  (`src/data/`), what turns payloads into text (`src/format/`), the card's
+  (`src/data/`), the shapes and places of the drawn map (`src/map/`) and its
+  components (`src/ui/map-drawing.tsx`, `src/ui/map-moving.tsx`, `src/ui/furniture.tsx`), what turns payloads into text (`src/format/`), the card's
   configuration (`src/card/config.ts`), the pins of a map
   (`src/ui/obstacles.tsx`), asking for an obstacle's photo and starring and
   deleting it from a pin (`src/ui/pin-viewer.tsx`), the one photo viewer with

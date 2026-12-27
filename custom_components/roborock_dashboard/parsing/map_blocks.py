@@ -64,10 +64,13 @@ _OBSTACLE_NAME_GAP = 2
 _OBSTACLE_NAME_SIZE = 16
 _AUTO_ZONE_SIZE = 18
 _AUTO_ZONE_TAIL_SIZE = 8
-_FURNITURE_SIZE = 23
+FURNITURE_SIZE = 23
 _FURNITURE_FLAGS = 5
-_PLANK_SIZE = 3
-_MODE_ZONE_SIZE = QUAD_SIZE + 4
+PLANK_SIZE = 3
+MODE_ZONE_SIZE = QUAD_SIZE + 4
+DIRTY_SIZE = 2 + QUAD_SIZE
+# The robot's name of a photo stands behind the area.
+DIRTY_NAMED_SIZE = DIRTY_SIZE + 16
 _PATH_KIND_SIZE = 1
 _WHOLE_INTEGER_MAX_SIZE = 8
 
@@ -77,6 +80,14 @@ _FLAG_REMOVED_BORDER = 8
 _FLAG_REMOVED_AREA = 16
 _FLAGS_REMOVED = _FLAG_REMOVED_BORDER | _FLAG_REMOVED_AREA
 _FLAGS_KNOWN = _FLAG_CARPET | _FLAGS_REMOVED
+# By the flag of a cell: 1 for a carpet that is not removed.
+_DRAWN_CARPET = bytes(
+    int(bool(value & _FLAG_CARPET) and not value & _FLAGS_REMOVED)
+    for value in range(256)
+)
+
+# The type of a dirty place that is dry; any other is wet.
+_DRY_TYPE = 64
 
 
 class MapBlockError(ValueError):
@@ -279,6 +290,11 @@ class CarpetFlags:
         return self._marked(_FLAGS_REMOVED)
 
     @property
+    def drawn(self) -> bytes:
+        """One byte for each cell, 1 for a carpet that is not removed, else 0."""
+        return self.flags.translate(_DRAWN_CARPET)
+
+    @property
     def unknown_bits(self) -> frozenset[int]:
         """Cells with any other bit set."""
         return self._marked(~_FLAGS_KNOWN)
@@ -286,11 +302,7 @@ class CarpetFlags:
     @property
     def visible_carpet(self) -> frozenset[int]:
         """The carpet cells to draw: a removed cell is never one."""
-        return frozenset(
-            index
-            for index, value in enumerate(self.flags)
-            if value & _FLAG_CARPET and not value & _FLAGS_REMOVED
-        )
+        return frozenset(index for index, value in enumerate(self.drawn) if value)
 
 
 def decode_carpet_flags(payload: bytes) -> CarpetFlags:
@@ -594,7 +606,7 @@ def decode_auto_zones(block: MapBlock) -> tuple[AutoZone, ...]:
 
 def decode_furniture(block: MapBlock) -> tuple[Furniture, ...]:
     """Decode the furniture: exactly 23 bytes each."""
-    return _each(block, _FURNITURE_SIZE, _furniture)
+    return _each(block, FURNITURE_SIZE, _furniture)
 
 
 def decode_plank_directions(block: MapBlock) -> tuple[PlankDirection, ...]:
@@ -602,15 +614,43 @@ def decode_plank_directions(block: MapBlock) -> tuple[PlankDirection, ...]:
 
     A real block has no count in its header; one that has a count must agree.
     """
-    return _each(block, _PLANK_SIZE, _plank_direction)
+    return _each(block, PLANK_SIZE, _plank_direction)
 
 
 def decode_carpet_mode_zones(block: MapBlock) -> tuple[CarpetModeZone, ...]:
     """Decode the carpet mode zones: all the quads first, then all the modes."""
-    count = _record_count(block, _MODE_ZONE_SIZE)
+    count = _record_count(block, MODE_ZONE_SIZE)
     reader = _Reader(block.payload)
     quads = [_quad(reader) for _ in range(count)]
     return tuple(CarpetModeZone(quad, reader.u32()) for quad in quads)
+
+
+@dataclass(frozen=True, slots=True)
+class DirtyPlace:
+    """An area that the robot found dirty."""
+
+    quad: MapQuad
+    # Dry dirt; else it is wet.
+    is_dry: bool
+
+
+def _dirty_place(reader: _Reader) -> DirtyPlace:
+    is_dry = reader.u16() == _DRY_TYPE
+    return DirtyPlace(_quad(reader), is_dry)
+
+
+def decode_dirty_places(
+    block: MapBlock, most: int = MAX_RECORDS
+) -> tuple[DirtyPlace, ...]:
+    """Decode the dirty places: 18 bytes each, or 34 with the name of a photo.
+
+    The name is never read. Not yet seen on a real robot. Over ``most`` nothing is
+    decoded.
+    """
+    stride = DIRTY_NAMED_SIZE if block.type == BlockType.DIRTY_PHOTOS else DIRTY_SIZE
+    if len(block.payload) // stride > most:
+        raise MapBlockError(f"over {most}")
+    return _each(block, stride, _dirty_place)
 
 
 def decode_path_kind(block: MapBlock) -> int:
@@ -663,10 +703,15 @@ class BlockType(IntEnum):
     FLOOR_MATERIALS = 24
     FURNITURE = 25
     STATION_KIND = 26
+    # Decoded by ``map_drawing`` only: the layout of the no-go zones.
+    THRESHOLDS = 28
     PLANK_DIRECTIONS = 32
     STAMP = 33
     ZONE_QUADS_36 = 36
     CARPET_MODE_ZONES = 39
+    # Decoded by ``map_drawing`` only, both: without and with the name of a photo.
+    DIRTY_PLACES = 42
+    DIRTY_PHOTOS = 45
 
 
 @dataclass(frozen=True)

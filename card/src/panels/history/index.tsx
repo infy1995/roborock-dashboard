@@ -26,7 +26,7 @@ import { HistoryViews, listOf, viewsOf } from './view';
  * - on the medium zones of a fixed view, `--map-floor` (`fitMap`, as on Now);
  * - in three columns of a fixed view with a clean shown, `cramped` on Details
  *   where the heading and the facts under the map would leave it less than its
- *   minimum M (16rem, or the line without a map frame): then they move into the
+ *   minimum M (16rem with its legend, or the line without a map frame): then they move into the
  *   third column above the timeline, which scrolls as a whole, and the map is
  *   alone in the middle column. With Z the height of the zones, g the gap
  *   between the rows of the middle column and H the heading and the facts as

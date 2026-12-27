@@ -6,6 +6,51 @@
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 body{margin:0;background:#111111}
+/* The map as the card draws it, made of its own components (card/demo). */
+.drawn-map { --rr-primary-ink: var(--primary-color); --rr-map-floor-3: #56aa9a; --rr-map-floor-4: #a48bc3; --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; --rr-map-name: #0f1418; --rr-map-off: #41474b; --rr-map-off-name: #eceff0; --rr-map-ring: #ffffff; --rr-map-lines: rgba(0, 0, 0, 0.14); --rr-map-carpet: rgba(0, 0, 0, 0.28); --rr-map-carpet-edge: rgba(0, 0, 0, 0.35); --rr-map-piece: rgba(128, 128, 128, 0.22); --rr-map-piece-edge: rgba(128, 128, 128, 0.85); --rr-map-icon: #1f282e; --rr-map-dock: #2e7d32; --rr-map-ramp: #b0bec5; --rr-map-bumper: #0277bd; --primary-color: #03a9f4; position: relative; isolation: isolate; width: 100%; height: 100%; font: 14px/1.4 Roboto, sans-serif; color: var(--primary-text-color); }
+.drawn-map button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; background: none; color: var(--rr-primary-ink); font: inherit; }
+.drawn-map .map-view { position: relative; border-radius: 8px; container-type: size; width: 100%; aspect-ratio: var(--map-w, 4) / var(--map-h, 3); max-height: var(--map-max-height, 28rem); min-height: calc(60px); }
+.drawn-map .map { position: absolute; top: var(--img-top, 0); left: var(--img-left, 0); width: var(--img-width, 100%); height: var(--img-height, 100%); object-fit: contain; }
+.drawn-map .map-zoom { position: absolute; inset: 0px; width: calc(0.8 * min(100cqw, 100cqh * var(--map-w, 4) / var(--map-h, 3))); height: calc(0.8 * min(100cqh, 100cqw * var(--map-h, 3) / var(--map-w, 4))); margin: auto; }
+.drawn-map .map-zoom { transform-origin: 0px 0px; isolation: isolate; }
+.drawn-map .map-clip { position: absolute; inset: 0px; }
+.drawn-map .map-view:not(.enlarged) .map-clip { border-radius: calc(8px * var(--unzoom, 1)); overflow: clip; }
+.drawn-map .map-over { position: absolute; inset: 0px; }
+.drawn-map .map-spot { position: absolute; left: calc(var(--img-left, 0%) + var(--img-width, 100%) * var(--x)); top: calc(var(--img-top, 0%) + var(--img-height, 100%) * var(--y) + var(--spot-dy, 0px)); box-sizing: border-box; transform: translate(-50%, calc(-1 * var(--spot-y, 50%))) scale(var(--unzoom, 1)); transform-origin: 50% var(--spot-y, 50%); }
+.drawn-map .map-room { display: inline-flex; align-items: center; gap: 4px; max-width: var(--name-width, none); overflow: hidden; min-height: var(--name-height, 28px); padding: 2px min(6px, calc(var(--name-width, 12px) / 2)); border: 0px; border-radius: 999px; background: none; color: rgb(255, 255, 255); font-style: inherit; font-variant: inherit; font-stretch: inherit; line-height: inherit; font-family: inherit; font-optical-sizing: inherit; font-size-adjust: inherit; font-kerning: inherit; font-feature-settings: inherit; font-variation-settings: inherit; font-language-override: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; text-shadow: rgba(0, 0, 0, 0.85) 0px 0px 3px, rgba(0, 0, 0, 0.85) 0px 1px 2px; }
+.drawn-map .map-room-name { min-width: 0px; overflow: hidden; text-overflow: ellipsis; }
+.drawn-map .map-room.dim { color: rgb(189, 189, 189); }
+.drawn-map .map-room-check { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--primary-color); color: rgb(11, 11, 11); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; text-shadow: none; }
+.drawn-map .map-view:has(.map-drawing) .map-room { color: var(--name, var(--rr-map-name)); text-shadow: 3.0px 0.0px 0 var(--under, transparent), 2.8px 1.1px 0 var(--under, transparent), 2.1px 2.1px 0 var(--under, transparent), 1.1px 2.8px 0 var(--under, transparent), 0.0px 3.0px 0 var(--under, transparent), -1.1px 2.8px 0 var(--under, transparent), -2.1px 2.1px 0 var(--under, transparent), -2.8px 1.1px 0 var(--under, transparent), -3.0px 0.0px 0 var(--under, transparent), -2.8px -1.1px 0 var(--under, transparent), -2.1px -2.1px 0 var(--under, transparent), -1.1px -2.8px 0 var(--under, transparent), -0.0px -3.0px 0 var(--under, transparent), 1.1px -2.8px 0 var(--under, transparent), 2.1px -2.1px 0 var(--under, transparent), 2.8px -1.1px 0 var(--under, transparent), 2.0px 0.0px 0 var(--under, transparent), 1.7px 1.0px 0 var(--under, transparent), 1.0px 1.7px 0 var(--under, transparent), 0.0px 2.0px 0 var(--under, transparent), -1.0px 1.7px 0 var(--under, transparent), -1.7px 1.0px 0 var(--under, transparent), -2.0px 0.0px 0 var(--under, transparent), -1.7px -1.0px 0 var(--under, transparent), -1.0px -1.7px 0 var(--under, transparent), -0.0px -2.0px 0 var(--under, transparent), 1.0px -1.7px 0 var(--under, transparent), 1.7px -1.0px 0 var(--under, transparent), 1.0px 0.0px 0 var(--under, transparent), 0.7px 0.7px 0 var(--under, transparent), 0.0px 1.0px 0 var(--under, transparent), -0.7px 0.7px 0 var(--under, transparent), -1.0px 0.0px 0 var(--under, transparent), -0.7px -0.7px 0 var(--under, transparent), -0.0px -1.0px 0 var(--under, transparent), 0.7px -0.7px 0 var(--under, transparent); }
+.drawn-map .map-view:has(.map-drawing) .map-room-name { margin: -3px; padding: 3px; }
+.drawn-map .map-drawing :is(path, use) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.drawn-map .map-drawing .map-floor { fill: var(--floor); fill-rule: evenodd; stroke: var(--floor-edge, var(--floor)); stroke-width: calc(0.8px * var(--unzoom, 1)); vector-effect: non-scaling-stroke; }
+.drawn-map .map-drawing .map-pattern { fill: var(--pattern); fill-rule: evenodd; }
+.drawn-map .map-drawing :is(.map-planks, .map-tiles) { stroke: var(--rr-map-lines); stroke-width: 0.26; }
+.drawn-map .map-drawing .map-tiles { stroke-width: 0.18; }
+.drawn-map .map-drawing .map-hatch { stroke: var(--rr-map-carpet); stroke-width: 0.45; }
+.drawn-map .map-drawing .map-carpet { fill: var(--pattern); fill-rule: evenodd; stroke: var(--rr-map-carpet-edge); stroke-width: 0.5; }
+.drawn-map .map-drawing .map-piece { fill: var(--rr-map-piece); stroke: var(--rr-map-piece-edge); stroke-width: 0.6; }
+.drawn-map .map-drawing .map-open { --line: 1.5px; stroke: var(--rr-map-open); }
+.drawn-map .map-drawing .map-wall { --line: 3px; stroke: var(--rr-map-wall); }
+.drawn-map .map-drawing :is(.map-open, .map-wall) { stroke-width: calc((var(--line) + var(--rim, 0px)) * var(--unzoom, 1)); vector-effect: non-scaling-stroke; }
+.drawn-map .map-drawing .map-ring { stroke: var(--rr-map-ring); stroke-width: calc(6px * var(--unzoom, 1)); vector-effect: non-scaling-stroke; }
+.drawn-map .map-spot:is(.map-furniture-icon, .map-dirty-icon, .map-target) { overflow: visible; }
+.drawn-map .map-furniture-icon :is(path, use) { fill: var(--rr-map-icon); }
+.drawn-map .map-furniture-icon.off :is(path, use) { fill: var(--rr-map-off-name); }
+.drawn-map .map-robot, .drawn-map .map-dock { position: absolute; left: calc(var(--img-left, 0%) + var(--img-width, 100%) * var(--x)); top: calc(var(--img-top, 0%) + var(--img-height, 100%) * var(--y)); width: max(calc(var(--least) * var(--unzoom, 1)), calc(var(--img-width, 100%) * var(--across))); aspect-ratio: 1 / 1; transform: translate(-50%, -50%); overflow: visible; }
+.drawn-map .map-dock { --least: 24px; }
+.drawn-map :is(.map-robot, .map-dock) :is(circle, rect) { vector-effect: non-scaling-stroke; }
+.drawn-map .map-robot { z-index: 99999; }
+.drawn-map .dock-tower { fill: var(--rr-map-dock); }
+.drawn-map .dock-ramp { fill: var(--rr-map-ramp); }
+.drawn-map .dock-bolt { fill: rgb(255, 255, 255); }
+.drawn-map .map-dock rect { stroke: rgb(255, 255, 255); stroke-width: calc(1.5px * var(--unzoom, 1)); }
+.drawn-map .robot-rim { fill: none; stroke: rgb(255, 255, 255); stroke-width: calc(3.2px * var(--unzoom, 1)); }
+.drawn-map .robot-body { fill: rgb(255, 255, 255); stroke: rgb(11, 11, 11); stroke-width: calc(2px * var(--unzoom, 1)); }
+.drawn-map .robot-bumper { fill: none; stroke: var(--rr-map-bumper); stroke-width: 0.3; stroke-linecap: round; }
+.drawn-map .robot-turret { fill: rgb(55, 71, 79); }
+.drawn-map .map-view { height: 100%; max-height: none; min-height: 0px; aspect-ratio: auto; }
 </style>
 </head>
 <body>
@@ -56,29 +101,39 @@ body{margin:0;background:#111111}
 </div>
 <div style="display:flex;flex-direction:column;gap:12px;min-height:0">
 <div style="position:relative;flex:none;height:430px">
-<svg viewBox="0 0 600 600" width="100%" height="100%" role="img" aria-label="Map: selected rooms Bedroom and Living room, vacuum docked" style="display:block">
-<g stroke="#3d4b5c" stroke-width="6" stroke-linejoin="round">
-<path d="M90 70 H470 V250 H330 V210 H250 V250 H90 Z" fill="#3d97dc"/>
-<path d="M60 70 H90 V330 H60 Z" fill="#f0a63a"/>
-<path d="M90 250 H250 V330 H90 Z" fill="#8cc4ee"/>
-<path d="M250 250 H330 V210 H470 V370 H250 Z" fill="#24b8a6"/>
-<path d="M60 330 H250 V380 H170 V470 H60 Z" fill="#f0a63a"/>
-<path d="M250 370 H470 V560 H330 V420 H250 Z" fill="#8cc4ee"/>
-<path d="M60 470 H220 V560 H60 Z" fill="#f2b483"/>
-</g>
-<!-- Rooms not chosen: the colour taken out (a saturation blend of grey at 82 %) and a light dark layer over it (the card's canvases map-rooms-dim and map-rooms-shade). -->
-<g fill="#303030" stroke="none" style="mix-blend-mode:saturation;opacity:.82"><path d="M60 70 H90 V330 H60 Z"/><path d="M90 250 H250 V330 H90 Z"/><path d="M60 330 H250 V380 H170 V470 H60 Z"/><path d="M250 370 H470 V560 H330 V420 H250 Z"/><path d="M60 470 H220 V560 H60 Z"/></g>
-<g fill="#303030" stroke="none" style="opacity:.31"><path d="M60 70 H90 V330 H60 Z"/><path d="M90 250 H250 V330 H90 Z"/><path d="M60 330 H250 V380 H170 V470 H60 Z"/><path d="M250 370 H470 V560 H330 V420 H250 Z"/><path d="M60 470 H220 V560 H60 Z"/></g>
-<g font-family="Roboto,sans-serif" font-size="15">
-<circle cx="148" cy="158" r="13" fill="#03a9f4"/><text x="148" y="163" text-anchor="middle" fill="#0b0b0b" font-weight="700">1</text><text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="168" y="163" fill="#fff">Bedroom</text>
-<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="170" y="295" text-anchor="middle" fill="#bdbdbd">Hallway</text>
-<circle cx="348" cy="293" r="13" fill="#03a9f4"/><text x="348" y="298" text-anchor="middle" fill="#0b0b0b" font-weight="700">2</text><text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="368" y="298" fill="#fff">Living room</text>
-<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="398" y="447" text-anchor="middle" fill="#bdbdbd">Kitchen</text>
-<text style="filter:drop-shadow(0 0 1.5px rgba(0,0,0,.85)) drop-shadow(0 1px 1px rgba(0,0,0,.85))" x="140" y="520" text-anchor="middle" fill="#bdbdbd">Bathroom</text>
-</g>
-<rect x="282" y="196" width="36" height="16" rx="4" fill="#43a047"/>
-<circle cx="300" cy="226" r="16" fill="#fff" stroke="#2b2b2b" stroke-width="3"/>
-</svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<path id="map-s1" style="vector-effect:non-scaling-stroke" d="M127 67L181 67L181 67L181 53L181 53L84 53L84 53L3 53L3 53L3 67L3 67L52 67L52 67L97 67L97 67L127 67Z"/>
+</defs></svg>
+<div class="drawn-map" role="img" aria-label="Map: selected rooms Bedroom and Living room, vacuum docked"><div inert style="height:100%"><div class="map-view" style="--map-w:736;--map-h:496;--img-width:100%;--img-height:100%;--img-left:0%;--img-top:0%"><div class="map-zoom"><div class="map-clip" style="--unzoom:1"><svg class="map map-drawing" viewBox="0 0 184 124" preserveAspectRatio="none"><g><defs><clipPath id="map1-P0-0-home"><path d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" clip-rule="evenodd" transform="translate(0 0)"/><path d="M84 53L181 53L181 53L181 4.6Q181 3 179.4 3L84 3L84 3L84 53Z" clip-rule="evenodd" transform="translate(0 0)"/><use href="#map-s1" clip-rule="evenodd" transform="translate(0 0)"/><path d="M52 121L52 67L52 67L3 67L3 67L3 119.4Q3 121 4.6 121L52 121Z" clip-rule="evenodd" transform="translate(0 0)"/><path d="M52 121L97 121L97 121L97 67L97 67L52 67L52 67L52 121Z" clip-rule="evenodd" transform="translate(0 0)"/><path d="M97 121L127 121L127 121L127 67L127 67L97 67L97 67L97 121Z" clip-rule="evenodd" transform="translate(0 0)"/><path d="M127 121L179.4 121Q181 121 181 119.4L181 67L181 67L127 67L127 67L127 121Z" clip-rule="evenodd" transform="translate(0 0)"/></clipPath><pattern id="map1-P0-0-planks" width="24" height="10" patternUnits="userSpaceOnUse"><path class="map-planks" d="M0 2.5H24M0 7.5H24M6 2.5V7.5M18 7.5V10M18 0V2.5"/></pattern><pattern id="map1-P0-0-planks-up" width="24" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(90)"><path class="map-planks" d="M0 2.5H24M0 7.5H24M6 2.5V7.5M18 7.5V10M18 0V2.5"/></pattern><pattern id="map1-P0-0-tiles" width="12" height="12" patternUnits="userSpaceOnUse"><path class="map-tiles" d="M0 6H12M6 0V12"/></pattern><pattern id="map1-P0-0-carpet" width="2" height="2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path class="map-hatch" d="M1 0V2"/></pattern></defs><g transform="translate(0 0)"><path class="map-floor" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" style="--floor:var(--rr-map-floor-4)"/><path class="map-floor" d="M84 53L181 53L181 53L181 4.6Q181 3 179.4 3L84 3L84 3L84 53Z" style="--floor:var(--rr-map-floor-3)"/><use href="#map-s1" class="map-floor" style="--floor:var(--rr-map-off)"/><path class="map-floor" d="M52 121L52 67L52 67L3 67L3 67L3 119.4Q3 121 4.6 121L52 121Z" style="--floor:var(--rr-map-off)"/><path class="map-floor" d="M52 121L97 121L97 121L97 67L97 67L52 67L52 67L52 121Z" style="--floor:var(--rr-map-off)"/><path class="map-floor" d="M97 121L127 121L127 121L127 67L127 67L97 67L97 67L97 121Z" style="--floor:var(--rr-map-off)"/><path class="map-floor" d="M127 121L179.4 121Q181 121 181 119.4L181 67L181 67L127 67L127 67L127 121Z" style="--floor:var(--rr-map-off)"/><path class="map-pattern" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" style="--pattern:url(#map1-P0-0-planks)"/><path class="map-pattern" d="M84 53L181 53L181 53L181 4.6Q181 3 179.4 3L84 3L84 3L84 53Z" style="--pattern:url(#map1-P0-0-planks)"/><path class="map-pattern" d="M52 121L52 67L52 67L3 67L3 67L3 119.4Q3 121 4.6 121L52 121Z" style="--pattern:url(#map1-P0-0-tiles)"/><path class="map-pattern" d="M52 121L97 121L97 121L97 67L97 67L52 67L52 67L52 121Z" style="--pattern:url(#map1-P0-0-planks-up)"/><path class="map-pattern" d="M97 121L127 121L127 121L127 67L127 67L97 67L97 67L97 121Z" style="--pattern:url(#map1-P0-0-tiles)"/></g><g clip-path="url(#map1-P0-0-home)"><rect width="100%" height="100%" fill="none"/><path class="map-carpet" d="M137.57 90.31Q136 90 135.65 91.56L132.35 106.44Q132 108 133.57 108.31L150.43 111.69Q152 112 152.35 110.44L155.65 95.56Q156 94 154.43 93.69ZM15.6 20Q14 20 14 21.6L14 40.4Q14 42 15.6 42L44.4 42Q46 42 46 40.4L46 21.6Q46 20 44.4 20Z" style="--pattern:url(#map1-P0-0-carpet)"/></g><path class="map-piece" d="M12 14Q12 16 14 16L40 16Q42 16 42 14L42 5Q42 3 40 3L14 3Q12 3 12 5Z"/><path class="map-piece" d="M16 49Q16 51 18 51L38 51Q40 51 40 49L40 49Q40 47 38 47L18 47Q16 47 16 49Z"/><path class="map-piece" d="M90 24Q90 26 92 26L112 26Q114 26 114 24L114 5Q114 3 112 3L92 3Q90 3 90 5Z"/><path class="map-piece" d="M170 46Q170 48 172 48L179 48Q181 48 181 46L181 26Q181 24 179 24L172 24Q170 24 170 26Z"/><path class="map-piece" d="M66 86Q66 88 68 88L82 88Q84 88 84 86L84 78Q84 76 82 76L68 76Q66 76 66 78Z"/><path class="map-piece" d="M98 78Q98 80 100 80L106 80Q108 80 108 78L108 69Q108 67 106 67L100 67Q98 67 98 69Z"/><path class="map-piece" d="M159.26 82.14Q160 84 161.86 83.26L168.14 80.74Q170 80 169.26 78.14L166.74 71.86Q166 70 164.14 70.74L157.86 73.26Q156 74 156.74 75.86Z"/><path class="map-piece" d="M6 72Q6 74 8 74L8 74Q10 74 10 72L10 72Q10 70 8 70L8 70Q6 70 6 72Z"/><g transform="translate(0 0)"><path class="map-open" d="M39 53L47 53M128 53L136 53M23 67L31 67M70 67L78 67M107 67L115 67M150 67L158 67"/><path class="map-wall" d="M84 3L179.4 3Q181 3 181 4.6L181 53M84 3L84 53M84 3L4.6 3Q3 3 3 4.6L3 53M3 53L39 53M47 53L84 53M3 53L3 67M84 53L128 53M136 53L181 53M181 53L181 67M3 67L23 67M31 67L52 67M3 67L3 119.4Q3 121 4.6 121L52 121M52 67L70 67M78 67L97 67M52 67L52 121M97 67L107 67M115 67L127 67M97 67L97 121M127 67L150 67M158 67L181 67M127 67L127 121M181 67L181 119.4Q181 121 179.4 121L127 121M52 121L97 121M97 121L127 121"/><g><clipPath id="map1-P0-0-room-17"><path d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" clip-rule="evenodd"/></clipPath><path class="map-ring" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" clip-path="url(#map1-P0-0-room-17)"/></g><g><clipPath id="map1-P0-0-room-19"><path d="M84 53L181 53L181 53L181 4.6Q181 3 179.4 3L84 3L84 3L84 53Z" clip-rule="evenodd"/></clipPath><path class="map-ring" d="M84 53L181 53L181 53L181 4.6Q181 3 179.4 3L84 3L84 3L84 53Z" clip-path="url(#map1-P0-0-room-19)"/></g></g></g></svg>
+</div>
+<div class="map-over" style="--unzoom:1"><svg class="map-spot map-furniture-icon" width="18" height="18" viewBox="0 0 24 24" style="--x:0.146739;--y:0.076613"><path d="M12.5 7C12.5 5.89 13.39 5 14.5 5H18C19.1 5 20 5.9 20 7V9.16C18.84 9.57 18 10.67 18 11.97V14H12.5V7M6 11.96V14H11.5V7C11.5 5.89 10.61 5 9.5 5H6C4.9 5 4 5.9 4 7V9.15C5.16 9.56 6 10.67 6 11.96M20.66 10.03C19.68 10.19 19 11.12 19 12.12V15H5V12C5 10.9 4.11 10 3 10S1 10.9 1 12V17C1 18.1 1.9 19 3 19V21H5V19H19V21H21V19C22.1 19 23 18.1 23 17V12C23 10.79 21.91 9.82 20.66 10.03Z"/></svg>
+<svg class="map-spot map-furniture-icon" width="18" height="18" viewBox="0 0 24 24" style="--x:0.554348;--y:0.116935"><path d="M19,7H11V14H3V5H1V20H3V17H21V20H23V11A4,4 0 0,0 19,7M7,13A3,3 0 0,0 10,10A3,3 0 0,0 7,7A3,3 0 0,0 4,10A3,3 0 0,0 7,13Z"/></svg>
+<svg class="map-spot map-furniture-icon" width="18" height="18" viewBox="0 0 24 24" style="--x:0.953804;--y:0.290323"><path d="M4 4V19C4 20.1 4.9 21 6 21V22H8V21H11.5V2H6C4.9 2 4 2.9 4 4M8 10H10V13H8V10M18 2H12.5V21H16V22H18V21C19.1 21 20 20.1 20 19V4C20 2.9 19.1 2 18 2M16 13H14V10H16V13Z"/></svg>
+<svg class="map-spot map-furniture-icon off" width="18" height="18" viewBox="0 0 24 24" style="--x:0.407609;--y:0.66129"><path d="M2 7H22V10H20L21 19H18.5L17.94 14H6.06L5.5 19H3L4 10H2V7M17.5 10H6.5L6.29 12H17.71L17.5 10Z"/></svg>
+<svg class="map-spot map-furniture-icon off" width="18" height="18" viewBox="0 0 24 24" style="--x:0.559783;--y:0.592742"><path d="M9,22H17V19.5C19.41,17.87 21,15.12 21,12V4A2,2 0 0,0 19,2H15C13.89,2 13,2.9 13,4V12H3C3,15.09 5,18 9,19.5V22M5.29,14H18.71C18.14,15.91 16.77,17.5 15,18.33V20H11V18.33C9,18 5.86,15.91 5.29,14M15,4H19V12H15V4M16,5V8H18V5H16Z"/></svg>
+<svg class="map-spot map-furniture-icon off" width="18" height="18" viewBox="0 0 24 24" style="--x:0.88587;--y:0.620968"><path d="M4,18V21H7V18H17V21H20V15H4V18M19,10H22V13H19V10M2,10H5V13H2V10M17,13H7V5A2,2 0 0,1 9,3H15A2,2 0 0,1 17,5V13Z"/></svg>
+<svg class="map-spot map-furniture-icon" width="18" height="18" viewBox="0 0 24 24" style="--x:0.152174;--y:0.395161"><path d="M21,17H3V5H21M21,3H3A2,2 0 0,0 1,5V17A2,2 0 0,0 3,19H8V21H16V19H21A2,2 0 0,0 23,17V5A2,2 0 0,0 21,3Z"/></svg>
+<button class="map-spot map-room dim" style="--x:0.144;--y:0.754;--name-height:28px;--name:var(--rr-map-off-name);--under:var(--rr-map-off);--name-width:145px"><span class="map-room-name">Kitchen</span>
+</button>
+<button class="map-spot map-room chosen" style="--x:0.231;--y:0.2218;--name-height:28px;--name:var(--rr-map-name);--under:var(--rr-map-floor-4);--name-width:183px"><span class="map-room-check">2</span>
+<span class="map-room-name">Living room</span>
+</button>
+<button class="map-spot map-room dim" style="--x:0.4973;--y:0.4798;--name-height:28px;--name:var(--rr-map-off-name);--under:var(--rr-map-off);--name-width:183px"><span class="map-room-name">Hallway</span>
+</button>
+<button class="map-spot map-room chosen" style="--x:0.7201;--y:0.2218;--name-height:28px;--name:var(--rr-map-name);--under:var(--rr-map-floor-3);--name-width:183px"><span class="map-room-check">1</span>
+<span class="map-room-name">Bedroom</span>
+</button>
+<button class="map-spot map-room dim" style="--x:0.606;--y:0.754;--name-height:28px;--name:var(--rr-map-off-name);--under:var(--rr-map-off);--name-width:100px"><span class="map-room-name">Bathroom</span>
+</button>
+<button class="map-spot map-room dim" style="--x:0.3995;--y:0.754;--name-height:28px;--name:var(--rr-map-off-name);--under:var(--rr-map-off);--name-width:112px"><span class="map-room-name">Dining room</span>
+</button>
+<button class="map-spot map-room dim" style="--x:0.8342;--y:0.754;--name-height:28px;--name:var(--rr-map-off-name);--under:var(--rr-map-off);--name-width:132px"><span class="map-room-name">Office</span>
+</button>
+<svg class="map-dock" viewBox="-1 -1 2 2" style="--x:0.02717391304347826;--y:0.4838709677419355;--across:0.03804347826086957"><g transform="rotate(-90)"><rect class="dock-ramp" x="-1.2" y="-0.95" width="1.5" height="1.9" rx=".2"/><rect class="dock-tower" x="-2.1" y="-1.25" width="1.1" height="2.5" rx=".3"/></g><path class="dock-bolt" transform="translate(-0.48 1.07) scale(0.04)" d="M11 15H6L13 1V9H18L11 23V15Z"/></svg>
+<svg class="map-robot" viewBox="-1 -1 2 2" style="--x:0.02717391304347826;--y:0.4838709677419355;--across:0.03804347826086957;--least:24px"><circle class="robot-rim" r="1"/><circle class="robot-body" r="1"/><g transform="rotate(-90)"><path class="robot-bumper" d="M.36-.62A.74 .74 0 0 1 .36 .62"/><circle class="robot-turret" cx="-.1" r=".3"/></g></svg>
+</div>
+</div>
+</div></div></div>
 
 <!-- The layers of the map (release 0.21.0). -->
 <button type="button" aria-label="Map layers" aria-expanded="false" style="font:inherit;position:absolute;right:8px;top:8px;box-sizing:border-box;height:44px;padding:0;border:0;border-radius:12px;background:rgba(38,38,38,.92);color:#e1e1e1;display:flex;align-items:center"><span style="width:44px;height:44px;display:grid;place-items:center"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" style="flex:none;color:currentColor"><path fill="currentColor" d="M12,18.54L19.37,12.8L21,14.07L12,21.07L3,14.07L4.62,12.81L12,18.54M12,16L3,9L12,2L21,9L12,16M12,4.53L6.26,9L12,13.47L17.74,9L12,4.53Z"/></svg></span></button>

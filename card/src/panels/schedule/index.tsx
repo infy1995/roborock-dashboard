@@ -7,6 +7,8 @@
 // that the card keeps; what the switches, Delete and Save send goes through the `ScheduleControls`.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
+import { standsStill } from '../../data/clean-actions';
+import { isPatrol } from '../../data/facts';
 import type { RoomGrid } from '../../data/map-rooms';
 import {
   afterSave,
@@ -32,16 +34,21 @@ import {
 import type { LivePayload, ScheduleEntry, SchedulesPayload } from '../../data/types';
 import { closedText, datePassed, daysText, entryText, goesBothWays, goneText, inOrder, modeText, onceText, placeText, refusedText, repeatText, zoneLine } from '../../format/schedules';
 import type { Translate } from '../../i18n';
+import { NEAR } from '../../map/places';
 import { Back } from '../../ui/back';
 import { FactList } from '../../ui/blocks';
 import { ActionButton } from '../../ui/controls';
 import { focusFirstIfLost, focusIfLost, holdsFocus } from '../../ui/focus';
-import { MapPicture } from '../../ui/map-picture';
+import { clearAreas, drawnPicture, mapOnPage, robotMin, UnderNames } from '../../ui/drawn-map';
+import { PLAN } from '../../ui/map-drawing';
+import { MapDock, MapRobot } from '../../ui/map-moving';
+import { type Area, MapPicture } from '../../ui/map-picture';
+import { pinWidth } from '../../ui/obstacles';
 import { MapNote, NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { fitMap, PanelLayout } from '../../ui/panel-layout';
 import { Question } from '../../ui/question';
-import { RoomLayer, tapRoom, type RoomChoice } from '../../ui/room-choice';
+import { OWN_CHOICE, RoomLayer, tapRoom, type RoomChoice } from '../../ui/room-choice';
 import { sayOnChange } from '../../ui/said';
 import { Section } from '../../ui/section';
 import { useVisible } from '../../ui/visible';
@@ -53,9 +60,9 @@ import { List } from './list';
 const ofOtherMap = ({ map, rooms }: ScheduleEntry, grid: RoomGrid | null): boolean =>
   !!rooms?.length && map !== null && grid !== null && grid.payload.map !== map;
 
-/** A choice of rooms of its own, so that what Clean cleans stays as the user chose it; without a frame there are no zones. */
-const nothing = () => {};
-const NO_ZONES = { zones: [], frame: null, select: nothing, setZones: nothing, clear: nothing };
+/** No room has a ring, and no pin is there: the same each time. */
+const NO_ROOMS: ReadonlySet<number> = new Set();
+const NO_PINS: readonly { x: number; y: number }[] = [];
 
 /** The rooms of a draft as the choice that the map and the tabs of What share, apart from what Clean cleans. */
 function choiceOf(
@@ -66,7 +73,7 @@ function choiceOf(
   onChange: DraftChange,
 ): RoomChoice {
   return {
-    ...NO_ZONES,
+    ...OWN_CHOICE,
     area: draft.whole ? 'whole' : 'rooms',
     grid,
     chosen: draftRooms(draft, grid),
@@ -451,9 +458,11 @@ function Stage({ data, live, entry, choice: own, picks, locked, phone, fixed, t 
   // A picture that fails is added to `failedPictures`, and one that loads gives `mapShape`.
   const [, setPictures] = useState(0);
   const redraw = () => setPictures((count) => count + 1);
-  const { grid, names } = data.mapRooms;
-  const picture = data.mapPicture(live.map_entity);
-  const noMap = picture === null || (picture !== 'held' && data.failedPictures.has(picture.url));
+  const { names } = data.mapRooms;
+  const { model, picture, noMap, entity } = mapOnPage(data, live);
+  const bare = !!model && (model.drawing.payload.held || isPatrol(live));
+  // To read, also while the rooms of a newer map are on their way.
+  const grid = data.mapRooms.grid ?? (bare ? null : (model?.drawing.grid ?? null));
   const chosen = own ? (picks ? own.chosen : []) : roomsOnMap(entry!, grid);
   const other = !own && ofOtherMap(entry!, grid) && entry!.state !== 'disable';
   const said = noMap ? 'no map' : chosen.length > 0 ? `${chosen.length} room(s) of the clean` : other ? 'another map' : 'no rooms of the clean';
@@ -463,9 +472,9 @@ function Stage({ data, live, entry, choice: own, picks, locked, phone, fixed, t 
   if (phone && !own && (noMap || chosen.length === 0)) {
     return null;
   }
-  const choice: RoomChoice = own ?? {
-    ...NO_ZONES, area: 'rooms', grid, chosen, names, choose: nothing, toggle: nothing,
-  };
+  const choice: RoomChoice = own ?? { ...OWN_CHOICE, grid, chosen, names };
+  const marked = !bare && chosen.length > 0 ? new Set(chosen) : null;
+  const drawn = drawnPicture(data.mapDrawing, { shown: marked, ring: marked ?? NO_ROOMS, aged: null, route: false }, t);
   return (
     <>
       {picks && phone && !noMap && (
@@ -477,21 +486,35 @@ function Stage({ data, live, entry, choice: own, picks, locked, phone, fixed, t 
       {noMap && <NoMapLine>{t('now.no_map')}</NoMapLine>}
       <MapPicture
         picture={picture}
+        drawn={drawn}
         failed={data.failedPictures}
         shape={data.mapShape}
-        entity={live.map_entity ?? ''}
+        entity={entity}
         zoom={data.mapZoom}
         fixed={!!fixed}
-        overlay={(place) =>
-          grid && <RoomLayer choice={choice} place={place} disabled={!picks || locked} mode={picks || chosen.length > 0 ? 'choose' : 'read'} t={t} />
-        }
-        onTap={picks ? (x, y) => void (!locked && tapRoom(choice, x, y)) : undefined}
+        overlay={(place) => {
+          const on = bare ? null : model;
+          const pin = pinWidth(place.whole);
+          const under = (areas: Area[]) => <UnderNames model={on} shown={marked} limits={null} place={place} names={areas} pins={NO_PINS} pin={pin} layers={PLAN} />;
+          return (
+            <>
+              {grid ? (
+                <RoomLayer choice={choice} place={place} disabled={!picks || locked} mode={picks || chosen.length > 0 ? 'choose' : 'read'} pin={pin} drawn={on && { model: on, shown: marked, route: false, clear: clearAreas(on, place, pin, { ...PLAN, zones: false, least: robotMin(phone), still: standsStill(live) }) }} under={under} t={t} />
+              ) : (
+                under([])
+              )}
+              {model && <MapDock drawing={model.drawing} />}
+              {on && <MapRobot drawing={on.drawing} cleaning={false} min={robotMin(phone)} />}
+            </>
+          );
+        }}
+        onTap={picks ? (x, y) => void (!locked && tapRoom(choice, x, y, model ? NEAR : 0)) : undefined}
         hint={other ? t('schedule.other_map_rooms') : picks && !phone && !locked ? t('rooms.hint') : undefined}
         onFailed={redraw}
         onLoaded={redraw}
         t={t}
       />
-      {!noMap && <MapNote live={live} t={t} />}
+      {!noMap && <MapNote live={live} held={model?.drawing.payload.held} t={t} />}
     </>
   );
 }

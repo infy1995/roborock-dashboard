@@ -47,8 +47,50 @@ interface DemoParams {
   view: 'card' | 'panel';
 }
 
-/** Opens the demo page, by default on a clean in progress, and returns the card. */
-export async function openDemo(page: Page, params: Partial<DemoParams> = {}): Promise<Locator> {
+/**
+ * Waits until the card stands still: the demo has given all its answers, the pictures are
+ * there or have failed, and five drawn frames in a row have the same elements and every
+ * button in the same place. The live data, the history and the map picture each move the
+ * card, and a click in that moment is pressed on one element and released on another, so
+ * it is lost. Counted in frames, not in time: a busy browser draws few. Not while the
+ * page's clock is paused, as it then draws none; and lazy pictures are not waited for.
+ */
+export async function ready(card: Locator): Promise<void> {
+  await card.evaluate(async (element) => {
+    const root = element.shadowRoot!;
+    const { answersComing } = window as unknown as { answersComing: () => number };
+    const look = () => {
+      // A lazy picture out of view loads only when it comes into view.
+      const loading = [...root.querySelectorAll('img')].filter((img) => !img.complete && img.loading !== 'lazy').length;
+      const places = [...root.querySelectorAll('button')].map((button) => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        return [x, y, width, height].map(Math.round).join(' ');
+      });
+      return { waits: `${answersComing()} answers, ${loading} pictures`, seen: `${root.querySelectorAll('*').length}: ${places.join(', ')}` };
+    };
+    const until = performance.now() + 10_000;
+    let before = '';
+    for (let same = 0; same < 5; ) {
+      await new Promise(requestAnimationFrame);
+      const { waits, seen } = look();
+      same = waits === '0 answers, 0 pictures' && seen === before ? same + 1 : 0;
+      before = seen;
+      if (performance.now() > until) {
+        throw new Error(`the card still loads or moves: waits for ${waits}`);
+      }
+    }
+  });
+}
+
+/**
+ * Opens the demo page, by default on a clean in progress, and returns the card once it
+ * stands still. `wait: false` is for a test of what the card shows until then.
+ */
+export async function openDemo(
+  page: Page,
+  params: Partial<DemoParams> = {},
+  { wait = true }: { wait?: boolean } = {},
+): Promise<Locator> {
   const wanted: DemoParams = {
     state: 'cleaning',
     lang: 'en',
@@ -61,7 +103,11 @@ export async function openDemo(page: Page, params: Partial<DemoParams> = {}): Pr
   for (const [name, value] of Object.entries(wanted)) {
     await expect(page.locator(`#${name}`)).toHaveValue(value);
   }
-  return page.locator('roborock-dashboard-card');
+  const card = page.locator('roborock-dashboard-card');
+  if (wait) {
+    await ready(card);
+  }
+  return card;
 }
 
 /**
@@ -167,8 +213,8 @@ export async function setNarrow(page: Page, card: Locator): Promise<void> {
 }
 
 /**
- * Opens a tab. Clicked until it is open: a click in the moment the first data of
- * the page moves the tabs is pressed on one element and released on another.
+ * Opens a tab and waits until it stands still. Clicked until it is open, as new data
+ * may move the tabs also later.
  */
 export async function openTab(card: Locator, name: string): Promise<void> {
   const tab = card.getByRole('navigation').getByRole('button', { name, exact: true });
@@ -176,12 +222,14 @@ export async function openTab(card: Locator, name: string): Promise<void> {
     await tab.click({ timeout: 1000 });
     await expect(tab).toHaveAttribute('aria-current', 'page', { timeout: 500 });
   }).toPass({ timeout: 10_000 });
+  await ready(card);
 }
 
 /** Opens the parts by the row Maintenance of "Now". */
 export async function openParts(card: Locator): Promise<void> {
   await card.locator('.maintenance').click();
   await expect(card.locator('.parts .part').first()).toBeVisible();
+  await ready(card);
 }
 
 /**
@@ -237,28 +285,35 @@ export async function expectColumns(card: Locator, zones: 'side' | 'full'): Prom
 export const RECORDED_AT = new Date('2026-12-07T19:30:00Z');
 
 /**
- * The area the card shows of the demo's maps, in pixels of the picture: core's
- * picture of the recordings, which has no margins to leave out, and the part of
- * the drawn one of the made states that is not margin.
+ * The area the card shows of the demo's maps, in pixels of core's picture (four for a cell of
+ * the map that the card draws): the recordings have no margins to leave out, and of the drawn one of the made states it is
+ * the part that is not margin.
  */
 export const CORE_MAP = { width: 736, height: 496 };
 export const DRAWN_MAP = { width: 408, height: 416 };
-/** The pictures themselves: the drawn one is 520 wide. */
-const MAPS = [
-  { width: 736, shown: CORE_MAP },
-  { width: 520, shown: DRAWN_MAP },
-];
+/** The pictures themselves, where the card has no drawing: that of the made states is 520 wide. */
+const PICTURES = new Map([
+  [736, CORE_MAP],
+  [520, DRAWN_MAP],
+]);
+
+/**
+ * What is drawn as the map (the drawing, or core's picture where there is none), in a card or in a part of it. Not every
+ * `.map`: the ring of a chosen room has that class too.
+ */
+export const mapOf = (scope: Page | Locator): Locator => scope.locator('.map-clip > .map');
 
 /**
  * Waits for a map of the demo and for the card to draw again with the area it
  * shows of the picture, so that it can be measured. Returns its frame.
  */
 export async function loadedMap(card: Locator): Promise<Locator> {
-  const image = card.locator('img.map');
-  const width = () => image.evaluate((img: HTMLImageElement) => img.naturalWidth);
-  await expect.poll(async () => MAPS.map((map) => map.width).includes(await width())).toBe(true);
-  const found = await width();
-  const { shown } = MAPS.find((map) => map.width === found)!;
+  const map = mapOf(card);
+  /** The width of a loaded picture, 0 of one that did not load yet, and null of the drawing. */
+  const width = () => map.evaluate((shown) => (shown instanceof HTMLImageElement ? shown.naturalWidth : null));
+  await expect.poll(width).not.toBe(0);
+  const picture = await width();
+  const shown = picture === null ? CORE_MAP : PICTURES.get(picture)!;
   const view = card.locator('.map-view');
   await expect(view).toHaveAttribute('style', new RegExp(`--map-w: ?${shown.width};`));
   await expect(view).toHaveAttribute('style', new RegExp(`--map-h: ?${shown.height};`));

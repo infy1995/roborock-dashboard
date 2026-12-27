@@ -1,8 +1,8 @@
 // The button in the upper right corner of the map of "Now" and its menu: one switch for each
 // layer of the map. What each switch does is the caller's; the menu only lists them.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Translate } from '../i18n';
-import { holdsFocus, useSectionFocusFallback } from './focus';
+import { focusIfLost, holdsFocus, useSectionFocusFallback } from './focus';
 import { Icon } from './icon';
 import { SettingRow } from './setting-list';
 
@@ -109,6 +109,14 @@ export function MapLayers({
     return () => root.removeEventListener('keydown', hear);
   }, [open]);
   useSectionFocusFallback(self, 'the button of the map layers');
+  // A row goes with its layer, as with a new drawing: read here, while it is still on the page.
+  const inMenu = open && holdsFocus(self.current?.querySelector('.map-layers-menu') ?? null);
+  useLayoutEffect(() => {
+    if (inMenu && !holdsFocus(self.current!.querySelector('.map-layers-menu'))) {
+      console.debug('roborock-dashboard-card: the focused map layer went; the focus goes to the button of the map layers');
+      focusIfLost(button.current!);
+    }
+  });
   const name = t('map.layers');
   const said = hidden.length > 0 ? t('map.hidden', { what: hidden.join(', ').toLowerCase() }) : null;
   const changed = said !== null || items.some((item) => item.extra && item.on);

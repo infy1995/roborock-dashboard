@@ -1,10 +1,10 @@
 // The obstacles on the map of "Now": a pin on the spot of each, which keeps its
 // size at any zoom, and the view of one with its photo, which a tap opens. The
-// obstacles are those of the recording `obstacles`, on core's picture of the
-// map; their photos are drawings.
+// obstacles are those of the recording `obstacles`, on the map that the card
+// draws; their photos are drawings.
 import type { Locator, Page } from '@playwright/test';
 import type { RoborockDashboardCard } from '../src/card/element';
-import { chooseArea, CORE_MAP, drawn, expect, loadedMap, openDemo, openTab, resize, test, touchSession } from './card';
+import { chooseArea, CORE_MAP, drawn, expect, loadedMap, openDemo, openTab, resize, test, touchSession, mapOf } from './card';
 
 /** Where the recording has its obstacles, in pixels of its map picture of 736 x 496. */
 const SPOTS = {
@@ -57,12 +57,15 @@ const zoomIn = (card: Locator) =>
 const transformOf = (card: Locator) =>
   card.locator('.map-zoom').evaluate((layer: HTMLElement) => layer.style.transform);
 
-/** Where on the page a spot of the picture is drawn. */
+/**
+ * Where on the page a spot of core's picture is on the map that the card draws: one cell
+ * (four pixels of the picture) lower, as the picture has every place one cell too high.
+ */
 async function spot(card: Locator, at: { x: number; y: number }) {
-  const image = await box(card.locator('img.map'));
+  const image = await box(mapOf(card));
   return {
     x: image.x + (at.x / CORE_MAP.width) * image.width,
-    y: image.y + (at.y / CORE_MAP.height) * image.height,
+    y: image.y + ((at.y + 4) / CORE_MAP.height) * image.height,
   };
 }
 
@@ -164,7 +167,8 @@ test.describe('the size of a pin', { tag: '@desktop' }, () => {
     await page.evaluate(() => (document.documentElement.style.fontSize = ''));
     await page.setViewportSize({ width: 600, height: 1300 });
     await expect.poll(async () => (await box(pin(card, 'wire'))).width).toBe(32);
-    expect(Math.abs((await glyphPart()) - part)).toBeLessThan(0.01);
+    // On a phone the pin is drawn smaller than the button, which stays 32 px for the tap.
+    expect(Math.abs((await glyphPart()) - (part * 26) / 32)).toBeLessThan(0.01);
   });
 });
 
@@ -264,7 +268,7 @@ test('the buttons of the map stay over a pin with the focus', { tag: '@desktop' 
   const fabric = pin(card, 'fabric');
   await fabric.evaluate((element: HTMLElement, at) => {
     const root = element.getRootNode() as ShadowRoot;
-    const picture = root.querySelector('img.map')!.getBoundingClientRect();
+    const picture = root.querySelector('.map-clip > .map')!.getBoundingClientRect();
     // Its tip a little below the middle of the button, its head over it.
     element.style.setProperty('--x', String((at.x - picture.x) / picture.width));
     element.style.setProperty('--y', String((at.y + 10 - picture.y) / picture.height));
@@ -752,7 +756,7 @@ test('zones past the map are drawn to the edge of its frame and widen nothing', 
   }
   // The zone that ends at 1.15 of the picture stands past it.
   const zone = map.locator('.limit.no_go').nth(2);
-  const [line, picture] = [await box(zone.locator('.limit-line')), await box(map.locator('img.map'))];
+  const [line, picture] = [await box(zone.locator('.limit-line')), await box(mapOf(map))];
   expect(line.x + line.width).toBeGreaterThan(picture.x + picture.width + 10);
   await card.getByRole('button', { name: 'Zoom out', exact: true }).click();
   await card.getByRole('button', { name: 'Zoom out', exact: true }).click();
