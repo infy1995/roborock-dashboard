@@ -7,8 +7,8 @@
 <style>
 body{margin:0;background:#111111}
 .board{width:792px;display:grid;gap:16px}
-.card { display: block; --rr-primary-ink: color-mix(in srgb, var(--primary-color) 55%, var(--primary-text-color)); --rr-map-floor-3: #aedfd5; --rr-map-floor-4: #d8cbec; --rr-map-wall: #56636b; --rr-map-open: #ffffff; --rr-map-name: #16191b; --rr-map-off: #eef0f1; --rr-map-off-name: #4a5257; --rr-map-ring: #16191b; --rr-map-lines: rgba(0, 0, 0, 0.14); --rr-map-carpet: rgba(0, 0, 0, 0.28); --rr-map-carpet-edge: rgba(0, 0, 0, 0.35); --rr-map-piece: rgba(128, 128, 128, 0.22); --rr-map-piece-edge: rgba(128, 128, 128, 0.85); --rr-map-icon: #45545c; --rr-map-dock: #2e7d32; --rr-map-ramp: #b0bec5; --rr-map-bumper: #0277bd; }
-.card[dark] { --rr-primary-ink: var(--primary-color); --rr-map-floor-3: #56aa9a; --rr-map-floor-4: #a48bc3; --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; --rr-map-name: #0f1418; --rr-map-off: #41474b; --rr-map-off-name: #eceff0; --rr-map-ring: #ffffff; --rr-map-icon: #1f282e; }
+.card { display: block; --rr-primary-ink: color-mix(in srgb, var(--primary-color) 55%, var(--primary-text-color)); --rr-map-floor-1: #c1b3f4; --rr-map-floor-3: #cbd6b1; --rr-map-wall: #56636b; --rr-map-open: #ffffff; --rr-map-name: #16191b; --rr-map-off: #eef0f1; --rr-map-off-name: #4a5257; --rr-map-ring: #16191b; --rr-map-lines: rgba(0, 0, 0, 0.14); --rr-map-carpet: rgba(0, 0, 0, 0.28); --rr-map-carpet-edge: rgba(0, 0, 0, 0.35); --rr-map-piece: rgba(128, 128, 128, 0.22); --rr-map-piece-edge: rgba(70, 80, 88, 0.8); --rr-map-icon: #26323a; --rr-map-dock: #2e7d32; --rr-map-ramp: #b0bec5; --rr-map-bumper: #0277bd; }
+.card[dark] { --rr-primary-ink: var(--primary-color); --rr-map-floor-1: #9973b9; --rr-map-floor-3: #9abf88; --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; --rr-map-name: #0f1418; --rr-map-off: #41474b; --rr-map-off-name: #eceff0; --rr-map-ring: #ffffff; --rr-map-piece-edge: rgba(255, 255, 255, 0.55); --rr-map-icon: #0f1418; }
 button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; background: none; color: var(--rr-primary-ink); font: inherit; cursor: pointer; }
 .map-frame { margin-top: 16px; }
 .map-view { position: relative; border-radius: 8px; container-type: size; width: 100%; aspect-ratio: var(--map-w, 4) / var(--map-h, 3); max-height: var(--map-max-height, 28rem); min-height: calc(60px); user-select: none; touch-action: pan-x pan-y; }
@@ -105,7 +105,7 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 </pattern>
 </defs>
 <g transform="translate(0 0)">
-<path class="map-floor" data-room="17" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" style="--floor: var(--rr-map-floor-4);">
+<path class="map-floor" data-room="17" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" style="--floor: var(--rr-map-floor-1);">
 </path>
 <path class="map-floor" data-room="19" d="M84 53L181 53L181 53L181 4.6Q181 3 179.4 3L84 3L84 3L84 53Z" style="--floor: var(--rr-map-floor-3);">
 </path>
@@ -209,7 +209,7 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 <button type="button" class="map-spot map-room" data-room="16" aria-pressed="false" aria-label="Kitchen" tabindex="0" style="--x: 0.144; --y: 0.754; --name-width: 222px; --name-height: 28px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Kitchen</span>
 </button>
-<button type="button" class="map-spot map-room chosen" data-room="17" aria-pressed="true" aria-label="Living room, number 1 in the order" tabindex="0" style="--x: 0.231; --y: 0.2218; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-4);">
+<button type="button" class="map-spot map-room chosen" data-room="17" aria-pressed="true" aria-label="Living room, number 1 in the order" tabindex="0" style="--x: 0.231; --y: 0.2218; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
 <span class="map-room-check">1</span>
 <span class="map-room-name">Living room</span>
 </button>
@@ -300,7 +300,7 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 </pattern>
 </defs>
 <g transform="translate(0 0)">
-<path class="map-floor" data-room="17" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" style="--floor: var(--rr-map-floor-4);">
+<path class="map-floor" data-room="17" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" style="--floor: var(--rr-map-floor-1);">
 </path>
 <path class="map-floor" data-room="19" d="M84 53L181 53L181 53L181 4.6Q181 3 179.4 3L84 3L84 3L84 53Z" style="--floor: var(--rr-map-floor-3);">
 </path>
@@ -404,7 +404,7 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 <button type="button" class="map-spot map-room" data-room="16" aria-pressed="false" aria-label="Kitchen" tabindex="0" style="--x: 0.144; --y: 0.754; --name-width: 222px; --name-height: 28px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Kitchen</span>
 </button>
-<button type="button" class="map-spot map-room chosen" data-room="17" aria-pressed="true" aria-label="Living room, number 1 in the order" tabindex="0" style="--x: 0.231; --y: 0.2218; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-4);">
+<button type="button" class="map-spot map-room chosen" data-room="17" aria-pressed="true" aria-label="Living room, number 1 in the order" tabindex="0" style="--x: 0.231; --y: 0.2218; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
 <span class="map-room-check">1</span>
 <span class="map-room-name">Living room</span>
 </button>

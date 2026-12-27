@@ -565,6 +565,24 @@
       "demo": null
     },
     {
+      "file": "now-map-vivid-wide.html",
+      "title": "The drawn map: the vivid colours of the rooms",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-vivid-phone.html",
+      "title": "The drawn map on a phone: the vivid colours of the rooms",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
       "file": "history-map-wide.html",
       "title": "The drawn map of a past clean",
       "width": 792,
