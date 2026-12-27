@@ -7,7 +7,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "demo": [{ "state": "cleaning", "view": "panel" }]
+      "demo": [{ "state": "cleaning", "view": "panel", "wait": ".map-robot" }]
     },
     {
       "file": "now-cleaning-medium.html",

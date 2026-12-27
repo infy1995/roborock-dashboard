@@ -107,7 +107,7 @@ A vacuum on its dock has the bolt beside its battery. A room skipped has the ico
 `now-map-{rest,choose,clean,zones,target,limits-drawn,no-rooms,aged,dirty,menu}-{phone,wide}` are the approved boards of the map that the card
 draws itself in place of core's picture, on Now and Schedule, and `history-map-*` in History. The boards of whole screens and of states
 draw it too, in the state that each one shows, made of the card's own components and of the same made-up house; for the map itself these ones count.
-Only `now-map-layers-*` and `now-map-limits-*` still draw core's picture, as before 0.22.0; for the look of their layers on the drawn map see `now-map-limits-drawn-*` and `now-map-menu-*`.
+No board draws core's picture any more, which the card shows only where it has no drawing.
 Each has the map alone, without its buttons (but `menu`), and with the legend of what it shows, in the dark theme and below it in the light one, as its colours are of its own in both. They are
 made of the demo page `card/demo/map.html` (its HTML with the styles in use), which draws the made-up house with the card's own components:
 
@@ -520,7 +520,7 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol, the hin
 - `now-map-layers-phone`, `now-map-layers-wide`: one button of 44 px in the upper right
   corner of the map, 8 px from its edges as the zoom pill, opens a menu of three switches:
   Room names, Obstacles and When cleaned. The card has more, each only on a map
-  that has some of it, which these boards do not draw: `now-map-menu-*` has them all. With something hidden the button says it
+  that has some of it, which the menus of these boards leave out: `now-map-menu-*` has them all. With something hidden the button says it
   ("Hidden: obstacles") and is tinted, also with the menu closed. In Rooms and Order the
   names are there whatever the switch says, as they are the buttons, and the button does
   not name them. The hint of Rooms wraps beside the button, down to 150 px; where a long
@@ -556,7 +556,7 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol, the hin
   at each end. All have a dark edge, for light and dark rooms, and a light tint, never hatching, which
   means "no data". Lines and signs keep their size at every zoom, and a zone narrower than 24 px has
   no sign (the small one of the living room on a phone). They lie under the
-  names and the pins, over the picture (also coloured by When cleaned) and so over the robot, and a tap goes through to the room.
+  names and the pins, over the floors (also coloured by When cleaned), the dock and the robot stand over them, and a tap goes through to the room.
 - Its legend stands right under the map, over that of When cleaned: the signs with the counts, only of the kinds
   that the map has, and "From the last reading of the map. You can change them in the Roborock app."
   No board draws the layer in Rooms, Zones or during a clean, where it is the same, nor on the full
