@@ -8,7 +8,7 @@ import type { VacuumFacts } from '../data/facts';
 import { PhotoChanges } from '../data/photo-changes';
 import type { HistoryPayload, LivePayload, RecordPayload, StatisticsPayload } from '../data/types';
 import { createTranslator } from '../i18n';
-import { mount, noFacts, noSchedules, VACUUM } from '../testing/fake-hass';
+import { mount, noFacts, noSchedules, VACUUM, pastMapOf } from '../testing/fake-hass';
 import { ICONS, type IconName } from './icons';
 import { mapViewOf } from '../testing/map-view';
 
@@ -58,7 +58,7 @@ function data(change: Partial<DashboardData>): DashboardData {
     mapShape: {},
     mapZoom: { places: new Map() },
     mapView: mapViewOf(),
-    usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
+    usePastMap: () => pastMapOf({ kind: 'fallback', reason: 'missing' }),
     useRecordDrawing: () => ({ status: 'none' }),
     pastMapShape: {},
     pastMapZoom: { places: new Map(), volatile: true },

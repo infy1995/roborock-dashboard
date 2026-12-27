@@ -104,19 +104,20 @@ A vacuum on its dock has the bolt beside its battery. A room skipped has the ico
 
 ## The drawn map
 
-`now-map-{rest,choose,clean,zones,target,limits-drawn,no-rooms,aged,dirty,menu}-{phone,wide}` are the approved boards of the map that the card
+`now-map-{rest,choose,clean,zones,target,limits-drawn,no-rooms,aged,dirty,menu,vivid}-{phone,wide}` are the approved boards of the map that the card
 draws itself in place of core's picture, on Now and Schedule, and `history-map-*` in History. The boards of whole screens and of states
 draw it too, in the state that each one shows, made of the card's own components and of the same made-up house; for the map itself these ones count.
 No board draws core's picture any more, which the card shows only where it has no drawing.
 Each of these `now-map-*` and `history-map-*` boards has the map alone, without its buttons (but `menu`), and with the legend of what it shows, in the dark theme and below it in the light one, as its colours are of its own in both. They are
 made of the demo page `card/demo/map.html` (its HTML with the styles in use), which draws the made-up house with the card's own components:
 
-- **Floors** in five colours, none beside itself while one is free; straight walls, a line of the card's colour in an open
-  door, and darker spots where the laser saw something stand. A map without rooms has one colour.
+- **Floors** in ten colours, none beside itself while one is free: the calm set, and on `now-map-vivid-*` (in the state of
+  `rest`) the set of `room_colors: vivid`. Straight walls, a line of the card's colour in an open door, and darker spots
+  where the laser saw something stand. A map without rooms has one colour.
 - **What the floors are made of**: planks along the room or across it, or tiles, also in a room that is grey; a floor that the vacuum does not know is plain.
 - **Carpets** are hatched, inside the walls only, all of them as one shape. **Furniture** is a grey shape at its own angle, over the way of the robot,
   with an icon as large as the glyph in a pin (on a phone, where the pins are smaller, a little larger) at every zoom, where the piece is as large as it, or where a narrower one has room for it beside the names, the pins and the
-  other icons. The icon is dark and flat, and light on a grey room in the dark theme. A piece of an unknown kind has no icon.
+  other icons. The icon is flat: dark, and in the dark theme light on a grey room and, on a map with rooms, outside every room. A piece of an unknown kind has no icon.
 - **Chosen rooms** (`choose`) keep their colour and have a ring inside their walls; the others are grey. In a clean
   (`clean`) the rooms of the clean keep it, and the ring is of the room of the robot.
 - **The way** of a clean: faint where the robot cleaned, dotted where it only drove, and lighter floor where it
@@ -546,6 +547,12 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol, the hin
   the zoom pill and a line under it: no robot, room names, pins, choice of rooms or button of the layers, as
   the vacuum does not tell which map it is on. Driven by hand it keeps its names and layers. The state pill on the way to the dock names the reason. In
   Mop, more than 72 hours after the last clean, a plain 12 px line stands over Clean, never a warning.
+- **A past map that is not shown** (`history-map-not-loaded-wide`, `history-map-not-loaded-phone`): where History
+  has no kept map to show, never the map of today, only the line with the info icon stands, without a frame: on a
+  phone under the heading, else at the top of the middle column. Where a tap can help, the pill "Try again" or
+  "Load the map", 44 px, stands under it (the first and third state of the boards); after the tap it stays with the
+  ring, "Loading the map…" (the second). "No map of this clean is kept." and saving switched off have no button
+  (`history-wide-no-map` draws the first of them).
 - Recorded patrols and the map of a patrol (`history-patrols-wide`, `history-patrols-wide-photos`,
   `history-patrols-wide-no-map`, `history-patrols-phone`): see Patrols below.
 - `now-map-limits-phone`, `now-map-limits-wide`, `now-map-limits-cleaned-wide`: the layer "No-go zones and
@@ -822,8 +829,8 @@ redraws a board only for a state it adds.
   a thin route, the dock and the robot, without pins, a mopped band or a mark of the patrol's place,
   and right under it a 12 px line, "The recorded route of a patrol may be incomplete." Without a kept
   map (`history-patrols-wide-no-map`, the fifth screen of the phone) "No map of this patrol is kept."
-  stands there with the info icon, never the map of today. No board draws the map being fetched,
-  saving switched off or a broken picture, which are as of a clean.
+  stands there with the info icon, never the map of today. No board draws the map being fetched or
+  saving switched off, which are as of a clean, as are the lines with a button (`history-map-not-loaded-*`), here "this patrol".
   Where the map has photos, "Show photos (2)" stands under that line, the only thing that asks the vacuum
   for them. After the tap a row of thumbnails takes its place (`history-patrols-wide-photos`, the third
   screen of the phone): those of the viewer's strip, 88 px wide at most, 4:3, 8 px between them, four
@@ -959,8 +966,12 @@ guard.
 | [now-map-dirty-phone](now-map-dirty-phone.html) | The drawn map on a phone: a clean that found two dirty places | 390 wide (two themes) | none for the guard (`map.html?state=dirty`) | redesign |
 | [now-map-menu-wide](now-map-menu-wide.html) | The drawn map: the menu of its layers | 792 wide (two themes) | none for the guard (`map.html?state=menu`) | redesign |
 | [now-map-menu-phone](now-map-menu-phone.html) | The drawn map on a phone: the menu of its layers | 390 wide (two themes) | none for the guard (`map.html?state=menu`) | redesign |
+| [now-map-vivid-wide](now-map-vivid-wide.html) | The drawn map: the vivid colours of the rooms | 792 wide (two themes) | none for the guard (`map.html?state=rest&colors=vivid`, the card with `room_colors: vivid`) | redesign |
+| [now-map-vivid-phone](now-map-vivid-phone.html) | The drawn map on a phone: the vivid colours of the rooms | 390 wide (two themes) | none for the guard (`map.html?state=rest&colors=vivid`, the card with `room_colors: vivid`) | redesign |
 | [history-map-wide](history-map-wide.html) | The drawn map of a past clean | 792 wide (two themes) | none for the guard (`map.html?state=history`) | redesign |
 | [history-map-phone](history-map-phone.html) | The drawn map of a past clean on a phone | 390 wide (two themes) | none for the guard (`map.html?state=history`) | redesign |
+| [history-map-not-loaded-wide](history-map-not-loaded-wide.html) | The map of a past clean that is not shown: the line and its button | 792 wide (two themes) | none for the guard (the third state is the demo's `past-map-pending`) | redesign |
+| [history-map-not-loaded-phone](history-map-not-loaded-phone.html) | The same on a phone | 390 wide (two themes) | none for the guard (the third state is the demo's `past-map-pending`) | redesign |
 | [now-when-cleaned-wide](now-when-cleaned-wide.html) | Now, when each room was cleaned | 1440×900 | `when-cleaned`, panel view, with When cleaned on | now |
 | [now-when-cleaned-phone](now-when-cleaned-phone.html) | Now, when each room was cleaned, on a phone | 1330 wide (three screens of 390×844) | `when-cleaned`, card view, with When cleaned on | now |
 | [now-patrol-states-wide](now-patrol-states-wide.html) | Now, on patrol, driven by hand and on the way to the dock | 1440 wide | `patrol`, card view, 1400 px wide | redesign |

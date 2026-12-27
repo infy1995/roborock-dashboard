@@ -565,6 +565,24 @@
       "demo": null
     },
     {
+      "file": "now-map-vivid-wide.html",
+      "title": "The drawn map: the vivid colours of the rooms",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-vivid-phone.html",
+      "title": "The drawn map on a phone: the vivid colours of the rooms",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
       "file": "history-map-wide.html",
       "title": "The drawn map of a past clean",
       "width": 792,
@@ -579,6 +597,24 @@
       "width": 390,
       "height": null,
       "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "history-map-not-loaded-wide.html",
+      "title": "The map of a past clean that is not shown: the line and its button",
+      "width": 792,
+      "height": null,
+      "screens": "The line and its button: could not be loaded, loading, not loaded yet; the dark theme and, below it, the light one. The third is the demo's past-map-pending.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "history-map-not-loaded-phone.html",
+      "title": "The map of a past clean that is not shown, on a phone",
+      "width": 390,
+      "height": null,
+      "screens": "The line and its button: could not be loaded, loading, not loaded yet; the dark theme and, below it, the light one. The third is the demo's past-map-pending.",
       "stage": "redesign",
       "demo": null
     },

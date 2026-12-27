@@ -19,7 +19,7 @@ import { groupSteps } from '../../format/steps';
 import { createTranslator } from '../../i18n';
 import { nextModel, type MapModel } from '../../map/model';
 import { drawingOf, rows } from '../../testing/maps';
-import { button, mount, noFacts, noSchedules, settle, texts } from '../../testing/fake-hass';
+import { button, mount, noFacts, noSchedules, settle, texts, pastMapOf } from '../../testing/fake-hass';
 import { mapViewOf } from '../../testing/map-view';
 import { areaOf, HOUSE, HOUSE_FRAME, houseGrid, ROOM_ZONE } from '../../testing/zones';
 import { placeZone } from '../../data/zones';
@@ -121,7 +121,7 @@ function element(
         mapShape: {},
         mapZoom: { places: new Map() },
         mapView: mapViewOf(),
-        usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
+        usePastMap: () => pastMapOf({ kind: 'fallback', reason: 'missing' }),
         useRecordDrawing: () => ({ status: 'none' }),
         pastMapShape: {},
         pastMapZoom: { places: new Map(), volatile: true },
@@ -1835,7 +1835,7 @@ describe('the controls in Now', () => {
         Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
         await act(() => void document.dispatchEvent(new Event('visibilitychange')));
         expect(useStatistics).toHaveBeenLastCalledWith(true);
-        root.remove();
+        await act(() => render(null, root));
         const none = await show({ ...given, live: ready(idle), mapPicture: () => null }, {}, 'en', { form: 'wide' });
         expect(useStatistics).toHaveBeenLastCalledWith(false);
         expect(none.root.querySelector('.when-cleaned')).toBeNull();

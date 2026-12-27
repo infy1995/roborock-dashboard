@@ -1,4 +1,5 @@
 // Test helpers: a stand-in for the parts of Home Assistant the card uses.
+import type { PastMapView } from '../data/hooks';
 import { render, type ComponentChild } from 'preact';
 import { act } from 'preact/test-utils';
 import { vi } from 'vitest';
@@ -206,3 +207,11 @@ export function pendingWS() {
     });
   return { calls, callWS: callWS as Hass['callWS'] };
 }
+
+/** What `usePastMap` gives a panel; nothing is on its way and a tap does nothing, unless `more` says so. */
+export const pastMapOf = (view: PastMapView, more: { asking?: boolean; load?(): void } = {}) => ({
+  view,
+  asking: false,
+  load: () => {},
+  ...more,
+});

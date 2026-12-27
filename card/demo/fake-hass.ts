@@ -83,7 +83,7 @@ export const SCENARIOS = {
   'more-steps': 'Cleaning, with a step that arrives',
   'past-map': 'Map of a past clean',
   'past-map-pending': 'Map of a past clean, read when opened',
-  'past-map-unavailable': 'No map of a past clean: today\x27s map of the floor',
+  'past-map-unavailable': 'No map of a past clean is kept',
   patrols: 'Patrols beside the cleans',
   patrol: 'On patrol',
   'by-hand': 'Driven by hand',

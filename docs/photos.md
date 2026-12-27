@@ -75,8 +75,8 @@ and ends a pause at once, once until the robot answers again; a new map that
 comes while the try is under way counts only if the try gets no answer. Other
 vacuums are not held back.
 
-- During a pause, selecting an obstacle, or opening a past clean, may be that one
-  try. Otherwise the card says that the vacuum is busy: try again later.
+- During a pause, selecting an obstacle, or opening a past clean (or a tap under its
+  map's line), may be that one try. Otherwise the card says that the vacuum is busy: try again later.
 - With "Save obstacle photos" on, a photo that did not come is asked again
   after 5, 10, 20 and then every 30 minutes, as long as the obstacle is on the
   current map. The robot keeps the photos of its newest clean only, so they come

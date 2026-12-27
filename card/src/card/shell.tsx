@@ -589,7 +589,7 @@ export function Shell(props: {
       const pushed = history.status === 'ready' ? history.data : undefined;
       return useRecord(hass, entityId, recordId, pushed, ask);
     },
-    usePastMap: (recordId, past, ask) => usePastMap(hass, entityId, recordId, past, ask),
+    usePastMap: (recordId, past, ask) => usePastMap(hass, entityId, recordId, past, ask, memory.failedPictures),
     useRecordDrawing: (recordId, wanted) => useRecordDrawing(hass, entityId, recordId, wanted, epoch, memory.drawnRecords),
     useDeviceSettings: (group, visible) => {
       const unasked = ready?.device_settings?.[group]?.rows.some((row) => row.status === 'unasked');

@@ -770,7 +770,7 @@ state of a board says so (FRONTEND rule 10).
   and at most 30 minutes, with one probe when a step ends: answered, all is
   normal again (any answer of the robot, an error answer too); timed out, the
   next step; failed on our side (no answer), the same step again. A tap or an
-  opened clean may be the
+  opened clean (or a tap under its map's line) may be the
   probe of a step, once; else it is told `busy`. A new map of core's from the
   robot ends a step at once, once until a request is answered. The map
   refresh after a clean or after a save of the map (above) is neither held back by the pause nor counted
@@ -789,7 +789,7 @@ state of a board says so (FRONTEND rule 10).
   pins (our photo uid, never the robot's), under a hash of the vacuum and with
   no device id, in Home Assistant's storage and so in its backups. It is read
   only with the option "Keep maps of past cleans" on (default on); off, nothing
-  is fetched or stored, in the background or on a user's open, and the maps
+  is fetched or stored, in the background or on a user's open or tap, and the maps
   already kept stay, are served and are pruned with their records. A map that
   its record no longer has is not served. Beside its picture the integration
   keeps, from the same answer and written just before the picture (a file whose picture did not come is no kept map), the map file's
@@ -886,12 +886,12 @@ state of a board says so (FRONTEND rule 10).
   (not only news of this run) that is read for good, is listed by the robot,
   has no map kept and is not given up, newest first, the patrols after the cleans (above), also after a restart. It takes the run's one
   photo or map claim shared with the photos (`queue=False`) and never abandons
-  another request. A user's open of a record may ask for its map once, with
-  `fetch`, for a record the history holds and the robot lists; it waits for a
+  another request. A user's open of a record may ask for its map once, and each
+  tap on the button under its line again, with `fetch`, for a record the history holds and the robot lists; it waits for a
   map request of the same record, is told `busy` instead of abandoning
   anything, and with `fetch: false` asks nothing; during a pause the map stays
-  `pending` and the open may be the probe.
-- A user's open may ask for the map also before a record's second read (while
+  `pending` and the open or tap may be the probe.
+- A user's open or tap may ask for the map also before a record's second read (while
   the dock works, or after it), for a record whose clean has ended: the live timeline holds its steps with a
   task end of its own and no cleaning after it. That request is `early`, decided
   when it starts: its map is kept, also if a new clean started while it ran. One
@@ -916,7 +916,8 @@ state of a board says so (FRONTEND rule 10).
   counts here nor is judged so, above). A record without an answer
   twice goes behind the others.
 - The card's own re-reads (after a history push, or a repeat of a read that the
-  integration answered) send `fetch: false`; only opening a record may let the
+  integration answered) send `fetch: false`; only opening a record, or a tap on Try again
+  or Load the map under the line of its map (one request per tap), may let the
   integration ask the robot, also when that read is repeated because the
   integration never answered it. The card asks for the photo of an obstacle only
   when the user selects or steps to it, once; the strip of the photo viewer, the

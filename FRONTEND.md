@@ -369,8 +369,9 @@ does today.
    Settings, the border of the time field and the track of a switch that is off
    (`#8a8a8a` in both themes, as on the boards; no theme variable gives it in both), are the exceptions. So are the
    colours of the map that the card draws itself (`--rr-map-*`, a set for each theme by the card's `dark`; the boards
-   `now-map-*` under The drawn map): a name on it has 4.5:1 on the colour of every floor and of a room that is not chosen, also where the vacuum mopped, and in every state but When cleaned an opaque halo, 3 px wide, in the colour of the floor under its middle, so that no line of a pattern, a carpet or a piece of furniture touches a letter, two neighbours never have one
-   colour while another is free, a room keeps its colour as the map changes, its lines keep their width on the screen, and forced colours leave it and the names on it as they are. The type takes the theme's family in fixed sizes. The
+   `now-map-*` under The drawn map): a name on it has 4.5:1 on the colour of every floor and of a room that is not chosen, also where the vacuum mopped, and in every state but When cleaned an opaque halo, 3 px wide, in the colour of the floor under its middle, so that no line of a pattern, a carpet or a piece of furniture touches a letter. The floors have ten colours in two sets, a calm one (the default) and a vivid one (the card's option
+   `room_colors: vivid`, on the card as its `vivid` attribute), each for both themes. A room's colour goes by its id (the id less 16, modulo ten), never by its size: with the same rooms, and up to ten of them, each has a colour of its own, the same on Now, Schedule and every map of History, without a shared memory. When rooms are added or removed a room may get another one
+   (one whose preferred colour no lower id prefers keeps it). With more than ten, a room that comes when all are used keeps the one that the card's last drawing gave it while no neighbour has it, else takes one that as few neighbours have as can be (`huesOf`). Its lines keep their width on the screen, and forced colours leave it and the names on it as they are. The type takes the theme's family in fixed sizes. The
    radius is the theme's card radius, at most 12px; in a panel view, which makes
    its card square, the radius the theme keeps aside. Light and dark both work,
    with text at 4.5:1 and icons and nodes at 3:1 against their background (the
@@ -549,21 +550,20 @@ What the card does today, in every panel:
   on the same page is there at once. Its zoom is kept in memory
   only, apart from the zoom of "Now", for as long as the page is open: a clean
   opened again in the same session returns as it was zoomed, and a reload
-  forgets it. The fallback below is the map of "Now" and shares its remembered,
-  stored zoom. While it is asked
+  forgets it. While it is asked
   for (a clean the user opened, whose map the integration may read from the robot)
-  an empty frame keeps its room, with "Loading…" under it. Where no map is kept
-  or it cannot be had now (the integration has none, the robot has none, the
-  request was refused or the integration was busy), the card shows today's map of
-  the floor the clean was made on, if it has one, with the line "Today's map of
-  this floor" under it and no pins; where it has none either, only a line that
-  says why: "Keeping the maps of past cleans is switched off." or "No map of this
-  clean is kept." The card asks for the map only once for each clean it is
-  opened, never for the newest clean it shows by itself and never after a push of
+  an empty frame keeps its room, with "Loading…" under it. Where no kept map is shown, never a map of today or of another floor, only the
+  plain line with the info icon (`NoMapLine`) stands, without a frame: on a phone under the heading, else at the top of Stage. Where a tap can help, the pill
+  stands under the line (`AskPill`, 44px, the read-again icon), not in the card editor. The line says:
+  "The map of this clean could not be loaded now." with "Try again" (the integration was busy, refused or answered that it is still to come, or the kept
+  picture did not load); "The map of this clean is not loaded yet." with "Load the map" (the record says so and nobody asked, as for the newest clean shown by
+  itself); "No map of this clean is kept." or "Keeping the maps of past cleans is switched off." without a button. For a patrol it says "this patrol".
+  One tap sends one request and nothing is sent again by itself, but once after a new connection for an opened clean whose map is still to come. While it is on its way the line stays and the pill is dimmed with the ring and
+  "Loading the map…". The focus stays on the pill as its label changes; when the pill goes (the map came, or there is none) the focus goes to the
+  map, else to the heading (not to the line, which its live region tells); when a picture that did not load takes the focused map away, it goes to the pill, where there is none to the heading. The card asks on
+  its own only once for each clean it is opened, never for the newest clean it shows by itself and never after a push of
   the history. The map of a patrol is asked for and shown the same way, without pins, with
-  "The recorded route of a patrol may be incomplete." in 12px under the map's frame. Without one there is never
-  a map of today, as the patrol cleaned nothing on it, only the line: "No map of this patrol is kept." or that
-  keeping is switched off.
+  "The recorded route of a patrol may be incomplete." in 12px under the map's frame.
 - **The photos of a patrol** (`panels/history/patrol-photos.tsx`), under that line where its map has any and
   not in the card editor: the pill "Show photos (2)", 44px, the only thing that asks the vacuum for them. While
   they come it says "Getting the photos from the vacuum…" with the ring. One place is asked after another, and what came
@@ -1264,7 +1264,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   dirty places and of the furniture, the names, drawn zones, the dock, the pins and, over everything, the robot. The robot, the dock and the icons take no tap: it is of the room under them.
   The dock is seen from above: a green tower with a white bolt, which stays upright, and a light ramp under the robot. The place that the vacuum is sent to is a pin in the primary
   colour with a white eye, over the names; a pin that stands for several obstacles is slate, so that the two are never taken for each other. On a phone the pins are drawn 26 px wide in their button of 32 px
-  (`PHONE_PIN`). The icons of the furniture are flat, without an outline: dark in a room with its colour, as its name in one that is grey. In the dark theme a light band lies under the dots of the way.
+  (`PHONE_PIN`). The icons of the furniture are flat, without an outline: dark in a room with its colour, in the ink of a grey room's name (light in the dark theme) in one that is grey and, on a map with rooms, outside every room, which goes by the painted shape of the rooms, holes that the outline fills included. In the dark theme a light band lies under the dots of the way.
   Core's picture is only the fallback, shown when there is surely no drawing: never while one is on its way, when
   the frame is kept or the last drawing of the vacuum stays. Nothing below the map moves as one takes the place of the other, as the tab or a version changes or on a reconnect: while a drawing is on its way the legend of the dirty places keeps the
   height that it had with the last one of that vacuum and map (`legendRows`, in memory only), and during a clean, once it is there, until the clean is over, also when no place is left. The one exception:

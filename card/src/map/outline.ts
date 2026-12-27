@@ -630,6 +630,29 @@ export function outlineOf(d: Drawing): Outline {
   };
 }
 
+/** Whether a point lies in a shape. */
+export const isIn = (corners: readonly Point[], x: number, y: number): boolean =>
+  corners.reduce((inside, [toX, toY], index) => {
+    const [fromX, fromY] = corners.at(index - 1)!;
+    return fromY > y !== toY > y && x < fromX + ((y - fromY) / (toY - fromY)) * (toX - fromX) ? !inside : inside;
+  }, false);
+
+/**
+ * The room whose painted shape holds a place, in cells of a grid laid as `shiftOf` has it:
+ * the cells that its outline fills, also the holes that it closed; null outside every room.
+ */
+export function paintedRoom(outline: Outline, grid: Parameters<typeof shiftOf>[1], x: number, y: number): number | null {
+  const [across, down] = shiftOf(outline, grid);
+  const [u, v] = [x - across, y - down];
+  for (const [room, rings] of outline.rooms) {
+    // Even-odd over all of its rings, as it is filled: in a hole is outside.
+    if (rings.filter((ring) => isIn(ring, u, v)).length % 2 === 1) {
+      return room;
+    }
+  }
+  return null;
+}
+
 /** The closed lines around the marked cells of a grid, as far off them as those of the rooms; that of a hole goes the other way. */
 export function ringsAround(marked: Uint8Array, width: number, height: number): Ring[] {
   const wide = width + 2;

@@ -2,7 +2,7 @@ import frames from '../../demo/scenarios/cleaning/frames.json';
 import { decodeDrawing, type Drawing } from '../data/map-drawing';
 import type { MapDrawingPayload } from '../data/types';
 import { drawingOf, rows } from '../testing/maps';
-import { boxOf, HOME, nextOutline, outlineOf, shiftOf, smoothPath, type Outline, type Point } from './outline';
+import { boxOf, HOME, nextOutline, outlineOf, paintedRoom, shiftOf, smoothPath, type Outline, type Point } from './outline';
 
 /** The made-up house of the demo. */
 const house = async (): Promise<Drawing> => {
@@ -320,5 +320,23 @@ describe('the demo house', () => {
     }
     expect(outline.open).toHaveLength(6);
     expect([...outline.near.get(18)!].sort()).toEqual([16, 17, 19, 20, 21, 22]);
+  });
+});
+
+describe('the room of a painted place', () => {
+  it('is found where the outline lies on a grid that grew, and is none outside every room', () => {
+    const drawing = drawingOf(rows(['.'.repeat(30), 4], [`..${'a'.repeat(12)}${'b'.repeat(14)}..`, 12], ['.'.repeat(30), 4]));
+    const outline = outlineOf(drawing);
+    // Five cells more on the left and three more above: what was at (x, y) is at (x + 5, y + 3).
+    const grid = { left: drawing.payload.left - 5, top: drawing.payload.top, height: drawing.payload.height + 3 };
+    const at = (x: number, y: number) => paintedRoom(outline, grid, x + 5, y + 3);
+    expect([at(8, 10), at(20, 10), at(1, 10), at(8, 1)]).toEqual([1, 2, null, null]);
+  });
+
+  it('is the inner one in a room that another one encloses', () => {
+    const drawing = drawingOf(rows(['a'.repeat(30), 10], ['a'.repeat(9) + 'b'.repeat(12) + 'a'.repeat(9), 10], ['a'.repeat(30), 10]));
+    const outline = outlineOf(drawing);
+    const at = (x: number, y: number) => paintedRoom(outline, drawing.payload, x, y);
+    expect([at(4, 15), at(15, 15)]).toEqual([1, 2]);
   });
 });

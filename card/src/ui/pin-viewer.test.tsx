@@ -9,7 +9,7 @@ import type { Loadable } from '../data/hooks';
 import { PhotoChanges } from '../data/photo-changes';
 import type { LivePayload, MapObstacle, PastMapObstacle, Photo, PhotosPayload } from '../data/types';
 import { createTranslator } from '../i18n';
-import { button, mount, noFacts, noSchedules, settle, texts } from '../testing/fake-hass';
+import { button, mount, noFacts, noSchedules, settle, texts, pastMapOf } from '../testing/fake-hass';
 import type { ShapeMemory } from './map-picture';
 import type { ZoomMemory } from './zoom-store';
 import { NowPanel } from '../panels/now';
@@ -156,7 +156,7 @@ function element(live: Loadable<LivePayload>, preview = false) {
             mapShape: memory.shape,
             mapZoom: memory.zoom,
             mapView: mapViewOf(),
-            usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
+            usePastMap: () => pastMapOf({ kind: 'fallback', reason: 'missing' }),
             useRecordDrawing: () => ({ status: 'none' }),
             pastMapShape: {},
             pastMapZoom: { places: new Map(), volatile: true },

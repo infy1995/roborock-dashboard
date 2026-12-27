@@ -1026,6 +1026,7 @@ describe('useRecord with the history', () => {
 });
 
 describe('usePastMap', () => {
+  type Calls = ReturnType<typeof pendingWS>['calls'];
   const MAP = 'roborock_dashboard/record_map';
   const ID = commands.requests.record_map.record_id;
   const ready = { ...pastMaps.ready, status: 'ready' } as PastMapPayload;
@@ -1039,20 +1040,27 @@ describe('usePastMap', () => {
     const connection = fakeConnection().connection;
     const hass = (shared = connection) => fakeHass({ connection: shared, callWS });
     const seen: PastMapView[] = [];
+    const failed = new Set<string>();
+    let got: ReturnType<typeof usePastMap>;
     function Probe(props: {
       hass: Hass;
       past: PastMapPayload | undefined;
       ask: boolean;
       record: number;
     }) {
-      seen.push(usePastMap(props.hass, VACUUM, props.record, props.past, props.ask));
+      got = usePastMap(props.hass, VACUUM, props.record, props.past, props.ask, failed);
+      seen.push(got.view);
       return null;
     }
     let container: HTMLElement | undefined;
     return {
       calls,
       hass,
+      failed,
       last: () => seen.at(-1),
+      asking: () => got.asking,
+      /** A tap on the button under the line. */
+      tap: () => settle(() => got.load()),
       async show(past: PastMapPayload | undefined, ask = true, record = ID, with_ = hass()) {
         container = await mount(
           <Probe hass={with_} past={past} ask={ask} record={record} />,
@@ -1099,22 +1107,22 @@ describe('usePastMap', () => {
 
   it('never asks when ask is false or after a push', async () => {
     silenceDebug();
-    // Without ask the newest clean is shown by itself: today's map, nothing sent.
+    // Without ask the newest clean is shown by itself: nothing is sent.
     const quiet = asking();
     await quiet.show(pending, false);
     await quiet.show({ status: 'pending' }, false);
     expect(quiet.calls).toEqual([]);
-    expect(quiet.last()).toEqual({ kind: 'fallback', reason: 'pending' });
+    expect(quiet.last()).toEqual({ kind: 'fallback', reason: 'not_asked' });
     // With it, once: the reads that pushes of the history bring ask nothing more.
     const hook = asking();
     await hook.show(pending);
     await settle(() => hook.calls[0].resolve(pending));
-    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'pending' });
+    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'later' });
     // A push of the history: the record read again with fetch false, still pending.
     await hook.show({ status: 'pending' });
     await hook.show({ status: 'pending' });
     expect(hook.calls).toHaveLength(1);
-    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'pending' });
+    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'later' });
     // A record whose opening read said there is none is not asked about when a push
     // read says pending: only the opening read counts.
     const later = asking();
@@ -1122,7 +1130,7 @@ describe('usePastMap', () => {
     await later.show(pending);
     await later.show({ status: 'pending' });
     expect(later.calls).toEqual([]);
-    expect(later.last()).toEqual({ kind: 'fallback', reason: 'pending' });
+    expect(later.last()).toEqual({ kind: 'fallback', reason: 'not_asked' });
     const gone = asking();
     await gone.show(undefined);
     await gone.show(pending);
@@ -1130,10 +1138,10 @@ describe('usePastMap', () => {
   });
 
   it.each<[string, PastMapPayload, PastMapView]>([
-    ['pending', pending, { kind: 'fallback', reason: 'pending' }],
+    ['pending', pending, { kind: 'fallback', reason: 'later' }],
     ['unavailable', unavailable, { kind: 'fallback', reason: 'unavailable' }],
     ['unavailable, saving off', savingOff, { kind: 'fallback', reason: 'saving_off' }],
-  ])('shows the floor map for the answer %s, and asks no more', async (_name, answer, view) => {
+  ])('tells what the answer %s means, and asks no more', async (_name, answer, view) => {
     silenceDebug();
     const hook = asking();
     await hook.show(pending);
@@ -1155,7 +1163,7 @@ describe('usePastMap', () => {
   });
 
   it.each([...refusals, ['unknown_error', 'refused']])(
-    'shows the floor map for a refusal with %s (%s), and asks no more',
+    'tells what a refusal with %s means (%s), and asks no more',
     async (code, reason) => {
       const debug = silenceDebug();
       const hook = asking();
@@ -1199,7 +1207,7 @@ describe('usePastMap', () => {
     await hook.show(unavailable);
     await hook.show(pending);
     expect(hook.calls).toHaveLength(1);
-    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'pending' });
+    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'later' });
   });
 
   it('follows a record that says unavailable, without asking', async () => {
@@ -1211,7 +1219,7 @@ describe('usePastMap', () => {
     expect(hook.calls).toEqual([]);
   });
 
-  it('shows the floor map for a record of an older integration, without asking', async () => {
+  it('has no map for a record of an older integration, and asks nothing', async () => {
     const hook = asking();
     await hook.show(undefined);
     expect(hook.last()).toEqual({ kind: 'fallback', reason: 'missing' });
@@ -1235,6 +1243,174 @@ describe('usePastMap', () => {
     expect(hook.last()).toEqual({ kind: 'loading' });
   });
 
+  it('asks once for each tap, and never by itself', async () => {
+    const debug = silenceDebug();
+    const hook = asking();
+    await hook.show(pending, false);
+    expect(hook.calls).toEqual([]);
+    await hook.tap();
+    expect(hook.calls.map((call) => call.message)).toEqual([{ type: MAP, entity_id: VACUUM, record_id: ID }]);
+    // While it is on its way the line stays as it was, and a second tap sends nothing.
+    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'not_asked' });
+    expect(hook.asking()).toBe(true);
+    await hook.tap();
+    expect(hook.calls).toHaveLength(1);
+    await settle(() => hook.calls[0].reject({ code: 'busy' }));
+    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'busy' });
+    expect(hook.asking()).toBe(false);
+    // Nothing is retried, also not by a record read again.
+    await hook.show({ status: 'pending' }, false);
+    expect(hook.calls).toHaveLength(1);
+    await hook.tap();
+    expect(hook.calls).toHaveLength(2);
+    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'busy' });
+    await settle(() => hook.calls[1].resolve(ready));
+    expect(hook.last()).toEqual({ kind: 'ready', map: ready });
+    expect(debug.mock.calls.map((call) => call.join(' '))).toContain(
+      'roborock-dashboard-card: asking for the map of a past clean on a tap',
+    );
+  });
+
+  it('sends nothing on a tap while the opening asks', async () => {
+    silenceDebug();
+    const hook = asking();
+    await hook.show(pending);
+    expect(hook.asking()).toBe(false);
+    await hook.tap();
+    expect(hook.calls).toHaveLength(1);
+  });
+
+  it('keeps the button after a request that the connection cut off', async () => {
+    silenceDebug();
+    const hook = asking();
+    await hook.show(pending);
+    await settle(() => hook.calls[0].reject(3));
+    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'refused' });
+    await hook.tap();
+    expect(hook.calls).toHaveLength(2);
+  });
+
+  it('drops the answer of a tap for a connection that is gone', async () => {
+    silenceDebug();
+    const hook = asking();
+    await hook.show(pending, false);
+    await hook.tap();
+    const next = fakeConnection().connection;
+    await hook.show(pending, false, ID, hook.hass(next));
+    expect(hook.asking()).toBe(false);
+    await settle(() => hook.calls[0].resolve(ready));
+    await hook.show(pending, false, ID, hook.hass(next));
+    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'not_asked' });
+    await hook.tap();
+    expect(hook.calls).toHaveLength(2);
+  });
+
+  it.each<[string, PastMapPayload]>([
+    ['unavailable', unavailable],
+    ['saving off', savingOff],
+    ['of a status not known', { status: 'archived' } as unknown as PastMapPayload],
+  ])('ends an answer %s when a later read of the record says pending', async (_name, answer) => {
+    silenceDebug();
+    const hook = asking();
+    await hook.show(pending);
+    await settle(() => hook.calls[0].resolve(answer));
+    await hook.show(pending);
+    expect(hook.last()).not.toEqual({ kind: 'fallback', reason: 'not_asked' });
+    await hook.show({ status: 'pending' });
+    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'not_asked' });
+    expect(hook.calls).toHaveLength(1);
+  });
+
+  it.each<[string, (call: Calls[number]) => void, string]>([
+    ['busy', (call) => call.reject({ code: 'busy' }), 'busy'],
+    ['refused', (call) => call.reject({ code: 'not_found' }), 'refused'],
+    ['pending', (call) => call.resolve(pending), 'later'],
+  ])('keeps an answer %s through a later read that is pending', async (_name, answer, reason) => {
+    silenceDebug();
+    const hook = asking();
+    await hook.show(pending);
+    await settle(() => answer(hook.calls[0]));
+    await hook.show({ status: 'pending' });
+    expect(hook.last()).toEqual({ kind: 'fallback', reason });
+  });
+
+  const link = (url: string) => ({ ...(ready as Extract<PastMapPayload, { status: 'ready' }>), url });
+
+  it.each([
+    ['the same link', '/old'],
+    ['a new link', '/new'],
+  ])('asks for a picture that did not load again after a tap that brings %s', async (_name, url) => {
+    silenceDebug();
+    const hook = asking();
+    await hook.show(link('/old'));
+    hook.failed.add('/old');
+    await hook.tap();
+    expect(hook.calls).toHaveLength(1);
+    await settle(() => hook.calls[0].resolve(link(url)));
+    expect(hook.last()).toEqual({ kind: 'ready', map: link(url) });
+    expect(hook.failed.has(url)).toBe(false);
+    // While the record holds the failed link, the answer is shown; with the same link the record wins.
+    await hook.show(link('/old'));
+    expect(hook.last()).toEqual({ kind: 'ready', map: link(url) });
+    // A link that fails too leaves the record's, for the next tap.
+    hook.failed.add(url);
+    hook.failed.add('/old');
+    await hook.show(link('/old'));
+    expect(hook.last()).toEqual({ kind: 'ready', map: link('/old') });
+  });
+
+  it.each<[string, PastMapPayload, string]>([
+    ['unavailable', unavailable, 'unavailable'],
+    ['saving off', savingOff, 'saving_off'],
+    ['of a status not known', { status: 'archived' } as unknown as PastMapPayload, 'missing'],
+  ])('shows that there is no map as a tap after a failed picture is answered %s', async (_name, answer, reason) => {
+    silenceDebug();
+    const hook = asking();
+    await hook.show(link('/old'));
+    hook.failed.add('/old');
+    await hook.tap();
+    await settle(() => hook.calls[0].resolve(answer));
+    expect(hook.last()).toEqual({ kind: 'fallback', reason });
+    // The same link read again stays failed; a link that has not failed wins.
+    await hook.show(link('/old'));
+    expect(hook.last()).toEqual({ kind: 'fallback', reason });
+    await hook.show(link('/new'));
+    expect(hook.last()).toEqual({ kind: 'ready', map: link('/new') });
+  });
+
+  it('keeps an answer of no map from before the record held one out of its failed picture', async () => {
+    silenceDebug();
+    const hook = asking();
+    await hook.show(pending);
+    await settle(() => hook.calls[0].resolve(unavailable));
+    await hook.show(link('/old'));
+    hook.failed.add('/old');
+    await hook.show(link('/old'));
+    expect(hook.last()).toEqual({ kind: 'ready', map: link('/old') });
+  });
+
+  it('leaves a failed link failed as the answer of a tap comes for a connection that is gone', async () => {
+    silenceDebug();
+    const hook = asking();
+    await hook.show(link('/old'));
+    hook.failed.add('/old');
+    await hook.tap();
+    await hook.show(link('/old'), true, ID, hook.hass(fakeConnection().connection));
+    await settle(() => hook.calls[0].resolve(link('/old')));
+    expect(hook.failed.has('/old')).toBe(true);
+  });
+
+  it('lets a record that holds no map win over an answer with one', async () => {
+    silenceDebug();
+    const hook = asking();
+    await hook.show(link('/old'));
+    hook.failed.add('/old');
+    await hook.tap();
+    await settle(() => hook.calls[0].resolve(link('/new')));
+    await hook.show(unavailable);
+    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'unavailable' });
+  });
+
   it('says what it decided once, and nothing for a map that is ready', async () => {
     const debug = silenceDebug();
     const hook = asking();
@@ -1247,6 +1423,16 @@ describe('usePastMap', () => {
       'roborock-dashboard-card: the kept map of a past clean or patrol is not shown: %s missing',
       'roborock-dashboard-card: the kept map of a past clean or patrol is not shown: %s unavailable',
     ]);
+  });
+
+  it('logs the reason of an answer pending as pending', async () => {
+    const debug = silenceDebug();
+    const hook = asking();
+    await hook.show(pending);
+    await settle(() => hook.calls[0].resolve(pending));
+    expect(debug.mock.calls.map((call) => call.join(' '))).toContain(
+      'roborock-dashboard-card: the kept map of a past clean or patrol is not shown: %s pending',
+    );
   });
 
   it('ignores an answer that comes after the removal', async () => {
@@ -1269,7 +1455,7 @@ describe('usePastMap keeps what it knows for each record', () => {
     const seen: PastMapView[] = [];
     const odd = { status: 'archived' } as unknown as PastMapPayload;
     function Probe() {
-      seen.push(usePastMap(fakeHass({ callWS }), VACUUM, ID, odd, true));
+      seen.push(usePastMap(fakeHass({ callWS }), VACUUM, ID, odd, true, new Set()).view);
       return null;
     }
     await mount(<Probe />);
@@ -1286,7 +1472,7 @@ describe('usePastMap keeps what it knows for each record', () => {
     const connection = fakeConnection().connection;
     const seen: PastMapView[] = [];
     function Probe(props: { record: number }) {
-      seen.push(usePastMap(fakeHass({ connection, callWS }), VACUUM, props.record, pending, true));
+      seen.push(usePastMap(fakeHass({ connection, callWS }), VACUUM, props.record, pending, true, new Set()).view);
       return null;
     }
     const root = await mount(<Probe record={ID} />);

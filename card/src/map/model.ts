@@ -1,7 +1,7 @@
 // All that the card draws of one drawing of the map, worked out in one step before anything of
 // it is drawn: the shapes, their colours, the way and the zones. What did not change since the
 // drawing before stays the same object. A throw in here leaves the map to core's picture.
-import { cellOf, KIND, type Drawing } from '../data/map-drawing';
+import { cellOf, type Drawing } from '../data/map-drawing';
 import type { DrawingLimits } from '../data/types';
 import type { Area } from '../ui/map-picture';
 import { carpetPath, dirtyOf, piecesOf, type DirtySpot, type Piece } from './extras';
@@ -56,17 +56,6 @@ export function pathsOf({ rooms, open, walls, marks, of }: Outline): OutlinePath
   };
 }
 
-/** How many cells of floor each room has. */
-function sizesOf({ kinds, rooms }: Drawing): Map<number, number> {
-  const sizes = new Map<number, number>();
-  rooms.forEach((room, at) => {
-    if (room !== 0 && kinds[at] === KIND.floor) {
-      sizes.set(room, (sizes.get(room) ?? 0) + 1);
-    }
-  });
-  return sizes;
-}
-
 /** The zones, walls and thresholds of a drawing, in fractions of its grid. */
 function limitsOf({ payload }: Drawing): DrawingLimits | null {
   const { limits, width, height } = payload;
@@ -96,7 +85,7 @@ export function nextModel(old: MapModel | null, drawing: Drawing): MapModel {
     drawing,
     outline,
     paths: same?.paths ?? pathsOf(outline),
-    hues: same?.hues ?? huesOf(outline, sizesOf(drawing), old?.hues ?? new Map()),
+    hues: same?.hues ?? huesOf(outline, old?.hues ?? new Map()),
     box: placed && before!.kinds === drawing.kinds ? placed.box : boxOf(drawing.kinds, payload.width, payload.height),
     carpet: placed && was!.carpets === payload.carpets && before!.carpetCells === drawing.carpetCells ? placed.carpet : carpetPath(drawing),
     pieces: placed && was!.furniture === payload.furniture ? placed.pieces : piecesOf(payload),

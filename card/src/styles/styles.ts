@@ -71,11 +71,16 @@ export const STYLES = `
      wall, what the laser saw standing in a room, the names, a room that is not chosen,
      the ring of one that is, the way of the robot and of its mop, the zones, the thresholds; the lines of
      planks and tiles, the carpets and the furniture. */
-  --rr-map-floor-0: #b9d6ee;
-  --rr-map-floor-1: #f0dc9f;
-  --rr-map-floor-2: #f3c6b6;
-  --rr-map-floor-3: #aedfd5;
-  --rr-map-floor-4: #d8cbec;
+  --rr-map-floor-0: #79d5c5;
+  --rr-map-floor-1: #c1b3f4;
+  --rr-map-floor-2: #f2c5e3;
+  --rr-map-floor-3: #cbd6b1;
+  --rr-map-floor-4: #febc91;
+  --rr-map-floor-5: #baf4fe;
+  --rr-map-floor-6: #b6d6fd;
+  --rr-map-floor-7: #a7f8cd;
+  --rr-map-floor-8: #f8e1a2;
+  --rr-map-floor-9: #eaaba8;
   --rr-map-wall: #56636b;
   --rr-map-open: #ffffff;
   --rr-map-marks: rgba(0, 0, 0, 0.13);
@@ -97,8 +102,8 @@ export const STYLES = `
   --rr-map-carpet: rgba(0, 0, 0, 0.28);
   --rr-map-carpet-edge: rgba(0, 0, 0, 0.35);
   --rr-map-piece: rgba(128, 128, 128, 0.22);
-  --rr-map-piece-edge: rgba(128, 128, 128, 0.85);
-  --rr-map-icon: #45545c;
+  --rr-map-piece-edge: rgba(70, 80, 88, 0.8);
+  --rr-map-icon: #26323a;
   --rr-map-dirty: rgba(138, 90, 43, 0.32);
   --rr-map-dirty-edge: #8a5a2b;
   --rr-map-dirty-sign: #693d16;
@@ -118,11 +123,16 @@ export const STYLES = `
   --rr-primary-ink-strong: color-mix(in srgb, var(--primary-color) 70%, var(--primary-text-color));
   --rr-success-ink: var(--success-color, #43a047);
   --rr-photo-focus: #fff;
-  --rr-map-floor-0: #6f9ccb;
-  --rr-map-floor-1: #b39359;
-  --rr-map-floor-2: #c78479;
-  --rr-map-floor-3: #56aa9a;
-  --rr-map-floor-4: #a48bc3;
+  --rr-map-floor-0: #3fa6a0;
+  --rr-map-floor-1: #9973b9;
+  --rr-map-floor-2: #dba8bb;
+  --rr-map-floor-3: #9abf88;
+  --rr-map-floor-4: #d68b67;
+  --rr-map-floor-5: #59c2df;
+  --rr-map-floor-6: #5c9ad9;
+  --rr-map-floor-7: #58914e;
+  --rr-map-floor-8: #d9af5a;
+  --rr-map-floor-9: #b07679;
   --rr-map-wall: #eef2f4;
   --rr-map-open: #1c1c1c;
   --rr-map-marks: rgba(0, 0, 0, 0.16);
@@ -132,13 +142,39 @@ export const STYLES = `
   --rr-map-ring: #ffffff;
   --rr-map-route: #0b2a3d;
   --rr-map-route-edge: rgba(255, 255, 255, 0.4);
-  --rr-map-icon: #1f282e;
+  --rr-map-piece-edge: rgba(255, 255, 255, 0.55);
+  --rr-map-icon: #0f1418;
   --rr-map-wet: 40%;
   --rr-map-no-go: #ff5a52;
   --rr-map-no-mop: #b388ff;
   --rr-map-no-carpet: #cfd8dc;
   --rr-map-sill: #ffffff;
   --rr-map-sill-edge: #0b0b0b;
+}
+/* The stronger colours of the rooms, by the card's option (the host has \`vivid\`). */
+:host([vivid]) {
+  --rr-map-floor-0: #adcafd;
+  --rr-map-floor-1: #ff9994;
+  --rr-map-floor-2: #d4f795;
+  --rr-map-floor-3: #ffdeb8;
+  --rr-map-floor-4: #b1f0ff;
+  --rr-map-floor-5: #9edd96;
+  --rr-map-floor-6: #4eecdc;
+  --rr-map-floor-7: #c0a7fe;
+  --rr-map-floor-8: #e3adce;
+  --rr-map-floor-9: #edd366;
+}
+:host([vivid][dark]) {
+  --rr-map-floor-0: #4995e9;
+  --rr-map-floor-1: #c47b7b;
+  --rr-map-floor-2: #98c188;
+  --rr-map-floor-3: #ff9961;
+  --rr-map-floor-4: #0dc5eb;
+  --rr-map-floor-5: #4c983d;
+  --rr-map-floor-6: #00a7a0;
+  --rr-map-floor-7: #9979c7;
+  --rr-map-floor-8: #f992d8;
+  --rr-map-floor-9: #caa80d;
 }
 ha-card {
   display: block;
@@ -2308,6 +2344,11 @@ dialog > .viewer {
 .past-map-note:first-child {
   margin-top: 0;
 }
+/* The button under the line without a map: as wide as its words. */
+.past-map > .past-map-ask {
+  align-self: flex-start;
+  margin-top: 8px;
+}
 /* History beside its list (the side column and three columns): the list
    scrolls on its own under the totals, also in a card, as high as the map may be but never
    higher than the window; the page scrolls around it. It keeps its place by
@@ -3286,16 +3327,16 @@ dialog > .viewer {
   min-height: 44px;
 }
 /* The second selector out-ranks the 52px of a phone's \`.control\` further down. */
-.patrol-photos-ask,
-:is(.narrow, .split) .control.patrol-photos-ask {
+.ask-pill,
+:is(.narrow, .split) .control.ask-pill {
   height: auto;
   min-height: 44px;
   padding: 4px 14px;
 }
-.patrol-photos-ask {
+.ask-pill {
   color: var(--primary-text-color);
 }
-.patrol-photos-ask[aria-disabled] {
+.ask-pill[aria-disabled] {
   color: var(--secondary-text-color);
   cursor: default;
 }

@@ -9,6 +9,26 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.22.1] - 2026-12-27
+
+### Added
+
+- **Two sets of colours for the rooms of the map**: choose "Calm" (the default) or "Vivid" under "Room colors" in
+  the settings of the card. The field stays empty until you choose; the colours are then the calm ones.
+
+### Changed
+
+- **The rooms of the map have ten colours instead of five.** With up to ten rooms each has its own, the same
+  on Now, Schedule and History while your rooms stay the same. The colours change once with this version.
+- **The map is easier to read**: the way of the vacuum, its drives and the furniture stand out more, most of all
+  in the dark theme.
+
+### Fixed
+
+- **History no longer shows today's map in place of the map of a past clean or patrol.** Where the map is not
+  there, a line says why. Where asking again can help there is a button: "Try again", or "Load the map" for one
+  not loaded yet.
+
 ## [0.22.0] - 2026-12-27
 
 The card now draws the map itself instead of showing a picture of it.

@@ -169,6 +169,7 @@ export function UnderNames({ model, limits, place, names, pins, pin, layers, sho
       {model && layers.furniture && !model.drawing.payload.held && (
         <FurnitureIcons
           drawing={model.drawing}
+          outline={model.outline}
           place={place}
           rooms={shown}
           names={names}

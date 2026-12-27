@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import { act } from 'preact/test-utils';
 
 // Runs before every test file. jsdom has no canvas and reports an error when one
 // is asked for, so there is no context; the tests of reading a picture replace
@@ -39,9 +40,33 @@ Document.prototype.elementFromPoint ??= () => null;
 // The card stores the zoom of the map, which must not reach the next test.
 beforeEach(() => localStorage.clear());
 
-// What a file leaves on the page goes before jsdom does: a timer of it would draw without one.
-afterAll(() => {
-  for (const root of document.body.children) {
-    render(null, root);
-  }
+/**
+ * Unmounts what stands on the page. In `act`, which runs the clean-up of the effects at
+ * once: Preact leaves it to a frame, and after the last test there is none any more.
+ */
+function unmountPage(): void {
+  void act(() => {
+    for (const root of [...document.body.children]) {
+      render(null, root);
+    }
+  });
+}
+
+// The tests clear the page with `document.body.replaceChildren()`. Taking an element off the page does
+// not unmount what was drawn in it: its timers went on, and one that ended after its file drew without jsdom.
+const replaceChildren = document.body.replaceChildren;
+document.body.replaceChildren = function (this: HTMLElement, ...nodes: (Node | string)[]): void {
+  unmountPage();
+  replaceChildren.apply(this, nodes);
+};
+
+// How long Preact waits at most for the frame of an effect (35 ms), and a little more.
+const EFFECTS_MS = 40;
+const later = setTimeout;
+
+// What a file leaves on the page goes before jsdom does, for the same reason. Then the effects of what was
+// drawn outside `act` get their time. By the clock, not a frame: a test that replaced the clock may have stopped those.
+afterAll(async () => {
+  unmountPage();
+  await new Promise<void>((done) => later(done, EFFECTS_MS));
 });

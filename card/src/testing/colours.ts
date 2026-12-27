@@ -29,3 +29,14 @@ export function mixed(over: string, under: string, share: number): string {
   const below = partsOf(under);
   return hexOf(partsOf(over).map((part, at) => part * share + below[at] * (1 - share)));
 }
+
+/** The looks of the drawn map, each with the blocks of the styles that make its tokens. */
+export const LOOKS = [
+  ['calm light', [':host {']],
+  ['calm dark', [':host {', ':host([dark]) {']],
+  ['vivid light', [':host {', ':host([vivid]) {']],
+  ['vivid dark', [':host {', ':host([dark]) {', ':host([vivid][dark]) {']],
+] as const;
+
+/** The tokens of a look: those of each block, a later one over an earlier one. */
+export const paletteOf = (blocks: readonly string[]): Map<string, string> => new Map(blocks.flatMap((from) => [...tokensOf(from)]));
