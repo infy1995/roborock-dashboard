@@ -13,7 +13,13 @@ Nothing here logs or echoes the bytes of a map.
 from typing import Final
 
 from .map_blocks import DIRTY_NAMED_SIZE, DIRTY_SIZE, BlockType
-from .map_file import BLOCK_HEADER_SIZE, MapBlock, MapFile, MapFileParseError, split_map_file
+from .map_file import (
+    BLOCK_HEADER_SIZE,
+    MapBlock,
+    MapFile,
+    MapFileParseError,
+    split_map_file,
+)
 
 # The charger, the grid, the path, the clean zones, the selected rooms, the
 # carpet and mopped flags, the mop path flags and the dirt rectangles. And of the plan:

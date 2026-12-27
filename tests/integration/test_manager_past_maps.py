@@ -37,6 +37,7 @@ from custom_components.roborock_dashboard.history import CleanHistory
 from custom_components.roborock_dashboard.history_jobs import HistoryJob
 from custom_components.roborock_dashboard.layer_store import LayerStore
 from custom_components.roborock_dashboard.manager import PastMapAnswer, VacuumManager
+from custom_components.roborock_dashboard.map_view import MapDrawingNone
 from custom_components.roborock_dashboard.options import keep_past_maps
 from custom_components.roborock_dashboard.parsing import (
     CleanRecordDetail,
@@ -49,7 +50,6 @@ from custom_components.roborock_dashboard.parsing import (
     PastMapUnavailable,
     cut_layers,
 )
-from custom_components.roborock_dashboard.map_view import MapDrawingNone
 from custom_components.roborock_dashboard.past_map_store import PastMapStore, StoredMap
 from custom_components.roborock_dashboard.photos import PhotoRun
 from custom_components.roborock_dashboard.request_pause import RequestPause
