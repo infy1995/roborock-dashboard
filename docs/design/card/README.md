@@ -104,8 +104,9 @@ A vacuum on its dock has the bolt beside its battery. A room skipped has the ico
 
 ## The drawn map
 
-`now-map-{rest,choose,clean,zones,target,limits-drawn,no-rooms,aged}-{phone,wide}` are the approved target of the map that the card
-draws itself in place of core's picture; the card does not show it yet, and the other boards of Now still draw the picture.
+`now-map-{rest,choose,clean,zones,target,limits-drawn,no-rooms,aged}-{phone,wide}` are the approved boards of the map that the card
+draws itself in place of core's picture, on Now and Schedule. The other boards of these tabs still draw the picture, which the card shows only where it has no drawing;
+for the map itself these ones count.
 Each has the map alone, without its buttons, in the dark theme and below it in the light one, as its colours are of its own in both. They are
 made of the demo page `card/demo/map.html` (its HTML with the styles in use), which draws the made-up house with the card's own components:
 

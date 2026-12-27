@@ -369,7 +369,7 @@ does today.
    Settings, the border of the time field and the track of a switch that is off
    (`#8a8a8a` in both themes, as on the boards; no theme variable gives it in both), are the exceptions. So are the
    colours of the map that the card draws itself (`--rr-map-*`, a set for each theme by the card's `dark`; the boards
-   `now-map-*` under The drawn map; so far on the demo page only): a name on it has 4.5:1 on the colour of every floor and of a room that is not chosen, also where the vacuum mopped, and in every state but When cleaned an opaque halo, 3 px wide, in the colour of the floor under its middle, so that no line of a pattern, a carpet or a piece of furniture touches a letter, two neighbours never have one
+   `now-map-*` under The drawn map): a name on it has 4.5:1 on the colour of every floor and of a room that is not chosen, also where the vacuum mopped, and in every state but When cleaned an opaque halo, 3 px wide, in the colour of the floor under its middle, so that no line of a pattern, a carpet or a piece of furniture touches a letter, two neighbours never have one
    colour while another is free, a room keeps its colour as the map changes, its lines keep their width on the screen, and forced colours leave it and the names on it as they are. The type takes the theme's family in fixed sizes. The
    radius is the theme's card radius, at most 12px; in a panel view, which makes
    its card square, the radius the theme keeps aside. Light and dark both work,
@@ -1312,7 +1312,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   desaturated and lightly darkened, never covered by a dark layer, so that the
   robot and its trail stay visible: `.map-rooms-dim` blends with
   saturation, `.map-rooms-shade` is the light dark layer of the same mask, and
-  `.map-over` is not isolated from the picture for it; `.map-zoom` is), a
+  `.map-over` is not isolated from the picture for it; `.map-zoom` is; on the drawn map the floors of these rooms are
+  grey themselves, without a mask), a
   chosen room has its number in the stored cleaning order, counted among the
   chosen rooms only, or a check where it has none (see The cleaning order),
   and Clean names up to two rooms and
@@ -1338,7 +1339,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   that strayed, also one that came back.
   While the rooms of the map are not known Rooms is dimmed (`aria-disabled`)
   with the line "The rooms of the map are not known yet." There is no list or
-  chip of rooms beside the map. The card asks `map_rooms` when it first shows
+  chip of rooms beside the map. The rooms come with the drawing of the map; only where
+  there is none the card asks `map_rooms`, when it first shows
   the controls (also when they turn on), on every reconnect, when it switches
   to another vacuum and when `map_rooms_version` changes, and again (three times in all) when a later live
   payload still names a version that was answered with none or `not_found`, never on a timer; a grid whose version is not the
