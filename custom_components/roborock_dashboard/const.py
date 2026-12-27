@@ -238,3 +238,25 @@ CLEAN_ROWS_STORAGE_VERSION = 1
 CLEAN_ROWS_MAX = 10_000
 # How long a change of the rows waits before it is written, as the history's.
 CLEAN_ROWS_SAVE_DELAY = 10
+
+# Version of the files of sessions of the wet-dry vacuums (their cleans,
+# self-cleans and dryings, kept for good). As above: another version is left
+# untouched.
+WET_DRY_STORAGE_VERSION = 1
+# The most sessions kept per vacuum; past it the oldest go.
+WET_DRY_ROWS_MAX = 10_000
+# How long a change of the sessions waits before it is written.
+WET_DRY_ROWS_SAVE_DELAY = 10
+
+# The limits of the sessions of a wet-dry vacuum, in seconds. A clean that is off
+# the dock for less than this goes on.
+WET_DRY_PAUSE_SECONDS = 600
+# A clean shorter than this is a short one.
+WET_DRY_SHORT_SECONDS = 30
+# The most time between two sessions that follow one another in one use.
+WET_DRY_CHAIN_SECONDS = 7200
+# How long after a clean a missing self-clean is said.
+WET_DRY_NO_SELF_CLEAN_SECONDS = 180
+# The percent from which a drying counts as complete. ``None`` until it is known
+# from a vacuum: then no drying is called complete or stopped.
+WET_DRY_DRIED_PERCENT: int | None = None

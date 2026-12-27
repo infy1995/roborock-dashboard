@@ -1,0 +1,318 @@
+"""The stored cleans, self-cleans and dryings of a wet-dry vacuum."""
+
+from __future__ import annotations
+
+import copy
+import json
+import logging
+from dataclasses import fields, replace
+from typing import Any, cast
+
+import pytest
+from homeassistant.core import HomeAssistant
+
+from custom_components.roborock_dashboard.const import (
+    DOMAIN,
+    WET_DRY_ROWS_MAX,
+)
+from custom_components.roborock_dashboard.parsing.wet_dry_sessions import (
+    Session,
+    SessionKind,
+)
+from custom_components.roborock_dashboard.photo_store import vacuum_hash
+from custom_components.roborock_dashboard.wet_dry_store import (
+    WetDrySessionStore,
+    async_delete_wet_dry_sessions,
+)
+
+DUID = "fake-duid-0001"
+VACUUM = vacuum_hash(DUID)
+KEY = f"{DOMAIN}.wet_dry_sessions.{VACUUM}"
+START = 1_800_000_000
+
+# No field has its default: a field that is not stored would not come back.
+OPEN = Session(
+    SessionKind.CLEAN,
+    start=START,
+    end=None,
+    seconds=120,
+    last=START + 150,
+    start_unknown=True,
+    end_unknown=True,
+    battery_start=90,
+    battery_end=80,
+    error=3,
+    mode=1,
+    suction=2,
+    water=4,
+    temperature=5,
+    intensity=6,
+    drying=7,
+    from_setting=True,
+    percent=8,
+    changed=True,
+    paused=True,
+)
+CLEAN = Session(
+    SessionKind.CLEAN,
+    start=START,
+    end=START + 600,
+    seconds=540,
+    last=START + 600,
+    battery_start=90,
+    battery_end=70,
+    mode=1,
+    suction=2,
+    water=3,
+)
+SELF_CLEAN = Session(
+    SessionKind.SELF_CLEAN,
+    start=START + 700,
+    end=START + 900,
+    seconds=200,
+    last=START + 900,
+    temperature=2,
+    intensity=3,
+    from_setting=True,
+)
+DRYING = Session(
+    SessionKind.DRYING,
+    start=START + 1000,
+    end=START + 8200,
+    seconds=7200,
+    last=START + 8200,
+    end_unknown=True,
+    drying=1,
+    percent=55,
+)
+
+
+def seed(hass_storage: dict[str, Any], data: Any, version: int = 1) -> None:
+    hass_storage[KEY] = {"version": version, "key": KEY, "data": data}
+
+
+def stored(hass_storage: dict[str, Any]) -> list[str]:
+    rows: list[str] = hass_storage[KEY]["data"]["rows"]
+    return rows
+
+
+async def loaded(hass: HomeAssistant) -> WetDrySessionStore:
+    store = WetDrySessionStore(hass, VACUUM)
+    await store.async_load()
+    return store
+
+
+# The format of the file, written out: a change of it needs a new version.
+CLEAN_JSON = (
+    '["clean",1800000000,1800000600,540,1800000600,false,false,90,70,null,'
+    "1,2,3,null,null,null,false,null,false,false]"
+)
+SELF_CLEAN_JSON = (
+    '["self_clean",1800000700,1800000900,200,1800000900,false,false,null,null,'
+    "null,null,null,null,2,3,null,true,null,false,false]"
+)
+DRYING_JSON = (
+    '["drying",1800001000,1800008200,7200,1800008200,false,true,null,null,null,'
+    "null,null,null,null,null,1,false,55,false,false]"
+)
+
+
+async def test_one_row_of_each_kind_is_stored_in_a_fixed_form(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    store = await loaded(hass)
+
+    assert store.upsert([DRYING, CLEAN, SELF_CLEAN]) == (3, 0)
+    await store.async_flush()
+
+    assert hass_storage[KEY]["version"] == 1
+    assert stored(hass_storage) == [CLEAN_JSON, SELF_CLEAN_JSON, DRYING_JSON]
+
+
+async def test_an_open_and_a_closed_row_are_read_back_with_every_field(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    assert all(getattr(OPEN, field.name) != field.default for field in fields(Session))
+    store = await loaded(hass)
+    store.upsert([OPEN, DRYING])
+    await store.async_flush()
+
+    again = await loaded(hass)
+
+    assert (again.readable, again.count) == (True, 2)
+    assert again.get(OPEN.key) == OPEN
+    assert again.get(DRYING.key) == DRYING
+    kept = again.get(OPEN.key)
+    assert kept is not None
+    assert kept.kind is SessionKind.CLEAN
+
+
+async def test_the_newer_row_of_a_session_wins_whole(hass: HomeAssistant) -> None:
+    store = await loaded(hass)
+    store.upsert([OPEN])
+    newer = replace(OPEN, end=OPEN.last, error=None, percent=None, paused=False)
+
+    assert store.upsert([newer]) == (0, 1)
+
+    assert store.get(OPEN.key) == newer
+
+
+async def test_an_open_row_never_replaces_a_closed_one(hass: HomeAssistant) -> None:
+    store = await loaded(hass)
+    store.upsert([CLEAN])
+
+    assert store.upsert([OPEN]) == (0, 0)
+
+    assert store.get(CLEAN.key) == CLEAN
+    assert store.open() is None
+
+
+async def test_keys_sort_by_the_start_also_of_a_wrong_clock() -> None:
+    starts = [300, 999_999_999, START]
+
+    keys = [replace(CLEAN, start=start).key for start in starts]
+
+    assert keys == sorted(keys)
+
+
+async def test_the_open_row_is_the_newest_one_without_an_end(
+    hass: HomeAssistant,
+) -> None:
+    store = await loaded(hass)
+    assert store.open() is None
+    store.upsert([CLEAN])
+    assert store.open() is None
+
+    older = replace(DRYING, start=START - 100, end=None)
+    newer = replace(SELF_CLEAN, end=None)
+    store.upsert([newer, older, DRYING])
+
+    assert store.open() == newer
+
+
+async def test_only_the_newest_starts_are_kept(hass: HomeAssistant) -> None:
+    store = await loaded(hass)
+    rows = [replace(OPEN, start=START + number) for number in range(WET_DRY_ROWS_MAX)]
+    store.upsert(rows)
+
+    store.upsert([replace(OPEN, start=START + WET_DRY_ROWS_MAX)])
+
+    assert store.count == WET_DRY_ROWS_MAX
+    assert store.get(rows[0].key) is None
+    assert store.get(rows[1].key) is not None
+
+
+def changed_json(position: int, value: Any) -> str:
+    row = json.loads(CLEAN_JSON)
+    row[position] = value
+    return json.dumps(row)
+
+
+@pytest.mark.parametrize(
+    ("data", "version"),
+    [
+        ({"rows": [CLEAN_JSON]}, 2),
+        ({"rows": "x"}, 1),
+        ({"rows": ["[1,"]}, 1),
+        ({"rows": [json.dumps({"kind": "clean"})]}, 1),
+        ({"rows": [json.dumps(json.loads(CLEAN_JSON)[:19])]}, 1),
+        ({"rows": [json.dumps([*json.loads(CLEAN_JSON), None])]}, 1),
+        ({"rows": [changed_json(0, "mopping")]}, 1),
+        ({"rows": [changed_json(0, 1)]}, 1),
+        ({"rows": [changed_json(1, None)]}, 1),
+        ({"rows": [changed_json(1, "1800000000")]}, 1),
+        ({"rows": [changed_json(2, 1.5)]}, 1),
+        ({"rows": [changed_json(2, 1799999999)]}, 1),
+        ({"rows": [changed_json(3, None)]}, 1),
+        ({"rows": [changed_json(4, None)]}, 1),
+        ({"rows": [changed_json(4, True)]}, 1),
+        ({"rows": [changed_json(5, 0)]}, 1),
+        ({"rows": [changed_json(9, False)]}, 1),
+        ({"rows": [changed_json(19, None)]}, 1),
+    ],
+)
+async def test_a_file_that_is_not_ours_is_never_written(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+    data: Any,
+    version: int,
+) -> None:
+    seed(hass_storage, data, version)
+    before = copy.deepcopy(hass_storage[KEY])
+    caplog.set_level(logging.DEBUG)
+
+    store = await loaded(hass)
+
+    assert (store.readable, store.count) == (False, 0)
+    assert store.upsert([SELF_CLEAN]) == (0, 0)
+    await store.async_flush()
+    await hass.async_block_till_done()
+    assert hass_storage[KEY] == before
+    assert (
+        f"Wet-dry sessions {VACUUM[:6]}: file unreadable, left as it is: "
+        in caplog.text
+    )
+
+
+@pytest.mark.parametrize(
+    ("bad", "why"),
+    [
+        (replace(CLEAN, kind=cast(SessionKind, "SECRET")), "not a kind"),
+        (replace(CLEAN, end=CLEAN.start - 1), "ends before it starts"),
+        (replace(CLEAN, seconds=2**63), "not a number"),
+        (replace(CLEAN, percent=-(2**64)), "not a number"),
+        (replace(CLEAN, changed=cast(bool, 1)), "not a flag"),
+    ],
+)
+async def test_a_row_that_could_not_be_stored_is_skipped_and_logged(
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
+    bad: Session,
+    why: str,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    store = await loaded(hass)
+
+    assert store.upsert([bad, DRYING]) == (1, 0)
+
+    assert store.rows() == [DRYING]
+    assert f"Wet-dry sessions {VACUUM[:6]}: a row skipped: {why}" in caplog.messages
+    assert "SECRET" not in caplog.text
+
+
+async def test_a_session_that_ends_in_its_first_second_is_stored(
+    hass: HomeAssistant,
+) -> None:
+    store = await loaded(hass)
+
+    assert store.upsert([replace(CLEAN, end=CLEAN.start)]) == (1, 0)
+
+
+async def test_the_file_holds_no_device_id(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    store = await loaded(hass)
+    store.upsert([OPEN])
+    await store.async_flush()
+
+    assert DUID not in KEY
+    assert DUID not in json.dumps(hass_storage[KEY])
+
+
+async def test_the_file_is_deleted_for_a_vacuum_hash_only(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    seed(hass_storage, {"rows": []})
+
+    await async_delete_wet_dry_sessions(hass, "../x")
+    assert KEY in hass_storage
+    assert "Not deleting wet-dry sessions: not a vacuum hash" in caplog.messages
+
+    await async_delete_wet_dry_sessions(hass, VACUUM)
+
+    assert KEY not in hass_storage
+    assert f"Wet-dry sessions {VACUUM[:6]}: deleted" in caplog.messages

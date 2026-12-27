@@ -972,10 +972,11 @@ state of a board says so (FRONTEND rule 10).
   requires), remove old workarounds, and say in the changelog which version
   older installations stay on.
 - The copies of the Roborock app's setting rules in `parsing/clean_modes.py` (the
-  modes, the options per mode, the command each model takes) and
+  modes, the options per mode, the command each model takes),
   `parsing/device_settings.py` (which robot has a setting of the vacuum or the dock, its values and
-  its command) are the two exceptions to "raise the minimum instead of a
-  workaround": each goes when core ships a `python-roborock` with its rules.
+  its command) and `parsing/wet_dry_models.py` (what each wet-dry vacuum has) are the
+  three exceptions to "raise the minimum instead of a workaround": each goes when core
+  ships a `python-roborock` with its rules, the last one with these models.
 - `quality_scale.yaml` records the integration against Home Assistant's
   quality scale. A pull request that changes how a rule is met updates it; a
   rule is `exempt` only with a reason.
