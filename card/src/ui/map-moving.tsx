@@ -1,19 +1,22 @@
 // What moves on the map that the card draws: the way of the robot, inside the drawing
-// (`MapFloor`), and the robot and its dock, each a drawing of its own over it. None of
-// them is told to a screen reader, and none takes a tap.
+// (`MapFloor`), and what its job is for, the robot and its dock, each a drawing of its own
+// over it. None of them is told to a screen reader, and none takes a tap.
 import { useContext, useMemo } from 'preact/hooks';
 import { cellOf, type Drawing } from '../data/map-drawing';
 import type { MapPose } from '../data/types';
+import { areaPath } from '../map/extras';
 import { dockPlate, ROBOT_RADIUS } from '../map/places';
 import { routeOf } from '../map/route';
+import { ICONS } from './icons';
 import { MapHome } from './map-drawing';
+import { spotStyle } from './map-picture';
 
 /**
  * The way of the robot, for the inside of `MapFloor`: where it mopped, where it cleaned and
- * where it only drove, and during a clean its last 3 m. The mop leaves its trail on the
- * floors only. Nothing of a map that is held (the vacuum is on patrol).
+ * where it only drove. The mop leaves its trail on the floors only. Nothing of a map that
+ * is held (the vacuum is on patrol).
  */
-export function MapRoute({ drawing, cleaning }: { drawing: Drawing; cleaning: boolean }) {
+export function MapRoute({ drawing }: { drawing: Drawing }) {
   const home = useContext(MapHome);
   const { left, top, height, held } = drawing.payload;
   const { route, flags } = drawing;
@@ -30,7 +33,35 @@ export function MapRoute({ drawing, cleaning }: { drawing: Drawing; cleaning: bo
       )}
       {way.full !== '' && <path class="map-way" d={way.full} />}
       {way.dots !== '' && <path class="map-drive" d={way.dots} />}
-      {cleaning && way.tail !== '' && <path class="map-tail" d={way.tail} />}
+    </>
+  );
+}
+
+/**
+ * What the job of the robot is for: the zones of the clean, dashed as those that the user
+ * draws, and a pin, as wide as those of the obstacles (`pin`, in pixels), on the place that
+ * it was sent to. The map tells them only while that job runs.
+ */
+export function MapTask({ drawing: { payload }, pin }: { drawing: Drawing; pin: number }) {
+  const { task_zones: zones, target, width, height, held } = payload;
+  if (held) {
+    return null;
+  }
+  const [x, y] = target ? cellOf(payload, target[0], target[1]) : [0, 0];
+  return (
+    <>
+      {zones && zones.length > 0 && (
+        <svg class="map-task" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+          {zones.map((zone, index) => (
+            <path key={index} d={areaPath(payload, zone)} />
+          ))}
+        </svg>
+      )}
+      {target && (
+        <svg class="map-spot map-target" style={{ ...spotStyle(x / width, y / height), '--pin': `${pin}px` }} viewBox="4 1 16 21" aria-hidden="true">
+          <path d={ICONS.target} />
+        </svg>
+      )}
     </>
   );
 }

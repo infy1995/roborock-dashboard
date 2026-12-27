@@ -88,7 +88,7 @@ from .live import (
     status_fields,
 )
 from .map_bound import Kept, MapBound, MapChangedError
-from .map_view import MapDrawingNone, MapView
+from .map_view import MapDrawingNone, MapJob, MapView
 from .notes import StatusNotes, status_notes, status_number
 from .options import (
     keep_past_maps,
@@ -3489,13 +3489,27 @@ class VacuumManager:
             view = (
                 MapView(found, held=True)
                 if of_now.kept
-                else MapView.of(found, rooms, obstacles, task_rooms)
+                else MapView.of(found, rooms, obstacles, task_rooms, self._map_job())
             )
         self._map_view = view
         note = self._map_view_note(view)
         if note != self._map_view_logged:
             self._map_view_logged = note
             _LOGGER.debug("map drawing of %s: %s", short_id(self.duid), note)
+
+    def _map_job(self) -> MapJob | None:
+        """Return the job whose zones or target the map has, by core's status.
+
+        They stay in the bytes after it. A clean of zones counts also while it is paused
+        or the robot recharges during it, as in ``_task_rooms``.
+        """
+        status = self.coordinator.properties_api.status
+        in_cleaning = read_attr(status, "in_cleaning")
+        if in_cleaning == RoborockInCleaning.zone_clean_not_complete:
+            return "zones"
+        if read_attr(status, "state") == RoborockStateCode.going_to_target:
+            return "target"
+        return None
 
     def _find_map_drawing(self, of_now: _MapOfNow) -> MapDrawing | MapDrawingNone:
         """Return the drawing of the map that counts now; see ``_read_map_view``.
@@ -3556,6 +3570,10 @@ class VacuumManager:
         note = f"version {view.version}, {found.room_count} rooms, {points} points"
         if view.held:
             return f"{note}, held from before the patrol"
+        if view.task_zones is not None:
+            note += f", {len(view.task_zones)} zones of the clean"
+        if view.target is not None:
+            note += ", on the way to a place"
         if missing := found.missing_blocks:
             note += f", blocks missing {' '.join(map(str, missing))}"
         for problem in found.odd_blocks:

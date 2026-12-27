@@ -46,7 +46,7 @@ describe('the room of the robot', () => {
 
 describe('what the names keep clear of', () => {
   const box = (corners: readonly (readonly [number, number])[]) => corners.map(([x, y]) => spot(at(x, y)));
-  const limits = { no_go: null, no_mop: null, walls: null, thresholds: null };
+  const limits = { no_go: null, no_mop: null, walls: null, thresholds: null, no_carpet: null };
 
   it('is the dock with a robot on it, turned as it stands', () => {
     // To the right the plate stands 1.3 radii behind, and 1.3 to both sides.
@@ -64,9 +64,10 @@ describe('what the names keep clear of', () => {
       no_go: [box([[2, 2], [6, 2], [6, 4], [2, 4]]), box([[-10, 0], [4, 0], [4, 10], [-10, 10]]), box([[-9, 0], [-5, 0], [-5, 9], [-9, 9]])],
       no_mop: [box([[30, 10], [34, 10], [34, 14], [30, 14]])],
       walls: [box([[1, 1], [9, 9]])],
+      no_carpet: [box([[20, 2], [24, 2], [24, 6], [20, 6]])],
     };
     const points = keepClear(drawingOf(MAP, { limits: zones }));
-    expect(points.map(({ x0, y0 }) => [x0, y0])).toEqual([[4, 3], [2, 5], [32, 12]]);
+    expect(points.map(({ x0, y0 }) => [x0, y0])).toEqual([[4, 3], [2, 5], [32, 12], [22, 4]]);
     points.forEach(({ x0, y0, x1, y1 }) => expect([x1, y1]).toEqual([x0, y0]));
   });
 

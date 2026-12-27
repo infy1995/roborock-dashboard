@@ -439,6 +439,42 @@
       "demo": null
     },
     {
+      "file": "now-map-zones-wide.html",
+      "title": "The drawn map: a clean of two zones",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-zones-phone.html",
+      "title": "The drawn map on a phone: a clean of two zones",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-target-wide.html",
+      "title": "The drawn map: on the way to a place",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-target-phone.html",
+      "title": "The drawn map on a phone: on the way to a place",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
       "file": "now-map-limits-drawn-wide.html",
       "title": "The drawn map: the zones and the walls",
       "width": 792,

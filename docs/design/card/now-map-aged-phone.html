@@ -7,8 +7,8 @@
 <style>
 body{margin:0;background:#111111}
 .board{width:390px;display:grid;gap:16px}
-.card { display: block; --rr-map-wall: #56636b; --rr-map-open: #ffffff; --rr-map-dock: #43a047; --rr-map-bumper: #0277bd; }
-.card[dark] { --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; }
+.card { display: block; --rr-map-wall: #56636b; --rr-map-open: #ffffff; --rr-map-name: #16191b; --rr-map-dock: #43a047; --rr-map-bumper: #0277bd; }
+.card[dark] { --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; --rr-map-name: #0f1418; }
 .map-frame { margin-top: 16px; }
 .map-view { position: relative; border-radius: 8px; container-type: size; width: 100%; aspect-ratio: var(--map-w, 4) / var(--map-h, 3); max-height: var(--map-max-height, 28rem); min-height: calc(60px); user-select: none; touch-action: pan-x pan-y; }
 .map-view:has(.map-zoom):not(:has(.zone-layer.editing)) { cursor: grab; }
@@ -32,7 +32,9 @@ body{margin:0;background:#111111}
 :is(.narrow, .split) .map-room { padding: 2px min(4px, calc(var(--name-width, 8px) / 2)); font-size: 12px; }
 :is(.narrow, .split) .map-room.aged { padding-inline: 0px; }
 .map-room.read { pointer-events: none; cursor: default; }
-.map-drawing, .map-robot, .map-dock { forced-color-adjust: none; }
+.map-drawing, .map-robot, .map-dock, .map-task, .map-target, .map-furniture-icon, .map-view:has(.map-drawing) .map-room { forced-color-adjust: none; }
+.map-view:has(.map-drawing) .map-room { color: var(--name, var(--rr-map-name)); text-shadow: 3.0px 0.0px 0 var(--under, transparent), 2.8px 1.1px 0 var(--under, transparent), 2.1px 2.1px 0 var(--under, transparent), 1.1px 2.8px 0 var(--under, transparent), 0.0px 3.0px 0 var(--under, transparent), -1.1px 2.8px 0 var(--under, transparent), -2.1px 2.1px 0 var(--under, transparent), -2.8px 1.1px 0 var(--under, transparent), -3.0px 0.0px 0 var(--under, transparent), -2.8px -1.1px 0 var(--under, transparent), -2.1px -2.1px 0 var(--under, transparent), -1.1px -2.8px 0 var(--under, transparent), -0.0px -3.0px 0 var(--under, transparent), 1.1px -2.8px 0 var(--under, transparent), 2.1px -2.1px 0 var(--under, transparent), 2.8px -1.1px 0 var(--under, transparent), 2.0px 0.0px 0 var(--under, transparent), 1.7px 1.0px 0 var(--under, transparent), 1.0px 1.7px 0 var(--under, transparent), 0.0px 2.0px 0 var(--under, transparent), -1.0px 1.7px 0 var(--under, transparent), -1.7px 1.0px 0 var(--under, transparent), -2.0px 0.0px 0 var(--under, transparent), -1.7px -1.0px 0 var(--under, transparent), -1.0px -1.7px 0 var(--under, transparent), -0.0px -2.0px 0 var(--under, transparent), 1.0px -1.7px 0 var(--under, transparent), 1.7px -1.0px 0 var(--under, transparent), 1.0px 0.0px 0 var(--under, transparent), 0.7px 0.7px 0 var(--under, transparent), 0.0px 1.0px 0 var(--under, transparent), -0.7px 0.7px 0 var(--under, transparent), -1.0px 0.0px 0 var(--under, transparent), -0.7px -0.7px 0 var(--under, transparent), -0.0px -1.0px 0 var(--under, transparent), 0.7px -0.7px 0 var(--under, transparent); }
+.map-view:has(.map-drawing) .map-room-name { margin: -3px; padding: 3px; }
 .map-drawing path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .map-drawing .map-floor { fill: var(--floor); fill-rule: evenodd; stroke: var(--floor-edge, var(--floor)); stroke-width: calc(0.8px * var(--unzoom, 1)); vector-effect: non-scaling-stroke; }
 .map-drawing .map-open { stroke: var(--rr-map-open); stroke-width: calc(1.5px * var(--unzoom, 1)); vector-effect: non-scaling-stroke; }
@@ -50,13 +52,12 @@ body{margin:0;background:#111111}
 .map-robot .robot-turret { fill: none; stroke: rgb(91, 102, 109); stroke-width: 0.13; vector-effect: none; }
 .surface { box-sizing: border-box; padding: 16px; border-radius: 12px; background: var(--card-background-color); color: var(--primary-text-color); font-family: Roboto, system-ui, sans-serif; }
 .surface .map-frame { margin: 0px; }
-.map-room { color: var(--name); text-shadow: none; -webkit-text-stroke: 3.5px var(--under); paint-order: stroke; }
 .map-room { --name: #fff; --under: transparent; }
 .map-room.on-light { --name: #0b0b0b; }
 </style>
 </head>
 <body>
-<!-- Mockup board of the card (docs/design/card/README.md). Invented data. Made from card/demo/map.html?state=aged: the dark theme, then the light one. -->
+<!-- Mockup board of the card (docs/design/card/README.md). Invented data. Made from card/demo/map.html?state=aged&theme=both&width=358: the dark theme, then the light one. -->
 <div class="board">
 <div class="card" dark style="--primary-color:#03a9f4;--primary-text-color:#e1e1e1;--card-background-color:#1c1c1c">
 <div class="surface narrow" style="width: 390px;">
@@ -66,7 +67,6 @@ body{margin:0;background:#111111}
 <div class="map-clip">
 <svg class="map map-drawing" viewBox="0 0 184 124" preserveAspectRatio="none" role="img" aria-label="Map: Downstairs">
 <g aria-hidden="true">
-<g transform="translate(0 0)">
 <defs>
 <clipPath id="dark-P0-0-home">
 <path d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" clip-rule="evenodd" transform="translate(0 0)">
@@ -91,6 +91,7 @@ body{margin:0;background:#111111}
 </rect>
 </pattern>
 </defs>
+<g transform="translate(0 0)">
 <path class="map-floor" data-room="17" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" style="--floor: rgb(24, 100, 150);">
 </path>
 <path class="map-floor" data-room="19" d="M84 53L181 53L181 53L181 4.6Q181 3 179.4 3L84 3L84 3L84 53Z" style="--floor: rgb(212, 235, 248);">
@@ -188,7 +189,6 @@ body{margin:0;background:#111111}
 <div class="map-clip">
 <svg class="map map-drawing" viewBox="0 0 184 124" preserveAspectRatio="none" role="img" aria-label="Map: Downstairs">
 <g aria-hidden="true">
-<g transform="translate(0 0)">
 <defs>
 <clipPath id="light-P0-0-home">
 <path d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" clip-rule="evenodd" transform="translate(0 0)">
@@ -213,6 +213,7 @@ body{margin:0;background:#111111}
 </rect>
 </pattern>
 </defs>
+<g transform="translate(0 0)">
 <path class="map-floor" data-room="17" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" style="--floor: rgb(24, 100, 150);">
 </path>
 <path class="map-floor" data-room="19" d="M84 53L181 53L181 53L181 4.6Q181 3 179.4 3L84 3L84 3L84 53Z" style="--floor: rgb(212, 235, 248);">

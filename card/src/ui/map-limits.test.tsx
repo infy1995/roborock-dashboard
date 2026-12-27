@@ -24,7 +24,7 @@ const place = (more: Partial<OverlayPlace> = {}): OverlayPlace => ({
   frame: document.createElement('div'),
   ...more,
 });
-const layer = (limits: MapLimits, at = place()) => mount(<LimitsLayer limits={limits} place={at} />);
+const layer = (limits: Parameters<typeof LimitsLayer>[0]['limits'], at = place()) => mount(<LimitsLayer limits={limits} place={at} />);
 const paths = (root: ParentNode, selector: string) => [...root.querySelectorAll(selector)].map((path) => path.getAttribute('d'));
 const widths = (root: ParentNode) => [...root.querySelectorAll('.limit-line, .limit-edge')].map((path) => Number(path.getAttribute('stroke-width')));
 
@@ -51,6 +51,20 @@ describe('the no-go zones and the walls on the map', () => {
     // The icon of 24 in the middle of the round sign of 16.
     expect(mark.getAttribute('transform')).toBe('translate(1.7 1.7) scale(.525)');
     expect(root.querySelector('pattern')).toBeNull();
+  });
+
+  it('show where a carpet is not treated as one, dotted, with a crossed rug, under the others', async () => {
+    const zone = [[0.5, 0.5], [0.75, 0.5], [0.75, 0.75], [0.5, 0.75]];
+    const root = await layer({ ...ALL, no_carpet: [zone] });
+    expect(root.querySelector('.map-limits > .limit')!.classList.contains('no_carpet')).toBe(true);
+    const line = root.querySelector('.no_carpet > .limit-line')!;
+    expect([line.getAttribute('d'), line.getAttribute('stroke-dasharray')]).toEqual(['M400 300L600 300L600 450L400 450Z', '0 10']);
+    const sign = root.querySelector('.no_carpet > .limit-sign')!;
+    expect([sign.querySelector('.limit-mark')!.getAttribute('d'), sign.querySelectorAll('.limit-cross')]).toMatchObject([ICONS.carpets, { length: 2 }]);
+    // Not in the live payload, and not known on an older map.
+    expect((await layer({ ...ALL, no_carpet: null })).querySelector('.no_carpet')).toBeNull();
+    // The legend has no words for them yet.
+    expect((await mount(<LimitsLegend limits={{ ...ALL, no_carpet: [zone] } as MapLimits} t={t} />)).querySelectorAll('.limits-kinds > span')).toHaveLength(3);
   });
 
   it('keep their lines and signs as large at every size and zoom', async () => {

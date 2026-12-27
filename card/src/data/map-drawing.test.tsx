@@ -10,6 +10,8 @@ import type { MapDrawingPayload, MapRoomsPayload, NamedDrawing } from './types';
 
 const examples = commands.answers.map_drawing.examples as Record<string, unknown>;
 const example = examples.ok as MapDrawingPayload;
+/** How many of its cells have a carpet. */
+const CARPET_CELLS = 60;
 const PLAN = ['aab', 'a#b', 'aAb'];
 
 describe('the drawing of an answer', () => {
@@ -67,6 +69,8 @@ describe('the drawing of an answer', () => {
     ['a step out of all bounds', route(packed([254, 255, 255, 255, 31, 2]))],
     ['points that go out of all bounds', route(packed([254, 255, 255, 255, 15, 2, 2, 2]))],
     ['a flag too few', route(packed([2, 2, 2, 2]), packed([1]))],
+    ['a cell of the carpets too few', { carpets: { areas: null, cells: packed([1, 0, 1, 0, 0, 0, 0, 0]), cells_known: true } }],
+    ['carpets that are not packed', { carpets: { areas: null, cells: btoa('abc'), cells_known: true } }],
   ])('is none with %s', async (_, more) => {
     expect(await decodeDrawing({ ...payloadOf(PLAN), ...more })).toBeNull();
   });
@@ -100,6 +104,47 @@ describe('the drawing of an answer', () => {
     // The same cells do not make up for a size that they have not.
     expect(await decodeDrawing(payloadOf(PLAN, { width: 4 }), grown)).toBeNull();
     vi.restoreAllMocks();
+  });
+
+  it('has the cells of the carpets, and none where the map tells none by its cells', async () => {
+    expect([...(await decodeDrawing(example))!.carpetCells!].filter(Boolean)).toHaveLength(CARPET_CELLS);
+    for (const carpets of [null, { areas: [], cells: null, cells_known: false }]) {
+      expect((await decodeDrawing(payloadOf(PLAN, { carpets })))!.carpetCells).toBeNull();
+    }
+  });
+
+  it('keeps the floors, the carpets, the furniture and the dirty places that are equal to the last ones', async () => {
+    const box = (x: number) => [[x, 0], [x + 50, 0], [x + 50, 50], [x, 50]];
+    const cells = (one: number) => packed([one, 0, 0, 0, 0, 0, 0, 0, 0]);
+    // As they come over the websocket: new objects each time.
+    const parts = (): Partial<MapDrawingPayload> => ({
+      floors: { 1: { kind: 'wood', angle: 0 }, 2: { kind: 'tile', angle: 0 } },
+      carpets: { areas: [box(0)], cells: cells(1), cells_known: true },
+      furniture: [{ kind: 45, points: box(100) }],
+      dirty: [{ kind: 'dry', points: box(200) }],
+    });
+    const first = (await decodeDrawing(payloadOf(PLAN, parts())))!;
+    const unpacking = vi.spyOn(globalThis, 'DecompressionStream');
+    const same = (await decodeDrawing(payloadOf(PLAN, { ...parts(), version: 'd2' }), first))!;
+    expect(unpacking).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    expect(same.payload.version).toBe('d2');
+    const kept = ['floors', 'carpets', 'furniture', 'dirty'] as const;
+    kept.forEach((part) => expect(same.payload[part], part).toBe(first.payload[part]));
+    expect(same.carpetCells).toBe(first.carpetCells);
+    // Each of them alone, as it is told now; the others stay.
+    const changes: Partial<MapDrawingPayload>[] = [
+      { floors: { 1: { kind: 'wood', angle: 90 } } },
+      { carpets: { areas: [box(50)], cells: cells(0), cells_known: true } },
+      { furniture: null },
+      { dirty: [] },
+    ];
+    for (const [at, change] of changes.entries()) {
+      const next = (await decodeDrawing(payloadOf(PLAN, { ...parts(), ...change }), same))!;
+      expect(next.payload).toMatchObject(change);
+      kept.forEach((part, index) => expect(next.payload[part] === first.payload[part], `${kept[at]}: ${part}`).toBe(index !== at));
+      expect(next.carpetCells![0]).toBe(at === 1 ? 0 : 1);
+    }
   });
 });
 

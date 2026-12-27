@@ -79,13 +79,13 @@ function dockArea(payload: Drawing['payload'], dock: MapPose): Area {
 
 /**
  * What no name may cover, in cells of the grid: the dock with a robot on it, and the middle
- * of the sign of each no-go and no-mop zone on the map. A sign is as large on the screen at
+ * of the sign of each no-go, no-mop and no-carpet zone on the map. A sign is as large on the screen at
  * every zoom, so its area is a point, and who places the names adds the half of a sign.
  */
 export function keepClear({ payload, kinds }: Drawing): Area[] {
   const { width, height, dock, limits } = payload;
   const box = boxOf(kinds, width, height);
-  const signs = [...(limits?.no_go ?? []), ...(limits?.no_mop ?? [])]
+  const signs = [...(limits?.no_go ?? []), ...(limits?.no_mop ?? []), ...(limits?.no_carpet ?? [])]
     .map((corners) => signAt(corners.map(([x, y]) => cellOf(payload, x, y)), box, 0))
     .filter(([x, y]) => x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1);
   return [...(dock ? [dockArea(payload, dock)] : []), ...signs.map(([x, y]) => ({ x0: x, y0: y, x1: x, y1: y }))];

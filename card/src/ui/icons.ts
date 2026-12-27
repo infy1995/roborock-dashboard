@@ -37,6 +37,7 @@ import {
   mdiImageMultipleOutline,
   mdiInformationOutline,
   mdiLayersOutline,
+  mdiMapMarker,
   mdiMapMarkerRadius,
   mdiMinus,
   mdiPause,
@@ -103,6 +104,7 @@ export const ICONS = {
   // The header's button that makes the robot say where it is, and the section of
   // the app's routines.
   find: mdiMapMarkerRadius,
+  target: mdiMapMarker,
   routines: mdiPlaylistPlay,
   // What a clean has.
   currentClean: mdiPlayCircleOutline,

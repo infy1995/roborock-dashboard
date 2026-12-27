@@ -1,12 +1,12 @@
 // The way of the robot on a drawn map, as paths in cells: where it cleaned, where it only
-// drove, where it mopped, and the last of it.
+// drove, and where it mopped.
 import { cellOf, type Drawing } from '../data/map-drawing';
 
 /** The bits of a point's flag: with the mop on the floor, and driving, to the dock or at the dock. */
 const MOPPED = 1;
 const DROVE = 14;
-/** How much of the way the bright end shows, in mm. */
-const TAIL_MM = 3000;
+/** The width of the trail of the mop, in cells: 32 cm. */
+export const MOP_WIDTH = 6.4;
 
 export interface Route {
   /** Where it cleaned; all of the way where the robot gave no flags. */
@@ -15,8 +15,6 @@ export interface Route {
   dots: string;
   /** Where the mop was on the floor, also of a way that it drove. */
   mop: string;
-  /** The last 3 m, whatever it did. */
-  tail: string;
 }
 
 /** The paths of a drawing's route; empty ones where there is none. The flag of a point is that of the way to it. */
@@ -39,19 +37,27 @@ export function routeOf({ payload, route, flags }: Drawing): Route {
     }
     return path;
   };
-  let tail = '';
-  let left = TAIL_MM;
-  for (let at = points.length - 4; at >= 0 && left > 0; at -= 2) {
-    const [toX, toY, x, y] = [points[at + 2], points[at + 3], points[at], points[at + 1]];
-    const long = Math.hypot(x - toX, y - toY);
-    const share = long > left ? left / long : 1;
-    tail += `${tail === '' ? `M${place(toX, toY)}` : ''}L${place(toX + (x - toX) * share, toY + (y - toY) * share)}`;
-    left -= long;
-  }
   return {
     full: parts((flag) => (flag & DROVE) === 0),
     dots: parts((flag) => (flag & DROVE) !== 0),
     mop: parts((flag) => (flag & MOPPED) !== 0),
-    tail,
   };
+}
+
+/** Whether a place, in cells, lies on the trail of the mop: for the colour under a name. */
+export function isMopped({ payload, route, flags }: Drawing, x: number, y: number): boolean {
+  if (!route || !flags) {
+    return false;
+  }
+  return flags.some((flag, at) => {
+    if (at === 0 || (flag & MOPPED) === 0) {
+      return false;
+    }
+    const [fromX, fromY] = cellOf(payload, route[at * 2 - 2], route[at * 2 - 1]);
+    const [toX, toY] = cellOf(payload, route[at * 2], route[at * 2 + 1]);
+    const [across, down] = [toX - fromX, toY - fromY];
+    // The nearest point of this part of the way; one without a length is its end.
+    const along = Math.min(1, Math.max(0, ((x - fromX) * across + (y - fromY) * down) / (across ** 2 + down ** 2 || 1)));
+    return Math.hypot(x - fromX - along * across, y - fromY - along * down) <= MOP_WIDTH / 2;
+  });
 }

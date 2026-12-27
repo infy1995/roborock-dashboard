@@ -68,7 +68,8 @@ export const STYLES = `
   --rr-photo-focus: var(--primary-color);
   /* The map that the card draws: fixed colours, not the theme's (FRONTEND rule 4). The floors, the walls and the lines between rooms where there is no
      wall, what the laser saw standing in a room, the names, a room that is not chosen,
-     the ring of one that is, the way of the robot and of its mop, the zones. */
+     the ring of one that is, the way of the robot and of its mop, the zones; the lines of
+     planks and tiles, the carpets and the furniture. */
   --rr-map-floor-0: #b9d6ee;
   --rr-map-floor-1: #f0dc9f;
   --rr-map-floor-2: #f3c6b6;
@@ -82,9 +83,18 @@ export const STYLES = `
   --rr-map-off-name: #4a5257;
   --rr-map-ring: #16191b;
   --rr-map-route: #0d3b5c;
-  --rr-map-mop: rgba(255, 255, 255, 0.6);
+  --rr-map-wet: 60%;
+  --rr-map-mop: rgba(255, 255, 255, var(--rr-map-wet));
   --rr-map-no-go: #d32f2f;
   --rr-map-no-mop: #7b3fd0;
+  --rr-map-no-carpet: #455a64;
+  --rr-map-no-carpet-sign: #546e7a;
+  --rr-map-lines: rgba(0, 0, 0, 0.14);
+  --rr-map-carpet: rgba(0, 0, 0, 0.28);
+  --rr-map-carpet-edge: rgba(0, 0, 0, 0.35);
+  --rr-map-piece: rgba(128, 128, 128, 0.22);
+  --rr-map-piece-edge: rgba(128, 128, 128, 0.85);
+  --rr-map-icon-edge: rgba(0, 0, 0, 0.55);
   --rr-map-dock: #43a047;
   --rr-map-bumper: #0277bd;
   --rr-map-halo: rgba(3, 169, 244, 0.35);
@@ -110,9 +120,10 @@ export const STYLES = `
   --rr-map-off-name: #eceff0;
   --rr-map-ring: #ffffff;
   --rr-map-route: #0b2a3d;
-  --rr-map-mop: rgba(255, 255, 255, 0.4);
+  --rr-map-wet: 40%;
   --rr-map-no-go: #ff5a52;
   --rr-map-no-mop: #b388ff;
+  --rr-map-no-carpet: #cfd8dc;
 }
 ha-card {
   display: block;
