@@ -9,36 +9,42 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-27
+
+The card now draws the map itself instead of showing a picture of it.
+
+The new map was tried on the demo home and with the maps of one vacuum, a Saros 10R, not yet through a
+whole clean at home or on every phone. If something looks wrong, please open an issue. To go back to the old map,
+install version 0.21.1 in the Marketplace of Home Assistant.
+
 ### Added
 
-- **The card draws the map itself** on Now and Schedule: sharp at every zoom, with carpets, furniture and, where the
+- **A map drawn by the card** on Now and Schedule: sharp at every zoom, with carpets, furniture and, where the
   vacuum knows it, floors of planks or tiles. During a clean it shows where the vacuum cleaned, where it only drove
   and where it mopped, and a ring marks the room it is in.
-- **The maps of past cleans and patrols in History are drawn the same way**, with the way that the vacuum went. Only
-  for maps that the integration reads from this version on, also of an older clean that had none yet: those it
-  kept before stay pictures. The files of the maps, also in
-  the backups of Home Assistant, are a little larger for it.
+- **The same map for past cleans and patrols in History**, with the way that the vacuum went. Maps that were kept
+  before this version stay pictures. The kept maps, also in the backups of Home Assistant, are a little larger for it.
 - **Dirty places on the map**, dry and wet, on Now and on the map of a past clean, where the vacuum tells them.
-- **Three more switches in the map layers** on Now: furniture, floors and carpets, and dirty places. All are on until you hide them.
+- **Three more switches in the map layers** on Now: furniture, floors and carpets, and dirty places. All are on until
+  you hide them.
 - With No-go zones and walls on, the no-carpet zones and the thresholds are counted under the map too.
 
 ### Changed
 
 - **The map looks different.** The rooms have other colours, and rooms you did not choose are grey. The way of the
-  vacuum shows only during a clean, no longer after it. With When cleaned on, the walls are dark lines with a light edge.
-- **The pins of the obstacles hide less of the map on a phone**: they are drawn smaller, with the same room for your finger.
-  A pin that stands for several obstacles is dark grey.
+  vacuum shows only during a clean, no longer after it. The dock is green and seen from above. With When cleaned on,
+  the walls are dark lines with a light edge.
+- **The pins of the obstacles hide less of the map on a phone**: they are drawn smaller, with the same room for your
+  finger. A pin that stands for several obstacles is dark grey.
 - **The map options of the Roborock integration no longer change the map of the card.** What only they add, as
   the planned path or ignored obstacles, is not on it. They still change the image entity of that integration.
-- The map on Now is no longer a picture, so the browser cannot save it as one. Use the image entity of the
-  Roborock integration for that.
+- The browser can no longer save the map on Now as a picture. Use the image entity of the Roborock integration for that.
 - Where the map cannot be drawn, for example in an old browser, the card shows the picture as before.
-- To go back to the old map, install version 0.21.1 in HACS.
 
 ### Fixed
 
-- **What stands under the last clean on Now, as the row Maintenance on a phone, no longer slides down** as the steps of
-  that clean come, so a tap does not miss it. Steps that come much later than the clean show when you open Now again.
+- **What stands under the last clean on Now, as the row Maintenance on a phone, no longer slides down** while the steps
+  of that clean load, so a tap does not miss it. Steps that come much later show when you open Now again.
 
 ## [0.21.1] - 2026-12-26
 
