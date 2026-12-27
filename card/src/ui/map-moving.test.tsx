@@ -71,6 +71,9 @@ describe('the way', () => {
     draw(<MapHome.Provider value="home"><svg><MapRoute model={nextModel(null, drawingOf(MAP, {}, route))} /></svg></MapHome.Provider>);
     expect(paths()).toEqual([['map-mop', 'M0 0L10 0'], ['map-way', 'M0 0L10 0L20 0'], ['map-drive', 'M20 0L30 0']]);
     expect(find('.map-mop').parentElement!.getAttribute('clip-path')).toBe('url(#home)');
+    // WebKit cuts the group at the box of its fills: one as large as the map keeps the width of the trail.
+    const box = find('.map-mop').parentElement!.querySelector('rect')!;
+    expect(['width', 'height', 'fill'].map((name) => box.getAttribute(name))).toEqual(['100%', '100%', 'none']);
   });
 
   it('is drawn again for another route, and for another grid', () => {

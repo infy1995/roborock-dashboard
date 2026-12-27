@@ -17,6 +17,21 @@ import { AGE_COLOURS, NO_AGE_COLOURS } from './room-choice';
 /** What `clip-path` of the way of the mop names: the floors of the map it is drawn in. */
 export const MapHome = createContext<string | undefined>(undefined);
 
+/**
+ * What is seen on the floors only (`home` names their shape). WebKit cuts a clipped group at
+ * the box of its shapes without their strokes, which took the outer half of the mop's trail
+ * away: an empty box as large as the map keeps
+ * all of it. (A larger one makes the edges of what is cut coarse there.)
+ */
+export function OnFloors({ home, children }: { home: string | undefined; children: ComponentChildren }) {
+  return (
+    <g clip-path={home && `url(#${home})`}>
+      <rect width="100%" height="100%" fill="none" />
+      {children}
+    </g>
+  );
+}
+
 /** When a room was cleaned, by the step of its colour; `none` where that is not known. */
 export type ShownAge = AgeStep | 'none';
 
@@ -142,9 +157,9 @@ function Floors({ paths, place, hues, shown, aged, floors, carpet, id }: FloorsP
         ))}
       </g>
       {!aged && carpet !== '' && (
-        <g clip-path={`url(#${id}-home)`}>
+        <OnFloors home={`${id}-home`}>
           <path class="map-carpet" d={carpet} style={{ '--pattern': `url(#${id}-carpet)` }} />
-        </g>
+        </OnFloors>
       )}
       {!aged && paths.marks !== '' && <path class="map-marks" d={paths.marks} transform={place} />}
     </>

@@ -8,7 +8,7 @@ import { areaPath } from '../map/extras';
 import type { MapModel } from '../map/model';
 import { dockPlate, ROBOT_RADIUS } from '../map/places';
 import { ICONS } from './icons';
-import { MapHome } from './map-drawing';
+import { MapHome, OnFloors } from './map-drawing';
 import { spotStyle } from './map-picture';
 
 /**
@@ -24,9 +24,9 @@ export function MapRoute({ model: { drawing, way } }: { model: MapModel }) {
   return (
     <>
       {way.mop !== '' && (
-        <g clip-path={home && `url(#${home})`}>
+        <OnFloors home={home}>
           <path class="map-mop" d={way.mop} />
-        </g>
+        </OnFloors>
       )}
       {way.full !== '' && <path class="map-way" d={way.full} />}
       {way.dots !== '' && <path class="map-drive" d={way.dots} />}
