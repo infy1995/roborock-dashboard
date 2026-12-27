@@ -1,7 +1,7 @@
 // The obstacles on the map of "Now": a pin on the spot of each, which keeps its
 // size at any zoom, and the view of one with its photo, which a tap opens. The
-// obstacles are those of the recording `obstacles`, on core's picture of the
-// map; their photos are drawings.
+// obstacles are those of the recording `obstacles`, on the map that the card
+// draws; their photos are drawings.
 import type { Locator, Page } from '@playwright/test';
 import type { RoborockDashboardCard } from '../src/card/element';
 import { chooseArea, CORE_MAP, drawn, expect, loadedMap, openDemo, openTab, resize, test, touchSession, mapOf } from './card';
@@ -57,12 +57,15 @@ const zoomIn = (card: Locator) =>
 const transformOf = (card: Locator) =>
   card.locator('.map-zoom').evaluate((layer: HTMLElement) => layer.style.transform);
 
-/** Where on the page a spot of the picture is drawn. */
+/**
+ * Where on the page a spot of core's picture is on the map that the card draws: one cell
+ * (four pixels of the picture) lower, as the picture has every place one cell too high.
+ */
 async function spot(card: Locator, at: { x: number; y: number }) {
   const image = await box(mapOf(card));
   return {
     x: image.x + (at.x / CORE_MAP.width) * image.width,
-    y: image.y + (at.y / CORE_MAP.height) * image.height,
+    y: image.y + ((at.y + 4) / CORE_MAP.height) * image.height,
   };
 }
 

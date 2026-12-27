@@ -550,7 +550,7 @@ test('what stands below the map keeps its place as the picture of a known map lo
     }
     await route.continue();
   });
-  const card = await openDemo(page, {}, { wait: false });
+  const card = await openDemo(page, { state: 'map-picture' }, { wait: false });
   const image = card.locator('img.map');
   await card.locator('.map-view').scrollIntoViewIfNeeded();
   await expect(image).toBeAttached();

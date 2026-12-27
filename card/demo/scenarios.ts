@@ -60,6 +60,7 @@ const SOURCES = {
   'settings-cleaning': { folder: 'cleaning', frames: [0, 2] },
   // The clean of the recording with its rooms on the map (fake-hass.ts adds them).
   'cleaning-rooms': { folder: 'cleaning', frames: [0] },
+  'cleaning-rooms-picture': { folder: 'cleaning', frames: [0] },
   // The clean of the recording whose map got another grid after an update (fake-hass.ts makes it).
   'new-grid': { folder: 'cleaning', frames: [0] },
   'dock-settings': { folder: 'dock-settings', frames: [0] },
