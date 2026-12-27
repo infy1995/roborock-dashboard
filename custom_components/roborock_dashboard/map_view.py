@@ -53,7 +53,7 @@ class MapView:
     @classmethod
     def of(
         cls,
-        drawing: MapDrawing | MapDrawingNone,
+        drawing: MapDrawing,
         rooms: MapRooms | None,
         obstacles: MapObstacles | None,
         task_rooms: tuple[int, ...] | None,
@@ -64,10 +64,8 @@ class MapView:
         ``job``: the one that runs, if its zones or its target are to be shown.
         """
         pins = () if obstacles is None else obstacles.obstacles
-        zones = target = None
-        if isinstance(drawing, MapDrawing):
-            zones = drawing.task_zones if job == "zones" else None
-            target = drawing.target if job == "target" else None
+        zones = drawing.task_zones if job == "zones" else None
+        target = drawing.target if job == "target" else None
         return cls(drawing, False, rooms, pins, task_rooms, zones, target)
 
     @cached_property
