@@ -108,7 +108,7 @@ A vacuum on its dock has the bolt beside its battery. A room skipped has the ico
 draws itself in place of core's picture, on Now and Schedule, and `history-map-*` in History. The boards of whole screens and of states
 draw it too, in the state that each one shows, made of the card's own components and of the same made-up house; for the map itself these ones count.
 No board draws core's picture any more, which the card shows only where it has no drawing.
-Each has the map alone, without its buttons (but `menu`), and with the legend of what it shows, in the dark theme and below it in the light one, as its colours are of its own in both. They are
+Each of these `now-map-*` and `history-map-*` boards has the map alone, without its buttons (but `menu`), and with the legend of what it shows, in the dark theme and below it in the light one, as its colours are of its own in both. They are
 made of the demo page `card/demo/map.html` (its HTML with the styles in use), which draws the made-up house with the card's own components:
 
 - **Floors** in five colours, none beside itself while one is free; straight walls, a line of the card's colour in an open
@@ -532,7 +532,7 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol, the hin
   names hidden. They take two lines at most, and are cut where those are not enough. In a room too low for two lines, as the hallway of `now-when-cleaned-phone`,
   both stand on one line ("Hallway · today"), or the words alone, which no board draws. The steps are
   even in lightness, and the words have 4.5:1 or more on each, as on the hatching. On the two light steps the words are near-black without a shadow, on
-  the others white as every name of the map. The office of the made-up house is "Study" here, as on `now-room-suggestion-wide`.
+  the others white, where the names on the floors of the drawn map are dark.
   The legend and "Select those not cleaned for 7 days (2)" stand right under the map, on a wide map in one line;
   in the panel view under the lower edge of the map's box, where its buttons stand, not at the end of a high column.
   The layer changes nothing else: Clean stays as it was. Select chooses Rooms and these rooms, each with a check, so the pins go, as always in Rooms;
@@ -692,7 +692,7 @@ redraws a board only for a state it adds.
   its edge (the largest circle that fits in it), never at an edge of an L-shaped
   room, the name centred on that point. A chosen room's check stands left of its
   name and the pair is centred on the point. With no
-  grid of the map (the last map of that board) there are no names. The names of the boards stand where the card puts them: it moves a name that a pin would cover one or two of its heights down or up, but not aside from the robot marker or a ring, and it does not slide a chosen room's check and name sideways into the room (the pair is centred on the point and the name is cut where it would reach the next one). `now-settings-sheet-phone` marks the chosen rooms of its docked maps with the numbers 1 and 2, as the card does with an order stored (with none, checks).
+  grid of the map (the fifth map of `now-rooms-states-wide`) there are no names. The names of the boards stand where the card puts them: it moves a name that a pin would cover one or two of its heights down or up, but not aside from the robot marker or a ring, and it does not slide a chosen room's check and name sideways into the room (the pair is centred on the point and the name is cut where it would reach the next one). `now-settings-sheet-phone` marks the chosen rooms of its docked maps with the numbers 1 and 2, as the card does with an order stored (with none, checks).
   Each room on the map is also reached with Tab and chosen with Enter or Space,
   so the map is the one place to choose rooms. The order of the taps does not
   count, as in the Roborock app, which sends the same command: the vacuum keeps
@@ -705,7 +705,7 @@ redraws a board only for a state it adds.
   during a clean.
   The states
   are on `now-rooms-states-wide`: with Whole home chosen the map has every room
-  in its colour, with its room names and pins, read only, and without rooms to focus or tap; in Rooms and in Order no pins stand on the map, as they cover the rooms to tap, and they come back with Whole home; Rooms with
+  in its colour, with its room names and pins (that board draws no pins), read only, and without rooms to focus or tap; in Rooms and in Order no pins stand on the map, as they cover the rooms to tap, and they come back with Whole home; Rooms with
   none chosen dims no room, says "Tap rooms to choose them" and has Clean
   disabled as "Choose rooms"; with some chosen the hint is gone, the other rooms dim, a chosen
   room has a check, and Clean names up to two rooms ("Clean: Bedroom, Living
@@ -750,33 +750,33 @@ redraws a board only for a state it adds.
   the kitchen and the dining room.
 - **The rooms of a running room clean** (`now-cleaning-rooms-wide`, demo state
   `cleaning-rooms`): the rooms the robot reports for the clean keep their colours
-  and the other rooms are grey as in the choice, and the
-  room the robot is in, by the name core's sensor gives, has the ring inside its
-  walls. Over core's picture (demo state `cleaning-rooms-picture`), which no board draws, the other rooms are dimmed and the ring is white
+  and the other rooms are grey as in the choice, with near-white names; no hint; read-only (no checks, no tap). The
+  room at the robot's place on the map has the ring inside its walls, also in a clean of the whole home, where no room is grey; there is none while
+  the robot is on its way to the dock or at the dock's work, nor in a clean of zones. Over core's picture (demo state `cleaning-rooms-picture`), which no board draws,
+  the other rooms are dimmed and the ring is only there in a room clean, on the room that core's sensor names (none without a name, or with one that two rooms have), white
   over a near-black halo, along the
-  room's outer edge only (no ring round a hole of furniture in it); no hint; read-only (the names stand over the dimmed rooms, grey there, no checks, no tap), only while a room
+  room's outer edge only (no ring round a hole of furniture in it). The grey is there only while a room
   clean runs; nothing dims for a whole-home, zone or spot clean. While it shows,
   no choice of rooms is drawn on the map, also when Clean comes back during the
   clean (dock work, a recharge on the dock) with Rooms chosen. The ring is the
   robot's position, which may lag a map refresh, while the state pill names the
   room of the clean's current step, so the two may differ. The card draws it
   so, with these notes:
-  1. with no ring (no name from core's sensor, a name that two rooms have, or
-     the robot in a room outside the clean) only the dimming shows, a state no
+  1. with the robot in a room outside the clean, or in no room, there is no ring and only the grey shows, a state no
      board draws;
   2. no board draws this state at medium, phone or section widths, where the
      card draws the same layer over its map;
   3. the recorded `cleaning` state has no rooms of the clean (its simulated
      vacuum sends none), so `cleaning-rooms` adds them and core's sensor to
      that recording;
-  4. while the room clean is paused (or the robot recharges or works at its
-     dock during it) the layer stays; the board draws only the running state;
-  5. with the card option `controls: false` the card reads no rooms of the map,
+  4. while the room clean is paused (or the robot recharges on its dock during it) the grey and the ring stay; on the way to the dock
+     and at its work the grey stays and the ring goes; the board draws only the running state;
+  5. with the card option `controls: false` the grey and the ring stay, as the drawing has the rooms; over core's picture the card then reads no rooms,
      so nothing dims and nothing is ringed; no board draws it;
   6. from a tap on Clean in Rooms until the robot's rooms come (core's map
      refresh, about 30 s), the card draws the rooms sent the same way, a state
      no board draws;
-  8. the board's other regions (its pins and setting rows) belong to
+  7. the board's other regions (its pins and setting rows) belong to
      other stages and are not part of this comparison.
 - **States** (`now-controls-states-wide`): what each state of the robot puts
   in these places, a pending button (Pause and To the dock, or End and go to

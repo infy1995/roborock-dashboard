@@ -15,7 +15,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "demo": [{ "state": "cleaning", "view": "panel" }]
+      "demo": [{ "state": "cleaning", "view": "panel", "wait": ".map-robot" }]
     },
     {
       "file": "now-cleaning-phone.html",
@@ -112,7 +112,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The rest is built: the rooms of a running room clean in colour, the other rooms grey, the ring inside the walls of the room core's sensor puts the robot in; no hint.",
+      "later": "The rest is built: the rooms of a running room clean in colour, the other rooms grey, the ring inside the walls of the room at the robot's place on the map; no hint.",
       "demo": [{ "state": "cleaning-rooms", "view": "panel", "wait": ".map-ring" }]
     },
     {
@@ -121,7 +121,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "demo": [{ "state": "dock-work", "view": "panel" }]
+      "demo": [{ "state": "dock-work", "view": "panel", "wait": ".map-robot" }]
     },
     {
       "file": "now-docked-zones-wide.html",
