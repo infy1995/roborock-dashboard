@@ -65,6 +65,9 @@ path.limit-mark { fill: rgb(255, 255, 255); }
 .limit-disc.no_carpet { fill: var(--rr-map-no-carpet-sign); }
 path.limit-cross { stroke: rgb(255, 255, 255); stroke-width: 1.25; }
 path.limit-cross.gap { stroke: var(--rr-map-no-carpet-sign); stroke-width: 3.5; }
+.map-view:has(.map-drawing) .limit > .limit-edge { stroke: var(--rr-map-open); stroke-opacity: 1; }
+.map-view:has(.map-drawing) .limit:is(.no_go, .walls) > .limit-line { stroke: var(--rr-map-no-go); }
+.map-view:has(.map-drawing) .limit.no_mop > .limit-line { stroke: var(--rr-map-no-mop); }
 .map-robot, .map-dock { position: absolute; left: calc(var(--img-left, 0%) + var(--img-width, 100%) * var(--x)); top: calc(var(--img-top, 0%) + var(--img-height, 100%) * var(--y)); width: max(calc(var(--least) * var(--unzoom, 1)), calc(var(--img-width, 100%) * var(--across))); aspect-ratio: 1 / 1; transform: translate(-50%, -50%); overflow: visible; pointer-events: none; }
 .map-dock { --least: 24px; }
 :is(.narrow, .split) .map-dock { --least: 19px; }
@@ -76,16 +79,6 @@ path.limit-cross.gap { stroke: var(--rr-map-no-carpet-sign); stroke-width: 3.5; 
 .map-robot .robot-turret { fill: none; stroke: rgb(91, 102, 109); stroke-width: 0.13; vector-effect: none; }
 .surface { box-sizing: border-box; padding: 16px; border-radius: 12px; background: var(--card-background-color); color: var(--primary-text-color); font-family: Roboto, system-ui, sans-serif; }
 .surface .map-frame { margin: 0px; }
-.limit > .limit-edge { stroke: var(--rr-map-open); stroke-opacity: 1; }
-.limit > .limit-line { stroke: var(--rr-map-no-go); }
-.limit.no_mop > .limit-line { stroke: var(--rr-map-no-mop); }
-.map-room[data-room="18"] { --name: var(--rr-map-name); --under: var(--rr-map-floor-0); }
-.map-room[data-room="21"] { --name: var(--rr-map-name); --under: var(--rr-map-floor-1); }
-.map-room[data-room="20"] { --name: var(--rr-map-name); --under: var(--rr-map-floor-2); }
-.map-room[data-room="19"] { --name: var(--rr-map-name); --under: var(--rr-map-floor-3); }
-.map-room[data-room="17"] { --name: var(--rr-map-name); --under: var(--rr-map-floor-4); }
-.map-room[data-room="22"] { --name: var(--rr-map-name); --under: var(--rr-map-floor-1); }
-.map-room[data-room="16"] { --name: var(--rr-map-name); --under: var(--rr-map-floor-2); }
 </style>
 </head>
 <body>
@@ -160,6 +153,8 @@ path.limit-cross.gap { stroke: var(--rr-map-no-carpet-sign); stroke-width: 3.5; 
 </path>
 </g>
 <g clip-path="url(#dark-P0-0-home)">
+<rect width="100%" height="100%" fill="none">
+</rect>
 <path class="map-carpet" d="M137.57 90.31Q136 90 135.65 91.56L132.35 106.44Q132 108 133.57 108.31L150.43 111.69Q152 112 152.35 110.44L155.65 95.56Q156 94 154.43 93.69ZM15.6 20Q14 20 14 21.6L14 40.4Q14 42 15.6 42L44.4 42Q46 42 46 40.4L46 21.6Q46 20 44.4 20Z" style="--pattern: url(#dark-P0-0-carpet);">
 </path>
 </g>
@@ -259,25 +254,25 @@ path.limit-cross.gap { stroke: var(--rr-map-no-carpet-sign); stroke-width: 3.5; 
 <path d="M4 4V19C4 20.1 4.9 21 6 21V22H8V21H11.5V2H6C4.9 2 4 2.9 4 4M8 10H10V13H8V10M18 2H12.5V21H16V22H18V21C19.1 21 20 20.1 20 19V4C20 2.9 19.1 2 18 2M16 13H14V10H16V13Z">
 </path>
 </svg>
-<span class="map-spot map-room read" data-room="16" style="--x: 0.144; --y: 0.754; --name-width: 90px; --name-height: 24px; --spot-dy: 27px;">
+<span class="map-spot map-room read" data-room="16" style="--x: 0.144; --y: 0.754; --name-width: 92px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-2);">
 <span class="map-room-name">Kitchen</span>
 </span>
-<span class="map-spot map-room read" data-room="17" style="--x: 0.231; --y: 0.2218; --name-width: 114px; --name-height: 24px; --spot-dy: 24px;">
+<span class="map-spot map-room read" data-room="17" style="--x: 0.231; --y: 0.2218; --name-width: 114px; --name-height: 24px; --spot-dy: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-4);">
 <span class="map-room-name">Living room</span>
 </span>
-<span class="map-spot map-room read" data-room="18" style="--x: 0.4973; --y: 0.4798; --name-width: 114px; --name-height: 24px;">
+<span class="map-spot map-room read" data-room="18" style="--x: 0.4973; --y: 0.4798; --name-width: 114px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-0);">
 <span class="map-room-name">Hallway</span>
 </span>
-<span class="map-spot map-room read" data-room="19" style="--x: 0.7201; --y: 0.2218; --name-width: 114px; --name-height: 24px;">
+<span class="map-spot map-room read" data-room="19" style="--x: 0.7201; --y: 0.2218; --name-width: 114px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-3);">
 <span class="map-room-name">Bedroom</span>
 </span>
-<span class="map-spot map-room read" data-room="20" style="--x: 0.606; --y: 0.754; --name-width: 62px; --name-height: 24px;">
+<span class="map-spot map-room read" data-room="20" style="--x: 0.606; --y: 0.754; --name-width: 64px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-2);">
 <span class="map-room-name">Bathroom</span>
 </span>
-<span class="map-spot map-room read" data-room="21" style="--x: 0.3995; --y: 0.754; --name-width: 48px; --name-height: 36px;">
+<span class="map-spot map-room read" data-room="21" style="--x: 0.3995; --y: 0.754; --name-width: 46px; --name-height: 36px; --spot-dy: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
 <span class="map-room-name long">Dining room</span>
 </span>
-<span class="map-spot map-room read" data-room="22" style="--x: 0.8342; --y: 0.754; --name-width: 61px; --name-height: 24px;">
+<span class="map-spot map-room read" data-room="22" style="--x: 0.8342; --y: 0.754; --name-width: 63px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
 <span class="map-room-name">Office</span>
 </span>
 <svg class="map-dock" viewBox="-1 -1 2 2" aria-hidden="true" style="--x: 0.02717391304347826; --y: 0.4838709677419355; --across: 0.03804347826086957;">
@@ -428,6 +423,8 @@ path.limit-cross.gap { stroke: var(--rr-map-no-carpet-sign); stroke-width: 3.5; 
 </path>
 </g>
 <g clip-path="url(#light-P0-0-home)">
+<rect width="100%" height="100%" fill="none">
+</rect>
 <path class="map-carpet" d="M137.57 90.31Q136 90 135.65 91.56L132.35 106.44Q132 108 133.57 108.31L150.43 111.69Q152 112 152.35 110.44L155.65 95.56Q156 94 154.43 93.69ZM15.6 20Q14 20 14 21.6L14 40.4Q14 42 15.6 42L44.4 42Q46 42 46 40.4L46 21.6Q46 20 44.4 20Z" style="--pattern: url(#light-P0-0-carpet);">
 </path>
 </g>
@@ -527,25 +524,25 @@ path.limit-cross.gap { stroke: var(--rr-map-no-carpet-sign); stroke-width: 3.5; 
 <path d="M4 4V19C4 20.1 4.9 21 6 21V22H8V21H11.5V2H6C4.9 2 4 2.9 4 4M8 10H10V13H8V10M18 2H12.5V21H16V22H18V21C19.1 21 20 20.1 20 19V4C20 2.9 19.1 2 18 2M16 13H14V10H16V13Z">
 </path>
 </svg>
-<span class="map-spot map-room read" data-room="16" style="--x: 0.144; --y: 0.754; --name-width: 90px; --name-height: 24px; --spot-dy: 27px;">
+<span class="map-spot map-room read" data-room="16" style="--x: 0.144; --y: 0.754; --name-width: 92px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-2);">
 <span class="map-room-name">Kitchen</span>
 </span>
-<span class="map-spot map-room read" data-room="17" style="--x: 0.231; --y: 0.2218; --name-width: 114px; --name-height: 24px; --spot-dy: 24px;">
+<span class="map-spot map-room read" data-room="17" style="--x: 0.231; --y: 0.2218; --name-width: 114px; --name-height: 24px; --spot-dy: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-4);">
 <span class="map-room-name">Living room</span>
 </span>
-<span class="map-spot map-room read" data-room="18" style="--x: 0.4973; --y: 0.4798; --name-width: 114px; --name-height: 24px;">
+<span class="map-spot map-room read" data-room="18" style="--x: 0.4973; --y: 0.4798; --name-width: 114px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-0);">
 <span class="map-room-name">Hallway</span>
 </span>
-<span class="map-spot map-room read" data-room="19" style="--x: 0.7201; --y: 0.2218; --name-width: 114px; --name-height: 24px;">
+<span class="map-spot map-room read" data-room="19" style="--x: 0.7201; --y: 0.2218; --name-width: 114px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-3);">
 <span class="map-room-name">Bedroom</span>
 </span>
-<span class="map-spot map-room read" data-room="20" style="--x: 0.606; --y: 0.754; --name-width: 62px; --name-height: 24px;">
+<span class="map-spot map-room read" data-room="20" style="--x: 0.606; --y: 0.754; --name-width: 64px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-2);">
 <span class="map-room-name">Bathroom</span>
 </span>
-<span class="map-spot map-room read" data-room="21" style="--x: 0.3995; --y: 0.754; --name-width: 48px; --name-height: 36px;">
+<span class="map-spot map-room read" data-room="21" style="--x: 0.3995; --y: 0.754; --name-width: 46px; --name-height: 36px; --spot-dy: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
 <span class="map-room-name long">Dining room</span>
 </span>
-<span class="map-spot map-room read" data-room="22" style="--x: 0.8342; --y: 0.754; --name-width: 61px; --name-height: 24px;">
+<span class="map-spot map-room read" data-room="22" style="--x: 0.8342; --y: 0.754; --name-width: 63px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
 <span class="map-room-name">Office</span>
 </span>
 <svg class="map-dock" viewBox="-1 -1 2 2" aria-hidden="true" style="--x: 0.02717391304347826; --y: 0.4838709677419355; --across: 0.03804347826086957;">

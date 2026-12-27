@@ -57,13 +57,6 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 .map-robot .robot-turret { fill: none; stroke: rgb(91, 102, 109); stroke-width: 0.13; vector-effect: none; }
 .surface { box-sizing: border-box; padding: 16px; border-radius: 12px; background: var(--card-background-color); color: var(--primary-text-color); font-family: Roboto, system-ui, sans-serif; }
 .surface .map-frame { margin: 0px; }
-.map-room[data-room="18"] { --name: var(--rr-map-off-name); --under: var(--rr-map-off); }
-.map-room[data-room="21"] { --name: var(--rr-map-off-name); --under: var(--rr-map-off); }
-.map-room[data-room="20"] { --name: var(--rr-map-off-name); --under: var(--rr-map-off); }
-.map-room[data-room="19"] { --name: var(--rr-map-name); --under: var(--rr-map-floor-3); }
-.map-room[data-room="17"] { --name: var(--rr-map-name); --under: var(--rr-map-floor-4); }
-.map-room[data-room="22"] { --name: var(--rr-map-off-name); --under: var(--rr-map-off); }
-.map-room[data-room="16"] { --name: var(--rr-map-off-name); --under: var(--rr-map-off); }
 </style>
 </head>
 <body>
@@ -138,6 +131,8 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 </path>
 </g>
 <g clip-path="url(#dark-P0-0-home)">
+<rect width="100%" height="100%" fill="none">
+</rect>
 <path class="map-carpet" d="M137.57 90.31Q136 90 135.65 91.56L132.35 106.44Q132 108 133.57 108.31L150.43 111.69Q152 112 152.35 110.44L155.65 95.56Q156 94 154.43 93.69ZM15.6 20Q14 20 14 21.6L14 40.4Q14 42 15.6 42L44.4 42Q46 42 46 40.4L46 21.6Q46 20 44.4 20Z" style="--pattern: url(#dark-P0-0-carpet);">
 </path>
 </g>
@@ -207,27 +202,27 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 <path d="M9,22H17V19.5C19.41,17.87 21,15.12 21,12V4A2,2 0 0,0 19,2H15C13.89,2 13,2.9 13,4V12H3C3,15.09 5,18 9,19.5V22M5.29,14H18.71C18.14,15.91 16.77,17.5 15,18.33V20H11V18.33C9,18 5.86,15.91 5.29,14M15,4H19V12H15V4M16,5V8H18V5H16Z">
 </path>
 </svg>
-<button type="button" class="map-spot map-room" data-room="16" aria-pressed="false" aria-label="Kitchen" tabindex="0" style="--x: 0.144; --y: 0.754; --name-width: 90px; --name-height: 24px;">
+<button type="button" class="map-spot map-room" data-room="16" aria-pressed="false" aria-label="Kitchen" tabindex="0" style="--x: 0.144; --y: 0.754; --name-width: 92px; --name-height: 24px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Kitchen</span>
 </button>
-<button type="button" class="map-spot map-room chosen" data-room="17" aria-pressed="true" aria-label="Living room, number 1 in the order" tabindex="0" style="--x: 0.231; --y: 0.2218; --name-width: 114px; --name-height: 24px;">
+<button type="button" class="map-spot map-room chosen" data-room="17" aria-pressed="true" aria-label="Living room, number 1 in the order" tabindex="0" style="--x: 0.231; --y: 0.2218; --name-width: 114px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-4);">
 <span class="map-room-check">1</span>
 <span class="map-room-name">Living room</span>
 </button>
-<button type="button" class="map-spot map-room" data-room="18" aria-pressed="false" aria-label="Hallway" tabindex="0" style="--x: 0.4973; --y: 0.4798; --name-width: 114px; --name-height: 24px;">
+<button type="button" class="map-spot map-room" data-room="18" aria-pressed="false" aria-label="Hallway" tabindex="0" style="--x: 0.4973; --y: 0.4798; --name-width: 114px; --name-height: 24px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Hallway</span>
 </button>
-<button type="button" class="map-spot map-room chosen" data-room="19" aria-pressed="true" aria-label="Bedroom, number 2 in the order" tabindex="0" style="--x: 0.7201; --y: 0.2218; --name-width: 114px; --name-height: 24px;">
+<button type="button" class="map-spot map-room chosen" data-room="19" aria-pressed="true" aria-label="Bedroom, number 2 in the order" tabindex="0" style="--x: 0.7201; --y: 0.2218; --name-width: 114px; --name-height: 24px; --spot-dy: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-3);">
 <span class="map-room-check">2</span>
 <span class="map-room-name">Bedroom</span>
 </button>
-<button type="button" class="map-spot map-room" data-room="20" aria-pressed="false" aria-label="Bathroom" tabindex="0" style="--x: 0.606; --y: 0.754; --name-width: 62px; --name-height: 24px;">
+<button type="button" class="map-spot map-room" data-room="20" aria-pressed="false" aria-label="Bathroom" tabindex="0" style="--x: 0.606; --y: 0.754; --name-width: 64px; --name-height: 24px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Bathroom</span>
 </button>
-<button type="button" class="map-spot map-room" data-room="21" aria-pressed="false" aria-label="Dining room" tabindex="0" style="--x: 0.3995; --y: 0.754; --name-width: 48px; --name-height: 36px;">
+<button type="button" class="map-spot map-room" data-room="21" aria-pressed="false" aria-label="Dining room" tabindex="0" style="--x: 0.3995; --y: 0.754; --name-width: 46px; --name-height: 36px; --spot-dy: 24px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name long">Dining room</span>
 </button>
-<button type="button" class="map-spot map-room" data-room="22" aria-pressed="false" aria-label="Office" tabindex="0" style="--x: 0.8342; --y: 0.754; --name-width: 61px; --name-height: 24px;">
+<button type="button" class="map-spot map-room" data-room="22" aria-pressed="false" aria-label="Office" tabindex="0" style="--x: 0.8342; --y: 0.754; --name-width: 63px; --name-height: 24px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Office</span>
 </button>
 <svg class="map-dock" viewBox="-1 -1 2 2" aria-hidden="true" style="--x: 0.02717391304347826; --y: 0.4838709677419355; --across: 0.03804347826086957;">
@@ -321,6 +316,8 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 </path>
 </g>
 <g clip-path="url(#light-P0-0-home)">
+<rect width="100%" height="100%" fill="none">
+</rect>
 <path class="map-carpet" d="M137.57 90.31Q136 90 135.65 91.56L132.35 106.44Q132 108 133.57 108.31L150.43 111.69Q152 112 152.35 110.44L155.65 95.56Q156 94 154.43 93.69ZM15.6 20Q14 20 14 21.6L14 40.4Q14 42 15.6 42L44.4 42Q46 42 46 40.4L46 21.6Q46 20 44.4 20Z" style="--pattern: url(#light-P0-0-carpet);">
 </path>
 </g>
@@ -390,27 +387,27 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 <path d="M9,22H17V19.5C19.41,17.87 21,15.12 21,12V4A2,2 0 0,0 19,2H15C13.89,2 13,2.9 13,4V12H3C3,15.09 5,18 9,19.5V22M5.29,14H18.71C18.14,15.91 16.77,17.5 15,18.33V20H11V18.33C9,18 5.86,15.91 5.29,14M15,4H19V12H15V4M16,5V8H18V5H16Z">
 </path>
 </svg>
-<button type="button" class="map-spot map-room" data-room="16" aria-pressed="false" aria-label="Kitchen" tabindex="0" style="--x: 0.144; --y: 0.754; --name-width: 90px; --name-height: 24px;">
+<button type="button" class="map-spot map-room" data-room="16" aria-pressed="false" aria-label="Kitchen" tabindex="0" style="--x: 0.144; --y: 0.754; --name-width: 92px; --name-height: 24px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Kitchen</span>
 </button>
-<button type="button" class="map-spot map-room chosen" data-room="17" aria-pressed="true" aria-label="Living room, number 1 in the order" tabindex="0" style="--x: 0.231; --y: 0.2218; --name-width: 114px; --name-height: 24px;">
+<button type="button" class="map-spot map-room chosen" data-room="17" aria-pressed="true" aria-label="Living room, number 1 in the order" tabindex="0" style="--x: 0.231; --y: 0.2218; --name-width: 114px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-4);">
 <span class="map-room-check">1</span>
 <span class="map-room-name">Living room</span>
 </button>
-<button type="button" class="map-spot map-room" data-room="18" aria-pressed="false" aria-label="Hallway" tabindex="0" style="--x: 0.4973; --y: 0.4798; --name-width: 114px; --name-height: 24px;">
+<button type="button" class="map-spot map-room" data-room="18" aria-pressed="false" aria-label="Hallway" tabindex="0" style="--x: 0.4973; --y: 0.4798; --name-width: 114px; --name-height: 24px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Hallway</span>
 </button>
-<button type="button" class="map-spot map-room chosen" data-room="19" aria-pressed="true" aria-label="Bedroom, number 2 in the order" tabindex="0" style="--x: 0.7201; --y: 0.2218; --name-width: 114px; --name-height: 24px;">
+<button type="button" class="map-spot map-room chosen" data-room="19" aria-pressed="true" aria-label="Bedroom, number 2 in the order" tabindex="0" style="--x: 0.7201; --y: 0.2218; --name-width: 114px; --name-height: 24px; --spot-dy: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-3);">
 <span class="map-room-check">2</span>
 <span class="map-room-name">Bedroom</span>
 </button>
-<button type="button" class="map-spot map-room" data-room="20" aria-pressed="false" aria-label="Bathroom" tabindex="0" style="--x: 0.606; --y: 0.754; --name-width: 62px; --name-height: 24px;">
+<button type="button" class="map-spot map-room" data-room="20" aria-pressed="false" aria-label="Bathroom" tabindex="0" style="--x: 0.606; --y: 0.754; --name-width: 64px; --name-height: 24px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Bathroom</span>
 </button>
-<button type="button" class="map-spot map-room" data-room="21" aria-pressed="false" aria-label="Dining room" tabindex="0" style="--x: 0.3995; --y: 0.754; --name-width: 48px; --name-height: 36px;">
+<button type="button" class="map-spot map-room" data-room="21" aria-pressed="false" aria-label="Dining room" tabindex="0" style="--x: 0.3995; --y: 0.754; --name-width: 46px; --name-height: 36px; --spot-dy: 24px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name long">Dining room</span>
 </button>
-<button type="button" class="map-spot map-room" data-room="22" aria-pressed="false" aria-label="Office" tabindex="0" style="--x: 0.8342; --y: 0.754; --name-width: 61px; --name-height: 24px;">
+<button type="button" class="map-spot map-room" data-room="22" aria-pressed="false" aria-label="Office" tabindex="0" style="--x: 0.8342; --y: 0.754; --name-width: 63px; --name-height: 24px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Office</span>
 </button>
 <svg class="map-dock" viewBox="-1 -1 2 2" aria-hidden="true" style="--x: 0.02717391304347826; --y: 0.4838709677419355; --across: 0.03804347826086957;">
