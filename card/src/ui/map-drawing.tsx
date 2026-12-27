@@ -60,7 +60,7 @@ export interface FloorLook {
   ring: ReadonlySet<number>;
   /** With the layer When cleaned the colour says that, not the room; null without it. */
   aged: ReadonlyMap<number, ShownAge> | null;
-  /** `PLAN` without it. With When cleaned neither the furniture nor the floors show, whatever it says. */
+  /** `PLAN` without it. With When cleaned none of them shows, whatever it says. */
   layers?: PlanLayers;
 }
 
@@ -246,7 +246,7 @@ export function MapFloor({ label, children, ...props }: FloorProps & { label: st
   const lines = useAlike(props, alike, ({ model, ring, aged, layers = PLAN }) => (
     <>
       {!aged && layers.furniture && <Furniture pieces={model.pieces} />}
-      {layers.dirty && <DirtyAreas spots={model.dirty} />}
+      {!aged && layers.dirty && <DirtyAreas spots={model.dirty} />}
       <Lines paths={model.paths} place={placeOf(model)} ring={ring} rimmed={!!aged} id={id} />
     </>
   ));

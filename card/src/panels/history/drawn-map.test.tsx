@@ -151,6 +151,18 @@ describe('the drawn map of a clean', () => {
     expect(unknown.querySelector('.map-dirty, .map-legend')).toBeNull();
   });
 
+  it('keeps its names clear of the icons of the dirty places', async () => {
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    // In the middle of the first room, where its name would stand.
+    const points = [mm(7, 12), mm(13, 12), mm(13, 18), mm(7, 18)].map(({ x, y }) => [x, y]);
+    const placed = async (dirty: MapDrawingPayload['dirty']) =>
+      [...(await show(drawing({ dirty, pins: [] }), { obstacles: null })).root.querySelectorAll('.map-room')].map((one) => one.outerHTML);
+    const [clear, usual] = [await placed([{ kind: 'dry', points }]), await placed([])];
+    expect(usual).toHaveLength(2);
+    expect([clear[0] === usual[0], clear[1] === usual[1]]).toEqual([false, true]);
+  });
+
   it('writes nothing to the browser', async () => {
     await show(drawing());
     expect(localStorage.length).toBe(0);

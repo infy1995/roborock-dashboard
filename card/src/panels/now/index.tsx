@@ -391,8 +391,8 @@ function NowZones(
   // The way of the robot is of the last clean until the next one: shown while one is on, or a drive to a place.
   const route = !!on && !ages && (cleaning || !!on.drawing.payload.target);
   const floor = (look: Pick<FloorLook, 'shown' | 'ring'>) => drawnPicture(data.mapDrawing, { aged: null, route, layers: plan, ...look }, t);
-  /** The icons on the map under the days of When cleaned, which has no furniture. */
-  const underAges: PlanLayers = { ...plan, furniture: plan.furniture && !ages };
+  /** What stands and lies in the rooms: nothing under the days of When cleaned, whose colours mean them. */
+  const underAges: PlanLayers = ages ? { furniture: false, floors: false, dirty: false } : plan;
   const drawnNames = (place: OverlayPlace, pin: number, grey: ReadonlySet<number> | null, icons: PlanLayers) =>
     on && { model: on, shown: grey, route, clear: clearAreas(on, place, pin, { ...icons, zones: !!limits }) };
   const robot = on && <MapRobot drawing={on.drawing} cleaning={cleaning} min={robotMin(phone)} />;
@@ -664,7 +664,7 @@ function NowZones(
           />
           {!noMap && <MapNote live={live} held={model?.drawing.payload.held} t={t} />}
           {limits && <LimitsLegend limits={limits} t={t} />}
-          {on && plan.dirty && <DirtyLegend spots={on.dirty} t={t} />}
+          {on && underAges.dirty && <DirtyLegend spots={on.dirty} t={t} />}
           {cleanedOn && (
             <WhenCleaned
               figures={figures}

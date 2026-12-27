@@ -5,12 +5,11 @@ import { inksOf } from '../map/look';
 import { nextModel } from '../map/model';
 import { MAP_DRAWING_STYLES } from '../styles/map-drawing';
 import { STYLES } from '../styles/styles';
-import { contrast, hexOf, mixed, tokensOf } from '../testing/colours';
+import { contrast, mixed, tokensOf } from '../testing/colours';
 import { mount, texts } from '../testing/fake-hass';
 import { drawingOf, rows } from '../testing/maps';
 import { DirtyAreas, DirtyIcons, DirtyLegend, dirtyIcons, dirtySaid, dirtySize } from './dirty-places';
 import type { OverlayPlace } from './map-picture';
-import { AGE_COLOURS, NO_AGE_COLOURS } from './room-choice';
 
 /** 100 x 50 cells; their top left corner is x 10000 mm, y 7500 mm. Shown 400 x 200 px large a cell has 4 px. */
 const MAP = rows(['a'.repeat(100), 50]);
@@ -100,22 +99,11 @@ describe('the mark of a dirty place', () => {
     const strength = Number(STYLES.match(/--rr-map-dirty: rgba\(138, 90, 43, ([\d.]+)\);/)![1]);
     const wet = parseInt(colour('wet'), 10) / 100;
     const floors = [0, 1, 2, 3, 4].map((hue) => colour(inksOf(hue, false).floor.match(/--rr-map-([\w-]+)/)![1]));
-    const grounds = [...floors, colour('off'), ...[...floors, colour('off')].map((floor) => mixed('#ffffff', floor, wet)), ...AGE_COLOURS.map(hexOf), ...NO_AGE_COLOURS.map(hexOf), '#1c1c1c', '#ffffff'];
+    const grounds = [...floors, colour('off'), ...[...floors, colour('off')].map((floor) => mixed('#ffffff', floor, wet)), '#1c1c1c', '#ffffff'];
     for (const ground of grounds) {
       expect(stands(ground), ground).toBeGreaterThanOrEqual(3);
       expect(stands(mixed('#8a5a2b', ground, strength)), `${ground} with dirt`).toBeGreaterThanOrEqual(3);
     }
     expect(contrast(sign, '#ffffff')).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it('leaves the words of When cleaned readable on its area', () => {
-    const strength = Number(STYLES.match(/--rr-map-dirty: rgba\(138, 90, 43, ([\d.]+)\);/)![1]);
-    const inks = ['#ffffff', '#ffffff', '#0b0b0b', '#0b0b0b'];
-    AGE_COLOURS.forEach((parts, step) => {
-      const ground = hexOf(parts);
-      const best = Math.max(contrast('#ffffff', ground), contrast('#0b0b0b', ground));
-      expect(best).toBe(contrast(inks[step], ground));
-      expect(contrast(inks[step], mixed('#8a5a2b', ground, strength)), ground).toBeGreaterThanOrEqual(4.5);
-    });
   });
 });

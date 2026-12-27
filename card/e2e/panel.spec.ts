@@ -358,10 +358,12 @@ test('at 900 px the facts and timeline of a clean scroll as one', { tag: '@deskt
   expect(await overflows(clean)).toBe(true);
   expect(await overflows(card.locator('.clean-facts'))).toBe(false);
   expect(await overflows(card.locator('.past-steps'))).toBe(false);
-  // The map above it keeps its row, at least 16rem with the legend under it, and does not move.
+  // The map above it keeps its row, at least 16rem with its legend and the gap between them, and does not move.
   const map = card.locator('.zone-stage .map-frame');
   const scene = (await map.boundingBox())!;
+  const legend = (await card.locator('.zone-stage .map-legend').boundingBox())!;
   expect((await card.locator('.zone-stage').boundingBox())!.height).toBeGreaterThanOrEqual(256);
+  expect(scene.height).toBeGreaterThanOrEqual(256 - legend.height - 8);
   const list = (await card.locator('.history').boundingBox())!;
   await wheel(page, clean, 10000);
   await expect(card.locator('.past-steps .step').last()).toBeInViewport({ ratio: 1 });

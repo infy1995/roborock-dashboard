@@ -10,6 +10,7 @@ import type { OverlayPlace } from './map-picture';
 const t = createTranslator('en');
 /** A turned no-go zone, a no-mop zone and a wall that leaves the picture. */
 const ALL: MapLimits = liveActive.map_limits;
+const UNKNOWN: MapLimits = { no_go: null, no_mop: null, walls: null };
 const NONE: MapLimits = { no_go: [], no_mop: [], walls: [] };
 /** A picture of 800 x 600 shown at half its size: a pixel of the screen has two of its units. */
 const place = (more: Partial<OverlayPlace> = {}): OverlayPlace => ({
@@ -108,10 +109,23 @@ describe('the no-go zones and the walls on the map', () => {
       expect(texts(root, '.legend-rows > span')).toEqual(['No-go zones: 1', 'No-mop zones: 1', 'Virtual walls: 1']);
     });
 
+    it('do not offer the switch by being known as none where no kind of the others is known', () => {
+      expect([hasLimits({ ...UNKNOWN, thresholds: [], no_carpet: [] }), hasLimits({ ...UNKNOWN, thresholds: [] }), hasLimits({ ...UNKNOWN, no_carpet: [] })]).toEqual([false, false, false]);
+    });
+
+    it('stand alone in the legend where no kind of the others is known: no word of those', async () => {
+      const alone = { ...UNKNOWN, thresholds: [SILL], no_carpet: [] };
+      expect([hasLimits(alone), hasLimits({ ...UNKNOWN, no_carpet: [SILL] })]).toEqual([true, true]);
+      expect(texts(await mount(<LimitsLegend limits={alone} t={t} />), '.legend-rows > span')).toEqual(['Thresholds: 1']);
+      expect(texts(await mount(<LimitsLegend limits={{ ...alone, no_mop: [] }} t={t} />), '.legend-rows > span')).toEqual([
+        'No-go zones: no data', 'Virtual walls: no data', 'Thresholds: 1',
+      ]);
+    });
+
     it('alone offer the switch of the zones; so does a zone without carpets', () => {
       const alone = { ...NONE, thresholds: [SILL] };
       expect([hasLimits(alone), hasLimits({ ...NONE, no_carpet: [SILL] }), hasLimits(ALL)]).toEqual([true, true, true]);
-      expect([hasLimits({ ...NONE, thresholds: [], no_carpet: null }), hasLimits({ no_go: null, no_mop: null, walls: null, thresholds: null, no_carpet: null })]).toEqual([false, false]);
+      expect([hasLimits({ ...NONE, thresholds: [], no_carpet: null }), hasLimits({ ...UNKNOWN, thresholds: null, no_carpet: null })]).toEqual([false, false]);
       expect(limitsSaid({ ...alone, no_carpet: [] })).toBe('0 no-go, 0 no-mop, 0 walls, 1 thresholds, 0 no-carpet');
     });
   });
@@ -237,6 +251,6 @@ describe('the no-go zones and the walls on the map', () => {
     ]);
     const partly: MapLimits = { ...NONE, no_mop: null };
     expect([hasLimits(partly), limitsSaid(partly)]).toEqual([true, '0 no-go, no-mop not known, 0 walls']);
-    expect(hasLimits({ no_go: null, no_mop: null, walls: null })).toBe(false);
+    expect(hasLimits(UNKNOWN)).toBe(false);
   });
 });

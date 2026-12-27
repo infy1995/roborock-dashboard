@@ -91,7 +91,7 @@ does today.
     middle column (12px between them), the timeline alone in the third; Details
     has no box of its own then, the stylesheet places its blocks, and the DOM
     keeps their order for Tab. Where a lower window would leave the map less
-    than 16rem with them (`cramped`, measured by History's `arrange`), the
+    than 16rem, its legend besides, with them (`cramped`, measured by History's `arrange`), the
     heading and the facts move into the third column above the timeline, which
     scrolls as a whole, and come back only when the window has grown by about
     150px more than where they moved (the bound is one way, decided by measured
@@ -137,7 +137,7 @@ does today.
   focus in the steps goes to it and back. In the side column Details, the
   heading, the facts and the timeline of the clean, scrolls as a whole (the
   region "Clean"; nothing inside it scrolls on its own); the map takes about
-  55% of the right column, at least 16rem, and gives way as "Now"'s does
+  55% of the right column, at least 16rem with its legend, and gives way as "Now"'s does
   (`fitMap`). Without a map frame its line stands at the top of Stage: in the
   side column Details takes the rest, in three columns the heading and the
   facts follow right under the line (the facts as high as their content), and
@@ -1260,10 +1260,10 @@ are the rules of the controls, which the pull requests that add them keep; where
   A drawing that comes during a drag, a pinch or a turn of the wheel waits for its end, and no tap that began meanwhile counts.
 - **Dirty places** (`ui/dirty-places.tsx`; the boards `now-map-dirty-*`): a soft brown area that moves with the map, and in its middle a
   brown disc with a white ring, 22px beside the narrowest pin, of one size at every zoom: dots for dry, a drop for wet, so the colour is never the only
-  sign. The disc or its ring has 3:1 on every floor, room colour and step of When cleaned in both themes; the edge of the area has less, as it is no sign of its own.
+  sign. The disc or its ring has 3:1 on every floor and room colour in both themes; the edge of the area has less, as it is no sign of its own.
   The names keep clear of the icon, the pins lie over it, the icons of the furniture give way to it, and of two that would lie on
   each other the first stands until the map is enlarged. No tap and no photo. The legend under the map ("Dry dirt: 1") has only the kinds
-  there are and tells a screen reader; not known is no row, never 0. None on patrol, on the map of a patrol and on Schedule.
+  there are and tells a screen reader; not known is no row, never 0. None on patrol, with When cleaned, on the map of a patrol and on Schedule.
 - **When cleaned and the layers** (the boards `now-map-layers-*`, `now-map-menu-*` and `now-when-cleaned-*`). Hidden names
   are gone where they only read, and stay in Rooms and in the editor of the order, where they are the
   buttons; the switch keeps the user's choice, and the button does not call them hidden there. In Rooms and in that
@@ -1282,7 +1282,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   `ErrorNotice`, with its reason) or cannot be read, a line under the map says so and the map stays as it was,
   never "no data". The words are of days only: never clean, dirty, fresh or overdue.
   The walls and the lines of open doors are then the same in both themes: near-black with a white edge on both sides, so that they part any two
-  colours. The furniture, the floors and the carpets are not drawn, the dirty places are.
+  colours. Neither the furniture, the floors and carpets nor the dirty places are drawn, nor is the legend of these; their switches stay as they are.
   The switches Furniture, Floors and carpets and Dirty places are each there only where the drawing has some of it (`planLayers`), on at first and
   named by the button while off; without the floors and carpets a room keeps its plain colour and the marks of what stands in it. The full screens follow them.
   Turning When cleaned on changes no choice; the button that selects goes to Rooms with exactly the rooms of
@@ -1301,7 +1301,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   there are with their counts, after them the zones without carpets and the thresholds, which only a drawing tells and which have no row where they are not known, and a line that they are from the last reading of the map and are changed in the
   Roborock app. The drawing itself is hidden from a screen reader, which reads the legend. Not known is
   never shown as none: a kind that is not known stands in the legend as "No-mop zones: no data", also when the
-  map has none of the others; with no kind known there is no switch and no word of it.
+  map has none of the others; with none of the three known there is no word of them, and a switch only where the drawing has a threshold or a zone without carpets.
 - **Choosing rooms** (the boards' `now-rooms-states-wide` and `now-docked-*`;
   `ui/room-choice.tsx`): What to clean offers Whole home, Rooms and Zones (see
   Drawing zones), only where Clean is offered. The room names are on

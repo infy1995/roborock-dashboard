@@ -34,12 +34,13 @@ const SILL = { high: 10, step: 7, edge: 1.5, rung: 1.6 };
 
 const isDrawnOnly = (kind: (typeof LEGEND)[number]): kind is 'no_carpet' | 'thresholds' => kind === 'no_carpet' || kind === 'thresholds';
 
-/** Whether there is anything to say of a kind: some of it, or that it is not known, which is not said of what only a drawing tells. */
-const isTold = (limits: DrawnLimits, kind: (typeof LEGEND)[number]) => (isDrawnOnly(kind) ? !!limits[kind]?.length : limits[kind]?.length !== 0);
+/** Whether there is anything to say of a kind: some of it, or that it is not known while another of `KINDS` is, which is not said of what only a drawing tells. */
+const isTold = (limits: DrawnLimits, kind: (typeof LEGEND)[number]) =>
+  !!limits[kind]?.length || (!isDrawnOnly(kind) && !limits[kind] && KINDS.some((one) => limits[one]));
 
 /** Whether the map has any zone or wall, or some kind of them is not known while another is; on a drawing also a threshold or a zone without carpets. */
 export const hasLimits = <L extends DrawnLimits>(limits: L | null | undefined): limits is L =>
-  !!limits && LEGEND.some((kind) => limits[kind]) && LEGEND.some((kind) => isTold(limits, kind));
+  !!limits && LEGEND.some((kind) => isTold(limits, kind));
 
 /** The kinds in the log. */
 const LOGGED: Record<LimitKind, string> = { no_go: 'no-go', no_mop: 'no-mop', walls: 'walls' };
@@ -223,7 +224,7 @@ export function LimitsLayer({ limits, place }: { limits: DrawnLimits; place: Ove
   );
 }
 
-/** Under the map: how many there are of each kind that the map has, which kind is not known, and where they are from. */
+/** Under the map: how many there are of each kind that the map has, which kind is not known while another is, and where they are from. */
 export function LimitsLegend({ limits, t }: { limits: DrawnLimits; t: Translate }) {
   return (
     <MapLegend

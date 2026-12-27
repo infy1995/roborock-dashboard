@@ -1319,6 +1319,13 @@ describe('the controls in Now', () => {
           await act(() => root.querySelector<HTMLElement>('.map-layers-button')!.click());
           return texts(root, '.map-layers [role="switch"]');
         };
+        // Icons stand, and names make way, only on a map with a size; the menu does not cover it.
+        beforeEach(() => {
+          vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+          const sized = (value: number) => function (this: Element) { return this.closest('.map-layers') ? 0 : value; };
+          vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(sized(400));
+          vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(sized(300));
+        });
         const usual = ['Room names', 'Obstacles'];
         const rest = ['When cleaned'];
         const parts = ['.map-piece', '.map-pattern', '.map-dirty', '.zone-stage > [aria-label="Dirty places"]'] as const;
@@ -1337,6 +1344,8 @@ describe('the controls in Now', () => {
           const model = modelOf(things);
           const show = async (view: Partial<MapView>) => {
             const root = await draw(model, { ...whole(model), ...of(view) });
+            // Each has its area and its icon, or neither.
+            expect(icons(root)).toBe(root.querySelectorAll('.map-dirty').length);
             return [has(root, ...parts), root.querySelector('.map-layers-button')!.getAttribute('aria-label')];
           };
           expect(await show({})).toEqual([[true, true, true, true], 'Map layers']);
@@ -1348,17 +1357,65 @@ describe('the controls in Now', () => {
           expect(lines()).toContain('roborock-dashboard-card: dirty places of the map: %s 1 dry, 1 wet');
         });
 
-        it('keeps the dirty places with When cleaned, which has no furniture and no floors', async () => {
+        const ages = { useStatistics: () => ready({ readable: true, today: '2026-12-27', maps: [] } as never) };
+        const icons = (root: ParentNode) => root.querySelectorAll('.map-dirty-icon').length;
+
+        it('is hidden by When cleaned, whose colours mean the days, which changes no switch', async () => {
           const model = modelOf(things);
-          const statistics = { readable: true, today: '2026-12-27', maps: [] } as never;
-          const root = await draw(model, { ...whole(model), ...of({ cleaned: true }), useStatistics: () => ready(statistics) });
-          expect(has(root, ...parts)).toEqual([false, false, true, true]);
+          const root = await draw(model, { ...whole(model), ...of({ cleaned: true }), ...ages });
+          expect(root.querySelector('.when-legend, .map-room.read')).not.toBeNull();
+          expect([has(root, ...parts), icons(root)]).toEqual([[false, false, false, false], 0]);
+          expect(root.querySelector('.map-layers-button')!.getAttribute('aria-label')).toBe('Map layers');
+          expect(await rows(root)).toEqual([...usual, 'Furniture', 'Floors and carpets', 'Dirty places', ...rest]);
+          expect([...root.querySelectorAll('.map-layers [role="switch"]')].map((one) => one.getAttribute('aria-checked'))).toEqual(Array(6).fill('true'));
+          // Without the figures the map stays as it was, and so do they.
+          const waiting = await draw(model, { ...whole(model), ...of({ cleaned: true }), useStatistics: () => ({ status: 'loading' }) as never });
+          expect([has(waiting, ...parts), icons(waiting)]).toEqual([[true, true, true, true], 2]);
         });
 
         it('shows no dirty place on patrol', async () => {
           const model = modelOf({ ...things, held: true });
           const root = await draw(model, { ...whole(model), ...of() }, { ...live, state: 'patrol' });
-          expect(has(root, 'svg.map-drawing', '.map-dirty', '.map-legend')).toEqual([true, false, false]);
+          expect([has(root, 'svg.map-drawing', '.map-dirty', '.map-legend'), icons(root)]).toEqual([[true, false, false], 0]);
+        });
+
+        it('has the icon of each dirty place over the map, and the names clear of those that are shown', async () => {
+          // One lies in the middle of the first room, where its name would stand.
+          const inName = { ...things, dirty: [{ kind: 'dry' as const, points: [[10200, 5700], [10500, 5700], [10500, 5300], [10200, 5300]] }] };
+          const named = async (model: MapModel, view: Partial<MapView> = {}, more: Partial<DashboardData> = {}) => {
+            // Short, so that its room has place for it beside the icon.
+            const rooms = roomsOn(model, { area: 'whole', names: { '1': 'Den', '2': 'Bath' } });
+            const root = await draw(model, { ...withControls('docked', null, rooms), ...of(view), ...more });
+            return { count: icons(root), names: [...root.querySelectorAll('.map-room')].map((one) => one.outerHTML) };
+          };
+          const bare = { ...inName, dirty: [] };
+          const [withThem, without] = [await named(modelOf(inName)), await named(modelOf(bare))];
+          expect([withThem.count, without.count]).toEqual([1, 0]);
+          expect(withThem.names).not.toEqual(without.names);
+          expect(await named(modelOf(inName), { dirty: false })).toEqual(without);
+          expect(await named(modelOf(inName), { cleaned: true }, ages)).toEqual(await named(modelOf(bare), { cleaned: true }, ages));
+        });
+
+        it('is in the full screen of a phone what the switches say, the names clear of the icons that are shown', async () => {
+          const box = [[10200, 5700], [10500, 5700], [10500, 5300], [10200, 5300]];
+          const inDialog = async (dirty: typeof things.dirty, view: Partial<MapView> = {}, more: Partial<DashboardData> = {}) => {
+            const model = modelOf({ ...things, dirty });
+            const rooms = roomsOn(model, { area: 'zones', frame: model.drawing.payload.frame });
+            const root = await draw(model, { ...withControls('docked', null, rooms), ...of(view), ...more }, live, 'narrow');
+            await act(() => root.querySelector<HTMLElement>('.map-tool-edit')!.click());
+            const dialog = root.querySelector('dialog.zones-dialog')!;
+            return { parts: [...has(dialog, '.map-piece', '.map-pattern', '.map-dirty'), icons(dialog)], names: [...dialog.querySelectorAll('.map-room')].map((one) => one.outerHTML) };
+          };
+          const one = [{ kind: 'dry' as const, points: box }];
+          const [withThem, without] = [await inDialog(one), await inDialog([])];
+          expect(withThem.parts).toEqual([true, true, true, 1]);
+          expect(withThem.names).toHaveLength(2);
+          expect(withThem.names).not.toEqual(without.names);
+          expect(await inDialog(one, { dirty: false })).toEqual(without);
+          expect((await inDialog(one, { furniture: false })).parts).toEqual([false, true, true, 1]);
+          expect((await inDialog(one, { floors: false })).parts).toEqual([true, false, true, 1]);
+          // It has no days of When cleaned, so it keeps what lies in the rooms.
+          expect((await inDialog(one, { cleaned: true }, ages)).parts).toEqual([true, true, true, 1]);
         });
       });
 

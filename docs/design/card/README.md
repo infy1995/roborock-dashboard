@@ -129,7 +129,7 @@ made of the demo page `card/demo/map.html` (its HTML with the styles in use), wh
 - **A past clean in History** (`history-map-{phone,wide}`, not yet seen by the owner; `map.html?state=history`, with the zoom buttons) has the
   same map, as the vacuum knew it then: its names and pins, the dirty places, the whole way, faint, and the vacuum at rest where the clean ended. There is no
   ring and nothing to tap but the pins. A patrol has no pins. Every other board with an open clean still draws the picture, which cleans and patrols from before 0.22.0 keep.
-- **When cleaned** (`aged`) fills the rooms with the colours of its steps, hatched for no data, without the spots, the patterns, the carpets and the furniture. The walls are near-black with a white edge
+- **When cleaned** (`aged`) fills the rooms with the colours of its steps, hatched for no data, without the spots, the patterns, the carpets, the furniture and the dirty places. The walls are near-black with a white edge
   on both sides in both themes, and so is the thinner line of an open door (accepted by the owner on 2026-12-27). Its pins are left out here.
 - The names are today's, dark on the floors, with a halo of 3 px in the colour of the floor under them, the lighter one where the vacuum mopped (not with When cleaned); on a phone the two lines of a low hallway, and a name wider than its room, reach over the walls as today.
 
@@ -944,7 +944,7 @@ guard.
 | [now-map-layers-phone](now-map-layers-phone.html) | Now, the layers of the map on a phone | 1800 wide (four screens of 390×844) | `when-cleaned`, card view, with the menu open; the card has more rows on a map that has more, see `now-map-menu-*` | now |
 | [now-map-limits-wide](now-map-limits-wide.html) | Now, the no-go zones and the walls | 1440×900 | `when-cleaned`, panel view, with No-go zones and walls on | now |
 | [now-map-limits-cleaned-wide](now-map-limits-cleaned-wide.html) | Now, the zones and the walls with When cleaned | 1440×900 | `when-cleaned`, panel view, with No-go zones and walls and When cleaned on | now |
-| [now-map-limits-phone](now-map-limits-phone.html) | Now, the no-go zones and the walls on a phone | 1330 wide (three screens of 390×844) | `when-cleaned`, card view, with No-go zones and walls on: the menu open, closed, and with When cleaned | now |
+| [now-map-limits-phone](now-map-limits-phone.html) | Now, the no-go zones and the walls on a phone | 1330 wide (three screens of 390×844) | `when-cleaned`, card view, with No-go zones and walls on: the menu open, closed, and with When cleaned; the whole menu of a drawn map is on `now-map-menu-*` | now |
 | [now-map-rest-wide](now-map-rest-wide.html) | The drawn map: the vacuum on its dock | 792 wide (two themes) | none for the guard (`map.html?state=rest`) | redesign |
 | [now-map-rest-phone](now-map-rest-phone.html) | The drawn map on a phone: the vacuum on its dock | 390 wide (two themes) | none for the guard (`map.html?state=rest`) | redesign |
 | [now-map-choose-wide](now-map-choose-wide.html) | The drawn map: two rooms chosen, with their numbers | 792 wide (two themes) | none for the guard (`map.html?state=choose`) | redesign |

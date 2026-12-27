@@ -434,6 +434,16 @@ describe('Schedule', () => {
         expect(texts(root, '.map-room')).toEqual(['Bedroom', 'Kitchen']);
       });
 
+      it('has no dirty places, neither their areas nor their icons', async () => {
+        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+        vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400);
+        vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+        const box = [[10100, 5900], [10500, 5900], [10500, 5500], [10100, 5500]];
+        const { root } = await show({ schedules: { entries: [entry] }, data: given(modelOf({ dirty: [{ kind: 'dry', points: box }], furniture: [{ kind: 45, points: box }] })) });
+        // On a map with a size: the furniture has its icon, also where the dirt would have its own.
+        expect(has(root, '.map-furniture-icon', '.map-dirty', '.map-dirty-icon', '.map-legend')).toEqual([true, false, false, false]);
+      });
+
       it('keeps its zoom and its proportions with those of the same map in Now', async () => {
         const mapShape: DashboardData['mapShape'] = {};
         const model = modelOf();

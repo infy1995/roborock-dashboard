@@ -884,7 +884,7 @@ The button in the upper right corner of the map opens a menu with a switch for e
   Statistics still tells the last day that is known, while the map says no data. No data never means
   "long ago". In a low room the name and the words stand on one line ("Hallway · today"), or the words alone. On a narrow
   map a name, and on a very narrow one the words, can be cut off; zoom in on the map to read them in full.
-  The furniture, the floors and the carpets are not drawn meanwhile; the dirty places are.
+  The furniture, the floors, the carpets and the dirty places are not drawn meanwhile.
 - **No-go zones and walls** is off until you turn it on, and is then kept in the browser like those
   above. It draws the no-go zones (red, with a no-entry sign), the no-mop zones (violet and dashed, with a
   crossed drop) and the virtual walls (a red line with a bar at each end). A zone that is small on the

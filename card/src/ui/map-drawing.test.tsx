@@ -143,6 +143,9 @@ describe('the floors', () => {
     expect(colours()).toEqual(plain);
     expect(parts({ furniture: false })).toEqual([true, true, false, true, true, true]);
     expect(parts({ dirty: false })).toEqual([true, true, true, false, true, true]);
+    // With the days of When cleaned nothing of the rooms shows, whatever the layers say.
+    draw(floor(drawing, { layers: EVERYTHING, aged: new Map<number, ShownAge>([[1, 2]]) }));
+    expect(page.querySelector('.map-pattern, .map-carpet, .map-piece, .map-dirty, .map-marks')).toBeNull();
     // The plan alone, without the dirty places, unless they are asked for.
     expect([parts(), PLAN.dirty]).toEqual([[true, true, true, false, true, true], false]);
   });
