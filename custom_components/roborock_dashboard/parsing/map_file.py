@@ -15,7 +15,7 @@ _MAGIC = b"rr"
 # minor, index and sequence.
 _FILE_HEADER_SIZE = 20
 # The fixed part of a block header: type, header length and payload length.
-BLOCK_HEADER_SIZE = 8
+_BLOCK_HEADER_SIZE = 8
 _COUNT_START = 8
 _COUNT_END = 12
 
@@ -115,12 +115,12 @@ def _read_block(data: bytes, start: int) -> tuple[MapBlock | None, int]:
 
     ``None`` for the block when what is there cannot be one.
     """
-    if len(data) - start < BLOCK_HEADER_SIZE:
+    if len(data) - start < _BLOCK_HEADER_SIZE:
         return None, start
     header_length = _u16(data, start + 2)
     payload_start = start + header_length
     end = payload_start + _u32(data, start + 4)
-    if header_length < BLOCK_HEADER_SIZE or end > len(data):
+    if header_length < _BLOCK_HEADER_SIZE or end > len(data):
         return None, start
     return MapBlock(
         _u16(data, start), data[start:payload_start], data[payload_start:end]

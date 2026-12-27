@@ -13,13 +13,7 @@ Nothing here logs or echoes the bytes of a map.
 from typing import Final
 
 from .map_blocks import DIRTY_NAMED_SIZE, DIRTY_SIZE, BlockType
-from .map_file import (
-    BLOCK_HEADER_SIZE,
-    MapBlock,
-    MapFile,
-    MapFileParseError,
-    split_map_file,
-)
+from .map_file import MapBlock, MapFile, MapFileParseError, split_map_file
 
 # The charger, the grid, the path, the clean zones, the selected rooms, the
 # carpet and mopped flags, the mop path flags and the dirt rectangles. And of the plan:
@@ -42,6 +36,8 @@ _MAGIC = b"rr"
 # The fixed file header: magic, header length, body length, major, minor,
 # index and sequence.
 _HEADER_SIZE = 20
+# The header of a block that is a list: its fixed 8 bytes and the count.
+_COUNTED_HEADER_SIZE = 12
 # The bit of a carpet flag (block 17) that marks the mopped cells of the robot's map,
 # not dirt. And the flag values without it (deleted to see whether any other is left).
 _MOPPED_BIT = 0x04
@@ -53,12 +49,15 @@ def _without_names(block: MapBlock) -> bytes:
 
     Only the dirty places with a photo (block 45) have such names among what is kept:
     the last 16 bytes of each record, here zeros. ``b""``, so no block at all, when its
-    records are not of the size that we know, or its header has more than the fixed
-    part: a name could then stand anywhere.
+    records are not of the size that we know, its header counts others or has more than
+    that count: a name could then stand anywhere.
     """
     if block.type != BlockType.DIRTY_PHOTOS:
         return block.header + block.payload
-    if len(block.payload) % DIRTY_NAMED_SIZE or len(block.header) != BLOCK_HEADER_SIZE:
+    count, odd = divmod(len(block.payload), DIRTY_NAMED_SIZE)
+    # The type and the lengths, as in every block, and the count of a list.
+    known = len(block.header) <= _COUNTED_HEADER_SIZE
+    if odd or not known or block.count not in (None, count):
         return b""
     unnamed = bytes(DIRTY_NAMED_SIZE - DIRTY_SIZE)
     return block.header + b"".join(
