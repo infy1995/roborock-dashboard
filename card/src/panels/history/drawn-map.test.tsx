@@ -77,7 +77,7 @@ describe('the drawn map of a clean', () => {
     expect(picture(root)).toBeNull();
     expect(root.querySelector('svg.map')!.getAttribute('aria-label')).toBe('Map: this clean');
     expect(names(root)).toEqual(['Hall', 'Den']);
-    expect(root.querySelector('.map-way')).not.toBeNull();
+    expect([...root.querySelectorAll('.map-way')].map((way) => way.getAttribute('d'))).toEqual(['M2 26L18 26L18 10']);
     expect(root.querySelector('.map-dock')).not.toBeNull();
     expect(root.querySelector('.map-robot')).not.toBeNull();
     expect(root.querySelector('.robot-halo')).toBeNull();
@@ -131,6 +131,10 @@ describe('the drawn map of a clean', () => {
     const [grey, same] = colours((await show(drawing({ task_rooms: [2] }))).root);
     expect(same).toBe(den);
     expect(grey).not.toBe(hall);
+    // The other way round: it goes by the rooms, not by their order.
+    const [lit, other] = colours((await show(drawing({ task_rooms: [1] }))).root);
+    expect(lit).toBe(hall);
+    expect(other).not.toBe(den);
   });
 
   it('does not draw the dirty places, nor write its proportions to the browser', async () => {

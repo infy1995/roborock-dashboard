@@ -122,7 +122,6 @@ function OnDrawing({ model, record, obstacles, place, phone, preview, children, 
         place={place}
         disabled
         mode="read"
-        lit={shown ? [...shown] : undefined}
         pins={pins}
         pin={pin}
         drawn={{ model, shown, route: true, clear: clearAreas(model, place, pin, { icons: true, zones: false }) }}
