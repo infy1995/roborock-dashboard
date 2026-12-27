@@ -28,6 +28,32 @@ test('the card follows the vacuum to the end of its clean', async ({ page }) => 
   await expectParts(card);
 });
 
+test('the row Maintenance does not move as the steps of the last clean come', { tag: '@phone' }, async ({ page }) => {
+  await page.clock.setFixedTime(RECORDED_AT);
+  const card = await openDemo(page);
+  await expect(card.locator('.this-clean-room')).toHaveText('Hallway');
+  // In every frame from the end of the clean on: where the row can be seen or tapped.
+  await card.evaluate((host) => {
+    const root = host.shadowRoot!;
+    const places: number[] = [];
+    Object.assign(window, { places });
+    const look = () => {
+      const dock = root.querySelector('.part-station');
+      if (dock && root.querySelector('.last-clean') && getComputedStyle(dock).opacity !== '0') {
+        places.push(Math.round(dock.lastElementChild!.getBoundingClientRect().top + scrollY));
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.getByRole('button', { name: 'Next update' }).click();
+  await expect(card.locator('.last-steps .step').first()).toBeVisible();
+  await swapped(page);
+  const places = await page.evaluate(() => (window as unknown as { places: number[] }).places);
+  expect(places.length).toBeGreaterThan(5);
+  expect([...new Set(places)]).toHaveLength(1);
+});
+
 // What a unit test cannot hold: the rows of the parts sit as the Roborock app
 // draws them (the share level with the middle of the name and the hours, in a
 // narrow card the word of a due one with its name, one right edge for all), a due

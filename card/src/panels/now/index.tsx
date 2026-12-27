@@ -715,7 +715,8 @@ function NowZones(
           {cleaning ? (
             <CleanSteps live={live} t={t} fixed={props.fixed} atEnd={atEnd} />
           ) : (
-            <LastClean {...props} />
+            // On a phone the dock is under it; in three columns "Before that", which a fixed view keeps at the bottom.
+            <LastClean {...props} visible={visible} under={phone || (place === 'details' && earlier.length > 0 && !props.fixed)} />
           )}
           {before('details')}
         </>

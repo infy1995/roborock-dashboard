@@ -1,7 +1,7 @@
 // The history in "Now": the steps of the last clean and the cleans before it
 // ("Before that").
 import type { Ref } from 'preact';
-import { useEffect, useMemo } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { DashboardData, Nav } from '../../card/panels';
 import { gentleSuction } from '../../data/settings';
 import type { RecordSummary } from '../../data/types';
@@ -19,6 +19,27 @@ import { Timeline } from '../../ui/timeline';
 const RECENT_STEPS = 4;
 /** The cleans listed in "Before that". */
 const PREVIOUS = 3;
+
+/** How long what is under the last clean waits, not drawn, for the place that the steps leave it. */
+export const STEPS_WAIT_MS = 2000;
+
+/**
+ * Has the stylesheet leave out what is under the last clean, for as long as this is on
+ * the page: it is drawn once its place is known, so that no tap falls on a row that moves.
+ * It takes no room itself.
+ */
+export function StepsWait({ onSlow }: { onSlow?: () => void }) {
+  const [waits, setWaits] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      console.debug('roborock-dashboard-card: no answer for the last clean yet: what is under it is drawn without it');
+      setWaits(false);
+      onSlow?.();
+    }, STEPS_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return waits ? <span class="steps-wait" aria-hidden="true" /> : null;
+}
 
 /** The cleans of the history, newest first; of cleans that began together, the one listed first. */
 export const newestFirst = (records: readonly RecordSummary[]) =>
@@ -45,18 +66,26 @@ export function earlierCleans(
 /**
  * The steps of the last clean. The user did not open it, so it is read as the
  * newest clean of the history is: the robot is never asked (`ask` false). While
- * it loads nothing more is shown, and without steps nothing either. On a phone
+ * it loads what is under it waits (`StepsWait`), and without steps nothing is shown.
+ * Steps that come after the user saw the card without them would push down what is
+ * `under` them: they wait until "Now" is off the screen (`visible`) or opened again. On a phone
  * (`fold`) the steps of the last room only, the rest behind "Show earlier".
  */
 export function LastSteps({
   data,
   recordId,
   fold,
+  under,
+  visible,
   t,
 }: {
   data: DashboardData;
   recordId: number;
   fold: boolean;
+  /** Whether something stands under the steps that they would move. */
+  under: boolean;
+  /** Whether "Now" is on the screen. */
+  visible: boolean;
   t: Translate;
 }) {
   const record = data.useRecord(recordId, false);
@@ -64,7 +93,7 @@ export function LastSteps({
   const status = ready?.timeline_status ?? 'unsupported';
   const events = ready?.events;
   const groups = useMemo(() => groupSteps(events ?? []), [events]);
-  const reason =
+  const missing =
     record.status === 'error'
       ? `the record could not be read (${record.code})`
       : ready === null
@@ -75,6 +104,14 @@ export function LastSteps({
             ? 'the timeline has no steps'
             : null;
   const known = record.status !== 'loading';
+  // Whether the user saw the card without the steps, also while the first read took too long.
+  const [slow, setSlow] = useState(false);
+  const without = useRef(false);
+  const late = without.current && visible && under;
+  useEffect(() => {
+    without.current = visible && (late || (known ? missing !== null : slow));
+  }, [visible, late, known, missing, slow]);
+  const reason = missing ?? (late && known ? 'they came late, and would move what is under them' : null);
   useEffect(() => {
     // While it loads nothing is known yet: what was said stays.
     if (known) {
@@ -85,6 +122,9 @@ export function LastSteps({
       );
     }
   }, [known, reason, data.photoChanges]);
+  if (!known) {
+    return <StepsWait onSlow={() => setSlow(true)} />;
+  }
   if (ready === null || reason !== null) {
     return null;
   }

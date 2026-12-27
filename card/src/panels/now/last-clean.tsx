@@ -10,17 +10,29 @@ import { CleanHeadline } from '../../ui/blocks';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { Section } from '../../ui/section';
-import { LastSteps, newestFirst } from './recent';
+import { LastSteps, newestFirst, StepsWait } from './recent';
+
+interface StepsPlace {
+  /** Whether something stands under the last clean that its steps would move. */
+  under: boolean;
+  /** Whether "Now" is on the screen. */
+  visible: boolean;
+}
 
 /**
  * The last clean, or what the history says instead of it: that it loads, could
  * not be read, or holds no clean yet.
  */
-export function LastClean(props: PanelProps) {
+export function LastClean(props: PanelProps & StepsPlace) {
   const { data, t } = props;
   const { history } = data;
   if (history.status === 'loading') {
-    return <Notice>{t('notice.loading')}</Notice>;
+    return (
+      <>
+        <Notice>{t('notice.loading')}</Notice>
+        <StepsWait />
+      </>
+    );
   }
   if (history.status === 'error') {
     return <ErrorNotice code={history.code} t={t} />;
@@ -49,7 +61,7 @@ export function lastHeadline(last: RecordSummary, t: Translate, language: string
   });
 }
 
-function LastCleanSection({ last, data, nav, t, language, form }: PanelProps & { last: RecordSummary }) {
+function LastCleanSection({ last, data, nav, t, language, form, under, visible }: PanelProps & StepsPlace & { last: RecordSummary }) {
   const section = useRef<HTMLElement>(null);
   const details = useRef<HTMLButtonElement>(null);
   const headline = useRef<HTMLDivElement>(null);
@@ -110,7 +122,9 @@ function LastCleanSection({ last, data, nav, t, language, form }: PanelProps & {
         key={last.record_id}
         data={data}
         recordId={last.record_id}
-        fold={form === 'narrow' || form === 'split'}
+        fold={fold}
+        under={under}
+        visible={visible}
         t={t}
       />
     </Section>
