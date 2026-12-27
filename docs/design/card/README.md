@@ -744,7 +744,7 @@ redraws a board only for a state it adds.
   corner, the size on a dark plate as the × has, so that it reads over the name; the boards draw zone 2 below the
   name "Living room", so that the name and the size stay apart.
 - **The rooms of a running room clean** (`now-cleaning-rooms-wide`, demo state
-  `cleaning-rooms`): the rooms the robot reports for the clean keep the colours
+  `cleaning-rooms-picture`, where the map is core's picture; for the drawn one see The drawn map): the rooms the robot reports for the clean keep the colours
   of core's picture and the other rooms are dimmed as in the choice, and the
   room the robot is in, by the name core's sensor gives, is ringed in white
   over a near-black halo, colours core's rooms and paths do not use, along the
