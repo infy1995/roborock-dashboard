@@ -2287,15 +2287,13 @@ dialog > .viewer {
 /* Where the page scrolls the map gives up the height of its legend, a line and the gap over
    it, so that nothing below moves as it comes with the drawing: a border keeps the
    proportions of the view with it, and what lies in the view leaves it free. */
-@supports (width: 1cqw) {
-  .shell:not(.fixed) .past-map:has(> .map-legend) .map-view {
-    box-sizing: border-box;
-    border-bottom: 24px solid transparent;
-  }
-  .shell:not(.fixed) .past-map > .map-legend {
-    position: relative;
-    margin-top: -16px;
-  }
+.shell:not(.fixed) .past-map:has(> .map-legend) .map-view {
+  box-sizing: border-box;
+  border-bottom: 24px solid transparent;
+}
+.shell:not(.fixed) .past-map > .map-legend {
+  position: relative;
+  margin-top: -16px;
 }
 .past-map-note:first-child {
   margin-top: 0;
@@ -4846,6 +4844,13 @@ ${MAP_DRAWING_STYLES}/* A browser without container units cannot size the map in
   .map-view {
     width: min(100%, calc(var(--map-max-height, 28rem) * var(--map-w, 4) / var(--map-h, 3)));
     margin: 0 auto;
+  }
+  /* The map is sized by the width alone: its legend comes under the whole of it. */
+  .shell:not(.fixed) .past-map:has(> .map-legend) .map-view {
+    border-bottom: 0;
+  }
+  .shell:not(.fixed) .past-map > .map-legend {
+    margin-top: 8px;
   }
   /* In a fixed view the frame is as high as its zone: the view takes that height
      and its width follows from its proportions, so that the map stays inside the
