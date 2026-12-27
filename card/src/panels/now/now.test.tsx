@@ -1835,7 +1835,7 @@ describe('the controls in Now', () => {
         Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
         await act(() => void document.dispatchEvent(new Event('visibilitychange')));
         expect(useStatistics).toHaveBeenLastCalledWith(true);
-        root.remove();
+        await act(() => render(null, root));
         const none = await show({ ...given, live: ready(idle), mapPicture: () => null }, {}, 'en', { form: 'wide' });
         expect(useStatistics).toHaveBeenLastCalledWith(false);
         expect(none.root.querySelector('.when-cleaned')).toBeNull();

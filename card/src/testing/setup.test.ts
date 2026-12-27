@@ -1,3 +1,7 @@
+import { h, render } from 'preact';
+import { useEffect } from 'preact/hooks';
+import { act } from 'preact/test-utils';
+
 // The modal dialog the tests give jsdom behaves as a browser's.
 it('tells of a close only when the dialog was open', async () => {
   const dialog = document.body.appendChild(document.createElement('dialog'));
@@ -16,4 +20,19 @@ it('tells of a close only when the dialog was open', async () => {
   await new Promise((done) => setTimeout(done));
   expect(closes).toHaveBeenCalledTimes(1);
   dialog.remove();
+});
+
+// Else a timer of it ends after its file, when there is no page to draw on.
+it('ends the effects of what stood on the page as a test clears it', async () => {
+  const ended = vi.fn();
+  const Waiting = () => {
+    useEffect(() => ended, []);
+    return null;
+  };
+  const root = document.body.appendChild(document.createElement('div'));
+  await act(() => render(h(Waiting, null), root));
+  expect(ended).not.toHaveBeenCalled();
+  document.body.replaceChildren();
+  expect(ended).toHaveBeenCalledTimes(1);
+  expect(document.body.children).toHaveLength(0);
 });
