@@ -61,7 +61,7 @@ def make_manager(hass: HomeAssistant, api: Any) -> VacuumManager:
 
 def read(manager: VacuumManager) -> int | None:
     """Read as a core update does; return how many obstacles there are."""
-    found = manager._read_obstacles(manager._follow_map_flag())
+    found, _ = manager._read_obstacles(manager._follow_map_flag())
     return None if found is None else len(found.obstacles)
 
 

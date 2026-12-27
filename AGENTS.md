@@ -716,14 +716,15 @@ state of a board says so (FRONTEND rule 10).
   map; the card asks for it when that changes. One answer has one version, which moves with
   anything in it, and is built out of one core update, never out of the live state. It is there also without core's image entity of
   the map, as the obstacles are. The layout of a home and the route go over the websocket, for
-  every signed-in user, and never into the log or the diagnostics: those hold the version, counts, block
-  numbers, unknown kinds of cells (never the whole value, which may name a room) and reasons.
+  every signed-in user, and never into the log or the diagnostics: those hold counts, block
+  numbers, unknown kinds of cells (never the whole value, which may name a room) and reasons,
+  and the log also the version.
 - The no-go zones, the no-mop zones and the walls (`map_limits` of the live push) come from the
   same bytes too (blocks 9, 12 and 10): no request, no timer, nothing stored. They are only
   shown: nothing here changes or sends one. Unknown is never told as none: a block that is
   missing or damaged makes its kind null, and the others are given; with no kind known, a file
   that is cut off or more than 100 in all, all of it is null. The log
-  holds counts and the reason, never a place, and the diagnostics nothing of them.
+  holds counts and the reason, never a place, and the diagnostics only which of these blocks are missing or damaged.
 - On patrol the robot tells a map without its number, so there is no current map: no
   rooms, no obstacles, no names, and every control that needs the map refuses. Only the
   picture of the last map it told stays (`map_entity` of the live push, with `map_before_patrol`), kept in memory, also

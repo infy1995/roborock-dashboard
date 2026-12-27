@@ -3306,12 +3306,13 @@ class VacuumManager:
             _LOGGER.debug("Map entity of %s: %s", short, reason)
         return entity_id
 
-    def _read_obstacles(self, of_now: _MapOfNow) -> MapObstacles | None:
-        """Read the obstacles of the current map, logging on change.
+    def _read_obstacles(self, of_now: _MapOfNow) -> tuple[MapObstacles | None, bool]:
+        """Read the obstacles of the current map, and whether that went; logs on change.
 
         Also without core's entity of the map, as the card draws them on its own
         drawing too; never on a map that is only kept from before a patrol. A failure
-        keeps the old ones, but never those of another map.
+        keeps the old ones, but never those of another map; their places are fractions
+        of the picture of then, which this update may have made larger.
         """
         flag = None if of_now.kept else of_now.flag
         found: MapObstacles | None = None
@@ -3325,7 +3326,7 @@ class VacuumManager:
             except Exception as err:
                 self._log_obstacles(f"unavailable: {type(err).__name__}")
                 known_of, known = self._obstacles
-                return known if known_of == flag else None
+                return known if known_of == flag else None, False
             else:
                 if found is None:
                     note = "none, no map data"
@@ -3341,7 +3342,7 @@ class VacuumManager:
                     )
         self._obstacles = (flag, found)
         self._log_obstacles(note)
-        return found
+        return found, True
 
     def _log_obstacles(self, note: str) -> None:
         if note != self._obstacles_logged:
@@ -3449,10 +3450,12 @@ class VacuumManager:
         """
         of_now = self._follow_map_flag()
         map_entity = self._read_map_entity(of_now)
-        obstacles = self._read_obstacles(of_now)
+        obstacles, are_new = self._read_obstacles(of_now)
         map_rooms = self._read_map_rooms()
         task_rooms = self._task_rooms(map_rooms)
-        self._read_map_view(of_now, map_rooms, obstacles, task_rooms)
+        # Kept ones are of an earlier picture, so not of this drawing.
+        pins = obstacles if are_new else None
+        self._read_map_view(of_now, map_rooms, pins, task_rooms)
         return {
             "map_entity": map_entity,
             "map_before_patrol": self._map_before_patrol,

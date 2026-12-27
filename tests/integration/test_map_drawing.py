@@ -229,6 +229,27 @@ async def test_the_answer_is_of_one_floor_when_the_update_fails_later(
     await manager.async_stop()
 
 
+async def test_kept_obstacles_are_no_pins_of_a_newer_drawing(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Their places are fractions of the picture they were read on."""
+    api = api_of(drawn_file())
+    manager, core = polled(hass, api)
+    monkeypatch.setattr(manager.source, "map_obstacles", lambda: pins("a"))
+    await manager.async_start()
+    assert [pin["key"] for pin in answer(manager)["pins"]] == ["a"]
+    with monkeypatch.context() as patch:
+        patch.setattr(manager.source, "map_obstacles", Mock(side_effect=ValueError))
+        hold(api, longer_route())
+        core.poll()
+        assert answer(manager)["pins"] == []
+        # The older field keeps them, as before.
+        assert manager.live.obstacles == pins("a")
+    core.poll()
+    assert [pin["key"] for pin in answer(manager)["pins"]] == ["a"]
+    await manager.async_stop()
+
+
 async def test_the_answer_is_of_one_floor_when_the_update_fails_before_it(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
 ) -> None:

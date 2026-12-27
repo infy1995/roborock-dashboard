@@ -2078,7 +2078,7 @@ own `websocket_api` they would be in its log, as every message is.
 | `robot`, `dock` | object or null | `{x, y, angle}` in the robot's millimetres; the angle in degrees as the robot tells it, null when it does not. Null when the map does not tell the place. |
 | `route` | object or null | The way driven. `points`, packed: the steps from point to point in millimetres, the first one from (0, 0), as numbers `dx`, `dy` in base 128, the lowest 7 bits first, the bit 128 for "another byte follows", with the sign in the lowest bit (0, -1, 1, -2 as 0, 1, 2, 3). `flags`, packed: the robot's own byte for each point; null without them. Null when the map holds no route, not one that can be read, or `held`. |
 | `limits` | object or null | `no_go`, `no_mop`, `walls` and `thresholds` in the robot's millimetres: a zone and a threshold as four corners `[x, y]`, a wall as its two ends. Each is null when it is not known, which is not the same as none, by the rules of `map_limits` of the live payload. |
-| `pins` | list | `{key, x, y}` of the obstacles of the live payload, in fractions of the grid; empty when they are not known too. |
+| `pins` | list | `{key, x, y}` of the obstacles of the live payload, in fractions of the grid; empty when they are not known too, also when this update could not read them and the live payload keeps the earlier ones. |
 | `task_rooms` | list of integers or null | As in the live payload. |
 
 A packed text is base64 of zlib-deflated bytes.
