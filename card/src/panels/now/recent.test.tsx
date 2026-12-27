@@ -314,10 +314,28 @@ describe('what is under the last clean keeps its place', () => {
     expect(waits(root)).toBe(true);
     await act(() => void vi.advanceTimersByTime(1));
     expect(waits(root)).toBe(false);
-    expect(lines().filter((line) => line.includes('no answer for the last clean yet'))).toHaveLength(1);
+    expect(lines().filter((line) => line.includes('no answer for the last clean after'))).toHaveLength(1);
     answer = ready(example);
     await act(() => render(element({ stateText: 'Charging' }), root));
     expect(steps(root)).toBe(false);
+  });
+
+  it('leaves nothing out again after a slow history, but waits anew for the next last clean', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    answer = { status: 'loading' };
+    const root = document.body.appendChild(document.createElement('div'));
+    const show = (history: DashboardData['history']) => act(() => render(element({ history }), root));
+    await show({ status: 'loading' });
+    await act(() => void vi.advanceTimersByTime(STEPS_WAIT_MS));
+    expect(waits(root)).toBe(false);
+    await show(list(five));
+    expect(waits(root)).toBe(false);
+    answer = ready(example);
+    await show(list(five));
+    expect(steps(root)).toBe(false);
+    answer = { status: 'loading' };
+    await show(list([{ ...NEWEST, record_id: NEWEST.record_id + 86_400 }, ...five]));
+    expect(waits(root)).toBe(true);
   });
 
   it('says nothing of a slow answer after a quick one', async () => {
@@ -329,7 +347,7 @@ describe('what is under the last clean keeps its place', () => {
     await act(() => render(element({ stateText: 'Charging' }), root));
     await act(() => void vi.advanceTimersByTime(STEPS_WAIT_MS * 2));
     expect(steps(root)).toBe(true);
-    expect(lines().filter((line) => line.includes('no answer for the last clean yet'))).toEqual([]);
+    expect(lines().filter((line) => line.includes('no answer for the last clean after'))).toEqual([]);
   });
 
   it('keeps out steps that come late until Now is off the screen', async () => {

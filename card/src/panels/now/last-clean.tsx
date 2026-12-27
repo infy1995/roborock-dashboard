@@ -1,6 +1,6 @@
 // The newest clean of the history, shown in Details while the vacuum does not
 // clean: when and how much, how it ended, and its steps.
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { RecordSummary } from '../../data/types';
 import { dayLabel, formatTime } from '../../format/dates';
@@ -26,11 +26,13 @@ interface StepsPlace {
 export function LastClean(props: PanelProps & StepsPlace) {
   const { data, t } = props;
   const { history } = data;
+  // One wait that was too long draws what is under the last clean: it is not left out again for its steps.
+  const [slow, setSlow] = useState(false);
   if (history.status === 'loading') {
     return (
       <>
         <Notice>{t('notice.loading')}</Notice>
-        <StepsWait />
+        {!slow && <StepsWait onSlow={setSlow} />}
       </>
     );
   }
@@ -41,7 +43,7 @@ export function LastClean(props: PanelProps & StepsPlace) {
   if (records.length === 0) {
     return <Notice>{t(complete ? 'history.empty' : 'history.loading_older')}</Notice>;
   }
-  return <LastCleanSection {...props} last={newestFirst(records)[0]} />;
+  return <LastCleanSection {...props} last={newestFirst(records)[0]} slow={slow} onSlow={setSlow} />;
 }
 
 /**
@@ -61,7 +63,7 @@ export function lastHeadline(last: RecordSummary, t: Translate, language: string
   });
 }
 
-function LastCleanSection({ last, data, nav, t, language, form, under, visible }: PanelProps & StepsPlace & { last: RecordSummary }) {
+function LastCleanSection({ last, data, nav, t, language, form, under, visible, slow, onSlow }: PanelProps & StepsPlace & { last: RecordSummary; slow: boolean; onSlow: (slow: boolean) => void }) {
   const section = useRef<HTMLElement>(null);
   const details = useRef<HTMLButtonElement>(null);
   const headline = useRef<HTMLDivElement>(null);
@@ -125,6 +127,8 @@ function LastCleanSection({ last, data, nav, t, language, form, under, visible }
         fold={fold}
         under={under}
         visible={visible}
+        slow={slow}
+        onSlow={onSlow}
         t={t}
       />
     </Section>

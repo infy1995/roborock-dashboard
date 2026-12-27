@@ -28,13 +28,13 @@ export const STEPS_WAIT_MS = 2000;
  * the page: it is drawn once its place is known, so that no tap falls on a row that moves.
  * It takes no room itself.
  */
-export function StepsWait({ onSlow }: { onSlow?: () => void }) {
+export function StepsWait({ onSlow }: { onSlow: (slow: true) => void }) {
   const [waits, setWaits] = useState(true);
   useEffect(() => {
     const timer = setTimeout(() => {
-      console.debug('roborock-dashboard-card: no answer for the last clean yet: what is under it is drawn without it');
+      console.debug('roborock-dashboard-card: no answer for the last clean after %s ms', STEPS_WAIT_MS);
       setWaits(false);
-      onSlow?.();
+      onSlow(true);
     }, STEPS_WAIT_MS);
     return () => clearTimeout(timer);
   }, []);
@@ -77,6 +77,8 @@ export function LastSteps({
   fold,
   under,
   visible,
+  slow,
+  onSlow,
   t,
 }: {
   data: DashboardData;
@@ -86,6 +88,9 @@ export function LastSteps({
   under: boolean;
   /** Whether "Now" is on the screen. */
   visible: boolean;
+  /** Whether the wait for the last clean, or its history before, is over without an answer. */
+  slow: boolean;
+  onSlow: (slow: boolean) => void;
   t: Translate;
 }) {
   const record = data.useRecord(recordId, false);
@@ -104,17 +109,16 @@ export function LastSteps({
             ? 'the timeline has no steps'
             : null;
   const known = record.status !== 'loading';
-  // Whether the user saw the card without the steps, also while the first read took too long.
-  const [slow, setSlow] = useState(false);
+  // Whether the user saw what is under the steps drawn without them, also as an answer took too long.
   const without = useRef(false);
-  const late = without.current && visible && under;
+  const late = (without.current || slow) && visible && under;
   useEffect(() => {
-    // Seen once is enough: another read of this clean, on a new connection, may wait anew.
-    if (known) {
-      setSlow(false);
+    // Kept in `without` from here on: the next last clean may wait anew.
+    if (known && slow) {
+      onSlow(false);
     }
     without.current = visible && (late || (known ? missing !== null : slow));
-  }, [visible, late, known, missing, slow]);
+  }, [visible, late, known, missing, slow, onSlow]);
   const reason = missing ?? (late && known ? 'they came late, and would move what is under them' : null);
   useEffect(() => {
     // While it loads nothing is known yet: what was said stays.
@@ -127,7 +131,7 @@ export function LastSteps({
     }
   }, [known, reason, data.photoChanges]);
   if (!known) {
-    return <StepsWait onSlow={() => setSlow(true)} />;
+    return slow ? null : <StepsWait onSlow={onSlow} />;
   }
   if (ready === null || reason !== null) {
     return null;

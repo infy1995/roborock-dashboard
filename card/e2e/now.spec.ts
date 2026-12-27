@@ -69,6 +69,13 @@ for (const { name, tag, size, shell, under } of [
       expect(tops.length, block).toBeGreaterThan(5);
       expect([...new Set(tops)], block).toHaveLength(1);
     }
+    // What holds the keyboard is drawn also during the wait, here put back by hand.
+    const block = card.locator('.previous-cleans');
+    await card.locator('.last-clean').evaluate((last) => last.append(Object.assign(document.createElement('span'), { className: 'steps-wait' })));
+    await expect(block).toHaveCSS('opacity', '0');
+    await page.keyboard.press('Tab');
+    await block.getByRole('button').first().focus();
+    await expect(block).toHaveCSS('opacity', '1');
   });
 }
 
