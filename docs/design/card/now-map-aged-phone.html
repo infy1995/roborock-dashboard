@@ -7,7 +7,7 @@
 <style>
 body{margin:0;background:#111111}
 .board{width:390px;display:grid;gap:16px}
-.card { display: block; --rr-map-wall: #56636b; --rr-map-open: #ffffff; --rr-map-name: #16191b; --rr-map-aged-wall: #0b0b0b; --rr-map-aged-rim: #ffffff; --rr-map-dock: #43a047; --rr-map-bumper: #0277bd; }
+.card { display: block; --rr-map-wall: #56636b; --rr-map-open: #ffffff; --rr-map-name: #16191b; --rr-map-aged-wall: #0b0b0b; --rr-map-aged-rim: #ffffff; --rr-map-dock: #2e7d32; --rr-map-ramp: #b0bec5; --rr-map-bumper: #0277bd; }
 .card[dark] { --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; --rr-map-name: #0f1418; }
 .map-frame { margin-top: 16px; }
 .map-view { position: relative; border-radius: 8px; container-type: size; width: 100%; aspect-ratio: var(--map-w, 4) / var(--map-h, 3); max-height: var(--map-max-height, 28rem); min-height: calc(60px); user-select: none; touch-action: pan-x pan-y; }
@@ -53,11 +53,15 @@ body{margin:0;background:#111111}
 .map-dock { --least: 24px; }
 :is(.narrow, .split) .map-dock { --least: 19px; }
 :is(.map-robot, .map-dock) :is(circle, rect) { vector-effect: non-scaling-stroke; }
-.map-dock rect { fill: var(--rr-map-dock); stroke: rgb(255, 255, 255); stroke-width: calc(1.5px * var(--unzoom, 1)); }
+.map-robot { z-index: 99999; }
+.dock-tower { fill: var(--rr-map-dock); }
+.dock-ramp { fill: var(--rr-map-ramp); }
+.dock-bolt { fill: rgb(255, 255, 255); }
+.map-dock rect { stroke: rgb(255, 255, 255); stroke-width: calc(1.5px * var(--unzoom, 1)); }
 .robot-rim { fill: none; stroke: rgb(255, 255, 255); stroke-width: calc(3.2px * var(--unzoom, 1)); }
 .robot-body { fill: rgb(255, 255, 255); stroke: rgb(11, 11, 11); stroke-width: calc(2px * var(--unzoom, 1)); }
 .robot-bumper { fill: none; stroke: var(--rr-map-bumper); stroke-width: 0.3; stroke-linecap: round; }
-.map-robot .robot-turret { fill: none; stroke: rgb(91, 102, 109); stroke-width: 0.13; vector-effect: none; }
+.robot-turret { fill: rgb(55, 71, 79); }
 .surface { box-sizing: border-box; padding: 16px; border-radius: 12px; background: var(--card-background-color); color: var(--primary-text-color); font-family: Roboto, system-ui, sans-serif; }
 .surface .map-frame { margin: 0px; }
 .surface .map-frame, .surface .map-view { --map-max-height: 40rem !important; }
@@ -171,8 +175,14 @@ body{margin:0;background:#111111}
 <span class="map-room-words">5 days</span>
 </span>
 <svg class="map-dock" viewBox="-1 -1 2 2" aria-hidden="true" style="--x: 0.02717391304347826; --y: 0.4838709677419355; --across: 0.03804347826086957;">
-<rect x="-1.3" y="-1.3" width="1.15" height="2.6" rx=".3" transform="rotate(-90)">
+<g transform="rotate(-90)">
+<rect class="dock-ramp" x="-1.2" y="-0.95" width="1.5" height="1.9" rx=".2">
 </rect>
+<rect class="dock-tower" x="-2.1" y="-1.25" width="1.1" height="2.5" rx=".3">
+</rect>
+</g>
+<path class="dock-bolt" transform="translate(-0.48 1.07) scale(0.04)" d="M11 15H6L13 1V9H18L11 23V15Z">
+</path>
 </svg>
 <svg class="map-robot" viewBox="-1 -1 2 2" aria-hidden="true" style="--x: 0.02717391304347826; --y: 0.4838709677419355; --across: 0.03804347826086957; --least: 19px;">
 <circle class="robot-rim" r="1">
@@ -297,8 +307,14 @@ body{margin:0;background:#111111}
 <span class="map-room-words">5 days</span>
 </span>
 <svg class="map-dock" viewBox="-1 -1 2 2" aria-hidden="true" style="--x: 0.02717391304347826; --y: 0.4838709677419355; --across: 0.03804347826086957;">
-<rect x="-1.3" y="-1.3" width="1.15" height="2.6" rx=".3" transform="rotate(-90)">
+<g transform="rotate(-90)">
+<rect class="dock-ramp" x="-1.2" y="-0.95" width="1.5" height="1.9" rx=".2">
 </rect>
+<rect class="dock-tower" x="-2.1" y="-1.25" width="1.1" height="2.5" rx=".3">
+</rect>
+</g>
+<path class="dock-bolt" transform="translate(-0.48 1.07) scale(0.04)" d="M11 15H6L13 1V9H18L11 23V15Z">
+</path>
 </svg>
 <svg class="map-robot" viewBox="-1 -1 2 2" aria-hidden="true" style="--x: 0.02717391304347826; --y: 0.4838709677419355; --across: 0.03804347826086957; --least: 19px;">
 <circle class="robot-rim" r="1">

@@ -122,7 +122,7 @@ function OnDrawing({ model, record, obstacles, place, phone, preview, children, 
   const { drawing } = model;
   const shown = roomsOf(model);
   const { pins, width: pin } = shownPins(obstacles, place, preview);
-  const under = (names: Area[]) => <UnderNames model={model} limits={null} place={place} names={names} pins={pins} pin={pin} layers={EVERYTHING} />;
+  const under = (names: Area[]) => <UnderNames model={model} shown={shown} limits={null} place={place} names={names} pins={pins} pin={pin} layers={EVERYTHING} />;
   return (
     <>
       <RoomLayer
@@ -132,7 +132,7 @@ function OnDrawing({ model, record, obstacles, place, phone, preview, children, 
         mode="read"
         pins={pins}
         pin={pin}
-        drawn={{ model, shown, route: true, clear: clearAreas(model, place, pin, { ...EVERYTHING, zones: false }) }}
+        drawn={{ model, shown, route: true, clear: clearAreas(model, place, pin, { ...EVERYTHING, zones: false, least: robotMin(phone), still: true }) }}
         under={under}
         t={t}
       />

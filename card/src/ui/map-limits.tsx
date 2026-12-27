@@ -22,7 +22,7 @@ const DRAWN_KINDS = ['no_carpet', ...KINDS] as const;
 /** Those of the legend, in its order. */
 const LEGEND = [...KINDS, 'no_carpet', 'thresholds'] as const;
 /** The least width of a zone that has a sign, in pixels of the screen. */
-const SIGN_FROM = 24;
+export const SIGN_FROM = 24;
 /** How far the bar at an end of a wall reaches to each side, in pixels. */
 const BAR = 6;
 /** The lines, in pixels: the dark edge under each, for light and dark rooms, and the line. */
@@ -131,7 +131,7 @@ function Sill({ corners, px }: { corners: readonly Corner[]; px: number }) {
 }
 
 /** The length of the shortest side: how wide a zone is, also a turned one. */
-const narrowest = (corners: readonly Corner[]) =>
+export const narrowest = (corners: readonly Corner[]) =>
   Math.min(
     ...corners.map(([x, y], index) => {
       const [nextX, nextY] = corners[(index + 1) % corners.length];

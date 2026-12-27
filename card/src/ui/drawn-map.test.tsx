@@ -93,12 +93,35 @@ describe('what the names keep clear of', () => {
   const box = (x0: number, y0: number, x1: number, y1: number) => [mm(x0, y0), mm(x1, y0), mm(x1, y1), mm(x0, y1)];
   const limits = { no_go: [box(2, 2, 6, 6)], no_mop: null, walls: [], thresholds: [box(20, 10, 24, 11)], no_carpet: null };
   const px = ({ x0, y0, x1, y1 }: { x0: number; y0: number; x1: number; y1: number }) => [x0 * 400, y0 * 200, x1 * 400, y1 * 200].map((one) => Math.round(one * 10) / 10);
-  const areas = (more: Parameters<typeof modelOf>[0], what: { furniture: boolean; zones: boolean; dirty?: boolean }, at = place) => clearAreas(modelOf(more), at, 32, { dirty: false, ...what }).map(px);
+  const areas = (more: Parameters<typeof modelOf>[0], what: { furniture: boolean; zones: boolean; dirty?: boolean; still?: boolean; least?: number }, at = place) => clearAreas(modelOf(more), at, 32, { dirty: false, still: false, least: 24, ...what }).map(px);
 
-  it('is the dock, but not the robot', () => {
+  it('is the dock, but not the robot while it moves', () => {
     const [dock, ...more] = areas({ dock: pose(20, 10), robot: pose(5, 5) }, { furniture: true, zones: true });
     expect(more).toEqual([]);
     expect([dock[0] < 200, dock[2] > 200, dock[1] < 100, dock[3] > 100]).toEqual([true, true, true, true]);
+  });
+
+  it('is the robot while it stands, as large as it is drawn', () => {
+    const [robot] = areas({ robot: pose(5, 5) }, { furniture: false, zones: false, still: true });
+    expect(robot).toEqual([15, 15, 85, 85]);
+    // On a small map it is drawn larger than it is: 19 pixels.
+    const small = { ...place, shown: { width: 40, height: 20 } } as OverlayPlace;
+    const [drawn] = clearAreas(modelOf({ robot: pose(5, 5) }), small, 32, { furniture: false, dirty: false, zones: false, still: true, least: 19 });
+    expect((drawn.x1 - drawn.x0) * 40).toBeCloseTo(19);
+  });
+
+  it('is the pin of the place that the vacuum is sent to, over that place', () => {
+    expect(areas({ target: mm(20, 10) }, { furniture: false, zones: false })).toEqual([[184, 58, 216, 100]]);
+    expect(areas({ target: mm(20, 10), robot: pose(5, 5), held: true }, { furniture: false, zones: false, still: true })).toEqual([]);
+  });
+
+  it('is a wall along all of it, also a slanted one, and no sign of a zone too narrow for one', () => {
+    const only = { no_go: [box(2, 2, 4, 6)], no_mop: null, walls: [[mm(10, 5), mm(14, 8)]], thresholds: null, no_carpet: null };
+    const along = areas({ limits: only }, { furniture: false, zones: true });
+    expect([along[0], along.at(-1)]).toEqual([[95, 45, 105, 55], [135, 75, 145, 85]]);
+    // Nothing fits between two of them, and none is far off the wall.
+    along.slice(1).forEach((one, at) => expect(one[0]).toBeLessThan(along[at][2]));
+    expect(areas({ limits: only }, { furniture: false, zones: false })).toEqual([]);
   });
 
   it('is the sign of each zone and each threshold with a little air, only while they are shown', () => {
@@ -128,7 +151,7 @@ describe('what the names keep clear of', () => {
   });
 
   it('is not known before the map is measured', () => {
-    expect(clearAreas(modelOf({ dock: pose(20, 10) }), { ...place, shown: null }, 32, { furniture: true, dirty: true, zones: true })).toEqual([]);
+    expect(clearAreas(modelOf({ dock: pose(20, 10) }), { ...place, shown: null }, 32, { furniture: true, dirty: true, zones: true, least: 24, still: true })).toEqual([]);
   });
 });
 
@@ -139,7 +162,7 @@ describe('the icons under the names', () => {
     const whole = { width: 400, height: 200 };
     const place = { shown: whole, whole, scale: 1, settled: 1, seen: () => true, frame: null } as unknown as OverlayPlace;
     const icons = async (furniture: boolean, dirty: boolean) => {
-      const root = await mount(<UnderNames model={model} limits={null} place={place} names={[]} pins={[]} pin={32} layers={{ furniture, dirty }} />);
+      const root = await mount(<UnderNames model={model} shown={null} limits={null} place={place} names={[]} pins={[]} pin={32} layers={{ furniture, dirty }} />);
       return ['.map-furniture-icon', '.map-dirty-icon'].map((one) => root.querySelectorAll(one).length);
     };
     expect([await icons(true, true), await icons(true, false), await icons(false, true), await icons(false, false)]).toEqual([[0, 1], [1, 0], [0, 1], [0, 0]]);
@@ -151,7 +174,7 @@ it('no piece of furniture has its icon beside the drawing', async () => {
   const whole = { width: 400, height: 200 };
   const place = { shown: whole, whole, scale: 1, settled: 1, seen: () => true, frame: null } as unknown as OverlayPlace;
   const root = await mount(
-    <UnderNames model={modelOf({ furniture: [bed(-2), bed(42), bed(20)] })} limits={null} place={place} names={[]} pins={[]} pin={32} layers={{ furniture: true, dirty: false }} />,
+    <UnderNames model={modelOf({ furniture: [bed(-2), bed(42), bed(20)] })} shown={null} limits={null} place={place} names={[]} pins={[]} pin={32} layers={{ furniture: true, dirty: false }} />,
   );
   expect(root.querySelectorAll('.map-furniture-icon')).toHaveLength(1);
 });

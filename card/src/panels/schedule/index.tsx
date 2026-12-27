@@ -7,6 +7,7 @@
 // that the card keeps; what the switches, Delete and Save send goes through the `ScheduleControls`.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
+import { standsStill } from '../../data/clean-actions';
 import { isPatrol } from '../../data/facts';
 import type { RoomGrid } from '../../data/map-rooms';
 import {
@@ -494,11 +495,11 @@ function Stage({ data, live, entry, choice: own, picks, locked, phone, fixed, t 
         overlay={(place) => {
           const on = bare ? null : model;
           const pin = pinWidth(place.whole);
-          const under = (areas: Area[]) => <UnderNames model={on} limits={null} place={place} names={areas} pins={NO_PINS} pin={pin} layers={PLAN} />;
+          const under = (areas: Area[]) => <UnderNames model={on} shown={marked} limits={null} place={place} names={areas} pins={NO_PINS} pin={pin} layers={PLAN} />;
           return (
             <>
               {grid ? (
-                <RoomLayer choice={choice} place={place} disabled={!picks || locked} mode={picks || chosen.length > 0 ? 'choose' : 'read'} pin={pin} drawn={on && { model: on, shown: marked, route: false, clear: clearAreas(on, place, pin, { ...PLAN, zones: false }) }} under={under} t={t} />
+                <RoomLayer choice={choice} place={place} disabled={!picks || locked} mode={picks || chosen.length > 0 ? 'choose' : 'read'} pin={pin} drawn={on && { model: on, shown: marked, route: false, clear: clearAreas(on, place, pin, { ...PLAN, zones: false, least: robotMin(phone), still: standsStill(live) }) }} under={under} t={t} />
               ) : (
                 under([])
               )}

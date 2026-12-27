@@ -7,8 +7,8 @@
 <style>
 body{margin:0;background:#111111}
 .board{width:792px;display:grid;gap:16px}
-.card { display: block; --rr-primary-ink: color-mix(in srgb, var(--primary-color) 55%, var(--primary-text-color)); --rr-map-floor-3: #aedfd5; --rr-map-floor-4: #d8cbec; --rr-map-wall: #56636b; --rr-map-open: #ffffff; --rr-map-name: #16191b; --rr-map-off: #eef0f1; --rr-map-off-name: #4a5257; --rr-map-ring: #16191b; --rr-map-route: #0d3b5c; --rr-map-wet: 60%; --rr-map-mop: rgba(255, 255, 255, var(--rr-map-wet)); --rr-map-lines: rgba(0, 0, 0, 0.14); --rr-map-carpet: rgba(0, 0, 0, 0.28); --rr-map-carpet-edge: rgba(0, 0, 0, 0.35); --rr-map-piece: rgba(128, 128, 128, 0.22); --rr-map-piece-edge: rgba(128, 128, 128, 0.85); --rr-map-icon-edge: rgba(0, 0, 0, 0.55); --rr-map-dock: #43a047; --rr-map-bumper: #0277bd; --rr-map-halo: rgba(3, 169, 244, 0.35); }
-.card[dark] { --rr-primary-ink: var(--primary-color); --rr-map-floor-3: #56aa9a; --rr-map-floor-4: #a48bc3; --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; --rr-map-name: #0f1418; --rr-map-off: #41474b; --rr-map-off-name: #eceff0; --rr-map-ring: #ffffff; --rr-map-route: #0b2a3d; --rr-map-wet: 40%; }
+.card { display: block; --rr-primary-ink: color-mix(in srgb, var(--primary-color) 55%, var(--primary-text-color)); --rr-map-floor-3: #aedfd5; --rr-map-floor-4: #d8cbec; --rr-map-wall: #56636b; --rr-map-open: #ffffff; --rr-map-name: #16191b; --rr-map-off: #eef0f1; --rr-map-off-name: #4a5257; --rr-map-ring: #16191b; --rr-map-route: #0d3b5c; --rr-map-route-edge: transparent; --rr-map-wet: 60%; --rr-map-mop: rgba(255, 255, 255, var(--rr-map-wet)); --rr-map-lines: rgba(0, 0, 0, 0.14); --rr-map-carpet: rgba(0, 0, 0, 0.28); --rr-map-carpet-edge: rgba(0, 0, 0, 0.35); --rr-map-piece: rgba(128, 128, 128, 0.22); --rr-map-piece-edge: rgba(128, 128, 128, 0.85); --rr-map-icon: #45545c; --rr-map-dock: #2e7d32; --rr-map-ramp: #b0bec5; --rr-map-group: #37474f; --rr-map-bumper: #0277bd; --rr-map-halo: rgba(3, 169, 244, 0.35); }
+.card[dark] { --rr-primary-ink: var(--primary-color); --rr-map-floor-3: #56aa9a; --rr-map-floor-4: #a48bc3; --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; --rr-map-name: #0f1418; --rr-map-off: #41474b; --rr-map-off-name: #eceff0; --rr-map-ring: #ffffff; --rr-map-route: #0b2a3d; --rr-map-route-edge: rgba(255, 255, 255, 0.4); --rr-map-icon: #1f282e; --rr-map-wet: 40%; }
 button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; background: none; color: var(--rr-primary-ink); font: inherit; cursor: pointer; }
 .map-frame { margin-top: 16px; }
 .map-view { position: relative; border-radius: 8px; container-type: size; width: 100%; aspect-ratio: var(--map-w, 4) / var(--map-h, 3); max-height: var(--map-max-height, 28rem); min-height: calc(60px); user-select: none; touch-action: pan-x pan-y; }
@@ -25,13 +25,13 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 .map-pin svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(rgba(0, 0, 0, 0.4) 0px 1px 2px); }
 .map-pin .pin-shape { fill: currentcolor; stroke: rgb(255, 255, 255); stroke-width: 2.5; stroke-linejoin: round; }
 .map-pin .pin-glyph { fill: rgb(255, 255, 255); }
-.map-pin.group { color: var(--primary-color); }
+.map-pin.group { color: var(--rr-map-group); }
 .pin-count { fill: rgb(255, 255, 255); font-size: 14px; font-weight: 700; }
 .pin-focus { display: none; fill: none; stroke: var(--primary-color); stroke-width: 7; stroke-linejoin: round; }
 .map-room { display: inline-flex; align-items: center; gap: 4px; max-width: var(--name-width, none); overflow: hidden; min-height: var(--name-height, 28px); padding: 2px min(6px, calc(var(--name-width, 12px) / 2)); border: 0px; border-radius: 999px; background: none; color: rgb(255, 255, 255); font-style: inherit; font-variant: inherit; font-stretch: inherit; line-height: inherit; font-family: inherit; font-optical-sizing: inherit; font-size-adjust: inherit; font-kerning: inherit; font-feature-settings: inherit; font-variation-settings: inherit; font-language-override: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; text-shadow: rgba(0, 0, 0, 0.85) 0px 0px 3px, rgba(0, 0, 0, 0.85) 0px 1px 2px; cursor: pointer; }
 .map-room-name { min-width: 0px; overflow: hidden; text-overflow: ellipsis; }
 .map-room.read { pointer-events: none; cursor: default; }
-.map-drawing, .map-robot, .map-dock, .map-task, .map-target, .map-furniture-icon, .map-view:has(.map-drawing) .map-room { forced-color-adjust: none; }
+.map-drawing, .map-robot, .map-dock, .map-task, .map-target, .map-furniture-icon, .map-dirty-icon, .map-view:has(.map-drawing) .map-room { forced-color-adjust: none; }
 .map-view:has(.map-drawing) .map-room { color: var(--name, var(--rr-map-name)); text-shadow: 3.0px 0.0px 0 var(--under, transparent), 2.8px 1.1px 0 var(--under, transparent), 2.1px 2.1px 0 var(--under, transparent), 1.1px 2.8px 0 var(--under, transparent), 0.0px 3.0px 0 var(--under, transparent), -1.1px 2.8px 0 var(--under, transparent), -2.1px 2.1px 0 var(--under, transparent), -2.8px 1.1px 0 var(--under, transparent), -3.0px 0.0px 0 var(--under, transparent), -2.8px -1.1px 0 var(--under, transparent), -2.1px -2.1px 0 var(--under, transparent), -1.1px -2.8px 0 var(--under, transparent), -0.0px -3.0px 0 var(--under, transparent), 1.1px -2.8px 0 var(--under, transparent), 2.1px -2.1px 0 var(--under, transparent), 2.8px -1.1px 0 var(--under, transparent), 2.0px 0.0px 0 var(--under, transparent), 1.7px 1.0px 0 var(--under, transparent), 1.0px 1.7px 0 var(--under, transparent), 0.0px 2.0px 0 var(--under, transparent), -1.0px 1.7px 0 var(--under, transparent), -1.7px 1.0px 0 var(--under, transparent), -2.0px 0.0px 0 var(--under, transparent), -1.7px -1.0px 0 var(--under, transparent), -1.0px -1.7px 0 var(--under, transparent), -0.0px -2.0px 0 var(--under, transparent), 1.0px -1.7px 0 var(--under, transparent), 1.7px -1.0px 0 var(--under, transparent), 1.0px 0.0px 0 var(--under, transparent), 0.7px 0.7px 0 var(--under, transparent), 0.0px 1.0px 0 var(--under, transparent), -0.7px 0.7px 0 var(--under, transparent), -1.0px 0.0px 0 var(--under, transparent), -0.7px -0.7px 0 var(--under, transparent), -0.0px -1.0px 0 var(--under, transparent), 0.7px -0.7px 0 var(--under, transparent); }
 .map-view:has(.map-drawing) .map-room-name { margin: -3px; padding: 3px; }
 .map-drawing path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
@@ -42,33 +42,34 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 .map-drawing .map-hatch { stroke: var(--rr-map-carpet); stroke-width: 0.45; }
 .map-drawing .map-carpet { fill: var(--pattern); fill-rule: evenodd; stroke: var(--rr-map-carpet-edge); stroke-width: 0.5; }
 .map-drawing .map-piece { fill: var(--rr-map-piece); stroke: var(--rr-map-piece-edge); stroke-width: 0.6; }
-.map-drawing .map-open { stroke: var(--rr-map-open); stroke-width: calc(1.5px * var(--unzoom, 1)); vector-effect: non-scaling-stroke; }
-.map-drawing .map-wall { stroke: var(--rr-map-wall); stroke-width: calc(3px * var(--unzoom, 1)); vector-effect: non-scaling-stroke; }
+.map-drawing .map-open { --line: 1.5px; stroke: var(--rr-map-open); }
+.map-drawing .map-wall { --line: 3px; stroke: var(--rr-map-wall); }
+.map-drawing :is(.map-open, .map-wall) { stroke-width: calc((var(--line) + var(--rim, 0px)) * var(--unzoom, 1)); vector-effect: non-scaling-stroke; }
 .map-drawing .map-ring { stroke: var(--rr-map-ring); stroke-width: calc(6px * var(--unzoom, 1)); vector-effect: non-scaling-stroke; }
 .map-drawing .map-mop { stroke: var(--rr-map-mop); stroke-width: 6.4; }
 .map-drawing :is(.map-way, .map-drive) { --way: 1.2px; stroke: var(--rr-map-route); stroke-width: calc(var(--way) * var(--unzoom, 1)); vector-effect: non-scaling-stroke; }
 .map-drawing .map-way { stroke-opacity: 0.2; }
 .map-drawing .map-drive { stroke-opacity: 0.45; stroke-dasharray: calc(1px * var(--unzoom, 1)) calc(3.2 * var(--way) * var(--unzoom, 1)); }
-.map-spot:is(.map-furniture-icon, .map-target) { overflow: visible; pointer-events: none; }
-.map-furniture-icon path { fill: rgb(255, 255, 255); stroke: var(--rr-map-icon-edge); stroke-width: 1.4; stroke-linejoin: round; paint-order: stroke; }
+.map-drawing .map-drive.edge { stroke: var(--rr-map-route-edge); stroke-width: calc(2 * var(--way) * var(--unzoom, 1)); stroke-opacity: 1; stroke-dasharray: none; }
+.map-spot:is(.map-furniture-icon, .map-dirty-icon, .map-target) { overflow: visible; pointer-events: none; }
+.map-furniture-icon path { fill: var(--rr-map-icon); }
+.map-furniture-icon.off path { fill: var(--rr-map-off-name); }
 .map-robot, .map-dock { position: absolute; left: calc(var(--img-left, 0%) + var(--img-width, 100%) * var(--x)); top: calc(var(--img-top, 0%) + var(--img-height, 100%) * var(--y)); width: max(calc(var(--least) * var(--unzoom, 1)), calc(var(--img-width, 100%) * var(--across))); aspect-ratio: 1 / 1; transform: translate(-50%, -50%); overflow: visible; pointer-events: none; }
 .map-dock { --least: 24px; }
 :is(.map-robot, .map-dock) :is(circle, rect) { vector-effect: non-scaling-stroke; }
-.map-dock rect { fill: var(--rr-map-dock); stroke: rgb(255, 255, 255); stroke-width: calc(1.5px * var(--unzoom, 1)); }
+.map-robot { z-index: 99999; }
+.dock-tower { fill: var(--rr-map-dock); }
+.dock-ramp { fill: var(--rr-map-ramp); }
+.dock-bolt { fill: rgb(255, 255, 255); }
+.map-dock rect { stroke: rgb(255, 255, 255); stroke-width: calc(1.5px * var(--unzoom, 1)); }
 .robot-halo { fill: none; stroke: var(--rr-map-halo); stroke-width: calc(10px * var(--unzoom, 1)); }
 .robot-rim { fill: none; stroke: rgb(255, 255, 255); stroke-width: calc(3.2px * var(--unzoom, 1)); }
 .robot-body { fill: rgb(255, 255, 255); stroke: rgb(11, 11, 11); stroke-width: calc(2px * var(--unzoom, 1)); }
 .robot-bumper { fill: none; stroke: var(--rr-map-bumper); stroke-width: 0.3; stroke-linecap: round; }
-.map-robot .robot-turret { fill: none; stroke: rgb(91, 102, 109); stroke-width: 0.13; vector-effect: none; }
+.robot-turret { fill: rgb(55, 71, 79); }
 .surface { box-sizing: border-box; padding: 16px; border-radius: 12px; background: var(--card-background-color); color: var(--primary-text-color); font-family: Roboto, system-ui, sans-serif; }
 .surface .map-frame { margin: 0px; }
-.map-room[data-room="18"] { --name: var(--rr-map-off-name); --under: var(--rr-map-off); }
-.map-room[data-room="21"] { --name: var(--rr-map-off-name); --under: var(--rr-map-off); }
-.map-room[data-room="20"] { --name: var(--rr-map-off-name); --under: var(--rr-map-off); }
-.map-room[data-room="19"] { --name: var(--rr-map-name); --under: color-mix(in srgb, #fff var(--rr-map-wet), var(--rr-map-floor-3)); }
-.map-room[data-room="17"] { --name: var(--rr-map-name); --under: color-mix(in srgb, #fff var(--rr-map-wet), var(--rr-map-floor-4)); }
-.map-room[data-room="22"] { --name: var(--rr-map-off-name); --under: var(--rr-map-off); }
-.map-room[data-room="16"] { --name: var(--rr-map-off-name); --under: var(--rr-map-off); }
+.surface .map-frame, .surface .map-view { --map-max-height: 40rem !important; }
 </style>
 </head>
 <body>
@@ -143,14 +144,20 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 </path>
 </g>
 <g clip-path="url(#dark-P0-0-home)">
+<rect width="100%" height="100%" fill="none">
+</rect>
 <path class="map-carpet" d="M137.57 90.31Q136 90 135.65 91.56L132.35 106.44Q132 108 133.57 108.31L150.43 111.69Q152 112 152.35 110.44L155.65 95.56Q156 94 154.43 93.69ZM15.6 20Q14 20 14 21.6L14 40.4Q14 42 15.6 42L44.4 42Q46 42 46 40.4L46 21.6Q46 20 44.4 20Z" style="--pattern: url(#dark-P0-0-carpet);">
 </path>
 </g>
 <g clip-path="url(#dark-P0-0-home)">
+<rect width="100%" height="100%" fill="none">
+</rect>
 <path class="map-mop" d="M43 49L7 49L7 49L7 7L13 7L13 49L19 49L19 7L25 7L25 49L31 49L31 7L37 7L37 49L43 49L43 7L49 7L49 49L55 49L55 7L61 7L61 49L67 49L67 7L73 7L73 49L79 49L79 7M132 49L88 49L88 49L88 7L94 7L94 49L100 49L100 7L106 7L106 49L112 49L112 7L118 7L118 49L124 49L124 7L130 7L130 49">
 </path>
 </g>
 <path class="map-way" d="M43 49L7 49L7 49L7 7L13 7L13 49L19 49L19 7L25 7L25 49L31 49L31 7L37 7L37 49L43 49L43 7L49 7L49 49L55 49L55 7L61 7L61 49L67 49L67 7L73 7L73 49L79 49L79 7M132 49L88 49L88 49L88 7L94 7L94 49L100 49L100 7L106 7L106 49L112 49L112 7L118 7L118 49L124 49L124 7L130 7L130 49">
+</path>
+<path class="map-drive edge" d="M5 60L5 61L43 61L43 49M79 7L79 49L43 49L43 61L43 61L132 61L132 49">
 </path>
 <path class="map-drive" d="M5 60L5 61L43 61L43 49M79 7L79 49L43 49L43 61L43 61L132 61L132 49">
 </path>
@@ -200,15 +207,15 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 <path d="M4 4V19C4 20.1 4.9 21 6 21V22H8V21H11.5V2H6C4.9 2 4 2.9 4 4M8 10H10V13H8V10M18 2H12.5V21H16V22H18V21C19.1 21 20 20.1 20 19V4C20 2.9 19.1 2 18 2M16 13H14V10H16V13Z">
 </path>
 </svg>
-<svg class="map-spot map-furniture-icon" data-kind="47" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.407609; --y: 0.66129;">
+<svg class="map-spot map-furniture-icon off" data-kind="47" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.407609; --y: 0.66129;">
 <path d="M2 7H22V10H20L21 19H18.5L17.94 14H6.06L5.5 19H3L4 10H2V7M17.5 10H6.5L6.29 12H17.71L17.5 10Z">
 </path>
 </svg>
-<svg class="map-spot map-furniture-icon" data-kind="44" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.559783; --y: 0.592742;">
+<svg class="map-spot map-furniture-icon off" data-kind="44" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.559783; --y: 0.592742;">
 <path d="M9,22H17V19.5C19.41,17.87 21,15.12 21,12V4A2,2 0 0,0 19,2H15C13.89,2 13,2.9 13,4V12H3C3,15.09 5,18 9,19.5V22M5.29,14H18.71C18.14,15.91 16.77,17.5 15,18.33V20H11V18.33C9,18 5.86,15.91 5.29,14M15,4H19V12H15V4M16,5V8H18V5H16Z">
 </path>
 </svg>
-<svg class="map-spot map-furniture-icon" data-kind="63" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.88587; --y: 0.620968;">
+<svg class="map-spot map-furniture-icon off" data-kind="63" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.88587; --y: 0.620968;">
 <path d="M4,18V21H7V18H17V21H20V15H4V18M19,10H22V13H19V10M2,10H5V13H2V10M17,13H7V5A2,2 0 0,1 9,3H15A2,2 0 0,1 17,5V13Z">
 </path>
 </svg>
@@ -216,32 +223,38 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 <path d="M21,17H3V5H21M21,3H3A2,2 0 0,0 1,5V17A2,2 0 0,0 3,19H8V21H16V19H21A2,2 0 0,0 23,17V5A2,2 0 0,0 21,3Z">
 </path>
 </svg>
-<span class="map-spot map-room read" data-room="16" style="--x: 0.144; --y: 0.754; --name-width: 243px; --name-height: 28px; --spot-dy: 56px;">
+<span class="map-spot map-room read" data-room="16" style="--x: 0.144; --y: 0.890672; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Kitchen</span>
 </span>
-<span class="map-spot map-room read" data-room="17" style="--x: 0.231; --y: 0.2218; --name-width: 243px; --name-height: 28px; --spot-dy: 28px;">
+<span class="map-spot map-room read" data-room="17" style="--x: 0.231; --y: 0.290136; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: color-mix(in srgb, #fff var(--rr-map-wet), var(--rr-map-floor-4));">
 <span class="map-room-name">Living room</span>
 </span>
-<span class="map-spot map-room read" data-room="18" style="--x: 0.4973; --y: 0.4798; --name-width: 243px; --name-height: 28px;">
+<span class="map-spot map-room read" data-room="18" style="--x: 0.4973; --y: 0.4798; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Hallway</span>
 </span>
-<span class="map-spot map-room read" data-room="19" style="--x: 0.7201; --y: 0.2218; --name-width: 243px; --name-height: 28px;">
+<span class="map-spot map-room read" data-room="19" style="--x: 0.7201; --y: 0.2218; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: color-mix(in srgb, #fff var(--rr-map-wet), var(--rr-map-floor-3));">
 <span class="map-room-name">Bedroom</span>
 </span>
-<span class="map-spot map-room read" data-room="20" style="--x: 0.606; --y: 0.754; --name-width: 163px; --name-height: 28px; --spot-dy: 28px;">
+<span class="map-spot map-room read" data-room="20" style="--x: 0.606; --y: 0.822336; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Bathroom</span>
 </span>
-<span class="map-spot map-room read" data-room="21" style="--x: 0.3995; --y: 0.754; --name-width: 175px; --name-height: 28px;">
+<span class="map-spot map-room read" data-room="21" style="--x: 0.3995; --y: 0.754; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Dining room</span>
 </span>
-<span class="map-spot map-room read" data-room="22" style="--x: 0.8342; --y: 0.754; --name-width: 201px; --name-height: 28px;">
+<span class="map-spot map-room read" data-room="22" style="--x: 0.8342; --y: 0.754; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Office</span>
 </span>
 <svg class="map-dock" viewBox="-1 -1 2 2" aria-hidden="true" style="--x: 0.02717391304347826; --y: 0.4838709677419355; --across: 0.03804347826086957;">
-<rect x="-1.3" y="-1.3" width="1.15" height="2.6" rx=".3" transform="rotate(-90)">
+<g transform="rotate(-90)">
+<rect class="dock-ramp" x="-1.2" y="-0.95" width="1.5" height="1.9" rx=".2">
 </rect>
+<rect class="dock-tower" x="-2.1" y="-1.25" width="1.1" height="2.5" rx=".3">
+</rect>
+</g>
+<path class="dock-bolt" transform="translate(-0.48 1.07) scale(0.04)" d="M11 15H6L13 1V9H18L11 23V15Z">
+</path>
 </svg>
-<button type="button" class="map-spot map-pin group" aria-label="3 obstacles" tabindex="0" style="--x: 0.173933; --y: 0.215033; --pin: 38px; --rank: 2;">
+<button type="button" class="map-spot map-pin group" data-keys="c52d1cff2ad5d9646e89 4f030ff739ccc7787379 de05200f6390819e2a62" aria-label="3 obstacles" tabindex="0" style="--x: 0.173933; --y: 0.215033; --pin: 38px; --rank: 2;">
 <svg viewBox="0 0 32 42" aria-hidden="true">
 <path class="pin-focus" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z">
 </path>
@@ -250,7 +263,7 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 <text class="pin-count" x="16" y="16" text-anchor="middle" dominant-baseline="central">3</text>
 </svg>
 </button>
-<button type="button" class="map-spot map-pin" aria-label="Plant, accuracy 64%" tabindex="0" style="--x: 0.6522; --y: 0.0242; --pin: 38px; --rank: 1; color: rgb(43, 138, 62);">
+<button type="button" class="map-spot map-pin" data-keys="4a5f02af55cbc4d10a03" aria-label="Plant, accuracy 64%" tabindex="0" style="--x: 0.6522; --y: 0.0242; --pin: 38px; --rank: 1; color: rgb(43, 138, 62);">
 <svg viewBox="0 0 32 42" aria-hidden="true">
 <path class="pin-focus" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z">
 </path>
@@ -262,7 +275,7 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 </svg>
 </svg>
 </button>
-<button type="button" class="map-spot map-pin" aria-label="Fabric, accuracy 69%" tabindex="0" style="--x: 0.9783; --y: 0.75; --pin: 38px; --rank: 3; color: rgb(194, 37, 92);">
+<button type="button" class="map-spot map-pin" data-keys="1e020cf70e2990bdfc43" aria-label="Fabric, accuracy 69%" tabindex="0" style="--x: 0.9783; --y: 0.75; --pin: 38px; --rank: 3; color: rgb(194, 37, 92);">
 <svg viewBox="0 0 32 42" aria-hidden="true">
 <path class="pin-focus" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z">
 </path>
@@ -274,7 +287,7 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 </svg>
 </svg>
 </button>
-<button type="button" class="map-spot map-pin" aria-label="Wire, accuracy 80%" tabindex="0" style="--x: 0.1413; --y: 0.8306; --pin: 38px; --rank: 5; color: rgb(25, 113, 194);">
+<button type="button" class="map-spot map-pin" data-keys="5c9ac482cbf5eb55c1c2" aria-label="Wire, accuracy 80%" tabindex="0" style="--x: 0.1413; --y: 0.8306; --pin: 38px; --rank: 5; color: rgb(25, 113, 194);">
 <svg viewBox="0 0 32 42" aria-hidden="true">
 <path class="pin-focus" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z">
 </path>
@@ -286,7 +299,7 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 </svg>
 </svg>
 </button>
-<button type="button" class="map-spot map-pin" aria-label="Power strip, accuracy 77%" tabindex="0" style="--x: 0.5978; --y: 0.75; --pin: 38px; --rank: 4; color: rgb(59, 91, 219);">
+<button type="button" class="map-spot map-pin" data-keys="edf54a2bdd001108" aria-label="Power strip, accuracy 77%" tabindex="0" style="--x: 0.5978; --y: 0.75; --pin: 38px; --rank: 4; color: rgb(59, 91, 219);">
 <svg viewBox="0 0 32 42" aria-hidden="true">
 <path class="pin-focus" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z">
 </path>
@@ -387,14 +400,20 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 </path>
 </g>
 <g clip-path="url(#light-P0-0-home)">
+<rect width="100%" height="100%" fill="none">
+</rect>
 <path class="map-carpet" d="M137.57 90.31Q136 90 135.65 91.56L132.35 106.44Q132 108 133.57 108.31L150.43 111.69Q152 112 152.35 110.44L155.65 95.56Q156 94 154.43 93.69ZM15.6 20Q14 20 14 21.6L14 40.4Q14 42 15.6 42L44.4 42Q46 42 46 40.4L46 21.6Q46 20 44.4 20Z" style="--pattern: url(#light-P0-0-carpet);">
 </path>
 </g>
 <g clip-path="url(#light-P0-0-home)">
+<rect width="100%" height="100%" fill="none">
+</rect>
 <path class="map-mop" d="M43 49L7 49L7 49L7 7L13 7L13 49L19 49L19 7L25 7L25 49L31 49L31 7L37 7L37 49L43 49L43 7L49 7L49 49L55 49L55 7L61 7L61 49L67 49L67 7L73 7L73 49L79 49L79 7M132 49L88 49L88 49L88 7L94 7L94 49L100 49L100 7L106 7L106 49L112 49L112 7L118 7L118 49L124 49L124 7L130 7L130 49">
 </path>
 </g>
 <path class="map-way" d="M43 49L7 49L7 49L7 7L13 7L13 49L19 49L19 7L25 7L25 49L31 49L31 7L37 7L37 49L43 49L43 7L49 7L49 49L55 49L55 7L61 7L61 49L67 49L67 7L73 7L73 49L79 49L79 7M132 49L88 49L88 49L88 7L94 7L94 49L100 49L100 7L106 7L106 49L112 49L112 7L118 7L118 49L124 49L124 7L130 7L130 49">
+</path>
+<path class="map-drive edge" d="M5 60L5 61L43 61L43 49M79 7L79 49L43 49L43 61L43 61L132 61L132 49">
 </path>
 <path class="map-drive" d="M5 60L5 61L43 61L43 49M79 7L79 49L43 49L43 61L43 61L132 61L132 49">
 </path>
@@ -444,15 +463,15 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 <path d="M4 4V19C4 20.1 4.9 21 6 21V22H8V21H11.5V2H6C4.9 2 4 2.9 4 4M8 10H10V13H8V10M18 2H12.5V21H16V22H18V21C19.1 21 20 20.1 20 19V4C20 2.9 19.1 2 18 2M16 13H14V10H16V13Z">
 </path>
 </svg>
-<svg class="map-spot map-furniture-icon" data-kind="47" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.407609; --y: 0.66129;">
+<svg class="map-spot map-furniture-icon off" data-kind="47" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.407609; --y: 0.66129;">
 <path d="M2 7H22V10H20L21 19H18.5L17.94 14H6.06L5.5 19H3L4 10H2V7M17.5 10H6.5L6.29 12H17.71L17.5 10Z">
 </path>
 </svg>
-<svg class="map-spot map-furniture-icon" data-kind="44" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.559783; --y: 0.592742;">
+<svg class="map-spot map-furniture-icon off" data-kind="44" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.559783; --y: 0.592742;">
 <path d="M9,22H17V19.5C19.41,17.87 21,15.12 21,12V4A2,2 0 0,0 19,2H15C13.89,2 13,2.9 13,4V12H3C3,15.09 5,18 9,19.5V22M5.29,14H18.71C18.14,15.91 16.77,17.5 15,18.33V20H11V18.33C9,18 5.86,15.91 5.29,14M15,4H19V12H15V4M16,5V8H18V5H16Z">
 </path>
 </svg>
-<svg class="map-spot map-furniture-icon" data-kind="63" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.88587; --y: 0.620968;">
+<svg class="map-spot map-furniture-icon off" data-kind="63" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.88587; --y: 0.620968;">
 <path d="M4,18V21H7V18H17V21H20V15H4V18M19,10H22V13H19V10M2,10H5V13H2V10M17,13H7V5A2,2 0 0,1 9,3H15A2,2 0 0,1 17,5V13Z">
 </path>
 </svg>
@@ -460,32 +479,38 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 <path d="M21,17H3V5H21M21,3H3A2,2 0 0,0 1,5V17A2,2 0 0,0 3,19H8V21H16V19H21A2,2 0 0,0 23,17V5A2,2 0 0,0 21,3Z">
 </path>
 </svg>
-<span class="map-spot map-room read" data-room="16" style="--x: 0.144; --y: 0.754; --name-width: 243px; --name-height: 28px; --spot-dy: 56px;">
+<span class="map-spot map-room read" data-room="16" style="--x: 0.144; --y: 0.890672; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Kitchen</span>
 </span>
-<span class="map-spot map-room read" data-room="17" style="--x: 0.231; --y: 0.2218; --name-width: 243px; --name-height: 28px; --spot-dy: 28px;">
+<span class="map-spot map-room read" data-room="17" style="--x: 0.231; --y: 0.290136; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: color-mix(in srgb, #fff var(--rr-map-wet), var(--rr-map-floor-4));">
 <span class="map-room-name">Living room</span>
 </span>
-<span class="map-spot map-room read" data-room="18" style="--x: 0.4973; --y: 0.4798; --name-width: 243px; --name-height: 28px;">
+<span class="map-spot map-room read" data-room="18" style="--x: 0.4973; --y: 0.4798; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Hallway</span>
 </span>
-<span class="map-spot map-room read" data-room="19" style="--x: 0.7201; --y: 0.2218; --name-width: 243px; --name-height: 28px;">
+<span class="map-spot map-room read" data-room="19" style="--x: 0.7201; --y: 0.2218; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: color-mix(in srgb, #fff var(--rr-map-wet), var(--rr-map-floor-3));">
 <span class="map-room-name">Bedroom</span>
 </span>
-<span class="map-spot map-room read" data-room="20" style="--x: 0.606; --y: 0.754; --name-width: 163px; --name-height: 28px; --spot-dy: 28px;">
+<span class="map-spot map-room read" data-room="20" style="--x: 0.606; --y: 0.822336; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Bathroom</span>
 </span>
-<span class="map-spot map-room read" data-room="21" style="--x: 0.3995; --y: 0.754; --name-width: 175px; --name-height: 28px;">
+<span class="map-spot map-room read" data-room="21" style="--x: 0.3995; --y: 0.754; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Dining room</span>
 </span>
-<span class="map-spot map-room read" data-room="22" style="--x: 0.8342; --y: 0.754; --name-width: 201px; --name-height: 28px;">
+<span class="map-spot map-room read" data-room="22" style="--x: 0.8342; --y: 0.754; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-off-name); --under: var(--rr-map-off);">
 <span class="map-room-name">Office</span>
 </span>
 <svg class="map-dock" viewBox="-1 -1 2 2" aria-hidden="true" style="--x: 0.02717391304347826; --y: 0.4838709677419355; --across: 0.03804347826086957;">
-<rect x="-1.3" y="-1.3" width="1.15" height="2.6" rx=".3" transform="rotate(-90)">
+<g transform="rotate(-90)">
+<rect class="dock-ramp" x="-1.2" y="-0.95" width="1.5" height="1.9" rx=".2">
 </rect>
+<rect class="dock-tower" x="-2.1" y="-1.25" width="1.1" height="2.5" rx=".3">
+</rect>
+</g>
+<path class="dock-bolt" transform="translate(-0.48 1.07) scale(0.04)" d="M11 15H6L13 1V9H18L11 23V15Z">
+</path>
 </svg>
-<button type="button" class="map-spot map-pin group" aria-label="3 obstacles" tabindex="0" style="--x: 0.173933; --y: 0.215033; --pin: 38px; --rank: 2;">
+<button type="button" class="map-spot map-pin group" data-keys="c52d1cff2ad5d9646e89 4f030ff739ccc7787379 de05200f6390819e2a62" aria-label="3 obstacles" tabindex="0" style="--x: 0.173933; --y: 0.215033; --pin: 38px; --rank: 2;">
 <svg viewBox="0 0 32 42" aria-hidden="true">
 <path class="pin-focus" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z">
 </path>
@@ -494,7 +519,7 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 <text class="pin-count" x="16" y="16" text-anchor="middle" dominant-baseline="central">3</text>
 </svg>
 </button>
-<button type="button" class="map-spot map-pin" aria-label="Plant, accuracy 64%" tabindex="0" style="--x: 0.6522; --y: 0.0242; --pin: 38px; --rank: 1; color: rgb(43, 138, 62);">
+<button type="button" class="map-spot map-pin" data-keys="4a5f02af55cbc4d10a03" aria-label="Plant, accuracy 64%" tabindex="0" style="--x: 0.6522; --y: 0.0242; --pin: 38px; --rank: 1; color: rgb(43, 138, 62);">
 <svg viewBox="0 0 32 42" aria-hidden="true">
 <path class="pin-focus" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z">
 </path>
@@ -506,7 +531,7 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 </svg>
 </svg>
 </button>
-<button type="button" class="map-spot map-pin" aria-label="Fabric, accuracy 69%" tabindex="0" style="--x: 0.9783; --y: 0.75; --pin: 38px; --rank: 3; color: rgb(194, 37, 92);">
+<button type="button" class="map-spot map-pin" data-keys="1e020cf70e2990bdfc43" aria-label="Fabric, accuracy 69%" tabindex="0" style="--x: 0.9783; --y: 0.75; --pin: 38px; --rank: 3; color: rgb(194, 37, 92);">
 <svg viewBox="0 0 32 42" aria-hidden="true">
 <path class="pin-focus" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z">
 </path>
@@ -518,7 +543,7 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 </svg>
 </svg>
 </button>
-<button type="button" class="map-spot map-pin" aria-label="Wire, accuracy 80%" tabindex="0" style="--x: 0.1413; --y: 0.8306; --pin: 38px; --rank: 5; color: rgb(25, 113, 194);">
+<button type="button" class="map-spot map-pin" data-keys="5c9ac482cbf5eb55c1c2" aria-label="Wire, accuracy 80%" tabindex="0" style="--x: 0.1413; --y: 0.8306; --pin: 38px; --rank: 5; color: rgb(25, 113, 194);">
 <svg viewBox="0 0 32 42" aria-hidden="true">
 <path class="pin-focus" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z">
 </path>
@@ -530,7 +555,7 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 </svg>
 </svg>
 </button>
-<button type="button" class="map-spot map-pin" aria-label="Power strip, accuracy 77%" tabindex="0" style="--x: 0.5978; --y: 0.75; --pin: 38px; --rank: 4; color: rgb(59, 91, 219);">
+<button type="button" class="map-spot map-pin" data-keys="edf54a2bdd001108" aria-label="Power strip, accuracy 77%" tabindex="0" style="--x: 0.5978; --y: 0.75; --pin: 38px; --rank: 4; color: rgb(59, 91, 219);">
 <svg viewBox="0 0 32 42" aria-hidden="true">
 <path class="pin-focus" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z">
 </path>

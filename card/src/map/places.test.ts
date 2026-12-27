@@ -49,13 +49,28 @@ describe('what the names keep clear of', () => {
   const limits = { no_go: null, no_mop: null, walls: null, thresholds: null, no_carpet: null };
 
   it('is the dock with a robot on it, turned as it stands', () => {
-    // To the right the plate stands 1.3 radii behind, and 1.3 to both sides.
+    const rounded = ({ x0, y0, x1, y1 }: { x0: number; y0: number; x1: number; y1: number }) => [x0, y0, x1, y1].map((one) => Math.round(one * 1000) / 1000);
+    // To the right the tower ends 2.1 radii behind, and 1.25 to both sides.
     const right = keepClear(drawingOf(MAP, { dock: at(20, 10) })).dock!;
-    expect(right).toEqual({ x0: 20 - 4.55, y0: 10 - 4.55, x1: 23.5, y1: 14.55 });
+    expect(rounded(right)).toEqual([12.65, 5.625, 23.5, 14.375]);
     // Upwards it is below.
     const up = keepClear(drawingOf(MAP, { dock: at(20, 10, 90) })).dock!;
-    expect([up.x0, up.y0, up.x1, up.y1].map((one) => Math.round(one * 100) / 100)).toEqual([15.45, 6.5, 24.55, 14.55]);
-    expect(keepClear(drawingOf(MAP, { dock: at(20, 10, null) }))).toEqual({ dock: right, signs: [] });
+    expect(rounded(up)).toEqual([15.625, 6.5, 24.375, 17.35]);
+    expect(keepClear(drawingOf(MAP, { dock: at(20, 10, null) }))).toEqual({ dock: right, robot: null, signs: [] });
+    // As large as the robot is drawn.
+    expect(rounded(keepClear(drawingOf(MAP, { dock: at(20, 10) }), { radius: 7 }).dock!)).toEqual([5.3, 1.25, 27, 18.75]);
+  });
+
+  it('is the robot, as large as it is drawn', () => {
+    const drawing = drawingOf(MAP, { robot: at(20, 10, 90) });
+    expect(keepClear(drawing).robot).toEqual({ x0: 16.5, y0: 6.5, x1: 23.5, y1: 13.5 });
+    expect(keepClear(drawing, { radius: 5 }).robot).toEqual({ x0: 15, y0: 5, x1: 25, y1: 15 });
+  });
+
+  it('is no zone that is too narrow for a sign', () => {
+    const drawing = drawingOf(MAP, { limits: { ...limits, no_go: [box([[2, 2], [6, 2], [6, 4], [2, 4]]), box([[20, 2], [24, 2], [24, 6], [20, 6]])] } });
+    const signs = (signed: number) => keepClear(drawing, { signed }).signs.map(({ x0 }) => x0);
+    expect([signs(2), signs(2.1), signs(4.1)]).toEqual([[4, 22], [22], []]);
   });
 
   it('is the middle of each zone, of the part on the map where it reaches past it', () => {
@@ -72,6 +87,6 @@ describe('what the names keep clear of', () => {
   });
 
   it('is nothing without a dock and zones', () => {
-    expect(keepClear(drawingOf(MAP, { limits }))).toEqual({ dock: null, signs: [] });
+    expect(keepClear(drawingOf(MAP, { limits }))).toEqual({ dock: null, robot: null, signs: [] });
   });
 });

@@ -26,6 +26,8 @@ changes bump the minor version.
 
 - **The map looks different.** The rooms have other colours, and rooms you did not choose are grey. The way of the
   vacuum shows only during a clean, no longer after it. With When cleaned on, the walls are dark lines with a light edge.
+- **The pins of the obstacles hide less of the map on a phone**: they are drawn smaller, with the same room for your finger.
+  A pin that stands for several obstacles is dark grey.
 - **The map options of the Roborock integration no longer change the map of the card.** What only they add, as
   the planned path or ignored obstacles, is not on it. They still change the image entity of that integration.
 - The map on Now is no longer a picture, so the browser cannot save it as one. Use the image entity of the

@@ -8,7 +8,7 @@
 body{margin:0;background:#111111}
 button{font:inherit}
 /* The map as the card draws it, made of its own components (card/demo). */
-.drawn-map { --rr-primary-ink: var(--primary-color); --rr-map-floor-0: #6f9ccb; --rr-map-floor-1: #b39359; --rr-map-floor-2: #c78479; --rr-map-floor-3: #56aa9a; --rr-map-floor-4: #a48bc3; --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; --rr-map-name: #0f1418; --rr-map-no-go: #ff5a52; --rr-map-no-mop: #b388ff; --rr-map-lines: rgba(0, 0, 0, 0.14); --rr-map-carpet: rgba(0, 0, 0, 0.28); --rr-map-carpet-edge: rgba(0, 0, 0, 0.35); --rr-map-piece: rgba(128, 128, 128, 0.22); --rr-map-piece-edge: rgba(128, 128, 128, 0.85); --rr-map-icon-edge: rgba(0, 0, 0, 0.55); --rr-map-aged-wall: #0b0b0b; --rr-map-aged-rim: #ffffff; --rr-map-dock: #43a047; --rr-map-bumper: #0277bd; --primary-color: #03a9f4; position: relative; isolation: isolate; width: 100%; height: 100%; font: 14px/1.4 Roboto, sans-serif; color: var(--primary-text-color); }
+.drawn-map { --rr-primary-ink: var(--primary-color); --rr-map-floor-0: #6f9ccb; --rr-map-floor-1: #b39359; --rr-map-floor-2: #c78479; --rr-map-floor-3: #56aa9a; --rr-map-floor-4: #a48bc3; --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; --rr-map-name: #0f1418; --rr-map-no-go: #ff5a52; --rr-map-no-mop: #b388ff; --rr-map-lines: rgba(0, 0, 0, 0.14); --rr-map-carpet: rgba(0, 0, 0, 0.28); --rr-map-carpet-edge: rgba(0, 0, 0, 0.35); --rr-map-piece: rgba(128, 128, 128, 0.22); --rr-map-piece-edge: rgba(128, 128, 128, 0.85); --rr-map-icon: #1f282e; --rr-map-aged-wall: #0b0b0b; --rr-map-aged-rim: #ffffff; --rr-map-dock: #2e7d32; --rr-map-ramp: #b0bec5; --rr-map-bumper: #0277bd; --primary-color: #03a9f4; position: relative; isolation: isolate; width: 100%; height: 100%; font: 14px/1.4 Roboto, sans-serif; color: var(--primary-text-color); }
 .drawn-map button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; background: none; color: var(--rr-primary-ink); font: inherit; }
 .drawn-map .map-view { position: relative; border-radius: 8px; container-type: size; width: 100%; aspect-ratio: var(--map-w, 4) / var(--map-h, 3); max-height: var(--map-max-height, 28rem); min-height: calc(60px); }
 .drawn-map .map { position: absolute; top: var(--img-top, 0); left: var(--img-left, 0); width: var(--img-width, 100%); height: var(--img-height, 100%); object-fit: contain; }
@@ -22,6 +22,7 @@ button{font:inherit}
 .drawn-map .map-pin svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(rgba(0, 0, 0, 0.4) 0px 1px 2px); }
 .drawn-map .map-pin .pin-shape { fill: currentcolor; stroke: rgb(255, 255, 255); stroke-width: 2.5; stroke-linejoin: round; }
 .drawn-map .map-pin .pin-glyph { fill: rgb(255, 255, 255); }
+.drawn-map.narrow .map-pin svg:not(.pin-glyph) { transform: scale(0.8125); transform-origin: 50% 100%; }
 .drawn-map .pin-focus { display: none; fill: none; stroke: var(--primary-color); stroke-width: 7; stroke-linejoin: round; }
 .drawn-map .map-room { display: inline-flex; align-items: center; gap: 4px; max-width: var(--name-width, none); overflow: hidden; min-height: var(--name-height, 28px); padding: 2px min(6px, calc(var(--name-width, 12px) / 2)); border: 0px; border-radius: 999px; background: none; color: rgb(255, 255, 255); font-style: inherit; font-variant: inherit; font-stretch: inherit; line-height: inherit; font-family: inherit; font-optical-sizing: inherit; font-size-adjust: inherit; font-kerning: inherit; font-feature-settings: inherit; font-variation-settings: inherit; font-language-override: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; text-shadow: rgba(0, 0, 0, 0.85) 0px 0px 3px, rgba(0, 0, 0, 0.85) 0px 1px 2px; }
 .drawn-map .map-room-name { min-width: 0px; overflow: hidden; text-overflow: ellipsis; }
@@ -67,7 +68,7 @@ button{font:inherit}
 .drawn-map.narrow .map-drawing .map-wall { --line: 2.1px; }
 .drawn-map.narrow .map-rimmed .rim:is(.map-open, .map-wall) { --rim: 2.4px; }
 .drawn-map .map-spot:is(.map-furniture-icon, .map-dirty-icon, .map-target) { overflow: visible; }
-.drawn-map .map-furniture-icon :is(path, use) { fill: rgb(255, 255, 255); stroke: var(--rr-map-icon-edge); stroke-width: 1.4; stroke-linejoin: round; paint-order: stroke; }
+.drawn-map .map-furniture-icon :is(path, use) { fill: var(--rr-map-icon); }
 .drawn-map .map-view:has(.map-drawing) .limit > .limit-edge { stroke: var(--rr-map-open); stroke-opacity: 1; }
 .drawn-map .map-view:has(.map-drawing) .limit:is(.no_go, .walls) > .limit-line { stroke: var(--rr-map-no-go); }
 .drawn-map .map-view:has(.map-drawing) .limit.no_mop > .limit-line { stroke: var(--rr-map-no-mop); }
@@ -75,11 +76,15 @@ button{font:inherit}
 .drawn-map .map-dock { --least: 24px; }
 .drawn-map.narrow .map-dock { --least: 19px; }
 .drawn-map :is(.map-robot, .map-dock) :is(circle, rect) { vector-effect: non-scaling-stroke; }
-.drawn-map .map-dock rect { fill: var(--rr-map-dock); stroke: rgb(255, 255, 255); stroke-width: calc(1.5px * var(--unzoom, 1)); }
+.drawn-map .map-robot { z-index: 99999; }
+.drawn-map .dock-tower { fill: var(--rr-map-dock); }
+.drawn-map .dock-ramp { fill: var(--rr-map-ramp); }
+.drawn-map .dock-bolt { fill: rgb(255, 255, 255); }
+.drawn-map .map-dock rect { stroke: rgb(255, 255, 255); stroke-width: calc(1.5px * var(--unzoom, 1)); }
 .drawn-map .robot-rim { fill: none; stroke: rgb(255, 255, 255); stroke-width: calc(3.2px * var(--unzoom, 1)); }
 .drawn-map .robot-body { fill: rgb(255, 255, 255); stroke: rgb(11, 11, 11); stroke-width: calc(2px * var(--unzoom, 1)); }
 .drawn-map .robot-bumper { fill: none; stroke: var(--rr-map-bumper); stroke-width: 0.3; stroke-linecap: round; }
-.drawn-map .map-robot .robot-turret { fill: none; stroke: rgb(91, 102, 109); stroke-width: 0.13; vector-effect: none; }
+.drawn-map .robot-turret { fill: rgb(55, 71, 79); }
 .drawn-map .map-view { height: 100%; max-height: none; min-height: 0px; aspect-ratio: auto; }
 </style>
 </head>
@@ -118,7 +123,7 @@ button{font:inherit}
 <svg class="map-spot map-furniture-icon" width="18" height="18" viewBox="0 0 24 24" style="--x:0.559783;--y:0.592742"><use href="#map-s10"/></svg>
 <span class="map-spot map-room read" style="--x:0.144;--y:0.754;--name-height:24px;--name:var(--rr-map-name);--under:var(--rr-map-floor-2);--name-width:90px"><span class="map-room-name">Kitchen</span>
 </span>
-<span class="map-spot map-room read" style="--x:0.231;--y:0.2218;--name-height:24px;--name:var(--rr-map-name);--under:var(--rr-map-floor-4);--name-width:114px"><span class="map-room-name">Living room</span>
+<span class="map-spot map-room read" style="--x:0.147201;--y:0.2218;--name-height:24px;--name:var(--rr-map-name);--under:var(--rr-map-floor-4);--name-width:114px"><span class="map-room-name">Living room</span>
 </span>
 <span class="map-spot map-room read" style="--x:0.4973;--y:0.4798;--name-height:24px;--name:var(--rr-map-name);--under:var(--rr-map-floor-0);--name-width:114px"><span class="map-room-name">Hallway</span>
 </span>
@@ -130,7 +135,7 @@ button{font:inherit}
 </span>
 <span class="map-spot map-room read" style="--x:0.8342;--y:0.754;--name-height:24px;--name:var(--rr-map-name);--under:var(--rr-map-floor-1);--name-width:61px"><span class="map-room-name">Office</span>
 </span>
-<svg class="map-dock" viewBox="-1 -1 2 2" style="--x:0.02717391304347826;--y:0.4838709677419355;--across:0.03804347826086957"><rect x="-1.3" y="-1.3" width="1.15" height="2.6" rx=".3" transform="rotate(-90)"/></svg>
+<svg class="map-dock" viewBox="-1 -1 2 2" style="--x:0.02717391304347826;--y:0.4838709677419355;--across:0.03804347826086957"><g transform="rotate(-90)"><rect class="dock-ramp" x="-1.2" y="-0.95" width="1.5" height="1.9" rx=".2"/><rect class="dock-tower" x="-2.1" y="-1.25" width="1.1" height="2.5" rx=".3"/></g><path class="dock-bolt" transform="translate(-0.48 1.07) scale(0.04)" d="M11 15H6L13 1V9H18L11 23V15Z"/></svg>
 <button class="map-spot map-pin" style="--x:0.907609;--y:0.217742;--pin:32px;--rank:2;color:rgb(156, 54, 181)"><svg viewBox="0 0 32 42"><path class="pin-focus" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z"/><path class="pin-shape" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z"/><svg class="pin-glyph" x="7" y="7" width="18" height="18" viewBox="0 0 24 24"><use href="#map-s11"/></svg></svg>
 </button>
 <button class="map-spot map-pin" style="--x:0.38587;--y:0.185484;--pin:32px;--rank:1;color:rgb(25, 113, 194)"><svg viewBox="0 0 32 42"><path class="pin-focus" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z"/><path class="pin-shape" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z"/><svg class="pin-glyph" x="7" y="7" width="18" height="18" viewBox="0 0 24 24"><path d="M16,7V3H14V7H10V3H8V7H8C7,7 6,8 6,9V14.5L9.5,18V21H14.5V18L18,14.5V9C18,8 17,7 16,7Z"/></svg></svg>
@@ -172,7 +177,7 @@ button{font:inherit}
 </span>
 <span class="map-spot map-room read" style="--x:0.8342;--y:0.878347;--name-height:24px;--name:var(--rr-map-name);--under:var(--rr-map-floor-1);--name-width:114px"><span class="map-room-name">Office</span>
 </span>
-<svg class="map-dock" viewBox="-1 -1 2 2" style="--x:0.02717391304347826;--y:0.4838709677419355;--across:0.03804347826086957"><rect x="-1.3" y="-1.3" width="1.15" height="2.6" rx=".3" transform="rotate(-90)"/></svg>
+<svg class="map-dock" viewBox="-1 -1 2 2" style="--x:0.02717391304347826;--y:0.4838709677419355;--across:0.03804347826086957"><g transform="rotate(-90)"><rect class="dock-ramp" x="-1.2" y="-0.95" width="1.5" height="1.9" rx=".2"/><rect class="dock-tower" x="-2.1" y="-1.25" width="1.1" height="2.5" rx=".3"/></g><path class="dock-bolt" transform="translate(-0.48 1.07) scale(0.04)" d="M11 15H6L13 1V9H18L11 23V15Z"/></svg>
 <button class="map-spot map-pin" style="--x:0.907609;--y:0.217742;--pin:32px;--rank:2;color:rgb(156, 54, 181)"><svg viewBox="0 0 32 42"><path class="pin-focus" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z"/><path class="pin-shape" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z"/><svg class="pin-glyph" x="7" y="7" width="18" height="18" viewBox="0 0 24 24"><use href="#map-s11"/></svg></svg>
 </button>
 <button class="map-spot map-pin" style="--x:0.38587;--y:0.185484;--pin:32px;--rank:1;color:rgb(25, 113, 194)"><svg viewBox="0 0 32 42"><path class="pin-focus" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z"/><path class="pin-shape" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z"/><svg class="pin-glyph" x="7" y="7" width="18" height="18" viewBox="0 0 24 24"><path d="M16,7V3H14V7H10V3H8V7H8C7,7 6,8 6,9V14.5L9.5,18V21H14.5V18L18,14.5V9C18,8 17,7 16,7Z"/></svg></svg>
@@ -195,7 +200,7 @@ button{font:inherit}
 </nav><div style="position:relative;flex:none;aspect-ratio:1 / 1;"><div class="drawn-map narrow" role="img" aria-label="Map"><div inert style="height:100%"><div class="map-view" style="--map-w:736;--map-h:496;--img-width:100%;--img-height:100%;--img-left:0%;--img-top:0%"><div class="map-zoom"><div class="map-clip" style="--unzoom:1"><svg class="map map-drawing" viewBox="0 0 184 124" preserveAspectRatio="none"><g><defs><clipPath id="map3-P0-0-home"><path d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" clip-rule="evenodd" transform="translate(0 0)"/><path d="M84 53L181 53L181 53L181 4.6Q181 3 179.4 3L84 3L84 3L84 53Z" clip-rule="evenodd" transform="translate(0 0)"/><use href="#map-s1" clip-rule="evenodd" transform="translate(0 0)"/><path d="M52 121L52 67L52 67L3 67L3 67L3 119.4Q3 121 4.6 121L52 121Z" clip-rule="evenodd" transform="translate(0 0)"/><path d="M52 121L97 121L97 121L97 67L97 67L52 67L52 67L52 121Z" clip-rule="evenodd" transform="translate(0 0)"/><path d="M97 121L127 121L127 121L127 67L127 67L97 67L97 67L97 121Z" clip-rule="evenodd" transform="translate(0 0)"/><path d="M127 121L179.4 121Q181 121 181 119.4L181 67L181 67L127 67L127 67L127 121Z" clip-rule="evenodd" transform="translate(0 0)"/></clipPath><pattern id="map3-P0-0-none" width="5.65685424949238" height="5.65685424949238" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5.65685424949238" height="5.65685424949238" fill="rgb(48, 48, 48)"/><rect width="2.1213203435596424" height="5.65685424949238" fill="rgb(90, 90, 90)"/></pattern></defs><g transform="translate(0 0)"><path class="map-floor" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" style="--floor:rgb(24, 100, 150)"/><path class="map-floor" d="M84 53L181 53L181 53L181 4.6Q181 3 179.4 3L84 3L84 3L84 53Z" style="--floor:rgb(212, 235, 248)"/><use href="#map-s1" class="map-floor" style="--floor:rgb(10, 46, 76)"/><path class="map-floor" d="M52 121L52 67L52 67L3 67L3 67L3 119.4Q3 121 4.6 121L52 121Z" style="--floor:rgb(104, 168, 210)"/><path class="map-floor" d="M52 121L97 121L97 121L97 67L97 67L52 67L52 67L52 121Z" style="--floor:rgb(104, 168, 210)"/><path class="map-floor" d="M97 121L127 121L127 121L127 67L127 67L97 67L97 67L97 121Z" style="--floor:rgb(212, 235, 248)"/><path class="map-floor" d="M127 121L179.4 121Q181 121 181 119.4L181 67L181 67L127 67L127 67L127 121Z" style="--floor:url(#map3-P0-0-none);--floor-edge:rgb(48, 48, 48)"/></g><g class="map-rimmed" transform="translate(0 0)"><path class="map-open rim" d="M39 53L47 53M128 53L136 53M23 67L31 67M70 67L78 67M107 67L115 67M150 67L158 67"/><path class="map-open" d="M39 53L47 53M128 53L136 53M23 67L31 67M70 67L78 67M107 67L115 67M150 67L158 67"/><use href="#map-s4" class="map-wall rim"/><use href="#map-s4" class="map-wall"/></g></g></svg>
 </div>
 <div class="map-over" style="--unzoom:1"><svg class="map-limits" viewBox="-92 -212 920 920" preserveAspectRatio="none" style="--x:-0.125;--y:-0.42741935483870963;--w:1.25;--h:1.854838709677419"><g class="limit no_go"><path class="limit-edge" d="M520 16L624 16L624 84L520 84Z" stroke-width="12.849162011173185"/><path class="limit-line" d="M520 16L624 16L624 84L520 84Z" stroke-width="6.424581005586592"/><g class="limit-sign" transform="translate(551.44 29.44) scale(2.569832402234637)"><circle class="limit-disc no_go" cx="8" cy="8" r="7.25" stroke-width="1.5"/><path class="limit-mark" d="M4.5 6.75H11.5V9.25H4.5Z"/></g></g><g class="limit no_go"><path class="limit-edge" d="M276 156L312 156L312 192L276 192Z" stroke-width="12.849162011173185"/><path class="limit-line" d="M276 156L312 156L312 192L276 192Z" stroke-width="6.424581005586592"/></g><g class="limit no_mop"><path class="limit-edge" d="M360 136L456 132L460 200L364 204Z" stroke-width="12.849162011173185"/><path class="limit-line" d="M360 136L456 132L460 200L364 204Z" stroke-width="6.424581005586592" stroke-dasharray="15.418994413407823 12.849162011173185"/><g class="limit-sign" transform="translate(389.44 147.44) scale(2.569832402234637)"><circle class="limit-disc no_mop" cx="8" cy="8" r="7.25" stroke-width="1.5"/><use href="#map-s5" class="limit-mark" transform="translate(1.7 1.7) scale(.525)"/></g></g><g class="limit walls"><path class="limit-edge" d="M400 436L492 436M400 420.58L400 451.42M492 420.58L492 451.42" stroke-width="17.988826815642458"/><path class="limit-line" d="M400 436L492 436M400 420.58L400 451.42M492 420.58L492 451.42" stroke-width="10.279329608938548"/></g><g class="limit walls"><path class="limit-edge" d="M36 456L172 436M33.76 440.75L38.24 471.25M169.76 420.75L174.24 451.25" stroke-width="17.988826815642458"/><path class="limit-line" d="M36 456L172 436M33.76 440.75L38.24 471.25M169.76 420.75L174.24 451.25" stroke-width="10.279329608938548"/></g></svg>
-<span class="map-spot map-room read aged on-light" style="--x:0.144;--y:0.754;--name-height:40px;--name-width:99px"><span class="map-room-head"><span class="map-room-name">Kitchen</span>
+<span class="map-spot map-room read aged on-light" style="--x:0.144;--y:0.751409;--name-height:40px;--name-width:99px"><span class="map-room-head"><span class="map-room-name">Kitchen</span>
 </span>
 <span class="map-room-words">5 days</span>
 </span>
@@ -211,7 +216,7 @@ button{font:inherit}
 </span>
 <span class="map-room-words">9 days</span>
 </span>
-<span class="map-spot map-room read aged on-light" style="--x:0.606;--y:0.754;--name-height:40px;--name-width:71px"><span class="map-room-head"><span class="map-room-name">Bathroom</span>
+<span class="map-spot map-room read aged on-light" style="--x:0.606;--y:0.722913;--name-height:40px;--name-width:71px"><span class="map-room-head"><span class="map-room-name">Bathroom</span>
 </span>
 <span class="map-room-words">7 days</span>
 </span>
@@ -223,7 +228,7 @@ button{font:inherit}
 </span>
 <span class="map-room-words">no data</span>
 </span>
-<svg class="map-dock" viewBox="-1 -1 2 2" style="--x:0.02717391304347826;--y:0.4838709677419355;--across:0.03804347826086957"><rect x="-1.3" y="-1.3" width="1.15" height="2.6" rx=".3" transform="rotate(-90)"/></svg>
+<svg class="map-dock" viewBox="-1 -1 2 2" style="--x:0.02717391304347826;--y:0.4838709677419355;--across:0.03804347826086957"><g transform="rotate(-90)"><rect class="dock-ramp" x="-1.2" y="-0.95" width="1.5" height="1.9" rx=".2"/><rect class="dock-tower" x="-2.1" y="-1.25" width="1.1" height="2.5" rx=".3"/></g><path class="dock-bolt" transform="translate(-0.48 1.07) scale(0.04)" d="M11 15H6L13 1V9H18L11 23V15Z"/></svg>
 <button class="map-spot map-pin" style="--x:0.907609;--y:0.217742;--pin:32px;--rank:2;color:rgb(156, 54, 181)"><svg viewBox="0 0 32 42"><path class="pin-focus" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z"/><path class="pin-shape" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z"/><svg class="pin-glyph" x="7" y="7" width="18" height="18" viewBox="0 0 24 24"><use href="#map-s11"/></svg></svg>
 </button>
 <button class="map-spot map-pin" style="--x:0.38587;--y:0.185484;--pin:32px;--rank:1;color:rgb(25, 113, 194)"><svg viewBox="0 0 32 42"><path class="pin-focus" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z"/><path class="pin-shape" d="M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z"/><svg class="pin-glyph" x="7" y="7" width="18" height="18" viewBox="0 0 24 24"><path d="M16,7V3H14V7H10V3H8V7H8C7,7 6,8 6,9V14.5L9.5,18V21H14.5V18L18,14.5V9C18,8 17,7 16,7Z"/></svg></svg>

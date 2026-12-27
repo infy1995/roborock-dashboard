@@ -3,7 +3,7 @@
 import { cellOf, type Drawing } from '../data/map-drawing';
 import { roomAt, type RoomGrid } from '../data/map-rooms';
 import type { MapPose } from '../data/types';
-import { signAt } from '../ui/map-limits';
+import { narrowest, signAt } from '../ui/map-limits';
 import type { Area } from '../ui/map-picture';
 import { boxOf } from './outline';
 
@@ -47,46 +47,52 @@ export function roomAtRobot({ payload, grid }: Drawing): number | null {
 }
 
 /**
- * The plate of the dock behind the robot that is on it, which is `radius` large: from the
- * place of the dock, before it is turned to where the robot drives off.
+ * The dock seen from above, by half of the robot, from its place and before it is turned to where the
+ * robot drives off: the tower behind the robot, and the ramp that the robot stands on.
  */
-export const dockPlate = (radius: number) => ({
-  x: -1.3 * radius,
-  y: -1.3 * radius,
-  width: 1.15 * radius,
-  height: 2.6 * radius,
-});
+export const DOCK = {
+  tower: { x: -2.1, y: -1.25, width: 1.1, height: 2.5 },
+  ramp: { x: -1.2, y: -0.95, width: 1.5, height: 1.9 },
+} as const;
 
-/** What the dock takes on the floor with a robot on it, turned as it stands. */
-function dockArea(payload: Drawing['payload'], dock: MapPose): Area {
+/** What the dock takes on the floor with a robot on it that is `radius` large, turned as it stands. */
+function dockArea(payload: Drawing['payload'], dock: MapPose, radius: number): Area {
   const [x, y] = cellOf(payload, dock.x, dock.y);
   const turn = (-(dock.angle ?? 0) * Math.PI) / 180;
-  const plate = dockPlate(ROBOT_RADIUS);
-  const corners = [plate.x, plate.x + plate.width].flatMap((across) =>
-    [plate.y, plate.y + plate.height].map((down) => [
-      x + across * Math.cos(turn) - down * Math.sin(turn),
-      y + across * Math.sin(turn) + down * Math.cos(turn),
+  const { tower } = DOCK;
+  const corners = [tower.x, tower.x + tower.width].flatMap((across) =>
+    [tower.y, tower.y + tower.height].map((down) => [
+      x + radius * (across * Math.cos(turn) - down * Math.sin(turn)),
+      y + radius * (across * Math.sin(turn) + down * Math.cos(turn)),
     ]),
   );
   const [xs, ys] = [corners.map(([one]) => one), corners.map(([, one]) => one)];
   return {
-    x0: Math.min(x - ROBOT_RADIUS, ...xs),
-    y0: Math.min(y - ROBOT_RADIUS, ...ys),
-    x1: Math.max(x + ROBOT_RADIUS, ...xs),
-    y1: Math.max(y + ROBOT_RADIUS, ...ys),
+    x0: Math.min(x - radius, ...xs),
+    y0: Math.min(y - radius, ...ys),
+    x1: Math.max(x + radius, ...xs),
+    y1: Math.max(y + radius, ...ys),
   };
 }
 
 /**
- * What no name may cover, in cells of the grid: the dock with a robot on it, and the middle
- * of the sign of each no-go, no-mop and no-carpet zone on the map. A sign is as large on the screen at
- * every zoom, so its area is a point, and who places the names adds the half of a sign.
+ * What no name may cover, in cells of the grid: the dock with a robot on it, the robot, and the middle
+ * of the sign of each no-go, no-mop and no-carpet zone on the map that has one, as it is `signed` cells
+ * wide. A sign is as large on the screen at every zoom, so its area is a point, and who places the names
+ * adds the half of a sign. `radius` is that of the robot as it is drawn, which on a small map is larger than it is.
  */
-export function keepClear({ payload, kinds }: Drawing): { dock: Area | null; signs: Area[] } {
-  const { width, height, dock, limits } = payload;
+export function keepClear({ payload, kinds }: Drawing, { radius = ROBOT_RADIUS, signed = 0 } = {}): { dock: Area | null; robot: Area | null; signs: Area[] } {
+  const { width, height, dock, robot, limits } = payload;
   const box = boxOf(kinds, width, height);
   const signs = [...(limits?.no_go ?? []), ...(limits?.no_mop ?? []), ...(limits?.no_carpet ?? [])]
-    .map((corners) => signAt(corners.map(([x, y]) => cellOf(payload, x, y)), box, 0))
+    .map((corners) => corners.map(([x, y]) => cellOf(payload, x, y)))
+    .filter((corners) => narrowest(corners) >= signed)
+    .map((corners) => signAt(corners, box, 0))
     .filter(([x, y]) => x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1);
-  return { dock: dock && dockArea(payload, dock), signs: signs.map(([x, y]) => ({ x0: x, y0: y, x1: x, y1: y })) };
+  const [x, y] = robot ? cellOf(payload, robot.x, robot.y) : [0, 0];
+  return {
+    dock: dock && dockArea(payload, dock, radius),
+    robot: robot && { x0: x - radius, y0: y - radius, x1: x + radius, y1: y + radius },
+    signs: signs.map(([x, y]) => ({ x0: x, y0: y, x1: x, y1: y })),
+  };
 }

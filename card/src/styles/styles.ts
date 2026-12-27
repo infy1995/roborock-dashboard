@@ -4,7 +4,7 @@
 // section's title), 13 (the small chrome) and 12 px (labels). Nothing moves.
 import { TALL } from '../ui/form';
 import { INSET } from '../ui/zoom';
-import { MAP_DRAWING_STYLES } from './map-drawing';
+import { MAP_DRAWING_STYLES, PHONE_PIN } from './map-drawing';
 
 /**
  * The largest box with the proportions of the map that the view holds, in
@@ -84,6 +84,7 @@ export const STYLES = `
   --rr-map-off-name: #4a5257;
   --rr-map-ring: #16191b;
   --rr-map-route: #0d3b5c;
+  --rr-map-route-edge: transparent;
   --rr-map-wet: 60%;
   --rr-map-mop: rgba(255, 255, 255, var(--rr-map-wet));
   --rr-map-no-go: #d32f2f;
@@ -97,13 +98,15 @@ export const STYLES = `
   --rr-map-carpet-edge: rgba(0, 0, 0, 0.35);
   --rr-map-piece: rgba(128, 128, 128, 0.22);
   --rr-map-piece-edge: rgba(128, 128, 128, 0.85);
-  --rr-map-icon-edge: rgba(0, 0, 0, 0.55);
+  --rr-map-icon: #45545c;
   --rr-map-dirty: rgba(138, 90, 43, 0.32);
   --rr-map-dirty-edge: #8a5a2b;
   --rr-map-dirty-sign: #693d16;
   --rr-map-aged-wall: #0b0b0b;
   --rr-map-aged-rim: #ffffff;
-  --rr-map-dock: #43a047;
+  --rr-map-dock: #2e7d32;
+  --rr-map-ramp: #b0bec5;
+  --rr-map-group: #37474f;
   --rr-map-bumper: #0277bd;
   --rr-map-halo: rgba(3, 169, 244, 0.35);
 }
@@ -128,6 +131,8 @@ export const STYLES = `
   --rr-map-off-name: #eceff0;
   --rr-map-ring: #ffffff;
   --rr-map-route: #0b2a3d;
+  --rr-map-route-edge: rgba(255, 255, 255, 0.4);
+  --rr-map-icon: #1f282e;
   --rr-map-wet: 40%;
   --rr-map-no-go: #ff5a52;
   --rr-map-no-mop: #b388ff;
@@ -957,7 +962,7 @@ dt {
    and as large at any zoom: it undoes the zoom of its layer around its tip. Its
    drawing counts in units of a pin 32 px wide, so that the outline, the glyph and
    the count grow with it. Filled with the colour of its kind in every theme, with
-   a white outline and glyph; several in one are in the primary colour and
+   a white outline and glyph; several in one are slate and
    counted. */
 /* A spot of the picture on the layer over it, a pin or a room's name
    (spotStyle of ui/map-picture.tsx): --x and --y are fractions of the picture,
@@ -1006,7 +1011,12 @@ dt {
   fill: #fff;
 }
 .map-pin.group {
-  color: var(--primary-color);
+  color: var(--rr-map-group);
+}
+/* On a phone it is drawn smaller than the button that takes its tap (PHONE_PIN), its tip in the same place. */
+:is(.narrow, .split) .map-pin svg:not(.pin-glyph) {
+  transform: scale(${PHONE_PIN});
+  transform-origin: 50% 100%;
 }
 .pin-count {
   fill: #fff;

@@ -6,6 +6,7 @@
 import type { ComponentChildren, Ref } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
+import { standsStill } from '../../data/clean-actions';
 import { isDrivenByHand, isPatrol } from '../../data/facts';
 import type { MapObstacles, RecordSummary } from '../../data/types';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
@@ -406,7 +407,7 @@ function NowZones(
     : [];
   const hasLegend = underAges.dirty && !(cleanedOn && figures.status === 'loading');
   const drawnNames = (place: OverlayPlace, pin: number, grey: ReadonlySet<number> | null, icons: PlanLayers) =>
-    on && { model: on, shown: grey, route, clear: clearAreas(on, place, pin, { ...icons, zones: !!limits }) };
+    on && { model: on, shown: grey, route, clear: clearAreas(on, place, pin, { ...icons, zones: !!limits, least: robotMin(phone), still: standsStill(live) }) };
   const robot = on && <MapRobot drawing={on.drawing} cleaning={cleaning} min={robotMin(phone)} />;
   const zoneLayer = (editable: boolean) =>
     zoning && (
@@ -428,7 +429,7 @@ function NowZones(
     const drawn = pinless === null && (mapView.obstacles || !layered);
     const { pins, width: pin } = shownPins(drawn ? obstacles : null, place, !!props.preview);
     // Over the colours of the rooms, under their names.
-    const under = (areas: Area[]) => <UnderNames model={on} limits={limits} place={place} names={areas} pins={pins} pin={pin} layers={underAges} />;
+    const under = (areas: Area[]) => <UnderNames model={on} shown={shown} limits={limits} place={place} names={areas} pins={pins} pin={pin} layers={underAges} />;
     const layerProps = { pins, pin, under, drawn: drawnNames(place, pin, shown, underAges), ages, today, language, place, t };
     return (
       <>
@@ -462,7 +463,7 @@ function NowZones(
       fixed
       overlay={(place) => {
         const pin = pinWidth(place.whole);
-        const under = (areas: Area[]) => <UnderNames model={on} limits={limits} place={place} names={areas} pins={NO_PINS} pin={pin} layers={plan} />;
+        const under = (areas: Area[]) => <UnderNames model={on} shown={null} limits={limits} place={place} names={areas} pins={NO_PINS} pin={pin} layers={plan} />;
         return (
           <>
             {named && mapView.names ? (

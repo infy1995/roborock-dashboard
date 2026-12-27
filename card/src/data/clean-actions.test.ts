@@ -1,5 +1,5 @@
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
-import { cleanActions, taskEnd, type CleanAction } from './clean-actions';
+import { cleanActions, standsStill, taskEnd, type CleanAction } from './clean-actions';
 import type { StationSwitch } from './facts';
 import type { CleaningPayload, LivePayload, TimelineEvent } from './types';
 
@@ -23,6 +23,22 @@ const live = (over: Partial<LivePayload> = {}): LivePayload => ({
 });
 const named = (actions: CleanAction[]) => actions.map((one) => `${one.kind}${one.running ? ' (stop)' : ''}`);
 const ALL = ['skip', 'add_area', 'empty', 'wash'];
+
+describe('standsStill', () => {
+  it.each([
+    'charging', 'charging_complete', 'charging_problem', 'charger_disconnected', 'device_offline', 'idle', 'paused', 'error', 'shutting_down', 'locked',
+    'updating', 'air_drying_stopping', 'emptying_the_bin', 'washing_the_mop', 'washing_the_mop_2', 'attaching_the_mop', 'detaching_the_mop',
+  ])('is so in %s', (state) => {
+    expect(standsStill({ state })).toBe(true);
+  });
+
+  it.each([
+    null, 'unknown', 'starting', 'cleaning', 'segment_cleaning', 'zoned_cleaning', 'spot_cleaning', 'returning_home', 'docking', 'going_to_target',
+    'going_to_wash_the_mop', 'back_to_dock_washing_duster', 'remote_control_active', 'manual_mode', 'mapping', 'patrol',
+  ])('is not so, or not known, in %s', (state) => {
+    expect(standsStill({ state })).toBe(false);
+  });
+});
 
 describe('cleanActions', () => {
   it.each<[string, string, Partial<LivePayload>, StationSwitch[], string[]]>([

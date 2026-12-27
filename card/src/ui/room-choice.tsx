@@ -41,6 +41,7 @@ import { isMopped } from '../map/route';
 import { useChoiceFocusFallback } from './focus';
 import { Icon } from './icon';
 import { spotStyle, type Area, type OverlayPlace } from './map-picture';
+import { PHONE_PIN } from '../styles/map-drawing';
 import { PIN_RATIO } from './obstacles';
 import { RadioTabs } from './radio-tabs';
 
@@ -1026,7 +1027,12 @@ function aroundNames(
     }
     return true;
   };
-  return { boxOf, underButton, covered, inside };
+  /** Whether a name may stand there: whole in its room, or, where it is wider than that (`wide`), with its middle, as it stands over the walls beside it already. */
+  const fits = (box: Box, wide: boolean) => {
+    const middle = (box.x0 + box.x1) / 2;
+    return inside(wide ? { ...box, x0: middle, x1: middle + 1 } : box);
+  };
+  return { boxOf, underButton, covered, inside, fits };
 }
 
 const meet = (one: Box, other: Box) => one.x0 < other.x1 && one.x1 > other.x0 && one.y0 < other.y1 && one.y1 > other.y0;
@@ -1046,8 +1052,8 @@ export function clearOfPins(
   widths: ReadonlyMap<number, number> | null,
   clearing: Clearing,
 ): Map<number, number> {
-  const { width, nameHeight } = clearing;
-  const { boxOf, underButton, covered, inside } = aroundNames(pins, widths, clearing);
+  const { nameHeight } = clearing;
+  const { boxOf, underButton, covered, inside, fits } = aroundNames(pins, widths, clearing);
   const boxes = labels.map((one) => boxOf(one, 0));
   const moves = new Map<number, number>();
   labels.forEach((one, index) => {
@@ -1062,12 +1068,11 @@ export function clearOfPins(
     for (let dy = FINE; dy < 2 * nameHeight; dy += FINE) {
       steps.push(dy, -dy);
     }
-    // A name wider than its room stands over the walls beside it already: to clear a button only its middle has to stay.
+    // To clear a button.
     const wide = underButton(boxes[index]) && !inside(boxes[index]);
-    const kept = (box: Box) => inside(wide ? { ...box, x0: one.x * width, x1: one.x * width + 1 } : box);
     for (const dy of steps) {
       const box = boxOf(one, dy, cut);
-      if (!covered(box) && !meets(box) && kept(box)) {
+      if (!covered(box) && !meets(box) && fits(box, wide)) {
         moves.set(one.id, dy);
         boxes[index] = box;
         return;
@@ -1075,6 +1080,63 @@ export function clearOfPins(
     }
   });
   return moves;
+}
+
+/** How far a name goes for a free place, in heights of a name: down or up, and to the side; and in which steps, in pixels. */
+const ASIDE = { down: 4, across: 7, step: 6 };
+/** The air that two names on a line keep between them, in pixels (`nameWidths`). */
+const AIR = 4;
+
+/**
+ * On a map that the card draws: the names that no step up or down clears (`clearOfPins`), each at the nearest free
+ * place of its room, also to the side; those without one stay where they are. One that has no
+ * place whole in its room, as it is wider, stands over the walls beside it already: it goes down or up only, with its middle in the room.
+ */
+export function asideNames<Label extends { id: number; x: number; y: number }>(
+  labels: readonly Label[],
+  placed: readonly PlacedName[],
+  pins: readonly { x: number; y: number }[],
+  widths: ReadonlyMap<number, number>,
+  clearing: Clearing,
+): readonly Label[] {
+  const { width, height, nameHeight } = clearing;
+  const { boxOf, covered, inside, fits } = aroundNames(pins, widths, clearing);
+  const moves = clearOfPins(placed, pins, widths, clearing);
+  const steps = (heights: number) => {
+    const most = Math.floor((heights * nameHeight) / ASIDE.step);
+    return Array.from({ length: 2 * most + 1 }, (_, at) => (at - most) * ASIDE.step);
+  };
+  // The nearest first; made once, and only when a name needs them.
+  let ways: { dx: number; dy: number }[] | null = null;
+  const boxes = placed.map((one) => boxOf(one, moves.get(one.id) ?? 0));
+  const spots = new Map<number, { x: number; y: number }>();
+  placed.forEach((one, index) => {
+    if (moves.has(one.id) || !covered(boxes[index])) {
+      return;
+    }
+    ways ??= steps(ASIDE.down)
+      .flatMap((dy) => steps(ASIDE.across).map((dx) => ({ dx, dy })))
+      .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
+    const isWide = !inside(boxes[index]);
+    // Only what a name can reach is looked at for each of the places.
+    const own = boxOf(one, 0, true);
+    const [far, high] = [ASIDE.across * nameHeight, ASIDE.down * nameHeight];
+    const near = ({ x0, y0, x1, y1 }: Area) => x0 * width < own.x1 + far && x1 * width > own.x0 - far && y0 * height < own.y1 + high && y1 * height > own.y0 - high;
+    const { covered: hidden } = aroundNames(pins, widths, { ...clearing, clear: clearing.clear?.filter(near) });
+    // One that pokes over a wall looks for a place whole in its room first.
+    const tries = [...ways.map((way) => ({ ...way, wide: false })), ...(isWide ? ways.filter(({ dx }) => dx === 0).map((way) => ({ ...way, wide: true })) : [])];
+    for (const { dx, dy, wide } of tries) {
+      const spot = { x: one.x + dx / width, y: one.y + dy / height };
+      const box = boxOf({ ...one, ...spot }, 0, true);
+      const airy = { ...box, x0: box.x0 - AIR, x1: box.x1 + AIR };
+      if (!hidden(box) && !boxes.some((other, at) => at !== index && meet(airy, other)) && fits(box, wide)) {
+        spots.set(one.id, spot);
+        boxes[index] = box;
+        return;
+      }
+    }
+  });
+  return spots.size === 0 ? labels : labels.map((one) => (spots.has(one.id) ? { ...one, ...spots.get(one.id) } : one));
 }
 
 /** The names that stand in their rooms whole, clear of the pins, of the buttons and of each other. */
@@ -1263,18 +1325,24 @@ export function RoomLayer({
   const clearing: Clearing = {
     width,
     height,
-    pin,
+    pin: narrow ? pin * PHONE_PIN : pin,
     nameHeight,
     inRoom: (id, x, y) => roomAt(grid, x, y) === id,
     cells: grid.payload,
     taken: place.taken,
     clear: drawn?.clear,
   };
-  const labels = drawn && place.shown
+  const stood = drawn && place.shown
     ? keptNames(drawn.model.drawing, kept.current.spots, own, (some) => freeNames(placed(some, boxesOf(some)), pins, null, clearing))
     : own;
+  const widthsOf = (taking: ReturnType<typeof boxesOf>) => new Map([...taking].map(([id, box]) => [id, box.width]));
+  const standing = boxesOf(stood);
+  const aside = drawn && place.shown ? asideNames(stood, placed(stood, standing), pins, widthsOf(standing), clearing) : stood;
+  const asideBoxes = aside === stood ? standing : boxesOf(aside);
+  // Its place was judged with the box that it had: one of two lines, which its neighbour made it take, may be wider away from it.
+  const labels = aside.every((one, at) => one === stood[at] || asideBoxes.get(one.id)!.needs <= standing.get(one.id)!.needs) ? aside : stood;
   const shown = new Map(labels.map((one) => [one.id, one]));
-  const boxes = boxesOf(labels);
+  const boxes = labels === stood ? standing : asideBoxes;
   const words = new Map(
     all.flatMap(({ id, words: said }) => {
       const age = ages?.get(id) ?? null;
@@ -1284,13 +1352,13 @@ export function RoomLayer({
     }),
   );
   const moves = place.shown
-    ? clearOfPins(placed(labels, boxes), pins, new Map([...boxes].map(([id, box]) => [id, box.width])), clearing)
+    ? clearOfPins(placed(labels, boxes), pins, widthsOf(boxes), clearing)
     : null;
   // A name that moved may have left a line, and the others on it their room.
   const free = !place.shown
     ? null
     : !moves!.size
-      ? new Map([...boxes].map(([id, box]) => [id, box.width]))
+      ? widthsOf(boxes)
       : boxWidths(
           labels.map((one) => ({ ...one, y: one.y + (moves!.get(one.id) ?? 0) / height })),
           width,

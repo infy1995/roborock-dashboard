@@ -1419,7 +1419,8 @@ describe('the controls in Now', () => {
 
         it('has the icon of each dirty place over the map, and the names clear of those that are shown', async () => {
           // One lies in the middle of the first room, where its name would stand.
-          const inName = { ...things, dirty: [{ kind: 'dry' as const, points: [[10200, 5700], [10500, 5700], [10500, 5300], [10200, 5300]] }] };
+          // The robot, which stands there too, is away.
+          const inName = { ...things, robot: null, dirty: [{ kind: 'dry' as const, points: [[10200, 5700], [10500, 5700], [10500, 5300], [10200, 5300]] }] };
           const named = async (model: MapModel, view: Partial<MapView> = {}, more: Partial<DashboardData> = {}) => {
             // Short, so that its room has place for it beside the icon.
             const rooms = roomsOn(model, { area: 'whole', names: { '1': 'Den', '2': 'Bath' } });
@@ -1434,10 +1435,38 @@ describe('the controls in Now', () => {
           expect(await named(modelOf(inName), { cleaned: true }, ages)).toEqual(await named(modelOf(bare), { cleaned: true }, ages));
         });
 
+        it('has the names make way for a robot that stands, never for one that moves', async () => {
+          // It is on the name of the first room.
+          const model = modelOf({ robot: pose(7, 10) });
+          const at = async (state: string, more: Partial<DashboardData> = {}, now: Partial<LivePayload> = {}) => {
+            const root = await draw(model, { ...whole(model), ...more }, { ...live, state, ...now });
+            const { style } = root.querySelector<HTMLElement>('.map-room[data-room="1"]')!;
+            return ['--x', '--y', '--spot-dy'].map((name) => style.getPropertyValue(name)).join(' ');
+          };
+          const own = await at('segment_cleaning', {}, { active: true });
+          for (const state of ['returning_home', 'remote_control_active', 'going_to_wash_the_mop']) {
+            expect(await at(state)).toBe(own);
+          }
+          // Without its way too, as with When cleaned.
+          expect(await at('segment_cleaning', { ...of({ cleaned: true }), ...ages }, { active: true })).toBe(own);
+          for (const state of ['charging', 'idle', 'error', 'paused']) {
+            expect(await at(state)).not.toBe(own);
+          }
+        });
+
+        it('has the icon of the furniture light in a room that is not chosen', async () => {
+          const model = modelOf({ furniture: things.furniture, robot: null });
+          const off = async (chosen: number[]) => {
+            const root = await draw(model, { ...withControls('docked', null, roomsOn(model, { area: 'rooms', chosen })), ...of() });
+            return [...root.querySelectorAll('.map-furniture-icon')].map((one) => one.classList.contains('off'));
+          };
+          expect([await off([]), await off([1]), await off([2])]).toEqual([[false], [false], [true]]);
+        });
+
         it('is in the full screen of a phone what the switches say, the names clear of the icons that are shown', async () => {
           const box = [[10200, 5700], [10500, 5700], [10500, 5300], [10200, 5300]];
           const inDialog = async (dirty: typeof things.dirty, view: Partial<MapView> = {}, more: Partial<DashboardData> = {}) => {
-            const model = modelOf({ ...things, dirty });
+            const model = modelOf({ ...things, robot: null, dirty });
             const rooms = roomsOn(model, { area: 'zones', frame: model.drawing.payload.frame });
             const root = await draw(model, { ...withControls('docked', null, rooms), ...of(view), ...more }, live, 'narrow');
             await act(() => root.querySelector<HTMLElement>('.map-tool-edit')!.click());
@@ -1454,7 +1483,7 @@ describe('the controls in Now', () => {
           expect((await inDialog(one, { floors: false })).parts).toEqual([true, false, true, 1]);
           // A piece of furniture in the middle of the first room, as the dirt before it.
           const beside = async (furniture: boolean) => {
-            const model = modelOf({ furniture: [{ kind: 45, points: box }], dirty: null });
+            const model = modelOf({ furniture: [{ kind: 45, points: box }], robot: null, dirty: null });
             const root = await draw(model, { ...withControls('docked', null, roomsOn(model, { area: 'zones', frame: model.drawing.payload.frame })), ...of({ furniture }) }, live, 'narrow');
             await act(() => root.querySelector<HTMLElement>('.map-tool-edit')!.click());
             const dialog = root.querySelector('dialog.zones-dialog')!;

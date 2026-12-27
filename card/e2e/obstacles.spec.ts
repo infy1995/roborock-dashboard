@@ -167,7 +167,8 @@ test.describe('the size of a pin', { tag: '@desktop' }, () => {
     await page.evaluate(() => (document.documentElement.style.fontSize = ''));
     await page.setViewportSize({ width: 600, height: 1300 });
     await expect.poll(async () => (await box(pin(card, 'wire'))).width).toBe(32);
-    expect(Math.abs((await glyphPart()) - part)).toBeLessThan(0.01);
+    // On a phone the pin is drawn smaller than the button, which stays 32 px for the tap.
+    expect(Math.abs((await glyphPart()) - (part * 26) / 32)).toBeLessThan(0.01);
   });
 });
 

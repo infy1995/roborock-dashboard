@@ -229,8 +229,8 @@ function Home({ state, width, surface }: { state: State; width: number; surface:
               today={ages ? '2026-12-27' : ''}
               pins={pins}
               pin={pin}
-              drawn={{ model, shown: some, route: true, clear: clearAreas(model, place, pin, { ...layers, furniture: !ages, zones: !!limits }) }}
-              under={(names: Area[]) => <UnderNames model={model} limits={limits} place={place} names={names} pins={pins} pin={pin} layers={{ ...layers, furniture: !ages }} />}
+              drawn={{ model, shown: some, route: true, clear: clearAreas(model, place, pin, { ...layers, furniture: !ages, zones: !!limits, least: robotMin(width < NARROW), still: !cleaning && state !== 'target' }) }}
+              under={(names: Area[]) => <UnderNames model={model} shown={some} limits={limits} place={place} names={names} pins={pins} pin={pin} layers={{ ...layers, furniture: !ages }} />}
               t={t}
             />
             <MapDock drawing={drawing} />

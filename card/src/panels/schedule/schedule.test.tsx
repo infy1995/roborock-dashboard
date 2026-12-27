@@ -434,6 +434,28 @@ describe('Schedule', () => {
         expect(texts(root, '.map-room')).toEqual(['Bedroom', 'Kitchen']);
       });
 
+      it('has the names make way for a robot that stands, never for one that moves', async () => {
+        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+        vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400);
+        vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+        const model = modelOf({ robot: { x: 10350, y: 5500, angle: 0 } });
+        const at = async (state: string) => {
+          const { root } = await show({ data: given(model, { live: { status: 'ready', data: { ...liveSchedules, state, schedules: { ...ALL, entries: [entry] } } } as unknown as DashboardData['live'] }) });
+          return root.querySelector('.map-room[data-room="1"]')!.getAttribute('style');
+        };
+        expect(await at('returning_home')).toBe(await at('segment_cleaning'));
+        expect(await at('charging')).not.toBe(await at('segment_cleaning'));
+      });
+
+      it('has the icon of the furniture light in a room that is not of the clean', async () => {
+        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+        vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400);
+        vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+        const bed = [[10100, 5900], [10300, 5900], [10300, 5700], [10100, 5700]];
+        const { root } = await show({ schedules: { entries: [entry] }, data: given(modelOf({ furniture: [{ kind: 45, points: bed }], robot: null })) });
+        expect([...root.querySelectorAll('.map-furniture-icon')].map((one) => one.classList.contains('off'))).toEqual([true]);
+      });
+
       it('has no dirty places, neither their areas nor their icons', async () => {
         vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
         vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400);
