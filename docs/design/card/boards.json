@@ -529,6 +529,24 @@
       "demo": null
     },
     {
+      "file": "history-map-wide.html",
+      "title": "The drawn map of a past clean",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "history-map-phone.html",
+      "title": "The drawn map of a past clean on a phone",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
       "file": "now-when-cleaned-wide.html",
       "title": "Now, when each room was cleaned",
       "width": 1440,
