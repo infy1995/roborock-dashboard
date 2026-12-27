@@ -1257,7 +1257,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   is not known, with the words under the names, near-black without a shadow on the two light steps, also with
   the names hidden. The words have 4.5:1 on every colour, over any place of the picture. They take a second
   line where one would cut them and no name loses by it, never a third, and end in an ellipsis where that is
-  not enough; no word is broken. The boxes of two rooms never meet, as each takes the taps of its room
+  not enough; no word is broken. In a room too low for the name and its words they stand on one line
+  ("Hallway · today"), and where that is wider than the room too the words stand alone (`inLowRooms`), the name being
+  there for a screen reader, so that nothing lies on a wall or on the colour of the next room. The boxes of two rooms never meet, as each takes the taps of its room
   (`nameBoxes`). While it is on no room is dimmed, as the colours say something: a chosen room has its check, the
   room of a clean its ring. While the figures load, could not be asked for (the shared
   `ErrorNotice`, with its reason) or cannot be read, a line under the map says so and the map stays as it was,
@@ -1295,7 +1297,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   clear (a named difference). In the same way names and ages keep clear of the zoom pill and the button of the
   layers while the map is whole in the middle (`taken` of the overlay's place); zoomed or moved, it can be moved
   from under them. On a map drawn smaller than whole no name is cut: one that is not whole in its room is hidden, and
-  with When cleaned the days stay where only they fit, else the name (`wholeNames`). A chosen room keeps its check or its number, its
+  with When cleaned both stand on one line where that fits, and the days stay where only they do, else the name (`wholeNames`). A chosen room keeps its check or its number, its
   button its label, and a name that is only read its text for a screen reader. A name of two or more
   words that would be cut, or is wider than its room, takes two lines, as long as no other name loses by it; the map is
   never made smaller for a name. Texts are measured in the card's font. A chosen room's check and name are not

@@ -1134,6 +1134,13 @@ dt {
   max-width: 100%;
   min-height: 20px;
 }
+/* In a room too low for two lines the words stand beside the name, which alone gives way. */
+.map-room-head.beside {
+  min-height: 16px;
+}
+.map-room-head.beside .map-room-words {
+  flex: none;
+}
 .map-room.on-light {
   color: #0b0b0b;
   text-shadow: none;

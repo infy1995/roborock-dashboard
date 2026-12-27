@@ -477,12 +477,16 @@ const LETTER = 7;
 const PADDING = 12;
 /** What the check of a chosen room adds before its text: 20 px and the 4 px gap. */
 const CHECK = 24;
+/** Between the parts of a line. */
+const LINE_GAP = 4;
+/** The words as they stand beside a name. */
+const besideName = (words: string) => `· ${words}`;
 /** The width a name needs, in pixels. */
 const textWidth = (text: string, check = false) => text.length * LETTER + PADDING + (check ? CHECK : 0);
 /**
  * In pixels: a line of a name of two lines or of the words under a name, the padding above and
  * below both, and the name (or its check) with When cleaned; the stylesheet draws the same
- * (.map-room.aged, .map-room-name.long).
+ * (.map-room.aged, .map-room-name.long, .map-room-head.beside).
  */
 const TEXT_LINE = 16;
 const BOX_PADDING = 4;
@@ -579,6 +583,8 @@ interface NameLabel {
   words?: string;
   /** Whether a check or a number stands before the name. */
   check?: boolean;
+  /** The words stand beside the name on its one line, not under it (`inLowRooms`). */
+  beside?: boolean;
 }
 
 /** How a name is drawn: the lines of it and of its words, how high and wide its box may be, and how wide it has to be to be whole. */
@@ -631,14 +637,19 @@ export function nameBoxes(
   const byId = new Map(labels.map((one) => [one.id, one]));
   const longWords = new Set<number>();
   const longNames = new Set<number>();
-  const wordsWidth = ({ id, words = '' }: NameLabel) =>
-    words === '' ? 0 : lineWidth(words, 'words', text, longWords.has(id)) + text.padding;
-  const nameWidth = ({ id, name, check }: NameLabel) =>
-    name === null ? (check ? CHECK - 4 + text.padding : 0) : lineWidth(name, 'name', text, longNames.has(id)) + text.padding + (check ? CHECK : 0);
+  const wordsWidth = ({ id, words = '', beside }: NameLabel) =>
+    words === '' || beside ? 0 : lineWidth(words, 'words', text, longWords.has(id)) + text.padding;
+  const nameWidth = ({ id, name, check, beside, words = '' }: NameLabel) =>
+    beside
+      ? (check ? CHECK : 0) + (name === null ? 0 : lineWidth(name, 'name', text, false) + LINE_GAP) + lineWidth(name === null ? words : besideName(words), 'words', text, false) + text.padding
+    : name === null ? (check ? CHECK - 4 + text.padding : 0) : lineWidth(name, 'name', text, longNames.has(id)) + text.padding + (check ? CHECK : 0);
   const needs = (one: NameLabel) => Math.max(nameWidth(one), wordsWidth(one));
   const tall = (id: number) => {
-    const { name, words } = byId.get(id)!;
+    const { name, words, beside, check } = byId.get(id)!;
     const long = longNames.has(id);
+    if (beside) {
+      return (check ? AGED_NAME : TEXT_LINE) + BOX_PADDING;
+    }
     if (words === undefined) {
       return long ? 2 * TEXT_LINE + BOX_PADDING : single;
     }
@@ -670,7 +681,7 @@ export function nameBoxes(
     if (one.words?.includes(' ') && mayTake(one) < wordsWidth(one)) {
       fold(one, longWords, false);
     }
-    if (one.name?.includes(' ') && mayTake(one) < nameWidth(one)) {
+    if (one.name?.includes(' ') && !one.beside && mayTake(one) < nameWidth(one)) {
       fold(one, longNames, true);
     }
   }
@@ -678,9 +689,31 @@ export function nameBoxes(
 }
 
 /**
+ * With When cleaned, on a map that is whole or zoomed in: where a room (`roomOf`, as for
+ * `wholeNames`) is too low for its name and its words in the lines of `boxes`, they stand on one
+ * line, and where the room is too narrow for that the words alone, which the layer is for, so
+ * that none lies on the walls or on the colour of the next room.
+ */
+function inLowRooms(
+  labels: readonly NameLabel[],
+  boxesOf: (some: readonly NameLabel[]) => ReadonlyMap<number, NameBox>,
+  roomOf: (id: number) => { width: number; height: number },
+): readonly NameLabel[] {
+  const boxes = boxesOf(labels);
+  return labels.map((one) => {
+    const room = roomOf(one.id);
+    if (one.name === null || one.words === undefined || boxes.get(one.id)!.tall - BOX_PADDING <= room.height) {
+      return one;
+    }
+    const line = { ...one, beside: true };
+    return boxesOf([line]).get(one.id)!.needs <= room.width ? line : { ...one, name: null, beside: one.check };
+  });
+}
+
+/**
  * On a map drawn smaller than whole: the names and the words that are whole in their room
  * (`roomOf`: how wide and high it is where the name stands, in pixels); the others are left
- * out, not cut. Of a name and its words that do not fit together the words stay, which the
+ * out, not cut. Of a name and its words that do not fit together, on one line either, the words stay, which the
  * layer is for, else the name. Only the room bounds them, no share of the map. The rest as
  * for `nameBoxes`.
  */
@@ -702,7 +735,7 @@ export function wholeNames(
   const none = (one: NameLabel): NameLabel => ({ ...one, name: null, words: undefined });
   let kept = labels.map(
     (one) =>
-      [one, { ...one, name: null }, { ...one, words: undefined }].find((less) => fits(less, boxesOf([less]).get(one.id)!)) ?? none(one),
+      [one, ...(one.name !== null && one.words !== undefined ? [{ ...one, beside: true }] : []), { ...one, name: null }, { ...one, words: undefined }].find((less) => fits(less, boxesOf([less]).get(one.id)!)) ?? none(one),
   );
   // And beside each other: where two meet, one goes, and the other has the place.
   for (;;) {
@@ -1207,12 +1240,11 @@ export function RoomLayer({
   const small = place.scale < 1 && width > 0 && height > 0;
   // The room bounds a name there (`wholeNames`), no share of the map.
   const share = small ? 1 : undefined;
-  const own = small
-    ? wholeNames(all, width, height, text, nameHeight, (id) => ({ width: widthInRoom(grid, id) * width, height: heightInRoom(grid, id) * height }))
-    : all;
   // Not measured yet: as if there were room for all.
   const boxesOf = (some: readonly NameLabel[]) =>
     nameBoxes(some, width || Infinity, height || Infinity, text, nameHeight, (id) => widthInRoom(grid, id) * (width || Infinity), share);
+  const roomOf = (id: number) => ({ width: widthInRoom(grid, id) * width, height: heightInRoom(grid, id) * height });
+  const own = small ? wholeNames(all, width, height, text, nameHeight, roomOf) : ages && place.shown ? inLowRooms(all, boxesOf, roomOf) : all;
   // The names that something is drawn of, with what they take.
   const placed = (some: readonly NameLabel[], taking: ReturnType<typeof boxesOf>): PlacedName[] =>
     some
@@ -1241,7 +1273,7 @@ export function RoomLayer({
       const age = ages?.get(id) ?? null;
       return said === undefined
         ? []
-        : [[id, { text: said, long: boxes.get(id)!.lines > 1, light: age !== null && LIGHT_STEPS.has(ageStep(age.days)) }] as const];
+        : [[id, { text: said, long: boxes.get(id)!.lines > 1, beside: !!shown.get(id)!.beside, light: age !== null && LIGHT_STEPS.has(ageStep(age.days)) }] as const];
     }),
   );
   const moves = place.shown
@@ -1285,8 +1317,8 @@ export function RoomLayer({
         const { tall, nameLines } = boxes.get(id)!;
         const long = nameLines > 1;
         const { name: whole, words: said } = shown.get(id)!;
-        // Left out on a small map, to be read by a screen reader only.
-        const hides = { name: small && whole === null, words: small && said === undefined };
+        // Left out for want of room, to be read by a screen reader only.
+        const hides = { name: !bare && whole === null, words: small && said === undefined };
         const look = word ? (word.light ? ' aged on-light' : ' aged') : '';
         const style = {
           ...spotStyle(x, y),
@@ -1331,10 +1363,11 @@ export function RoomLayer({
 /** The steps whose colour is light: dark words stand on it. */
 const LIGHT_STEPS: ReadonlySet<AgeStep> = new Set([2, 3]);
 
-/** When a room was cleaned, in words, and whether they take two lines. */
+/** When a room was cleaned, in words, and whether they take two lines or stand beside the name. */
 interface Words {
   text: string;
   long: boolean;
+  beside: boolean;
 }
 
 /** What of a name is not drawn, as it does not fit its room (`wholeNames`). */
@@ -1343,19 +1376,24 @@ interface Hides {
   words: boolean;
 }
 
-/** The name of a room, after the check of a chosen one, and, with the layer When cleaned, its words under both. */
+/** The name of a room, after the check of a chosen one, and, with the layer When cleaned, its words under both, or beside them. */
 function RoomText({ name, long, words, check, hides }: { name: string | null; long: boolean; words: Words | undefined; check?: ComponentChildren; hides: Hides }) {
   const unseen = 'visually-hidden';
+  const beside = words?.beside;
+  const said = words && (
+    <span class={hides.words ? unseen : words.long ? 'map-room-words long' : 'map-room-words'}>{beside && !hides.name ? besideName(words.text) : words.text}</span>
+  );
   const head = (
     <>
       {check}
       {name !== null && <span class={hides.name ? unseen : long ? 'map-room-name long' : 'map-room-name'}>{name}</span>}
+      {beside && said}
     </>
   );
   return (
     <>
-      {words && name !== null && (check || !hides.name) ? <span class="map-room-head">{head}</span> : head}
-      {words && <span class={hides.words ? unseen : words.long ? 'map-room-words long' : 'map-room-words'}>{words.text}</span>}
+      {words && name !== null && (check || !hides.name) ? <span class={beside ? 'map-room-head beside' : 'map-room-head'}>{head}</span> : head}
+      {!beside && said}
     </>
   );
 }

@@ -779,8 +779,8 @@ describe('when the rooms were cleaned, on the map', () => {
     expect(root.querySelector('.dim, canvas')).toBeNull();
     // Dark words on the light colours only.
     expect([1, 2, 3].map((id) => label(root, id).matches('.on-light'))).toEqual([false, true, false]);
-    // As high as its lines: a name and words wider than the room take two each.
-    expect([1, 2, 3].map((id) => label(root, id).style.getPropertyValue('--name-height'))).toEqual(['40px', '68px', '68px']);
+    // As high as its lines: a name and words wider than the room take two each, and a room too low for them has the words alone.
+    expect([1, 2, 3].map((id) => label(root, id).style.getPropertyValue('--name-height'))).toEqual(['40px', '68px', '36px']);
     // A chosen room's check and name are one line, cut together.
     expect(label(root, 1).querySelector('.map-room-head')!.children).toHaveLength(2);
     expect(label(root, 2).querySelector('.map-room-words')!.matches('.long')).toBe(true);
@@ -816,6 +816,39 @@ describe('when the rooms were cleaned, on the map', () => {
     // A single word has nowhere to break, and the names may be hidden.
     expect(nameBoxes([at(1, 0.5, 0.5, 'yesterday')], 100, 300).get(1)!.lines).toBe(1);
     expect(nameBoxes([at(1, 0.5, 0.5, 'no data', null)], 100, 300).get(1)).toMatchObject({ lines: 2, tall: 36, width: 40 });
+  });
+
+  it('stands beside the name in a room too low for two lines, and alone where that is too wide too, all of it still said', async () => {
+    // Ten pixels for a cell: room 1 is 200 px high, room 2 is 30 px high and 300 px wide, room 3 is 30 px and 80 px.
+    const plan = drawingOf(
+      rows(['a'.repeat(30), 20], ['.'.repeat(30), 1], ['b'.repeat(30), 3], ['.'.repeat(30), 1], ['c'.repeat(8) + '.'.repeat(22), 3]),
+      { labels: [{ id: 1, x: 0.5, y: 10 / 28 }, { id: 2, x: 0.5, y: 22.5 / 28 }, { id: 3, x: 4 / 30, y: 26.5 / 28 }] },
+    ).grid!;
+    const shown = { width: 300, height: 280 };
+    const today = { days: 0, never: false } as const;
+    const draw = (more: Partial<Parameters<typeof RoomLayer>[0]>, chosen: number[] = [], at: Partial<OverlayPlace> = {}) =>
+      layer({ choice: { ...choice, grid: plan, names: { '1': 'Kitchen', '2': 'Hallway', '3': 'Pantry' }, chosen, toggle: vi.fn() },
+        ages: new Map([[1, today], [2, today], [3, today]]), place: place({ natural: shown, shown, whole: shown, ...at }), ...more });
+    const seen = (root: ParentNode, id: number) => {
+      const words = label(root, id).querySelector('.map-room-words')!;
+      return [label(root, id).querySelector('.map-room-name')?.textContent ?? null, words.textContent, words.closest('.map-room-head') !== null, label(root, id).style.getPropertyValue('--name-height')];
+    };
+    const read = await draw({ mode: 'read' });
+    expect([1, 2, 3].map((id) => seen(read, id))).toEqual([
+      ['Kitchen', 'today', false, '40px'], ['Hallway', '· today', true, '20px'], [null, 'today', false, '20px'],
+    ]);
+    expect(label(read, 3).querySelector('.visually-hidden')!.textContent).toBe('Pantry');
+    // The check of a chosen room is on that one line too.
+    const chosen = await draw({}, [1, 2, 3]);
+    expect([1, 2, 3].map((id) => seen(chosen, id))).toEqual([
+      ['Kitchen', 'today', false, '40px'], ['Hallway', '· today', true, '24px'], [null, 'today', true, '24px'],
+    ]);
+    expect(label(chosen, 3).getAttribute('aria-label')).toBe('Pantry, today');
+    // Zoomed in there is room for both lines, and on a map smaller than whole for less.
+    expect(seen(await draw({ mode: 'read' }, [], { scale: 2 }), 2)).toEqual(['Hallway', 'today', false, '40px']);
+    expect(seen(await draw({ mode: 'read' }, [], { scale: 0.6 }), 2)).toEqual(['Hallway', '· today', true, '20px']);
+    // Without the days a name has the line that it had.
+    expect(label(await draw({ mode: 'read', ages: null }), 3).style.getPropertyValue('--name-height')).toBe('28px');
   });
 
   it('gives no second line that would take from a name the room it needs', () => {
@@ -1596,10 +1629,14 @@ describe('the names on a map that the card draws', () => {
     draw(modelOf());
     const moved = modelOf({ labels: [{ id: 1, x: 0.2, y: 0.3 }, LABELS[1]] });
     expect(spotOf(draw(moved, { pins: [{ x: 0.25, y: 0.5 }] })[0])).toEqual([0.2, 0.3, 0]);
-    // A place that a zoom that has not settled gives is not kept.
-    draw(modelOf(), { at: at({ scale: 1.5 }) });
-    const later = modelOf({ labels: [{ id: 1, x: 0.22, y: 0.6 }, LABELS[1]] });
-    expect(spotOf(draw(later)[0])).toEqual([0.2, 0.3, 0]);
+    // Where a pin moves it while a zoom has not settled is not kept, once it has settled it is.
+    const pins = [{ x: 0.2, y: 0.32 }];
+    const standing = (settled: number) => {
+      draw(moved, { at: at({ scale: 1.5, settled }), pins });
+      return spotOf(draw(moved)[0]);
+    };
+    expect(standing(1)).toEqual([0.2, 0.3, 0]);
+    expect(standing(1.5)[1]).not.toBe(0.3);
   });
 });
 
