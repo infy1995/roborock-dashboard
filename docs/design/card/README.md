@@ -1031,6 +1031,23 @@ guard.
 | [system](system.html) | Card system | 1440 wide | none | now |
 | [system-light](system-light.html) | Card system, light theme only | 1440 wide | none | now |
 
+## The card for wet-dry vacuums
+
+The second card of the integration, for wet-dry vacuums, in its first, read-only form: no tabs and no buttons. A row that will open
+something in a later release only shows its value: no chevron, a neutral icon. The drawing stands in the place of the map; it is on the
+dock or on the floor only while that is known, and grey without either when there is no connection. The names on them are
+names of models, the data is invented.
+
+| Board | Title | Size | States | Stage |
+| --- | --- | --- | --- | --- |
+| [wet-dry-now-phone](wet-dry-now-phone.html) | Wet-dry vacuum, Now on a phone | 1672 wide (four cards of 390) | docked, cleaning, self-clean, drying | redesign |
+| [wet-dry-now-states-phone](wet-dry-now-states-phone.html) | Wet-dry vacuum, the other states of Now on a phone | 1672 wide (eight cards of 390) | off the dock, after a break in the data, no connection, an error, no clean recorded, a series without suction and water, an unknown model, a hand vacuum | redesign |
+| [wet-dry-docked-wide](wet-dry-docked-wide.html) | Wet-dry vacuum docked, wide | 1440 wide | docked | redesign |
+| [wet-dry-cleaning-wide](wet-dry-cleaning-wide.html) | Wet-dry vacuum cleaning, wide | 1440 wide | cleaning | redesign |
+| [wet-dry-docked-medium](wet-dry-docked-medium.html) | Wet-dry vacuum docked, medium layout | 900 wide | docked | redesign |
+
+They have no demo state yet; it comes with the card.
+
 ## The photo boards
 
 The photos stand on the same three zones. List is one section, "Show": All and

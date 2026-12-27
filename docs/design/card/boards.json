@@ -1211,6 +1211,46 @@
       "stage": "now",
       "later": "Nothing: all is built.",
       "demo": null
+    },
+    {
+      "file": "wet-dry-now-phone.html",
+      "title": "Wet-dry vacuum, Now on a phone",
+      "width": 1672,
+      "height": null,
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "wet-dry-now-states-phone.html",
+      "title": "Wet-dry vacuum, the other states of Now on a phone",
+      "width": 1672,
+      "height": null,
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "wet-dry-docked-wide.html",
+      "title": "Wet-dry vacuum docked, wide",
+      "width": 1440,
+      "height": null,
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "wet-dry-cleaning-wide.html",
+      "title": "Wet-dry vacuum cleaning, wide",
+      "width": 1440,
+      "height": null,
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "wet-dry-docked-medium.html",
+      "title": "Wet-dry vacuum docked, medium layout",
+      "width": 900,
+      "height": null,
+      "stage": "redesign",
+      "demo": null
     }
   ]
 }
