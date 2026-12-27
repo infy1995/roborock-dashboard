@@ -703,7 +703,8 @@ state of a board says so (FRONTEND rule 10).
   that core already holds (`home_map_content[flag]`, the content the map picture
   and the obstacles come from, never the last map core fetched, which may be
   another floor's): no request to the robot, no timer, nothing written. The live
-  push carries only their version; the card asks for the grid when it first
+  push carries only their version; the card takes the grid out of the drawing of the map (below), and asks for it only where there is no
+  drawing: when it first
   shows the controls (also when they turn on), on every reconnect and when the
   version changes, and again, three times in all, when a later live payload still names a version that was
   answered with none or `not_found`, as after a reload; never on a timer. A rotated map or no such bytes give none.
@@ -713,7 +714,8 @@ state of a board says so (FRONTEND rule 10).
 - The whole current map for the card to draw (`roborock_dashboard/map_drawing`: floors and what they are made of, carpets, furniture,
   walls, route, robot, dock, zones, thresholds, dirty places, pins) is read from the same bytes by the same rule: no
   request to the robot, no timer, nothing written. The live push carries only its version and
-  map; the card asks for it when that changes. One answer has one version, which moves with
+  map; the card asks for it when that changes, while the card is seen and shows the map or needs its rooms, and else shows what it has. Core's picture of the map is shown
+  only when there is surely no drawing. One answer has one version, which moves with
   anything in it, and is built out of one core update, never out of the live state. It is there also without core's image entity of
   the map, as the obstacles are. The zones of a clean and the place that the robot was sent to stay in the map after the job, so they
   are told only while core's status says that it runs. A block that holds something we do not draw is named with its count. The layout of a home and the route go over the websocket, for

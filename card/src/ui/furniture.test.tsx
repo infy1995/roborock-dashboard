@@ -74,7 +74,7 @@ describe('the icons', () => {
     page.remove();
   });
   const draw = (place: Partial<OverlayPlace>, drawing = home(piece(BED, 25, 10, 10, 10))) =>
-    act(() => render(<FurnitureIcons drawing={drawing} place={{ shown: { width: 400, height: 200 }, scale: 1, ...place } as OverlayPlace} {...NOTHING} />, page));
+    act(() => render(<FurnitureIcons drawing={drawing} place={{ shown: { width: 400, height: 200 }, scale: 1, settled: 1, ...place } as OverlayPlace} {...NOTHING} />, page));
 
   it('stand in the middle of the piece, for no screen reader and no tap, as large at every zoom', () => {
     draw({ scale: 3 });
@@ -92,6 +92,11 @@ describe('the icons', () => {
     draw({}, small);
     expect(page.innerHTML).toBe('');
     draw({ scale: 3 }, small);
+    // Which stand is judged once the zoom has settled.
+    expect(page.innerHTML).toBe('');
+    draw({ scale: 3, settled: 3 }, small);
+    expect(page.querySelectorAll('svg')).toHaveLength(1);
+    draw({ scale: 1.5, settled: 3 }, small);
     expect(page.querySelectorAll('svg')).toHaveLength(1);
     draw({ shown: null }, small);
     expect(page.innerHTML).toBe('');

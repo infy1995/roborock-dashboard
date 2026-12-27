@@ -484,6 +484,13 @@ def test_the_floors_with_the_way_their_planks_lie() -> None:
     odd = read(b32=block(32, b"\x01"))
     assert odd.floors == along_x
     assert odd.problems == (Problem(32, "length"),)
+    # Judged by their length alone, as the others are.
+    one = b"\x01" + le(90, 2)
+    most = read(b32=block(32, one * MAX_LIMITS))
+    assert most.problems == ()
+    more = read(b32=block(32, one * (MAX_LIMITS + 1)))
+    assert more.floors == along_x
+    assert more.problems == (Problem(32, "over 100"),)
     assert read(b24=block(24)).floors == {}
     assert read(b24=None).floors is None
 

@@ -21,7 +21,7 @@ the live clean timeline as entities, plus a card with **Now**, **Schedule**,
 
 ## What you get
 
-- **A live clean.** The map, the progress, the timeline of every step, the dock and whether a
+- **A live clean.** The map, drawn sharp at every zoom, the progress, the timeline of every step, the dock and whether a
   part is due. The map can also show when each room was cleaned, no-go zones and walls.
 - **Advice and upkeep.** What to do about many errors and the water tanks, which parts
   are due soon, how to clean them and a reset of their counters.

@@ -1,14 +1,14 @@
 // What moves on the map that the card draws: the way of the robot, inside the drawing
 // (`MapFloor`), and what its job is for, the robot and its dock, each a drawing of its own
 // over it. None of them is told to a screen reader, and none takes a tap.
-import { useContext, useMemo } from 'preact/hooks';
+import { useContext } from 'preact/hooks';
 import { cellOf, type Drawing } from '../data/map-drawing';
 import type { MapPose } from '../data/types';
 import { areaPath } from '../map/extras';
+import type { MapModel } from '../map/model';
 import { dockPlate, ROBOT_RADIUS } from '../map/places';
-import { routeOf } from '../map/route';
 import { ICONS } from './icons';
-import { MapHome } from './map-drawing';
+import { MapHome, OnFloors } from './map-drawing';
 import { spotStyle } from './map-picture';
 
 /**
@@ -16,20 +16,17 @@ import { spotStyle } from './map-picture';
  * where it only drove. The mop leaves its trail on the floors only. Nothing of a map that
  * is held (the vacuum is on patrol).
  */
-export function MapRoute({ drawing }: { drawing: Drawing }) {
+export function MapRoute({ model: { drawing, way } }: { model: MapModel }) {
   const home = useContext(MapHome);
-  const { left, top, height, held } = drawing.payload;
-  const { route, flags } = drawing;
-  const way = useMemo(() => routeOf(drawing), [route, flags, left, top, height]);
-  if (held) {
+  if (drawing.payload.held) {
     return null;
   }
   return (
     <>
       {way.mop !== '' && (
-        <g clip-path={home && `url(#${home})`}>
+        <OnFloors home={home}>
           <path class="map-mop" d={way.mop} />
-        </g>
+        </OnFloors>
       )}
       {way.full !== '' && <path class="map-way" d={way.full} />}
       {way.dots !== '' && <path class="map-drive" d={way.dots} />}
@@ -79,10 +76,10 @@ function poseStyle({ payload }: Drawing, { x, y }: MapPose): Record<string, stri
 /** The turn of a pose: the robot counts against the clock from the right, a drawing with it. */
 const turnOf = (angle: number) => `rotate(${-angle})`;
 
-/** The dock: its plate, behind a robot that stands on it, under the pins. */
+/** The dock: its plate, behind a robot that stands on it, under the pins; also on the map of before a patrol. */
 export function MapDock({ drawing }: { drawing: Drawing }) {
-  const { dock, held } = drawing.payload;
-  if (!dock || held) {
+  const { dock } = drawing.payload;
+  if (!dock) {
     return null;
   }
   return (

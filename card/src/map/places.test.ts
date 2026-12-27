@@ -50,12 +50,12 @@ describe('what the names keep clear of', () => {
 
   it('is the dock with a robot on it, turned as it stands', () => {
     // To the right the plate stands 1.3 radii behind, and 1.3 to both sides.
-    const [right] = keepClear(drawingOf(MAP, { dock: at(20, 10) }));
+    const right = keepClear(drawingOf(MAP, { dock: at(20, 10) })).dock!;
     expect(right).toEqual({ x0: 20 - 4.55, y0: 10 - 4.55, x1: 23.5, y1: 14.55 });
     // Upwards it is below.
-    const [up] = keepClear(drawingOf(MAP, { dock: at(20, 10, 90) }));
+    const up = keepClear(drawingOf(MAP, { dock: at(20, 10, 90) })).dock!;
     expect([up.x0, up.y0, up.x1, up.y1].map((one) => Math.round(one * 100) / 100)).toEqual([15.45, 6.5, 24.55, 14.55]);
-    expect(keepClear(drawingOf(MAP, { dock: at(20, 10, null) }))).toEqual([right]);
+    expect(keepClear(drawingOf(MAP, { dock: at(20, 10, null) }))).toEqual({ dock: right, signs: [] });
   });
 
   it('is the middle of each zone, of the part on the map where it reaches past it', () => {
@@ -66,12 +66,12 @@ describe('what the names keep clear of', () => {
       walls: [box([[1, 1], [9, 9]])],
       no_carpet: [box([[20, 2], [24, 2], [24, 6], [20, 6]])],
     };
-    const points = keepClear(drawingOf(MAP, { limits: zones }));
+    const points = keepClear(drawingOf(MAP, { limits: zones })).signs;
     expect(points.map(({ x0, y0 }) => [x0, y0])).toEqual([[4, 3], [2, 5], [32, 12], [22, 4]]);
     points.forEach(({ x0, y0, x1, y1 }) => expect([x1, y1]).toEqual([x0, y0]));
   });
 
   it('is nothing without a dock and zones', () => {
-    expect(keepClear(drawingOf(MAP, { limits }))).toEqual([]);
+    expect(keepClear(drawingOf(MAP, { limits }))).toEqual({ dock: null, signs: [] });
   });
 });

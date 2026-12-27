@@ -1529,23 +1529,18 @@ describe('map zoom where a tap chooses a room', () => {
 });
 
 describe('map zoom gestures and a drawing in place of the picture', () => {
-  /** The card with an <svg class="map"> where the loaded picture stood. */
+  /** The card with a drawing of 50 x 25 cells, as large as the picture of the other tests. */
   async function drawn({ at }: { at?: Zoom } = {}) {
     if (at) {
       memory.places.set('image.map', at);
     }
     const onTap = vi.fn();
+    const drawing = { width: 50, height: 25, box: { x0: 0, y0: 0, x1: 50, y1: 25 }, floor: <svg class="map" /> };
     const card = () => (
-      <MapPicture picture={{ url: '/a?_=1', name: 'Downstairs' }} failed={failed} shape={shape} entity="image.map" zoom={memory} fixed={false} onTap={onTap} t={t} />
+      <MapPicture picture={null} drawn={drawing} failed={failed} shape={shape} entity="image.map" zoom={memory} fixed={false} onTap={onTap} t={t} />
     );
     const root = await mount(card());
-    const picture = image(root);
-    Object.defineProperties(picture, { naturalWidth: { value: 200 }, naturalHeight: { value: 100 } });
-    await fire(picture, new Event('load'));
-    const map = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    map.setAttribute('class', 'map');
-    picture.replaceWith(map);
-    return { root, map, onTap, redraw: () => mount(card(), root) };
+    return { root, map: root.querySelector('svg.map')!, onTap, redraw: () => mount(card(), root) };
   }
 
   it('zooms by the wheel', async () => {

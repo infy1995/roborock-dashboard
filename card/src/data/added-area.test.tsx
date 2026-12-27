@@ -87,6 +87,17 @@ describe('useAddedArea', () => {
     expect(area.zone).toBeNull();
   });
 
+  it('takes no zone that was drawn on the grid of before', async () => {
+    await drawn();
+    const { set } = area;
+    await again({ grid: GROWN });
+    const shown = area.zone;
+    await act(() => set(EMPTY_ZONE));
+    expect(area.zone).toEqual(shown);
+    await act(() => area.set(EMPTY_ZONE));
+    expect(area.zone).not.toEqual(shown);
+  });
+
   it('does not start without the grid or its frame', async () => {
     for (const grid of [null, gridOf({ ...HOUSE, frame: { ...HOUSE_FRAME, a: 0 } })]) {
       await again({ grid });

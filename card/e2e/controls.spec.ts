@@ -289,7 +289,7 @@ test('a tap inside a room chooses it', { tag: '@desktop' }, async ({ page }) => 
   const at = { x: x + width / 2, y: y + height + 4 };
   expect(
     await card.evaluate(
-      (host, point) => host.shadowRoot!.elementFromPoint(point.x, point.y)?.matches('.map-clip > .map') ?? false,
+      (host, point) => host.shadowRoot!.elementFromPoint(point.x, point.y)?.closest('.map-clip > .map') != null,
       at,
     ),
   ).toBe(true);
@@ -437,10 +437,11 @@ test('a double tap on a room in the sheet changes nothing of it', { tag: '@phone
 // whole map where the picture has margins. WebKit then let a finger move the page.
 test('the rooms of a clean, chosen or running, do not widen the page where the picture has wide margins', { tag: '@phone' }, async ({ page }) => {
   for (const [state, layer] of [
-    ['cleaning-rooms', 'svg.map-room-ring'],
-    ['past-map', 'canvas.map-rooms-dim'],
-    // The form of a clean of the schedule, which chooses rooms on the same layer.
-    ['schedules', 'canvas.map-rooms-dim'],
+    ['cleaning-rooms-picture', 'svg.map-room-ring'],
+    ['cleaning-rooms-picture', 'canvas.map-rooms-dim'],
+    // Rooms chosen on Now and in the form of the schedule, on the map that the card draws.
+    ['past-map', 'svg.map'],
+    ['schedules', 'svg.map'],
   ] as const) {
     const card = await openDemo(page, { state });
     if (state === 'schedules') {
@@ -457,7 +458,7 @@ test('the rooms of a clean, chosen or running, do not widen the page where the p
     await expect(card.locator(layer)).toBeVisible();
     const measure = () => card.evaluate((host, layer) => {
       const root = host.shadowRoot!;
-      // The picture of the demo has no margins: as large as one that has.
+      // The map of the demo has no margins: as large as one that has.
       const holder = [...root.querySelectorAll<HTMLElement>('*')].find((element) => element.style.getPropertyValue('--img-width'))!;
       holder.style.setProperty('--img-left', '-40%');
       holder.style.setProperty('--img-width', '180%');
@@ -587,9 +588,9 @@ test('a zone on the margin of the picture does not widen a panel of two columns,
 // The rooms of a room clean that runs: that the dimming and the ring are drawn
 // over the picture itself, at its size and place, needs a real browser. Which
 // rooms dim and which is ringed is in the unit tests (src/panels/now/now.test.tsx).
-test('a room clean dims the other rooms on the map and rings the room the robot is in', { tag: '@desktop' }, async ({ page }) => {
+test('a room clean dims the other rooms on the map where it is core\'s picture, and rings the room the robot is in', { tag: '@desktop' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const card = await openDemo(page, { state: 'cleaning-rooms', view: 'panel' });
+  const card = await openDemo(page, { state: 'cleaning-rooms-picture', view: 'panel' });
   await loadedMap(card);
   const dim = card.locator('canvas.map-rooms-dim');
   const ring = card.locator('svg.map-room-ring');
@@ -813,8 +814,8 @@ test('drawing with a finger on the phone happens full screen and its handles are
   const viewport = page.viewportSize()!;
   const full = (await dialog.boundingBox())!;
   expect([full.x, full.y, full.width, full.height]).toEqual([0, 0, viewport.width, viewport.height]);
-  const image = dialog.locator('img.map');
-  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  const image = mapOf(dialog);
+  await expect(image).toBeVisible();
   await expect(dialog.locator('.zone-layer.editing')).toBeVisible();
   await drawn(page);
   const session = await touchSession(page);

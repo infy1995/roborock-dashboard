@@ -1,8 +1,9 @@
-// The picture of a map, requested only while the card can be seen, and the zoom
-// of it.
+// The map in its frame, with its zoom: the drawing of the card (ui/drawn-map.tsx), or core's
+// picture, which is requested only while the card can be seen.
 import type { ComponentChildren, RefObject } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Translate } from '../i18n';
+import { PICTURE_CELL } from '../map/outline';
 import { Icon } from './icon';
 import { mapShape, type Box, type MapShape, type Whole } from './map-shape';
 import { readMapShape, writeMapShape, type Proportions, type ProportionsMemory } from './map-shape-store';
@@ -30,6 +31,16 @@ import { readZoom, writeZoom, type ZoomMemory } from './zoom-store';
 export interface Picture {
   url: string;
   name: string;
+}
+
+/** A map that the card draws, in place of a picture of it. */
+export interface DrawnPicture {
+  /** The size of its grid and the part of it that holds the map, in cells. */
+  width: number;
+  height: number;
+  box: Area;
+  /** The element of the class `map`. */
+  floor: ComponentChildren;
 }
 
 /** What is remembered of the picture, for as long as the card lives. */
@@ -85,6 +96,8 @@ export interface OverlayPlace {
   whole: Size | null;
   /** How far the map is zoomed in, below 1 out; what is drawn at a constant size undoes it. */
   scale: number;
+  /** The same as the last gesture left it: what comes and goes with the zoom does so once it ends. */
+  settled: number;
   /** What the view shows, also beside the map, in fractions of the picture; the whole map until measured. */
   view: Area;
   /** What it shows while the map is whole in the middle. */
@@ -127,14 +140,19 @@ const ARROWS: Record<string, Point | undefined> = {
  * a failed login. So the image is in the page only while the card can be seen,
  * always with the URL of the latest state, and a picture that failed is not
  * asked for again until its URL changes. Zooming only transforms the layer that
- * holds the loaded image.
+ * holds the loaded image. `drawn` takes the place of the picture, which is not in the page
+ * then: it needs no request, so it stays there while the card is out of sight, with all that
+ * lies over it. While fingers or the wheel move it nothing of it changes: what came
+ * meanwhile is drawn once they end.
  */
 export function MapPicture({
   picture,
+  drawn,
   ...rest
 }: {
   /** `held` keeps the frame, without an image, until there is a picture again. */
   picture: Picture | 'held' | null;
+  drawn?: DrawnPicture | null;
   /** The urls that failed to load, held by the card; this adds to it. */
   failed: Set<string>;
   shape: ShapeMemory;
@@ -172,16 +190,16 @@ export function MapPicture({
   tools?: ComponentChildren;
   t: Translate;
 }) {
-  if (picture === null) {
+  if (picture === null && !drawn) {
     return null;
   }
   // Another map is another frame: a drag or a pinch of the last one ends there,
   // stored under that map, and does not move the new one.
-  return <Frame key={rest.entity} picture={picture} {...rest} />;
+  return <Frame key={rest.entity} picture={picture ?? 'held'} drawn={drawn ?? null} {...rest} />;
 }
 
 /**
- * The proportions of the frame of a map, from its first draw: of its picture that
+ * The proportions of the frame of a map, from its first draw: of its drawing or its picture that
  * loaded, else those the browser remembers of it, else of the map shown before it. They
  * say nothing of whether a picture loaded: only `shape.current` does.
  */
@@ -210,14 +228,27 @@ function pictureStyle({ width, height, box }: MapShape): Record<string, string> 
   };
 }
 
+/** The shape of a drawing: as large as core's picture of the same map, so that all that is kept or placed by that holds. */
+const shapeOf = ({ width, height, box }: DrawnPicture): MapShape => ({
+  width: width * PICTURE_CELL,
+  height: height * PICTURE_CELL,
+  box: {
+    x: box.x0 * PICTURE_CELL,
+    y: box.y0 * PICTURE_CELL,
+    width: (box.x1 - box.x0) * PICTURE_CELL,
+    height: (box.y1 - box.y0) * PICTURE_CELL,
+  },
+});
+
 function Frame({
   picture,
+  drawn: drawnNow,
   failed,
   shape,
   entity,
   zoom: memory,
   fixed,
-  overlay,
+  overlay: overlayNow,
   onHidden,
   onFailed,
   onLoaded,
@@ -228,6 +259,7 @@ function Frame({
   t,
 }: {
   picture: Picture | 'held';
+  drawn: DrawnPicture | null;
   failed: Set<string>;
   shape: ShapeMemory;
   entity: string;
@@ -247,16 +279,34 @@ function Frame({
   const view = useRef<HTMLDivElement>(null);
   const reset = useRef<HTMLButtonElement>(null);
   /** What is drawn as the map, the element of the class `map`. */
-  const surface = useRef<Element>(null);
+  const surface = () => frame.current?.querySelector('.map-clip > .map') ?? null;
+  // Whether a gesture moves the map now: only then is it a layer of its own.
+  const moving = useRef(false);
+  // The drawing with all that lies over it, as the start of a gesture found them.
+  const latest = useRef({ drawn: drawnNow, overlay: overlayNow });
+  if (!moving.current || !latest.current.drawn) {
+    latest.current = { drawn: drawnNow, overlay: overlayNow };
+  }
+  const { drawn, overlay } = latest.current;
+  if (drawn) {
+    // No picture is there: neither its URL nor the grid it was of.
+    Object.assign(shape, { current: shapeOf(drawn), entity, whole: undefined, url: undefined, grid: undefined });
+  }
   const visible = useVisible(frame);
   // Draws again once the card learned something about the picture, or the zoom
   // changed.
   const [, setDrawn] = useState(0);
   const redraw = () => setDrawn((count) => count + 1);
-  const shown = picture !== 'held' && visible ? picture : null;
+  const shown = !drawn && picture !== 'held' && visible ? picture : null;
+  // What lies over a drawing needs the frame it is in.
+  useLayoutEffect(() => {
+    if (drawn) {
+      redraw();
+    }
+  }, [drawn !== null]);
   const wasShown = useRef(false);
   useLayoutEffect(() => {
-    if (shown) {
+    if (shown || drawn) {
       wasShown.current = true;
     } else if (wasShown.current) {
       wasShown.current = false;
@@ -268,6 +318,11 @@ function Frame({
   const viewSize = useSize(view);
   const proportions = proportionsOf(shape, entity);
   const { w: width, h: height } = proportions?.of ?? FIRST_SHAPE;
+  useLayoutEffect(() => {
+    if (drawn) {
+      writeMapShape(shape, entity, { w: width, h: height });
+    }
+  }, [drawn !== null, width, height]);
   const measured = roomOf(viewSize, { width, height });
   // The buttons stand at the bottom of the box the view fits the map in, in its middle.
   const room: Room = viewSize
@@ -313,17 +368,30 @@ function Frame({
   // A drag or a pinch is stored where its last move left the map, also when the
   // view has changed its size since, which alone changes nothing stored.
   const store = () => writeZoom(memory, entity, readZoom(memory, entity));
-  // Whether a gesture moves the map now: only then is it a layer of its own.
-  const moving = useRef(false);
   const onGesture = (active: boolean) => {
     moving.current = active;
     redraw();
   };
   useZoomGestures(view, current, set, store, fixed, room, !!onTap, onGesture);
   // Where the last press began, and whether it ever strayed (also one that came back).
-  const pressed = useRef<{ x: number; y: number; strayed: boolean } | null>(null);
+  const pressed = useRef<{ x: number; y: number; strayed: boolean; early: boolean } | null>(null);
+  // A tap means what is on the screen. While the map moves that is what `latest` holds back, with the
+  // handlers of then, which may be of other rooms than those of now: no tap counts, nor one that
+  // was pressed then (`early`; a key, whose click has no `detail`, was not). The buttons of the zoom and the layers are not of the map.
+  const onClickCapture = (event: MouseEvent) => {
+    const early = event.detail > 0 && !!pressed.current?.early;
+    if (pressed.current) {
+      // Of that one click only: a screen reader may click without a press.
+      pressed.current.early = false;
+    }
+    if ((moving.current || early) && !(event.target as Element).closest('.map-controls, .map-layers')) {
+      console.debug('roborock-dashboard-card: the map moves; a tap is ignored');
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
   const onClick = (event: MouseEvent) => {
-    const map = surface.current;
+    const map = surface();
     // What is drawn on the map takes its own taps, a pin first; nothing before
     // the picture loaded (`place` says so once its shape is the loaded one).
     if (!onTap || !map || place() === null || (event.target as Element).closest('.map-pin, .map-room, .map-controls, .map-tools, .map-layers, .zone-layer.editing')) {
@@ -340,6 +408,10 @@ function Frame({
     }
   };
   const zoom = current();
+  const settled = useRef(zoom.scale);
+  if (!moving.current) {
+    settled.current = zoom.scale;
+  }
   const onKeyDown = (event: KeyboardEvent) => {
     const by = ARROWS[event.key];
     // Not the keys of the buttons, nor those of the browser, as Alt and Left.
@@ -354,13 +426,16 @@ function Frame({
   // view may cut it off.
   const moved = !isWhole(zoom);
   const keyboard =
-    shown && moved
+    (shown || drawn) && moved
       ? ({ tabIndex: 0, role: 'group', 'aria-label': t('map.zoomed'), onKeyDown } as const)
       : {};
-  /** The surface to draw on; null while there is no loaded picture. */
+  /** The surface to draw on; null while there is no drawing nor a loaded picture. */
   const source = (): MapSource | null => {
-    const image = surface.current as HTMLImageElement | null;
+    const image = surface() as HTMLImageElement | null;
     const found = shape.current;
+    if (drawn) {
+      return image && found!;
+    }
     // The shape is of the picture that loaded last, which this one is once it
     // loaded: the image keeps its last picture until the next one has loaded. The
     // picture of another floor may have the same size, known before it loaded.
@@ -413,6 +488,7 @@ function Frame({
       },
       whole,
       scale: zoom.scale,
+      settled: settled.current,
       taken: whole && !moved ? [atRight(ZOOM_PILL, false), ...(layers ? [atRight(layersSize ?? LAYERS_BUTTON, true)] : [])] : [],
       view: seen,
       wholeView: viewAt(WHOLE),
@@ -429,11 +505,11 @@ function Frame({
       ref={frame}
       style={proportions ? proportionsStyle(proportions.of) : undefined}
     >
-      {picture !== 'held' && failed.has(picture.url) ? null : (
+      {!drawn && picture !== 'held' && failed.has(picture.url) ? null : (
         // The proportions are there before the picture, also for the placeholder that
         // holds its room while it is not requested.
         <div
-          class={`map-view${shown && moved ? ' zoomed' : ''}${zoom.scale > 1 ? ' enlarged' : ''}`}
+          class={`map-view${(shown || drawn) && moved ? ' zoomed' : ''}${zoom.scale > 1 ? ' enlarged' : ''}`}
           ref={view}
           style={
             proportions
@@ -442,7 +518,7 @@ function Frame({
           }
           {...keyboard}
           onPointerDown={(event) => {
-            pressed.current = { x: event.clientX, y: event.clientY, strayed: false };
+            pressed.current = { x: event.clientX, y: event.clientY, strayed: false, early: moving.current };
           }}
           onPointerMove={(event) => {
             const from = pressed.current;
@@ -450,10 +526,12 @@ function Frame({
               from.strayed = true;
             }
           }}
+          onClickCapture={onClickCapture}
           onClick={onClick}
         >
-          {shown ? (
+          {shown || drawn ? (
             <Loaded
+              ready={drawn !== null}
               controls={
                 // The box of the whole map, outside the layer a zoom transforms.
                 <div class="map-whole">
@@ -499,47 +577,50 @@ function Frame({
                     {/* The map has round corners, but for an enlarged one, which cut off
                         the picture but not what is drawn over it. */}
                     <div class="map-clip" style={{ '--unzoom': String(1 / zoom.scale) }}>
-                      <img
-                        ref={surface as RefObject<HTMLImageElement>}
-                        class="map"
-                        src={shown.url}
-                        alt={t('map.alt', { name: shown.name })}
-                        // Else the browser drags the picture instead of the map.
-                        draggable={false}
-                        onLoad={(event) => {
-                          onLoad();
-                          const image = event.currentTarget;
-                          if (image.naturalWidth > 0 && image.naturalHeight > 0) {
-                            const { shape: found, whole } = mapShape(image);
-                            shape.current = found;
-                            shape.entity = entity;
-                            writeMapShape(shape, entity, { w: found.box.width, h: found.box.height });
-                            if (whole && whole !== shape.whole) {
-                              console.debug(
-                                'roborock-dashboard-card: the map is shown whole: %s',
-                                whole,
-                              );
+                      {drawn ? (
+                        drawn.floor
+                      ) : (
+                        <img
+                          class="map"
+                          src={shown!.url}
+                          alt={t('map.alt', { name: shown!.name })}
+                          // Else the browser drags the picture instead of the map.
+                          draggable={false}
+                          onLoad={(event) => {
+                            onLoad();
+                            const image = event.currentTarget;
+                            if (image.naturalWidth > 0 && image.naturalHeight > 0) {
+                              const { shape: found, whole } = mapShape(image);
+                              shape.current = found;
+                              shape.entity = entity;
+                              writeMapShape(shape, entity, { w: found.box.width, h: found.box.height });
+                              if (whole && whole !== shape.whole) {
+                                console.debug(
+                                  'roborock-dashboard-card: the map is shown whole: %s',
+                                  whole,
+                                );
+                              }
+                              shape.whole = whole;
+                              if (shape.url !== shown!.url) {
+                                shape.url = shown!.url;
+                                shape.grid = undefined;
+                              }
+                              redraw();
+                              onLoaded?.();
                             }
-                            shape.whole = whole;
-                            if (shape.url !== shown.url) {
-                              shape.url = shown.url;
-                              shape.grid = undefined;
-                            }
+                          }}
+                          onError={() => {
+                            // Not the URL: it holds the access token.
+                            console.debug(
+                              'roborock-dashboard-card: the map picture could not be loaded',
+                            );
+                            failed.add(shown!.url);
+                            shape.url = undefined;
                             redraw();
-                            onLoaded?.();
-                          }
-                        }}
-                        onError={() => {
-                          // Not the URL: it holds the access token.
-                          console.debug(
-                            'roborock-dashboard-card: the map picture could not be loaded',
-                          );
-                          failed.add(shown.url);
-                          shape.url = undefined;
-                          redraw();
-                          onFailed?.();
-                        }}
-                      />
+                            onFailed?.();
+                          }}
+                        />
+                      )}
                     </div>
                     {over && (
                       <div class="map-over" style={{ '--unzoom': String(1 / over.scale) }}>
@@ -560,18 +641,26 @@ function Frame({
 }
 
 /**
- * An image and its controls, which appear once it loaded. It lives as long as the
- * image: a new picture in the same image keeps the controls and their focus, and
- * the image that comes back after a placeholder starts without them.
+ * A map and its controls, which appear with a drawing (`ready`) or once the image loaded. It
+ * lives as long as the map: a new picture in the same image, or a picture in the place of a
+ * drawing, keeps the controls and their focus, and the image that comes back after a
+ * placeholder starts without them.
  */
 function Loaded({
+  ready,
   controls,
   children,
 }: {
+  ready: boolean;
   controls: ComponentChildren;
   children: (onLoad: () => void) => ComponentChildren;
 }) {
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(ready);
+  useLayoutEffect(() => {
+    if (ready) {
+      setLoaded(true);
+    }
+  }, [ready]);
   return (
     <>
       {children(() => setLoaded(true))}

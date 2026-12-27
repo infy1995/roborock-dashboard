@@ -4,15 +4,16 @@
 // shape says the same as the colour: a full line and the no-entry sign, a dashed line and a
 // crossed drop, a thick line with a bar at each end. Never hatched, which means "no data".
 // On the map that the card draws also where a carpet is not treated as one: a dotted line
-// and a crossed rug. The live payload does not have those, and the legend no words yet.
-import type { MapLimits } from '../data/types';
+// and a crossed rug, and the thresholds: a ladder in its doorway. The live payload does not have
+// those, and the legend no words yet.
+import type { DrawingLimits, MapLimits } from '../data/types';
 import type { Translate } from '../i18n';
 import { ICONS } from './icons';
 import type { Area, OverlayPlace } from './map-picture';
 
 type LimitKind = keyof MapLimits;
 /** The kinds on the map: with those that only the drawing of the map tells. */
-type DrawnLimits = MapLimits & { no_carpet?: number[][][] | null };
+export type DrawnLimits = MapLimits & Partial<Pick<DrawingLimits, 'thresholds' | 'no_carpet'>>;
 
 const KINDS: readonly LimitKind[] = ['no_go', 'no_mop', 'walls'];
 /** The harmless one lies under the others. */
@@ -26,25 +27,34 @@ const BAR = 6;
 const ZONE_LINE = { edge: 5, line: 2.5 };
 const WALL_LINE = { edge: 7, line: 4 };
 const DASHES = { no_mop: [6, 5], no_carpet: [0, 5] };
+/** A threshold, in pixels: how high it is at least, how far its rungs are apart, and its lines. */
+const SILL = { high: 10, step: 7, edge: 1.5, rung: 1.6 };
 
 /** Whether there is anything to say of a kind: some of it, or that it is not known. */
 const isTold = (limits: MapLimits, kind: LimitKind) => limits[kind]?.length !== 0;
 
-/** Whether the map has any zone or wall, or some kind of them is not known while another is. */
-export const hasLimits = (limits: MapLimits | null | undefined): limits is MapLimits =>
-  !!limits && KINDS.some((kind) => limits[kind]) && KINDS.some((kind) => isTold(limits, kind));
+/** Whether the legend has anything to say of them: some kind, or that one is not known while another is. */
+export const inLegend = (limits: DrawnLimits): boolean => KINDS.some((kind) => limits[kind]) && KINDS.some((kind) => isTold(limits, kind));
+
+/** Whether the map has any zone or wall, or some kind of them is not known while another is; on a drawing also a threshold or a zone without carpets. */
+export const hasLimits = <L extends DrawnLimits>(limits: L | null | undefined): limits is L =>
+  !!limits && (inLegend(limits) || !!limits.thresholds?.length || !!limits.no_carpet?.length);
 
 /** The kinds in the log. */
 const LOGGED: Record<LimitKind, string> = { no_go: 'no-go', no_mop: 'no-mop', walls: 'walls' };
 
 /** What is known of them, for the log: counts only. */
-export const limitsSaid = (limits: MapLimits | null | undefined): string =>
+export const limitsSaid = (limits: DrawnLimits | null | undefined): string =>
   limits
-    ? KINDS.map((kind) => (limits[kind] ? `${limits[kind].length} ${LOGGED[kind]}` : `${LOGGED[kind]} not known`)).join(', ')
+    ? [
+        ...KINDS.map((kind) => (limits[kind] ? `${limits[kind].length} ${LOGGED[kind]}` : `${LOGGED[kind]} not known`)),
+        ...(limits.thresholds ? [`${limits.thresholds.length} thresholds`] : []),
+        ...(limits.no_carpet ? [`${limits.no_carpet.length} no-carpet`] : []),
+      ].join(', ')
     : 'not known';
 
 /** The sign of a kind in a box of 16 by 16, on the map and in the legend; the legend shows a wall by a short one. */
-function Sign({ kind }: { kind: keyof DrawnLimits }) {
+function Sign({ kind }: { kind: (typeof DRAWN_KINDS)[number] }) {
   if (kind === 'walls') {
     const wall = 'M2 8H14M2 4V12M14 4V12';
     return (
@@ -84,6 +94,35 @@ function wallLine([from, to]: readonly Corner[], reach: number): string {
   const [x, y] = [(-down / long) * reach, (across / long) * reach];
   const bar = ([endX, endY]: Corner) => `M${at([endX - x, endY - y])}L${at([endX + x, endY + y])}`;
   return `M${at(from)}L${at(to)}${bar(from)}${bar(to)}`;
+}
+
+/** Where a threshold lies: its middle, its two sides, the long one first, and the turn of that one. */
+function sillOf(corners: readonly Corner[]): { middle: Corner; long: number; high: number; turn: number } {
+  const [[ax, ay], [bx, by], [cx, cy]] = corners;
+  const [one, other] = [
+    [bx - ax, by - ay],
+    [cx - bx, cy - by],
+  ].map(([across, down]) => ({ side: Math.hypot(across, down), turn: (Math.atan2(down, across) * 180) / Math.PI }));
+  const [long, short_] = one.side >= other.side ? [one, other] : [other, one];
+  return { middle: middleOf(corners), long: long.side, high: short_.side, turn: long.turn };
+}
+
+/** A threshold as a ladder along its doorway. `px` is a pixel of the screen, in pixels of the picture. */
+function Sill({ corners, px }: { corners: readonly Corner[]; px: number }) {
+  const { middle, long, high, turn } = sillOf(corners);
+  const tall = Math.max(SILL.high * px, high);
+  const rungs = Math.max(2, Math.floor(long / (SILL.step * px)));
+  const step = long / rungs;
+  return (
+    <g class="limit thresholds" transform={`translate(${at(middle)}) rotate(${short(turn)})`}>
+      <rect class="limit-sill" x={short(-long / 2)} y={short(-tall / 2)} width={short(long)} height={short(tall)} rx={short(2 * px)} stroke-width={SILL.edge * px} />
+      <path
+        class="limit-rungs"
+        d={Array.from({ length: rungs }, (_, index) => `M${at([-long / 2 + (index + 0.5) * step, -0.3 * tall])}v${short(0.6 * tall)}`).join('')}
+        stroke-width={SILL.rung * px}
+      />
+    </g>
+  );
 }
 
 /** The length of the shortest side: how wide a zone is, also a turned one. */
@@ -148,6 +187,9 @@ export function LimitsLayer({ limits, place }: { limits: DrawnLimits; place: Ove
       preserveAspectRatio="none"
       aria-hidden="true"
     >
+      {(limits.thresholds ?? []).map((shape, index) => (
+        <Sill key={`threshold ${index}`} corners={shape.map(([x, y]): Corner => [x * width, y * height])} px={px} />
+      ))}
       {DRAWN_KINDS.flatMap((kind) =>
         (limits[kind] ?? []).map((shape, index) => {
           const corners = shape.map(([x, y]): Corner => [x * width, y * height]);

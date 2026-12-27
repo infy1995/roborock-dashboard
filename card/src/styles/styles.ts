@@ -4,6 +4,7 @@
 // section's title), 13 (the small chrome) and 12 px (labels). Nothing moves.
 import { TALL } from '../ui/form';
 import { INSET } from '../ui/zoom';
+import { MAP_DRAWING_STYLES } from './map-drawing';
 
 /**
  * The largest box with the proportions of the map that the view holds, in
@@ -68,7 +69,7 @@ export const STYLES = `
   --rr-photo-focus: var(--primary-color);
   /* The map that the card draws: fixed colours, not the theme's (FRONTEND rule 4). The floors, the walls and the lines between rooms where there is no
      wall, what the laser saw standing in a room, the names, a room that is not chosen,
-     the ring of one that is, the way of the robot and of its mop, the zones; the lines of
+     the ring of one that is, the way of the robot and of its mop, the zones, the thresholds; the lines of
      planks and tiles, the carpets and the furniture. */
   --rr-map-floor-0: #b9d6ee;
   --rr-map-floor-1: #f0dc9f;
@@ -89,6 +90,8 @@ export const STYLES = `
   --rr-map-no-mop: #7b3fd0;
   --rr-map-no-carpet: #455a64;
   --rr-map-no-carpet-sign: #546e7a;
+  --rr-map-sill: #0b0b0b;
+  --rr-map-sill-edge: #ffffff;
   --rr-map-lines: rgba(0, 0, 0, 0.14);
   --rr-map-carpet: rgba(0, 0, 0, 0.28);
   --rr-map-carpet-edge: rgba(0, 0, 0, 0.35);
@@ -124,6 +127,8 @@ export const STYLES = `
   --rr-map-no-go: #ff5a52;
   --rr-map-no-mop: #b388ff;
   --rr-map-no-carpet: #cfd8dc;
+  --rr-map-sill: #ffffff;
+  --rr-map-sill-edge: #0b0b0b;
 }
 ha-card {
   display: block;
@@ -1128,6 +1133,13 @@ dt {
   gap: 4px;
   max-width: 100%;
   min-height: 20px;
+}
+/* In a room too low for two lines the words stand beside the name, which alone gives way. */
+.map-room-head.beside {
+  min-height: 16px;
+}
+.map-room-head.beside .map-room-words {
+  flex: none;
 }
 .map-room.on-light {
   color: #0b0b0b;
@@ -4795,7 +4807,7 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
     outline-offset: -2px;
   }
 }
-/* A browser without container units cannot size the map in a wider view: the
+${MAP_DRAWING_STYLES}/* A browser without container units cannot size the map in a wider view: the
    view is then as large as the map, in the middle of its frame. Last, so that it
    also overrides the rules of a fixed card, which would leave the view without a
    height. The map is as wide as the view and keeps its proportions by its

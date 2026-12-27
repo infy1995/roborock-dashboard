@@ -285,20 +285,20 @@ export async function expectColumns(card: Locator, zones: 'side' | 'full'): Prom
 export const RECORDED_AT = new Date('2026-12-07T19:30:00Z');
 
 /**
- * The area the card shows of the demo's maps, in pixels of the picture: core's
- * picture of the recordings, which has no margins to leave out, and the part of
- * the drawn one of the made states that is not margin.
+ * The area the card shows of the demo's maps, in pixels of core's picture (four for a cell of
+ * the map that the card draws): the recordings have no margins to leave out, and of the drawn one of the made states it is
+ * the part that is not margin.
  */
 export const CORE_MAP = { width: 736, height: 496 };
 export const DRAWN_MAP = { width: 408, height: 416 };
-/** The pictures themselves: the drawn one is 520 wide. */
-const MAPS = [
-  { width: 736, shown: CORE_MAP },
-  { width: 520, shown: DRAWN_MAP },
-];
+/** The pictures themselves, where the card has no drawing: that of the made states is 520 wide. */
+const PICTURES = new Map([
+  [736, CORE_MAP],
+  [520, DRAWN_MAP],
+]);
 
 /**
- * What is drawn as the map (the picture), in a card or in a part of it. Not every
+ * What is drawn as the map (the drawing, or core's picture where there is none), in a card or in a part of it. Not every
  * `.map`: the ring of a chosen room has that class too.
  */
 export const mapOf = (scope: Page | Locator): Locator => scope.locator('.map-clip > .map');
@@ -308,11 +308,12 @@ export const mapOf = (scope: Page | Locator): Locator => scope.locator('.map-cli
  * shows of the picture, so that it can be measured. Returns its frame.
  */
 export async function loadedMap(card: Locator): Promise<Locator> {
-  const image = card.locator('img.map');
-  const width = () => image.evaluate((img: HTMLImageElement) => img.naturalWidth);
-  await expect.poll(async () => MAPS.map((map) => map.width).includes(await width())).toBe(true);
-  const found = await width();
-  const { shown } = MAPS.find((map) => map.width === found)!;
+  const map = mapOf(card);
+  /** The width of a loaded picture, 0 of one that did not load yet, and null of the drawing. */
+  const width = () => map.evaluate((shown) => (shown instanceof HTMLImageElement ? shown.naturalWidth : null));
+  await expect.poll(width).not.toBe(0);
+  const picture = await width();
+  const shown = picture === null ? CORE_MAP : PICTURES.get(picture)!;
   const view = card.locator('.map-view');
   await expect(view).toHaveAttribute('style', new RegExp(`--map-w: ?${shown.width};`));
   await expect(view).toHaveAttribute('style', new RegExp(`--map-h: ?${shown.height};`));

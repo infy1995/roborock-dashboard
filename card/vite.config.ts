@@ -68,6 +68,8 @@ export default defineConfig(({ command }) => ({
         'src/ui/map-layers.tsx': CRITICAL,
         // The no-go zones and the walls: not known is never none, and a tap goes to the room.
         'src/ui/map-limits.tsx': CRITICAL,
+        // Which map stands in the frame, the drawing or core's picture, and what the names keep clear of.
+        'src/ui/drawn-map.tsx': CRITICAL,
         // When each room was cleaned, and the button that chooses rooms by it.
         'src/panels/now/when-cleaned.tsx': CRITICAL,
         // The zones Clean sends to the robot: drawn, resized, removed, checked as the integration does.

@@ -5,32 +5,48 @@
 // (ui/map-moving.tsx) leaves it alone, and the lines keep their width by the stylesheet
 // (styles/map-drawing.ts), so a zoom does too.
 import { createContext, type ComponentChildren, type VNode } from 'preact';
-import { useId, useMemo, useRef } from 'preact/hooks';
-import type { Drawing } from '../data/map-drawing';
+import { useId, useRef } from 'preact/hooks';
 import type { RoomFloor } from '../data/types';
 import type { AgeStep } from '../format/room-age';
-import { carpetPath, piecesOf, type Piece } from '../map/extras';
+import type { Piece } from '../map/extras';
 import { inksOf } from '../map/look';
-import { HOME, shiftOf, smoothPath, type Outline, type Ring } from '../map/outline';
+import type { MapModel, OutlinePaths } from '../map/model';
+import { HOME, shiftOf } from '../map/outline';
 import { AGE_COLOURS, NO_AGE_COLOURS } from './room-choice';
 
 /** What `clip-path` of the way of the mop names: the floors of the map it is drawn in. */
 export const MapHome = createContext<string | undefined>(undefined);
 
+/**
+ * What is seen on the floors only (`home` names their shape). WebKit cuts a clipped group at
+ * the box of its shapes without their strokes, which took the outer half of the mop's trail
+ * away: an empty box as large as the map keeps
+ * all of it. (A larger one makes the edges of what is cut coarse there.)
+ */
+export function OnFloors({ home, children }: { home: string | undefined; children: ComponentChildren }) {
+  return (
+    <g clip-path={home && `url(#${home})`}>
+      <rect width="100%" height="100%" fill="none" />
+      {children}
+    </g>
+  );
+}
+
 /** When a room was cleaned, by the step of its colour; `none` where that is not known. */
 export type ShownAge = AgeStep | 'none';
 
-interface FloorProps {
-  drawing: Drawing;
-  outline: Outline;
-  /** The colour of each room (`huesOf`). */
-  hues: ReadonlyMap<number, number>;
+/** What the floors say besides the rooms. */
+export interface FloorLook {
   /** The rooms that are chosen, or that a clean is for: the others are grey. Null for all. */
   shown: ReadonlySet<number> | null;
   /** The rooms with a ring. */
   ring: ReadonlySet<number>;
   /** With the layer When cleaned the colour says that, not the room; null without it. */
   aged: ReadonlyMap<number, ShownAge> | null;
+}
+
+interface FloorProps extends FloorLook {
+  model: MapModel;
 }
 
 const rgb = (colour: readonly number[]) => `rgb(${colour.join(', ')})`;
@@ -48,22 +64,19 @@ const PATTERNS = ['planks', 'planks-up', 'tiles'] as const;
 const patternOf = ({ kind, angle }: RoomFloor): (typeof PATTERNS)[number] => (kind === 'tile' ? 'tiles' : angle === 90 ? 'planks-up' : 'planks');
 
 /** The place of an outline on the grid of a drawing, for `transform`. */
-const placeOf = (outline: Outline, { payload }: Drawing) => `translate(${shiftOf(outline, payload).join(' ')})`;
+const placeOf = ({ outline, drawing }: MapModel) => `translate(${shiftOf(outline, drawing.payload).join(' ')})`;
 
 /**
- * Whether two draws of the floors would be alike: of the drawing only the place and the size of
- * its grid count (the carpets end with it), and the floors, carpets and furniture, which `decodeDrawing` keeps while they are equal.
+ * Whether two draws of the floors would be alike: of the model only the shapes and their place
+ * count, and what lies and stands on them, which `nextModel` keeps while it is as it was.
  */
 const alike = (one: FloorProps, other: FloorProps) =>
-  one.outline === other.outline &&
-  placeOf(one.outline, one.drawing) === placeOf(other.outline, other.drawing) &&
-  one.drawing.payload.width === other.drawing.payload.width &&
-  one.drawing.payload.height === other.drawing.payload.height &&
-  one.drawing.payload.floors === other.drawing.payload.floors &&
-  one.drawing.payload.carpets === other.drawing.payload.carpets &&
-  one.drawing.carpetCells === other.drawing.carpetCells &&
-  one.drawing.payload.furniture === other.drawing.payload.furniture &&
-  sameMap(one.hues, other.hues) &&
+  one.model.outline === other.model.outline &&
+  placeOf(one.model) === placeOf(other.model) &&
+  one.model.drawing.payload.floors === other.model.drawing.payload.floors &&
+  one.model.carpet === other.model.carpet &&
+  one.model.pieces === other.model.pieces &&
+  sameMap(one.model.hues, other.model.hues) &&
   sameSet(one.shown, other.shown) &&
   sameSet(one.ring, other.ring) &&
   sameMap(one.aged, other.aged);
@@ -77,33 +90,9 @@ function useAlike<P>(props: P, same: (one: P, other: P) => boolean, draw: (props
   return last.current.drawn;
 }
 
-const pathOf = (rings: readonly Ring[]) => rings.map((ring) => smoothPath(ring, true)).join('');
-
-/** The paths of an outline, in the cells of its own grid. */
-function pathsOf({ rooms, open, walls, marks, of }: Outline) {
-  const lines = (all: Outline['walls']) => all.map((line) => smoothPath(line, false)).join('');
-  /** What stands in the rooms, the cells that lie side by side as one: deep in a room, none is at the end of a row. */
-  const runs: [number, number][] = [];
-  for (const at of [...marks].sort((one, other) => one - other)) {
-    const run = runs.at(-1);
-    if (run && run[0] + run[1] === at) {
-      run[1] += 1;
-    } else {
-      runs.push([at, 1]);
-    }
-  }
-  return {
-    rooms: new Map([...rooms].map(([room, rings]) => [room, pathOf(rings)])),
-    open: lines(open),
-    walls: lines(walls),
-    marks: runs.map(([at, long]) => `M${at % of.width} ${Math.floor(at / of.width)}h${long}v1h-${long}z`).join(''),
-  };
-}
-
-type Paths = ReturnType<typeof pathsOf>;
-
-interface FloorsProps extends Omit<FloorProps, 'drawing' | 'outline' | 'ring'> {
-  paths: Paths;
+interface FloorsProps extends Omit<FloorProps, 'model' | 'ring'> {
+  paths: OutlinePaths;
+  hues: ReadonlyMap<number, number>;
   place: string;
   floors: Readonly<Record<string, RoomFloor>> | null;
   /** All carpets, in the cells of the grid. */
@@ -168,9 +157,9 @@ function Floors({ paths, place, hues, shown, aged, floors, carpet, id }: FloorsP
         ))}
       </g>
       {!aged && carpet !== '' && (
-        <g clip-path={`url(#${id}-home)`}>
+        <OnFloors home={`${id}-home`}>
           <path class="map-carpet" d={carpet} style={{ '--pattern': `url(#${id}-carpet)` }} />
-        </g>
+        </OnFloors>
       )}
       {!aged && paths.marks !== '' && <path class="map-marks" d={paths.marks} transform={place} />}
     </>
@@ -187,7 +176,7 @@ const Furniture = ({ pieces }: { pieces: readonly Piece[] }) => (
 );
 
 /** The lines over the way of the robot: between the rooms, the walls, and the rings, each inside its room. */
-function Lines({ paths, place, ring, id }: { paths: Paths; place: string; ring: ReadonlySet<number>; id: string }) {
+function Lines({ paths, place, ring, id }: { paths: OutlinePaths; place: string; ring: ReadonlySet<number>; id: string }) {
   const ringed = [...paths.rooms].filter(([room]) => room !== HOME && ring.has(room));
   return (
     <g transform={place}>
@@ -212,20 +201,15 @@ function Lines({ paths, place, ring, id }: { paths: Paths; place: string; ring: 
  */
 export function MapFloor({ label, children, ...props }: FloorProps & { label: string; children?: ComponentChildren }) {
   const id = useId();
-  const { drawing, outline } = props;
-  const paths = useMemo(() => pathsOf(outline), [outline]);
-  const place = placeOf(outline, drawing);
-  const { width, height, left, top, carpets, furniture } = drawing.payload;
-  // Both are in the cells of the grid, and the carpets end with it.
-  const carpet = useMemo(() => carpetPath(drawing), [carpets, drawing.carpetCells, left, top, width, height]);
-  const pieces = useMemo(() => piecesOf(drawing.payload), [furniture, left, top + height]);
-  const floors = useAlike(props, alike, ({ hues, shown, aged }) => (
-    <Floors paths={paths} place={place} hues={hues} shown={shown} aged={aged} floors={drawing.payload.floors} carpet={carpet} id={id} />
+  const { drawing } = props.model;
+  const { width, height } = drawing.payload;
+  const floors = useAlike(props, alike, ({ model, shown, aged }) => (
+    <Floors paths={model.paths} place={placeOf(model)} hues={model.hues} shown={shown} aged={aged} floors={model.drawing.payload.floors} carpet={model.carpet} id={id} />
   ));
-  const lines = useAlike(props, alike, ({ ring, aged }) => (
+  const lines = useAlike(props, alike, ({ model, ring, aged }) => (
     <>
-      {!aged && <Furniture pieces={pieces} />}
-      <Lines paths={paths} place={place} ring={ring} id={id} />
+      {!aged && <Furniture pieces={model.pieces} />}
+      <Lines paths={model.paths} place={placeOf(model)} ring={ring} id={id} />
     </>
   ));
   return (

@@ -1,6 +1,6 @@
 // The styles of the map that the card draws (ui/map-drawing.tsx, ui/map-moving.tsx,
-// ui/furniture.tsx) and of the names on it, on the tokens `--rr-map-*` of styles.ts. Apart from it as long as only the demo's page of
-// the map uses them.
+// ui/furniture.tsx) and of what lies on it, on the tokens `--rr-map-*` of styles.ts, which
+// takes them in. None of them changes a map that is core's picture.
 
 import { MOP_WIDTH } from '../map/route';
 
@@ -26,6 +26,14 @@ export const MAP_DRAWING_STYLES = `
 .map-view:has(.map-drawing) .map-room {
   color: var(--name, var(--rr-map-name));
   text-shadow: ${HALO};
+}
+/* With When cleaned the words are read on the colours of the days, as over a picture. */
+.map-view:has(.map-drawing) .map-room.aged {
+  --name: #fff;
+  --under: transparent;
+}
+.map-view:has(.map-drawing) .map-room.aged.on-light {
+  --name: #0b0b0b;
 }
 /* The name cuts what is too long for it, but not its halo. */
 .map-view:has(.map-drawing) .map-room-name {
@@ -178,6 +186,26 @@ path.limit-cross {
 path.limit-cross.gap {
   stroke: var(--rr-map-no-carpet-sign);
   stroke-width: 3.5;
+}
+/* The zones and walls in colours for these floors. */
+.map-view:has(.map-drawing) .limit > .limit-edge {
+  stroke: var(--rr-map-open);
+  stroke-opacity: 1;
+}
+.map-view:has(.map-drawing) .limit:is(.no_go, .walls) > .limit-line {
+  stroke: var(--rr-map-no-go);
+}
+.map-view:has(.map-drawing) .limit.no_mop > .limit-line {
+  stroke: var(--rr-map-no-mop);
+}
+/* A threshold: a ladder across its doorway. */
+.limit-sill {
+  fill: var(--rr-map-sill);
+  stroke: var(--rr-map-sill-edge);
+}
+path.limit-rungs {
+  stroke: var(--rr-map-sill-edge);
+  stroke-linecap: butt;
 }
 /* The robot and the dock: as large as they are (--across, of the width of the picture),
    but on the screen never under --least. They lie in .map-over, and a place is that of

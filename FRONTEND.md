@@ -369,7 +369,7 @@ does today.
    Settings, the border of the time field and the track of a switch that is off
    (`#8a8a8a` in both themes, as on the boards; no theme variable gives it in both), are the exceptions. So are the
    colours of the map that the card draws itself (`--rr-map-*`, a set for each theme by the card's `dark`; the boards
-   `now-map-*` under The drawn map; so far on the demo page only): a name on it has 4.5:1 on the colour of every floor and of a room that is not chosen, also where the vacuum mopped, and in every state but When cleaned an opaque halo, 3 px wide, in the colour of the floor under its middle, so that no line of a pattern, a carpet or a piece of furniture touches a letter, two neighbours never have one
+   `now-map-*` under The drawn map): a name on it has 4.5:1 on the colour of every floor and of a room that is not chosen, also where the vacuum mopped, and in every state but When cleaned an opaque halo, 3 px wide, in the colour of the floor under its middle, so that no line of a pattern, a carpet or a piece of furniture touches a letter, two neighbours never have one
    colour while another is free, a room keeps its colour as the map changes, its lines keep their width on the screen, and forced colours leave it and the names on it as they are. The type takes the theme's family in fixed sizes. The
    radius is the theme's card radius, at most 12px; in a panel view, which makes
    its card square, the radius the theme keeps aside. Light and dark both work,
@@ -1247,6 +1247,12 @@ are the rules of the controls, which the pull requests that add them keep; where
   beside its buttons and note; while the vacuum is unavailable the section holds
   its note only, no rows, whatever settings are still held, and no read; with
   no state of the vacuum, nothing.
+- **The drawn map** (the boards `now-map-*`; `ui/map-drawing.tsx`, `ui/map-moving.tsx`) of Now and Schedule. From below: the floors
+  with their patterns, the carpets, the way, the furniture and the walls, the zones and walls of the layer, the icons of the
+  furniture, the names, drawn zones, the dock, the pins and, over everything, the robot. The robot, the dock and the icons take no tap: it is of the room under them.
+  Core's picture is only the fallback, shown when there is surely no drawing: never while one is on its way, when
+  the frame is kept or the last drawing of the vacuum stays. Nothing below the map moves as one takes the place of the other.
+  A drawing that comes during a drag, a pinch or a turn of the wheel waits for its end, and no tap that began meanwhile counts.
 - **When cleaned and the layers** (the boards `now-map-layers-*` and `now-when-cleaned-*`). Hidden names
   are gone where they only read, and stay in Rooms and in the editor of the order, where they are the
   buttons; the switch keeps the user's choice, and the button does not call them hidden there. In Rooms and in that
@@ -1257,7 +1263,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   is not known, with the words under the names, near-black without a shadow on the two light steps, also with
   the names hidden. The words have 4.5:1 on every colour, over any place of the picture. They take a second
   line where one would cut them and no name loses by it, never a third, and end in an ellipsis where that is
-  not enough; no word is broken. The boxes of two rooms never meet, as each takes the taps of its room
+  not enough; no word is broken. In a room too low for the name and its words they stand on one line
+  ("Hallway · today"), and where that is wider than the room too the words stand alone (`inLowRooms`), the name being
+  there for a screen reader. A name that is cut is cut inside its room (its words are not cut for that, only where the neighbours leave no place), so that nothing lies on a wall or on the colour of the next room. The boxes of two rooms never meet, as each takes the taps of its room
   (`nameBoxes`). While it is on no room is dimmed, as the colours say something: a chosen room has its check, the
   room of a clean its ring. While the figures load, could not be asked for (the shared
   `ErrorNotice`, with its reason) or cannot be read, a line under the map says so and the map stays as it was,
@@ -1295,7 +1303,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   clear (a named difference). In the same way names and ages keep clear of the zoom pill and the button of the
   layers while the map is whole in the middle (`taken` of the overlay's place); zoomed or moved, it can be moved
   from under them. On a map drawn smaller than whole no name is cut: one that is not whole in its room is hidden, and
-  with When cleaned the days stay where only they fit, else the name (`wholeNames`). A chosen room keeps its check or its number, its
+  with When cleaned both stand on one line where that fits, and the days stay where only they do, else the name (`wholeNames`). A chosen room keeps its check or its number, its
   button its label, and a name that is only read its text for a screen reader. A name of two or more
   words that would be cut, or is wider than its room, takes two lines, as long as no other name loses by it; the map is
   never made smaller for a name. Texts are measured in the card's font. A chosen room's check and name are not
@@ -1312,7 +1320,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   desaturated and lightly darkened, never covered by a dark layer, so that the
   robot and its trail stay visible: `.map-rooms-dim` blends with
   saturation, `.map-rooms-shade` is the light dark layer of the same mask, and
-  `.map-over` is not isolated from the picture for it; `.map-zoom` is), a
+  `.map-over` is not isolated from the picture for it; `.map-zoom` is; on the drawn map the floors of these rooms are
+  grey themselves, without a mask), a
   chosen room has its number in the stored cleaning order, counted among the
   chosen rooms only, or a check where it has none (see The cleaning order),
   and Clean names up to two rooms and
@@ -1338,7 +1347,8 @@ are the rules of the controls, which the pull requests that add them keep; where
   that strayed, also one that came back.
   While the rooms of the map are not known Rooms is dimmed (`aria-disabled`)
   with the line "The rooms of the map are not known yet." There is no list or
-  chip of rooms beside the map. The card asks `map_rooms` when it first shows
+  chip of rooms beside the map. The rooms come with the drawing of the map; only where
+  there is none the card asks `map_rooms`, when it first shows
   the controls (also when they turn on), on every reconnect, when it switches
   to another vacuum and when `map_rooms_version` changes, and again (three times in all) when a later live
   payload still names a version that was answered with none or `not_found`, never on a timer; a grid whose version is not the

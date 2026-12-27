@@ -2,7 +2,8 @@ import { options, render, type ComponentChildren } from 'preact';
 import { act } from 'preact/test-utils';
 import type { Drawing } from '../data/map-drawing';
 import { huesOf } from '../map/look';
-import { HOME, nextOutline, outlineOf } from '../map/outline';
+import { nextModel, pathsOf, type MapModel } from '../map/model';
+import { HOME, nextOutline, outlineOf, type Outline } from '../map/outline';
 import { MAP_DRAWING_STYLES } from '../styles/map-drawing';
 import { drawingOf, rows } from '../testing/maps';
 import { MapFloor, type ShownAge } from './map-drawing';
@@ -17,6 +18,7 @@ const NO_RING: ReadonlySet<number> = new Set();
 
 let page: HTMLElement;
 beforeEach(() => {
+  model = null;
   page = document.createElement('div');
   document.body.append(page);
 });
@@ -26,20 +28,26 @@ afterEach(() => {
 });
 
 interface Look {
-  outline?: ReturnType<typeof outlineOf>;
+  outline?: Outline;
   hues?: ReadonlyMap<number, number>;
   shown?: ReadonlySet<number> | null;
   ring?: ReadonlySet<number>;
   aged?: ReadonlyMap<number, ShownAge> | null;
 }
+/** The model drawn last, as the card keeps it. */
+let model: MapModel | null;
 const floor = (
   drawing: Drawing,
-  { outline = outlineOf(drawing), hues = huesOf(outline, new Map([[1, 9], [2, 8]]), new Map()), shown = null, ring = NO_RING, aged = null }: Look = {},
-) => (
-  <MapFloor drawing={drawing} outline={outline} hues={hues} shown={shown} ring={ring} aged={aged} label="Map: Home">
-    <MapRoute drawing={drawing} />
-  </MapFloor>
-);
+  { outline = outlineOf(drawing), hues, shown = null, ring = NO_RING, aged = null }: Look = {},
+) => {
+  model = nextModel(model, drawing);
+  model = { ...model, outline, paths: pathsOf(outline), hues: hues ?? huesOf(outline, new Map([[1, 9], [2, 8]]), new Map()) };
+  return (
+    <MapFloor model={model} shown={shown} ring={ring} aged={aged} label="Map: Home">
+      <MapRoute model={model} />
+    </MapFloor>
+  );
+};
 const draw = (what: ComponentChildren) => act(() => render(what, page));
 const find = (selector: string) => page.querySelector<SVGElement>(selector)!;
 /** The corners of a box in mm: their place on `MAP` in cells. */
