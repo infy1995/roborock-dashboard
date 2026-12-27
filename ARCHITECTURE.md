@@ -2268,7 +2268,7 @@ never asked, not for older maps either.
 
 In the card `useRecordDrawing` (`card/src/data/record-drawing.ts`) asks as soon as the record's map is `ready`, once for each
 opening and connection, until a drawing came. The last six drawings stay in memory (`drawnRecords` of `CardMemory`, by vacuum and record), so that
-a record opened again is drawn at once and asked for no more; an answer without one, or a refusal, is forgotten with the opening. `PastMap` keeps the frame while it waits, then draws the map
+a record opened again is drawn at once and asked for no more, and the opening holds its own, whatever late answers of other records push out; an answer without one, or a refusal, is forgotten with the opening. `PastMap` keeps the frame while it waits, then draws the map
 with the parts of Now (`drawnPicture`, `RoomLayer`, `UnderNames`, `MapDock`, `MapRobot`), or shows the picture:
 without an answer to draw, or when the picture is not four times the size of the grid, as its pins would not
 fit. The pins of the kept map are placed as the picture has them, one row higher than the drawing, so `useObstaclesOn` takes

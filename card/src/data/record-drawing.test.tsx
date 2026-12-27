@@ -23,14 +23,14 @@ function hook() {
   const seen: RecordDrawing[] = [];
   const drawn: DrawnRecords = new Map();
   let root: HTMLElement | undefined;
-  function Probe({ record, wanted, epoch }: { record: number; wanted: boolean; epoch: number }) {
-    seen.push(useRecordDrawing(fakeHass({ callWS }), VACUUM, record, wanted, epoch, drawn));
+  function Probe({ record, wanted, epoch, entity }: { record: number; wanted: boolean; epoch: number; entity: string }) {
+    seen.push(useRecordDrawing(fakeHass({ callWS }), entity, record, wanted, epoch, drawn));
     return null;
   }
   return {
     calls,
-    show: async (record = ID, wanted = true, epoch = 1) => {
-      root = await mount(<Probe record={record} wanted={wanted} epoch={epoch} />, root);
+    show: async (record = ID, wanted = true, epoch = 1, entity = VACUUM) => {
+      root = await mount(<Probe record={record} wanted={wanted} epoch={epoch} entity={entity} />, root);
     },
     now: () => seen.at(-1)!,
     /** Gives an answer and waits until it is unpacked and drawn, or refused. */
@@ -79,16 +79,61 @@ describe('the drawing of a past map', () => {
     expect(calls).toHaveLength(2);
   });
 
-  it('holds the last six records', async () => {
+  it('holds the last six records, by when they were last shown', async () => {
     const { calls, show, now, answer } = hook();
     for (let record = 0; record < 7; record += 1) {
+      if (record === 6) {
+        await show(ID);
+      }
       await show(ID + record);
       await answer(record, examples.patrol);
     }
-    await show(ID + 1);
-    expect(now().status).toBe('ready');
     await show(ID);
+    expect(now().status).toBe('ready');
+    expect(calls).toHaveLength(7);
+    await show(ID + 1);
+    expect(now().status).toBe('waiting');
     expect(calls).toHaveLength(8);
+  });
+
+  it('is of its own vacuum, also where another one has a record of the same id', async () => {
+    const { calls, show, now, answer } = hook();
+    await show();
+    await answer(0, examples.patrol);
+    await show(ID, true, 1, 'vacuum.other');
+    expect(now().status).toBe('waiting');
+    expect(calls[1].message).toMatchObject({ entity_id: 'vacuum.other', record_id: ID });
+  });
+
+  it('stays while its record is shown, however many late answers of others come', async () => {
+    const { calls, show, now, answer } = hook();
+    await show();
+    await answer(0, examples.patrol);
+    const first = now();
+    for (let record = 1; record <= 6; record += 1) {
+      await show(ID + record);
+    }
+    await show();
+    for (let record = 1; record <= 6; record += 1) {
+      await answer(record, examples.zones);
+    }
+    expect(now()).toBe(first);
+    expect(calls).toHaveLength(7);
+  });
+
+  it('stays also when its own answer came before the late ones', async () => {
+    const { show, now, answer } = hook();
+    for (let record = 1; record <= 6; record += 1) {
+      await show(ID + record);
+    }
+    await show();
+    await answer(6, examples.patrol);
+    const own = now();
+    expect(own.status).toBe('ready');
+    for (let record = 0; record < 6; record += 1) {
+      await answer(record, examples.zones);
+    }
+    expect(now()).toBe(own);
   });
 
   it.each<[string, unknown]>([

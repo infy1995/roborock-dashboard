@@ -35,9 +35,11 @@ function keep(drawn: DrawnRecords, key: string, drawing: RecordDrawing & { statu
   }
 }
 
-/** What one opening of a record knows of a map that is not drawn. */
+/** What one opening of a record knows of its map. */
 interface Asked {
   key: string;
+  /** Its drawing, held here too: late answers of records left before may push it out of those shown last. */
+  ready: (RecordDrawing & { status: 'ready' }) | null;
   /** The connection it was last asked over. */
   epoch: number | null;
   /** The picture stands. */
@@ -71,21 +73,21 @@ async function modelIn(answer: RecordDrawingAnswer): Promise<MapModel | null> {
  */
 export function useRecordDrawing(hass: Hass, entityId: string, recordId: number, wanted: boolean, epoch: number, drawn: DrawnRecords): RecordDrawing {
   const key = `${entityId} ${recordId}`;
-  const memory = useRef<Asked>({ key, epoch: null, none: false });
+  const memory = useRef<Asked>({ key, ready: null, epoch: null, none: false });
   if (memory.current.key !== key) {
-    memory.current = { key, epoch: null, none: false };
+    memory.current = { key, ready: null, epoch: null, none: false };
   }
+  memory.current.ready ??= drawn.get(key) ?? null;
   const [, setKnown] = useState(0);
   const latest = useRef(hass);
   latest.current = hass;
   const asking = wanted && canDraw();
   useEffect(() => {
     const asked = memory.current;
-    const ready = drawn.get(key);
-    if (ready) {
-      keep(drawn, key, ready);
+    if (asked.ready) {
+      keep(drawn, key, asked.ready);
     }
-    if (!asking || ready || asked.epoch === epoch) {
+    if (!asking || asked.ready || asked.epoch === epoch) {
       return;
     }
     asked.epoch = epoch;
@@ -98,7 +100,8 @@ export function useRecordDrawing(hass: Hass, entityId: string, recordId: number,
       })
       .then((model) => {
         if (model) {
-          keep(drawn, key, { status: 'ready', model });
+          asked.ready = { status: 'ready', model };
+          keep(drawn, key, asked.ready);
         } else if (model === null) {
           asked.none = true;
         }
@@ -108,5 +111,5 @@ export function useRecordDrawing(hass: Hass, entityId: string, recordId: number,
   if (!asking) {
     return NONE;
   }
-  return drawn.get(key) ?? (memory.current.none ? NONE : WAITING);
+  return memory.current.ready ?? (memory.current.none ? NONE : WAITING);
 }
