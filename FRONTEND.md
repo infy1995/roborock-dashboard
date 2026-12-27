@@ -549,21 +549,20 @@ What the card does today, in every panel:
   on the same page is there at once. Its zoom is kept in memory
   only, apart from the zoom of "Now", for as long as the page is open: a clean
   opened again in the same session returns as it was zoomed, and a reload
-  forgets it. The fallback below is the map of "Now" and shares its remembered,
-  stored zoom. While it is asked
+  forgets it. While it is asked
   for (a clean the user opened, whose map the integration may read from the robot)
-  an empty frame keeps its room, with "Loading…" under it. Where no map is kept
-  or it cannot be had now (the integration has none, the robot has none, the
-  request was refused or the integration was busy), the card shows today's map of
-  the floor the clean was made on, if it has one, with the line "Today's map of
-  this floor" under it and no pins; where it has none either, only a line that
-  says why: "Keeping the maps of past cleans is switched off." or "No map of this
-  clean is kept." The card asks for the map only once for each clean it is
-  opened, never for the newest clean it shows by itself and never after a push of
+  an empty frame keeps its room, with "Loading…" under it. Where no kept map is shown, never a map of today or of another floor, only the
+  plain line with the info icon (`NoMapLine`) stands, without a frame: on a phone under the heading, else at the top of Stage. Where a tap can help, the pill
+  stands under the line (`AskPill`, 44px, the read-again icon), not in the card editor. The line says:
+  "The map of this clean could not be loaded now." with "Try again" (the integration was busy, refused or answered that it is still to come, or the kept
+  picture did not load); "The map of this clean is not loaded yet." with "Load the map" (the record says so and nobody asked, as for the newest clean shown by
+  itself); "No map of this clean is kept." or "Keeping the maps of past cleans is switched off." without a button. For a patrol it says "this patrol".
+  One tap sends one request and nothing is sent again by itself, but once after a new connection for an opened clean whose map is still to come. While it is on its way the line stays and the pill is dimmed with the ring and
+  "Loading the map…". The focus stays on the pill as its label changes; when the pill goes (the map came, or there is none) the focus goes to the
+  map, else to the heading (not to the line, which its live region tells); when a picture that did not load takes the focused map away, it goes to the pill, where there is none to the heading. The card asks on
+  its own only once for each clean it is opened, never for the newest clean it shows by itself and never after a push of
   the history. The map of a patrol is asked for and shown the same way, without pins, with
-  "The recorded route of a patrol may be incomplete." in 12px under the map's frame. Without one there is never
-  a map of today, as the patrol cleaned nothing on it, only the line: "No map of this patrol is kept." or that
-  keeping is switched off.
+  "The recorded route of a patrol may be incomplete." in 12px under the map's frame.
 - **The photos of a patrol** (`panels/history/patrol-photos.tsx`), under that line where its map has any and
   not in the card editor: the pill "Show photos (2)", 44px, the only thing that asks the vacuum for them. While
   they come it says "Getting the photos from the vacuum…" with the ring. One place is asked after another, and what came

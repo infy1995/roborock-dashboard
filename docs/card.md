@@ -1196,8 +1196,7 @@ robot saw each obstacle. Zoom it as the [map](#map) of "Now" (buttons, Ctrl and
 the wheel, a pinch, a double click). Its zoom is remembered only while the page
 stays open (a clean you open again shows it as you left it) and is lost when the
 page is loaded again; a clean you open for the first time starts with its whole
-map. Today's map of the floor, where it is shown instead, is the map of "Now" and
-keeps its remembered zoom as there. In a [panel view](#panel-view) the map
+map. In a [panel view](#panel-view) the map
 fills its place and stays in view while the details scroll, and the wheel alone
 zooms it, as on "Now"; elsewhere the wheel scrolls the page and Ctrl with the
 wheel zooms. On a phone it is at most half the window high.
@@ -1216,7 +1215,7 @@ past clean.
 
 The clean that just ended can get its map while the dock still empties or
 washes: the integration has to have read that the clean's task ended. Opened
-earlier, the clean gets no map then; open it again.
+earlier, the clean gets no map then; tap **Try again**.
 
 With the option "Keep maps of past cleans" on, the integration reads and keeps
 the maps of the cleans of the history that the robot still lists in the
@@ -1226,14 +1225,18 @@ for it once, which may make the integration ask the robot: an empty frame with
 "Loading…" keeps its place meanwhile. A clean for which the integration says
 there is none (for example with the option off) is not asked for. The clean that is
 [shown by itself](#beside-each-other), and a clean after a change of the history,
-asks for nothing. Where there is no map to show, the card says why or shows the
-map of the same floor as it is today, never the map of another floor:
+asks for nothing. Where there is no kept map to show, a line says why instead, never
+with the map of another day or floor. Where a tap can help there is a button under
+it: one tap asks once, the button is dimmed and says "Loading the map…" meanwhile,
+and nothing is asked again by itself, but once when the connection to Home Assistant comes back. The card editor's preview has no button. For a
+patrol the texts say "patrol".
 
-| Text | Meaning |
-| --- | --- |
-| Today's map of this floor | No map of this clean is kept or could be read now, or its picture could not be loaded. The picture is today's map of the floor the clean was made on, without pins; it may differ from what the robot drew then. |
-| Keeping the maps of past cleans is switched off. | The option is off and no map of this clean was kept; there is no map of this floor to show either. |
-| No map of this clean is kept. | None was kept or can be read, and there is no map of the floor to show instead. |
+| Text | Meaning | Button |
+| --- | --- | --- |
+| The map of this clean could not be loaded now. | The integration was busy or could not get it now, or its picture could not be loaded. | Try again |
+| The map of this clean is not loaded yet. | It may still be read from the robot, and nobody has asked, as for the clean shown by itself. | Load the map |
+| No map of this clean is kept. | None was kept or can be read. | none |
+| Keeping the maps of past cleans is switched off. | The option is off and no map of this clean was kept. | none |
 
 ### Timeline
 

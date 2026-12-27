@@ -5,7 +5,7 @@ import type { AddedArea } from '../data/added-area';
 import type { Controls } from '../data/controls';
 import type { DeviceReads, SettingsGroup } from '../data/device-settings';
 import type { VacuumFacts } from '../data/facts';
-import type { Loadable, PastMapView } from '../data/hooks';
+import type { Loadable, PastMapAsked } from '../data/hooks';
 import type { RecordDrawing } from '../data/record-drawing';
 import type { RoomGrid } from '../data/map-rooms';
 import type { MapView } from '../data/map-view';
@@ -112,10 +112,10 @@ export interface DashboardData {
   useRecord(recordId: number, ask?: boolean): Loadable<RecordPayload>;
   /**
    * A hook: call it as one. The map of an opened clean, from its `past_map`;
-   * only with `ask`, and while `past` says pending, is the integration asked for
-   * it (once), which may make it ask the robot.
+   * the integration is asked for it, which may make it ask the robot, only with
+   * `ask` while `past` says pending (once), and on a tap (`load`).
    */
-  usePastMap(recordId: number, past: PastMapPayload | undefined, ask: boolean): PastMapView;
+  usePastMap(recordId: number, past: PastMapPayload | undefined, ask: boolean): PastMapAsked;
   /**
    * A hook: call it as one. The kept map of a record as the card draws it, asked once
    * while `wanted`, which says that a map of it is kept; the robot is never asked.

@@ -583,6 +583,24 @@
       "demo": null
     },
     {
+      "file": "history-map-not-loaded-wide.html",
+      "title": "The map of a past clean that is not shown: the line and its button",
+      "width": 792,
+      "height": null,
+      "screens": "The line and its button: could not be loaded, loading, not loaded yet; the dark theme and, below it, the light one. The third is the demo's past-map-pending.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "history-map-not-loaded-phone.html",
+      "title": "The map of a past clean that is not shown, on a phone",
+      "width": 390,
+      "height": null,
+      "screens": "The line and its button: could not be loaded, loading, not loaded yet; the dark theme and, below it, the light one. The third is the demo's past-map-pending.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
       "file": "now-when-cleaned-wide.html",
       "title": "Now, when each room was cleaned",
       "width": 1440,

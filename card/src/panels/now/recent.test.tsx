@@ -10,7 +10,7 @@ import type { HistoryPayload, LivePayload, RecordPayload, RecordSummary } from '
 import { formatTime, shortDayLabel } from '../../format/dates';
 import { typeName } from '../../format/labels';
 import { createTranslator } from '../../i18n';
-import { button, mount, noFacts, noSchedules, settle, texts } from '../../testing/fake-hass';
+import { button, mount, noFacts, noSchedules, settle, texts, pastMapOf } from '../../testing/fake-hass';
 import type { Form } from '../../ui/form';
 import { NowPanel } from '.';
 import { lastHeadline } from './last-clean';
@@ -90,7 +90,7 @@ function element(
         mapShape: {},
         mapZoom: { places: new Map() },
         mapView: mapViewOf(),
-        usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
+        usePastMap: () => pastMapOf({ kind: 'fallback', reason: 'missing' }),
         useRecordDrawing: () => ({ status: 'none' }),
         pastMapShape: {},
         pastMapZoom: { places: new Map(), volatile: true },

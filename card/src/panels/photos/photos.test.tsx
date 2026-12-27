@@ -17,6 +17,7 @@ import {
   settle,
   texts,
   VACUUM,
+  pastMapOf,
 } from '../../testing/fake-hass';
 import type { Form } from '../../ui/form';
 import { ICONS } from '../../ui/icons';
@@ -112,7 +113,7 @@ function element(
         mapShape: {},
         mapZoom: { places: new Map() },
         mapView: mapViewOf(),
-        usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
+        usePastMap: () => pastMapOf({ kind: 'fallback', reason: 'missing' }),
         useRecordDrawing: () => ({ status: 'none' }),
         pastMapShape: {},
         pastMapZoom: { places: new Map(), volatile: true },

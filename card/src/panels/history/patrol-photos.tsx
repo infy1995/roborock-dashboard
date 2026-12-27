@@ -8,8 +8,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { DashboardData, PanelProps } from '../../card/panels';
 import type { RecordPayload } from '../../data/types';
 import { typeName } from '../../format/labels';
-import { ActionButton } from '../../ui/controls';
-import { focusFirstIfLost, held, holdsFocus, useFocusFallback } from '../../ui/focus';
+import { AskPill } from '../../ui/ask-pill';
+import { focusFirstIfLost, held, holdsFocus } from '../../ui/focus';
 import { type MediaItem, MediaViewer, Picture } from '../../ui/media-viewer';
 import { InfoLine } from '../../ui/no-map-line';
 
@@ -24,27 +24,6 @@ const refusalOf = (code: string): Trouble => (code === 'busy' ? 'busy' : 'unavai
  * request answers so to each, and must not get one for every place.
  */
 const MISSES = 2;
-
-/** The button, which gives the focus to the first photo that took its place, else to the block. */
-function ShowPhotos({ label, waiting, onPress }: { label: string; waiting: boolean; onPress(): void }) {
-  const button = useRef<HTMLButtonElement>(null);
-  useFocusFallback(
-    button,
-    (root) => [root.querySelector<HTMLElement>('.patrol-photos .viewer-strip-item'), held(root, '.patrol-photos')],
-    (next) => ['roborock-dashboard-card: patrol photos: the focused button went; the focus goes to %s', next ? 'the photos' : 'nothing'],
-  );
-  return (
-    <ActionButton
-      class="control patrol-photos-ask"
-      icon="photos"
-      label={label}
-      disabled={waiting}
-      pending={waiting}
-      buttonRef={button}
-      onPress={onPress}
-    />
-  );
-}
 
 export function PatrolPhotos({
   record,
@@ -207,9 +186,14 @@ export function PatrolPhotos({
       {gone && <InfoLine>{t('details.photos_gone')}</InfoLine>}
       <div class="patrol-photos-foot">
         {count > 0 && (
-          <ShowPhotos
+          // It gives the focus to the first photo that took its place, else to the block.
+          <AskPill
+            class="patrol-photos-ask"
+            icon="photos"
             label={waiting ? t('details.photos_loading') : t('details.show_photos', { n: count })}
             waiting={waiting}
+            targets={(root) => [root.querySelector<HTMLElement>('.patrol-photos .viewer-strip-item'), held(root, '.patrol-photos')]}
+            said={(next) => ['roborock-dashboard-card: patrol photos: the focused button went; the focus goes to %s', next ? 'the photos' : 'nothing']}
             onPress={() => void ask()}
           />
         )}

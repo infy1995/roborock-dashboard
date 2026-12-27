@@ -1026,14 +1026,14 @@ describe('the refusals of the map of a past clean', () => {
     document.body.replaceChildren();
   });
 
-  // What the card does with each: the floor map, and nothing asked again.
-  it.each(errors.record_map)('are treated by the card as the floor map (%s)', async (code) => {
+  // What the card does with each: a line, and nothing asked again.
+  it.each(errors.record_map)('are told by the card as a map that could not be loaded (%s)', async (code) => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     const seen: PastMapView[] = [];
     const callWS = vi.fn(() => Promise.reject({ code, message: 'No map of this clean now' }));
     const hass = fakeHass({ callWS: callWS as never });
     function Probe() {
-      seen.push(usePastMap(hass, VACUUM, RECORD_ID, { status: 'pending' }, true));
+      seen.push(usePastMap(hass, VACUUM, RECORD_ID, { status: 'pending' }, true, new Set()).view);
       return null;
     }
     await mount(<Probe />);

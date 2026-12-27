@@ -12,7 +12,7 @@ import liveSchedules from '../../../tests/fixtures/websocket/live_schedules.json
 import statisticsExample from '../../../tests/fixtures/websocket/statistics.json';
 import type { Hass } from '../data/hass';
 import { newDraft } from '../data/schedules';
-import type { LivePayload, MapRoomsPayload, PastMapPayload, RoomModeSettings } from '../data/types';
+import type { LivePayload, MapRoomsPayload, PastMapPayload, RecordPayload, RoomModeSettings } from '../data/types';
 import { areaMm } from '../data/zones';
 import { createTranslator } from '../i18n';
 import {
@@ -36,6 +36,8 @@ import type { RoomChoice } from '../ui/room-choice';
 import { CLEAN_OVER_MS } from '../data/clean-actions';
 import { newCardMemory, Shell } from './shell';
 import { STYLES } from '../styles/styles';
+import { PastMap } from '../panels/history/past-map';
+import record from '../../../tests/fixtures/websocket/record.json';
 
 /** Without a drawing of the map, whose rooms come of `map_rooms` then; with one: shell-map.test.tsx. */
 const liveActive = { ...recorded, map_drawing: undefined };
@@ -1596,6 +1598,49 @@ describe('shell in the panel view', () => {
 });
 
 describe('shell and the map of a past clean', () => {
+  it('asks for a failed picture again as a tap brings the same link', async () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const url = '/past?authSig=1';
+    const kept: PastMapPayload = { status: 'ready', url, obstacles: null };
+    // Only the map is answered: no drawing of it, so that its picture shows.
+    const callWS = <T,>(message: object) =>
+      (message as { type: string }).type === 'roborock_dashboard/record_map'
+        ? Promise.resolve(kept as T)
+        : Promise.reject({ code: 'not_found' });
+    const hass = fakeHass({ callWS: callWS as Hass['callWS'] });
+    const root = await mount(
+      <Shell
+        hass={hass}
+        entityId={VACUUM}
+        name="Robot"
+        state="cleaning"
+        stateText="Cleaning"
+        panels={[
+          {
+            id: 'now',
+            titleKey: 'panel.now',
+            icon: 'now',
+            component: (props) => (
+              <PastMap {...props} record={{ ...(record as unknown as RecordPayload), past_map: kept }} ask fixed={false} phone={false} />
+            ),
+          },
+        ]}
+        t={createTranslator('en')}
+      />,
+    );
+    const image = () => root.querySelector<HTMLImageElement>('.past-map img.map');
+    await settle();
+    const first = image()!;
+    await settle(() => {
+      first.dispatchEvent(new Event('error'));
+    });
+    expect(image()).toBeNull();
+    await settle(() => root.querySelector<HTMLElement>('.past-map .ask-pill')!.click());
+    await settle();
+    expect(image()?.getAttribute('src')).toBe(url);
+    expect(image()).not.toBe(first);
+  });
+
   const ready = { status: 'ready' as const, url: '/past?authSig=1', obstacles: null };
 
   /** A card whose only panel shows what the hook of the past map says. */
@@ -1622,7 +1667,7 @@ describe('shell and the map of a past clean', () => {
             icon: 'now',
             component: ({ data }) => {
               memories.push(data);
-              const view = data.usePastMap(7, past, ask);
+              const { view } = data.usePastMap(7, past, ask);
               return <p>{view.kind === 'fallback' ? `${view.kind} ${view.reason}` : view.kind}</p>;
             },
           },
@@ -1653,7 +1698,7 @@ describe('shell and the map of a past clean', () => {
     const { root, calls } = await card(() => Promise.resolve(ready), false, { status: 'pending' });
     await settle();
     expect(calls).toEqual([]);
-    expect(texts(root, 'p')).toEqual(['fallback pending']);
+    expect(texts(root, 'p')).toEqual(['fallback not_asked']);
   });
 
   it('gives the history its own shape memory and zoom, in memory only, and the same each time', async () => {
