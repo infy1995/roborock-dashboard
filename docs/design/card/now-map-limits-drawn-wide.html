@@ -7,8 +7,8 @@
 <style>
 body{margin:0;background:#111111}
 .board{width:792px;display:grid;gap:16px}
-.card { display: block; --rr-primary-ink: color-mix(in srgb, var(--primary-color) 55%, var(--primary-text-color)); --rr-map-floor-0: #b9d6ee; --rr-map-floor-1: #f0dc9f; --rr-map-floor-2: #f3c6b6; --rr-map-floor-3: #aedfd5; --rr-map-floor-4: #d8cbec; --rr-map-wall: #56636b; --rr-map-open: #ffffff; --rr-map-name: #16191b; --rr-map-no-go: #d32f2f; --rr-map-no-mop: #7b3fd0; --rr-map-no-carpet: #455a64; --rr-map-no-carpet-sign: #546e7a; --rr-map-sill: #0b0b0b; --rr-map-sill-edge: #ffffff; --rr-map-lines: rgba(0, 0, 0, 0.14); --rr-map-carpet: rgba(0, 0, 0, 0.28); --rr-map-carpet-edge: rgba(0, 0, 0, 0.35); --rr-map-piece: rgba(128, 128, 128, 0.22); --rr-map-piece-edge: rgba(128, 128, 128, 0.85); --rr-map-icon: #45545c; --rr-map-dock: #2e7d32; --rr-map-ramp: #b0bec5; --rr-map-group: #37474f; --rr-map-bumper: #0277bd; }
-.card[dark] { --rr-primary-ink: var(--primary-color); --rr-map-floor-0: #6f9ccb; --rr-map-floor-1: #b39359; --rr-map-floor-2: #c78479; --rr-map-floor-3: #56aa9a; --rr-map-floor-4: #a48bc3; --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; --rr-map-name: #0f1418; --rr-map-icon: #1f282e; --rr-map-no-go: #ff5a52; --rr-map-no-mop: #b388ff; --rr-map-no-carpet: #cfd8dc; --rr-map-sill: #ffffff; --rr-map-sill-edge: #0b0b0b; }
+.card { display: block; --rr-primary-ink: color-mix(in srgb, var(--primary-color) 55%, var(--primary-text-color)); --rr-map-floor-0: #79d5c5; --rr-map-floor-1: #c1b3f4; --rr-map-floor-2: #f2c5e3; --rr-map-floor-3: #cbd6b1; --rr-map-floor-4: #febc91; --rr-map-floor-5: #baf4fe; --rr-map-floor-6: #b6d6fd; --rr-map-wall: #56636b; --rr-map-open: #ffffff; --rr-map-name: #16191b; --rr-map-no-go: #d32f2f; --rr-map-no-mop: #7b3fd0; --rr-map-no-carpet: #455a64; --rr-map-no-carpet-sign: #546e7a; --rr-map-sill: #0b0b0b; --rr-map-sill-edge: #ffffff; --rr-map-lines: rgba(0, 0, 0, 0.14); --rr-map-carpet: rgba(0, 0, 0, 0.28); --rr-map-carpet-edge: rgba(0, 0, 0, 0.35); --rr-map-piece: rgba(128, 128, 128, 0.22); --rr-map-piece-edge: rgba(70, 80, 88, 0.8); --rr-map-icon: #26323a; --rr-map-dock: #2e7d32; --rr-map-ramp: #b0bec5; --rr-map-group: #37474f; --rr-map-bumper: #0277bd; }
+.card[dark] { --rr-primary-ink: var(--primary-color); --rr-map-floor-0: #3fa6a0; --rr-map-floor-1: #9973b9; --rr-map-floor-2: #dba8bb; --rr-map-floor-3: #9abf88; --rr-map-floor-4: #d68b67; --rr-map-floor-5: #59c2df; --rr-map-floor-6: #5c9ad9; --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; --rr-map-name: #0f1418; --rr-map-piece-edge: rgba(255, 255, 255, 0.55); --rr-map-icon: #0f1418; --rr-map-no-go: #ff5a52; --rr-map-no-mop: #b388ff; --rr-map-no-carpet: #cfd8dc; --rr-map-sill: #ffffff; --rr-map-sill-edge: #0b0b0b; }
 h2, h3, p, ol, ul, dl, dd { margin: 0px; padding: 0px; }
 button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; background: none; color: var(--rr-primary-ink); font: inherit; cursor: pointer; }
 .map-frame { margin-top: 16px; }
@@ -136,19 +136,19 @@ path.limit-rungs { stroke: var(--rr-map-sill-edge); stroke-linecap: butt; }
 </pattern>
 </defs>
 <g transform="translate(0 0)">
-<path class="map-floor" data-room="17" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" style="--floor: var(--rr-map-floor-4);">
+<path class="map-floor" data-room="17" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" style="--floor: var(--rr-map-floor-1);">
 </path>
 <path class="map-floor" data-room="19" d="M84 53L181 53L181 53L181 4.6Q181 3 179.4 3L84 3L84 3L84 53Z" style="--floor: var(--rr-map-floor-3);">
 </path>
-<path class="map-floor" data-room="18" d="M127 67L181 67L181 67L181 53L181 53L84 53L84 53L3 53L3 53L3 67L3 67L52 67L52 67L97 67L97 67L127 67Z" style="--floor: var(--rr-map-floor-0);">
+<path class="map-floor" data-room="18" d="M127 67L181 67L181 67L181 53L181 53L84 53L84 53L3 53L3 53L3 67L3 67L52 67L52 67L97 67L97 67L127 67Z" style="--floor: var(--rr-map-floor-2);">
 </path>
-<path class="map-floor" data-room="16" d="M52 121L52 67L52 67L3 67L3 67L3 119.4Q3 121 4.6 121L52 121Z" style="--floor: var(--rr-map-floor-2);">
+<path class="map-floor" data-room="16" d="M52 121L52 67L52 67L3 67L3 67L3 119.4Q3 121 4.6 121L52 121Z" style="--floor: var(--rr-map-floor-0);">
 </path>
-<path class="map-floor" data-room="21" d="M52 121L97 121L97 121L97 67L97 67L52 67L52 67L52 121Z" style="--floor: var(--rr-map-floor-1);">
+<path class="map-floor" data-room="21" d="M52 121L97 121L97 121L97 67L97 67L52 67L52 67L52 121Z" style="--floor: var(--rr-map-floor-5);">
 </path>
-<path class="map-floor" data-room="20" d="M97 121L127 121L127 121L127 67L127 67L97 67L97 67L97 121Z" style="--floor: var(--rr-map-floor-2);">
+<path class="map-floor" data-room="20" d="M97 121L127 121L127 121L127 67L127 67L97 67L97 67L97 121Z" style="--floor: var(--rr-map-floor-4);">
 </path>
-<path class="map-floor" data-room="22" d="M127 121L179.4 121Q181 121 181 119.4L181 67L181 67L127 67L127 67L127 121Z" style="--floor: var(--rr-map-floor-1);">
+<path class="map-floor" data-room="22" d="M127 121L179.4 121Q181 121 181 119.4L181 67L181 67L127 67L127 67L127 121Z" style="--floor: var(--rr-map-floor-6);">
 </path>
 <path class="map-pattern" data-room="17" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" style="--pattern: url(#dark-P0-0-planks);">
 </path>
@@ -281,25 +281,25 @@ path.limit-rungs { stroke: var(--rr-map-sill-edge); stroke-linecap: butt; }
 <path d="M21,17H3V5H21M21,3H3A2,2 0 0,0 1,5V17A2,2 0 0,0 3,19H8V21H16V19H21A2,2 0 0,0 23,17V5A2,2 0 0,0 21,3Z">
 </path>
 </svg>
-<span class="map-spot map-room read" data-room="16" style="--x: 0.144; --y: 0.890672; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-2);">
+<span class="map-spot map-room read" data-room="16" style="--x: 0.144; --y: 0.890672; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-0);">
 <span class="map-room-name">Kitchen</span>
 </span>
-<span class="map-spot map-room read" data-room="17" style="--x: 0.231; --y: 0.290136; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-4);">
+<span class="map-spot map-room read" data-room="17" style="--x: 0.231; --y: 0.290136; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
 <span class="map-room-name">Living room</span>
 </span>
-<span class="map-spot map-room read" data-room="18" style="--x: 0.4973; --y: 0.4798; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-0);">
+<span class="map-spot map-room read" data-room="18" style="--x: 0.4973; --y: 0.4798; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-2);">
 <span class="map-room-name">Hallway</span>
 </span>
 <span class="map-spot map-room read" data-room="19" style="--x: 0.7201; --y: 0.2218; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-3);">
 <span class="map-room-name">Bedroom</span>
 </span>
-<span class="map-spot map-room read" data-room="20" style="--x: 0.606; --y: 0.822336; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-2);">
+<span class="map-spot map-room read" data-room="20" style="--x: 0.606; --y: 0.822336; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-4);">
 <span class="map-room-name">Bathroom</span>
 </span>
-<span class="map-spot map-room read" data-room="21" style="--x: 0.3995; --y: 0.754; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
+<span class="map-spot map-room read" data-room="21" style="--x: 0.3995; --y: 0.754; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-5);">
 <span class="map-room-name">Dining room</span>
 </span>
-<span class="map-spot map-room read" data-room="22" style="--x: 0.8342; --y: 0.754; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
+<span class="map-spot map-room read" data-room="22" style="--x: 0.8342; --y: 0.754; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-6);">
 <span class="map-room-name">Office</span>
 </span>
 <svg class="map-dock" viewBox="-1 -1 2 2" aria-hidden="true" style="--x: 0.02717391304347826; --y: 0.4838709677419355; --across: 0.03804347826086957;">
@@ -488,19 +488,19 @@ Thresholds: 1
 </pattern>
 </defs>
 <g transform="translate(0 0)">
-<path class="map-floor" data-room="17" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" style="--floor: var(--rr-map-floor-4);">
+<path class="map-floor" data-room="17" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" style="--floor: var(--rr-map-floor-1);">
 </path>
 <path class="map-floor" data-room="19" d="M84 53L181 53L181 53L181 4.6Q181 3 179.4 3L84 3L84 3L84 53Z" style="--floor: var(--rr-map-floor-3);">
 </path>
-<path class="map-floor" data-room="18" d="M127 67L181 67L181 67L181 53L181 53L84 53L84 53L3 53L3 53L3 67L3 67L52 67L52 67L97 67L97 67L127 67Z" style="--floor: var(--rr-map-floor-0);">
+<path class="map-floor" data-room="18" d="M127 67L181 67L181 67L181 53L181 53L84 53L84 53L3 53L3 53L3 67L3 67L52 67L52 67L97 67L97 67L127 67Z" style="--floor: var(--rr-map-floor-2);">
 </path>
-<path class="map-floor" data-room="16" d="M52 121L52 67L52 67L3 67L3 67L3 119.4Q3 121 4.6 121L52 121Z" style="--floor: var(--rr-map-floor-2);">
+<path class="map-floor" data-room="16" d="M52 121L52 67L52 67L3 67L3 67L3 119.4Q3 121 4.6 121L52 121Z" style="--floor: var(--rr-map-floor-0);">
 </path>
-<path class="map-floor" data-room="21" d="M52 121L97 121L97 121L97 67L97 67L52 67L52 67L52 121Z" style="--floor: var(--rr-map-floor-1);">
+<path class="map-floor" data-room="21" d="M52 121L97 121L97 121L97 67L97 67L52 67L52 67L52 121Z" style="--floor: var(--rr-map-floor-5);">
 </path>
-<path class="map-floor" data-room="20" d="M97 121L127 121L127 121L127 67L127 67L97 67L97 67L97 121Z" style="--floor: var(--rr-map-floor-2);">
+<path class="map-floor" data-room="20" d="M97 121L127 121L127 121L127 67L127 67L97 67L97 67L97 121Z" style="--floor: var(--rr-map-floor-4);">
 </path>
-<path class="map-floor" data-room="22" d="M127 121L179.4 121Q181 121 181 119.4L181 67L181 67L127 67L127 67L127 121Z" style="--floor: var(--rr-map-floor-1);">
+<path class="map-floor" data-room="22" d="M127 121L179.4 121Q181 121 181 119.4L181 67L181 67L127 67L127 67L127 121Z" style="--floor: var(--rr-map-floor-6);">
 </path>
 <path class="map-pattern" data-room="17" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" style="--pattern: url(#light-P0-0-planks);">
 </path>
@@ -633,25 +633,25 @@ Thresholds: 1
 <path d="M21,17H3V5H21M21,3H3A2,2 0 0,0 1,5V17A2,2 0 0,0 3,19H8V21H16V19H21A2,2 0 0,0 23,17V5A2,2 0 0,0 21,3Z">
 </path>
 </svg>
-<span class="map-spot map-room read" data-room="16" style="--x: 0.144; --y: 0.890672; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-2);">
+<span class="map-spot map-room read" data-room="16" style="--x: 0.144; --y: 0.890672; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-0);">
 <span class="map-room-name">Kitchen</span>
 </span>
-<span class="map-spot map-room read" data-room="17" style="--x: 0.231; --y: 0.290136; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-4);">
+<span class="map-spot map-room read" data-room="17" style="--x: 0.231; --y: 0.290136; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
 <span class="map-room-name">Living room</span>
 </span>
-<span class="map-spot map-room read" data-room="18" style="--x: 0.4973; --y: 0.4798; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-0);">
+<span class="map-spot map-room read" data-room="18" style="--x: 0.4973; --y: 0.4798; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-2);">
 <span class="map-room-name">Hallway</span>
 </span>
 <span class="map-spot map-room read" data-room="19" style="--x: 0.7201; --y: 0.2218; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-3);">
 <span class="map-room-name">Bedroom</span>
 </span>
-<span class="map-spot map-room read" data-room="20" style="--x: 0.606; --y: 0.822336; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-2);">
+<span class="map-spot map-room read" data-room="20" style="--x: 0.606; --y: 0.822336; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-4);">
 <span class="map-room-name">Bathroom</span>
 </span>
-<span class="map-spot map-room read" data-room="21" style="--x: 0.3995; --y: 0.754; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
+<span class="map-spot map-room read" data-room="21" style="--x: 0.3995; --y: 0.754; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-5);">
 <span class="map-room-name">Dining room</span>
 </span>
-<span class="map-spot map-room read" data-room="22" style="--x: 0.8342; --y: 0.754; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
+<span class="map-spot map-room read" data-room="22" style="--x: 0.8342; --y: 0.754; --name-width: 243px; --name-height: 28px; --name: var(--rr-map-name); --under: var(--rr-map-floor-6);">
 <span class="map-room-name">Office</span>
 </span>
 <svg class="map-dock" viewBox="-1 -1 2 2" aria-hidden="true" style="--x: 0.02717391304347826; --y: 0.4838709677419355; --across: 0.03804347826086957;">

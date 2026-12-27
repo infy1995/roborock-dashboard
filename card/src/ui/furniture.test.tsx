@@ -2,6 +2,8 @@ import * as mdi from '@mdi/js';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { MAP_DRAWING_STYLES } from '../styles/map-drawing';
+import type { Drawing } from '../data/map-drawing';
+import { outlineOf } from '../map/outline';
 import { drawingOf, rows } from '../testing/maps';
 import { FURNITURE_GLYPHS, FurnitureIcons, iconSize, shownIcons } from './furniture';
 import type { OverlayPlace } from './map-picture';
@@ -17,6 +19,8 @@ const piece = (kind: number, x: number, y: number, wide: number, high: number) =
 });
 const home = (...furniture: ReturnType<typeof piece>[]) => drawingOf(MAP, { furniture });
 const NOTHING = { pins: [], pin: 32, names: [] };
+/** The icons of a drawing, with the outlines of its rooms. */
+const icons = (drawing: Drawing, place: OverlayPlace, rooms: ReadonlySet<number> | null = null) => <FurnitureIcons drawing={drawing} outline={outlineOf(drawing)} place={place} rooms={rooms} {...NOTHING} />;
 const kinds = (drawing: ReturnType<typeof home>, around: Partial<Parameters<typeof shownIcons>[3]> = {}, zoom = 1) =>
   shownIcons(drawing, 400 * zoom, 200 * zoom, { ...NOTHING, ...around }).map(({ kind }) => kind);
 
@@ -79,7 +83,7 @@ describe('the icons', () => {
     page.remove();
   });
   const draw = (place: Partial<OverlayPlace>, drawing = home(piece(BED, 25, 10, 10, 10))) =>
-    act(() => render(<FurnitureIcons drawing={drawing} place={{ shown: { width: 400, height: 200 }, scale: 1, settled: 1, ...place } as OverlayPlace} {...NOTHING} />, page));
+    act(() => render(icons(drawing, { shown: { width: 400, height: 200 }, scale: 1, settled: 1, ...place } as OverlayPlace), page));
 
   it('stand in the middle of the piece, for no screen reader and no tap, as large at every zoom', () => {
     draw({ scale: 3 });
@@ -92,15 +96,34 @@ describe('the icons', () => {
     expect(MAP_DRAWING_STYLES).toMatch(/\.map-spot:is\(\.map-furniture-icon, \.map-dirty-icon, \.map-target\) \{[^}]*pointer-events: none;/);
   });
 
-  it('are light in a room that is grey, and only there', () => {
-    const drawingIn = (room: number) => ({ ...home(piece(BED, 25, 10, 10, 10)), grid: { payload: { width: 100, height: 50 }, cells: new Uint8Array(5000).fill(room) } }) as unknown as Parameters<typeof FurnitureIcons>[0]['drawing'];
-    const off = (rooms: ReadonlySet<number> | null, room = 2) => {
-      act(() => render(<FurnitureIcons drawing={drawingIn(room)} place={{ shown: { width: 400, height: 200 }, scale: 1, settled: 1 } as OverlayPlace} rooms={rooms} {...NOTHING} />, page));
-      return page.querySelector('.map-furniture-icon')!.classList.contains('off');
-    };
-    expect([off(null), off(new Set([2])), off(new Set([1]))]).toEqual([false, false, true]);
-    // In none, as on a wall.
-    expect(off(new Set([1]), 0)).toBe(false);
+  /** Whether the icon of a bed there has the ink of a grey room's name. */
+  const isOff = (drawing: Drawing, rooms: ReadonlySet<number> | null = null) => {
+    act(() => render(icons(drawing, { shown: { width: 400, height: 200 }, scale: 1, settled: 1 } as OverlayPlace, rooms), page));
+    return page.querySelector('.map-furniture-icon')!.classList.contains('off');
+  };
+
+  it("have the ink of a grey room's name in a room that is grey, and only there", () => {
+    const drawing = home(piece(BED, 25, 10, 10, 10));
+    expect([isOff(drawing), isOff(drawing, new Set([1])), isOff(drawing, new Set([2]))]).toEqual([false, false, true]);
+  });
+
+  it('have it outside every room, and not on a hole that the outline fills', () => {
+    // Room 1 on the left half, with a small hole in it; the right half is outside.
+    const half = rows(['a'.repeat(50) + '.'.repeat(50), 8], ['a'.repeat(20) + '.'.repeat(10) + 'a'.repeat(20) + '.'.repeat(50), 4], ['a'.repeat(50) + '.'.repeat(50), 38]);
+    const bed = (x: number) => drawingOf(half, { furniture: [piece(BED, x, 10, 10, 10)] });
+    expect([isOff(bed(25)), isOff(bed(75))]).toEqual([false, true]);
+  });
+
+  it('have it also without a grid of rooms, as in History and while the connection is lost', () => {
+    const half = rows(['a'.repeat(50) + '.'.repeat(50), 50]);
+    const bed = (x: number) => ({ ...drawingOf(half, { furniture: [piece(BED, x, 10, 10, 10)] }), grid: null });
+    expect([isOff(bed(75)), isOff(bed(25), new Set([2])), isOff(bed(25), new Set([1]))]).toEqual([true, true, false]);
+  });
+
+  it('never have it on a map without rooms', () => {
+    const half = rows(['_'.repeat(50) + '.'.repeat(50), 50]);
+    const bed = (x: number) => drawingOf(half, { map_rooms_version: null, furniture: [piece(BED, x, 10, 10, 10)] });
+    expect([isOff(bed(25)), isOff(bed(75))]).toEqual([false, false]);
   });
 
   it('are judged by the size at this zoom, and are none before the map is measured', () => {

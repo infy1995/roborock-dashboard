@@ -104,19 +104,20 @@ A vacuum on its dock has the bolt beside its battery. A room skipped has the ico
 
 ## The drawn map
 
-`now-map-{rest,choose,clean,zones,target,limits-drawn,no-rooms,aged,dirty,menu}-{phone,wide}` are the approved boards of the map that the card
+`now-map-{rest,choose,clean,zones,target,limits-drawn,no-rooms,aged,dirty,menu,vivid}-{phone,wide}` are the approved boards of the map that the card
 draws itself in place of core's picture, on Now and Schedule, and `history-map-*` in History. The boards of whole screens and of states
 draw it too, in the state that each one shows, made of the card's own components and of the same made-up house; for the map itself these ones count.
 No board draws core's picture any more, which the card shows only where it has no drawing.
 Each of these `now-map-*` and `history-map-*` boards has the map alone, without its buttons (but `menu`), and with the legend of what it shows, in the dark theme and below it in the light one, as its colours are of its own in both. They are
 made of the demo page `card/demo/map.html` (its HTML with the styles in use), which draws the made-up house with the card's own components:
 
-- **Floors** in five colours, none beside itself while one is free; straight walls, a line of the card's colour in an open
-  door, and darker spots where the laser saw something stand. A map without rooms has one colour.
+- **Floors** in ten colours, none beside itself while one is free: the calm set, and on `now-map-vivid-*` (in the state of
+  `rest`) the set of `room_colors: vivid`. Straight walls, a line of the card's colour in an open door, and darker spots
+  where the laser saw something stand. A map without rooms has one colour.
 - **What the floors are made of**: planks along the room or across it, or tiles, also in a room that is grey; a floor that the vacuum does not know is plain.
 - **Carpets** are hatched, inside the walls only, all of them as one shape. **Furniture** is a grey shape at its own angle, over the way of the robot,
   with an icon as large as the glyph in a pin (on a phone, where the pins are smaller, a little larger) at every zoom, where the piece is as large as it, or where a narrower one has room for it beside the names, the pins and the
-  other icons. The icon is dark and flat, and light on a grey room in the dark theme. A piece of an unknown kind has no icon.
+  other icons. The icon is flat: dark, and in the dark theme light on a grey room and, on a map with rooms, outside every room. A piece of an unknown kind has no icon.
 - **Chosen rooms** (`choose`) keep their colour and have a ring inside their walls; the others are grey. In a clean
   (`clean`) the rooms of the clean keep it, and the ring is of the room of the robot.
 - **The way** of a clean: faint where the robot cleaned, dotted where it only drove, and lighter floor where it
@@ -965,6 +966,8 @@ guard.
 | [now-map-dirty-phone](now-map-dirty-phone.html) | The drawn map on a phone: a clean that found two dirty places | 390 wide (two themes) | none for the guard (`map.html?state=dirty`) | redesign |
 | [now-map-menu-wide](now-map-menu-wide.html) | The drawn map: the menu of its layers | 792 wide (two themes) | none for the guard (`map.html?state=menu`) | redesign |
 | [now-map-menu-phone](now-map-menu-phone.html) | The drawn map on a phone: the menu of its layers | 390 wide (two themes) | none for the guard (`map.html?state=menu`) | redesign |
+| [now-map-vivid-wide](now-map-vivid-wide.html) | The drawn map: the vivid colours of the rooms | 792 wide (two themes) | none for the guard (`map.html?state=rest&colors=vivid`, the card with `room_colors: vivid`) | redesign |
+| [now-map-vivid-phone](now-map-vivid-phone.html) | The drawn map on a phone: the vivid colours of the rooms | 390 wide (two themes) | none for the guard (`map.html?state=rest&colors=vivid`, the card with `room_colors: vivid`) | redesign |
 | [history-map-wide](history-map-wide.html) | The drawn map of a past clean | 792 wide (two themes) | none for the guard (`map.html?state=history`) | redesign |
 | [history-map-phone](history-map-phone.html) | The drawn map of a past clean on a phone | 390 wide (two themes) | none for the guard (`map.html?state=history`) | redesign |
 | [history-map-not-loaded-wide](history-map-not-loaded-wide.html) | The map of a past clean that is not shown: the line and its button | 792 wide (two themes) | none for the guard (the third state is the demo's `past-map-pending`) | redesign |

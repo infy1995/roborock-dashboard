@@ -1,9 +1,11 @@
-// Which of the five colours of the floors each room of a drawn map has, and what its name
+// Which of the ten colours of the floors each room of a drawn map has, and what its name
 // has with it. The colours themselves are the tokens `--rr-map-*` of styles/styles.ts.
-import type { Outline } from './outline';
+import { HOME, type Outline } from './outline';
 
 /** How many colours there are for the floors: `--rr-map-floor-0` and on. */
-export const HUES = 5;
+export const HUES = 10;
+/** The number of the vacuum's first room, whose colour is the first one. */
+const FIRST_ROOM = 16;
 
 /**
  * The colours of a room: of its floor, of the name on it, and of what lies under the name,
@@ -21,40 +23,46 @@ export const inksOf = (hue: number, off: boolean, mopped = false): { floor: stri
 };
 
 /**
- * The colour of each room, 0 to 4: never that of a neighbour while one is free, else the
- * one that the fewest neighbours have, and rather not that of a room that it meets at a
- * corner. A room keeps the one that it had (`old`), so that the map does not change its
- * colours as it grows; where two that had the same are neighbours now, only the smaller one
- * gets another. `cells` is how many cells each room has (`cellsOf`). The rooms with the most neighbours choose first, then the largest: a hallway
- * that touches every room would find all five taken if it came last.
+ * The colour of each room, 0 to 9, by its id and never by its size: with the same rooms, and up to
+ * ten of them, Now, Schedule and every map of History agree without a memory. Other rooms or more
+ * than ten can give a room another colour. The colour a room prefers is its id less 16,
+ * modulo ten: first each preferred colour goes to the lowest id that prefers it, then the
+ * others, by id, take the first unused one counted on from theirs. Once all ten are used, a room keeps the one that
+ * it had (`old`) unless a neighbour has it, else it gets the one that the fewest neighbours
+ * have, then the fewest at a corner, then the fewest rooms. A map without rooms has colour 0.
  */
-export function huesOf(
-  { rooms, near, corners }: Pick<Outline, 'rooms' | 'near' | 'corners'>,
-  cells: ReadonlyMap<number, number>,
-  old: ReadonlyMap<number, number>,
-): Map<number, number> {
-  const sizeOf = (room: number) => cells.get(room) ?? 0;
-  const bySize = [...rooms.keys()].sort((one, other) => sizeOf(other) - sizeOf(one) || one - other);
+export function huesOf({ rooms, near, corners }: Pick<Outline, 'rooms' | 'near' | 'corners'>, old: ReadonlyMap<number, number>): Map<number, number> {
+  const ids = [...rooms.keys()].sort((one, other) => one - other);
+  const preferred = (room: number) => (((room - FIRST_ROOM) % HUES) + HUES) % HUES;
   const hues = new Map<number, number>();
+  const used = () => new Set(hues.values());
   const huesIn = (some: ReadonlySet<number>) => [...some].flatMap((next) => hues.get(next) ?? []);
-  for (const room of bySize) {
+  for (const room of ids) {
+    const hue = room === HOME ? 0 : preferred(room);
+    if (!used().has(hue)) {
+      hues.set(room, hue);
+    }
+  }
+  for (const room of ids) {
+    const next = Array.from({ length: HUES }, (_, step) => (preferred(room) + step) % HUES).find((hue) => !used().has(hue));
+    if (!hues.has(room) && next !== undefined) {
+      hues.set(room, next);
+    }
+  }
+  const rest = ids.filter((room) => !hues.has(room));
+  for (const room of rest) {
     const had = old.get(room);
     if (had !== undefined && !huesIn(near.get(room)!).includes(had)) {
       hues.set(room, had);
     }
   }
-  const rest = bySize.filter((room) => !hues.has(room)).sort((one, other) => near.get(other)!.size - near.get(one)!.size);
-  for (const room of rest) {
+  for (const room of rest.filter((one) => !hues.has(one))) {
     const beside = huesIn(near.get(room)!);
     const atCorner = huesIn(corners.get(room)!);
-    const used = [...hues.values()];
-    const count = (all: readonly number[], hue: number) => all.filter((one) => one === hue).length;
+    const all = [...hues.values()];
+    const count = (some: readonly number[], hue: number) => some.filter((one) => one === hue).length;
     const [best] = Array.from({ length: HUES }, (_, hue) => hue).sort(
-      (one, other) =>
-        count(beside, one) - count(beside, other) ||
-        count(atCorner, one) - count(atCorner, other) ||
-        count(used, one) - count(used, other) ||
-        one - other,
+      (one, other) => count(beside, one) - count(beside, other) || count(atCorner, one) - count(atCorner, other) || count(all, one) - count(all, other) || one - other,
     );
     hues.set(room, best);
   }

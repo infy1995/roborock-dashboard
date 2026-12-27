@@ -134,10 +134,10 @@ export const MAP_DRAWING_STYLES = `
   vector-effect: non-scaling-stroke;
 }
 .map-drawing .map-way {
-  stroke-opacity: 0.2;
+  stroke-opacity: 0.45;
 }
 .map-drawing .map-drive {
-  stroke-opacity: 0.45;
+  stroke-opacity: 0.8;
   stroke-dasharray: calc(1px * var(--unzoom, 1)) calc(3.2 * var(--way) * var(--unzoom, 1));
 }
 /* A light band under the dots, which are dark: only a dark theme has it, for the rooms that are grey there. */
@@ -186,7 +186,7 @@ export const MAP_DRAWING_STYLES = `
 .map-furniture-icon path {
   fill: var(--rr-map-icon);
 }
-/* In a room that is grey: as its name. */
+/* In a room that is grey, and outside every room: as the name of a grey room. */
 .map-furniture-icon.off path {
   fill: var(--rr-map-off-name);
 }

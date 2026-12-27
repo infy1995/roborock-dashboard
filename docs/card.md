@@ -98,6 +98,10 @@ none and asks you to choose a vacuum. `controls: false` hides every control of t
 [Controls](#controls)); saved photos can still be starred and deleted. The card
 editor has the same switch, "Show the controls".
 
+`room_colors: vivid` gives the rooms of the [map](#map) stronger colours; without
+it they are calm ones. The card editor has it as "Room colors", "Calm" or "Vivid";
+until you choose one, that field stays empty.
+
 ## Look
 
 The header names the vacuum, shows its state (Docked, Cleaning, …) in a pill and,
@@ -755,7 +759,8 @@ Between cleans it is the vacuum's current
 map, not the map of the last clean. The card draws it itself, from the map that the core Roborock
 integration holds, so it changes when that integration reads a new one:
 
-- **Rooms** each have a colour that, as far as possible, their neighbours do not have, and keep it. Where the vacuum knows what a
+- **Rooms** each have one of ten colours, calm by default or vivid (see [Adding it](#adding-it)). As long as your rooms stay the same and there are up to
+  ten, each has its own, the same in Now, Schedule and History; adding or removing rooms, or having more than ten, can change a room's colour. Where the vacuum knows what a
   floor is made of, it has planks or tiles. Darker spots are where the vacuum saw something stand.
 - **Carpets** are hatched, and **furniture** is a grey shape, with an icon where there is room for it.
 - **Dirty places** are soft brown areas with a brown icon in the middle: dots for dry dirt, a drop for wet. Under the map

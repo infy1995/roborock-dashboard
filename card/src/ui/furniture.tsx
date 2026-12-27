@@ -17,8 +17,8 @@ import {
 } from '@mdi/js';
 import { useRef } from 'preact/hooks';
 import type { Drawing } from '../data/map-drawing';
-import { roomAt } from '../data/map-rooms';
 import { piecesOf, type Piece } from '../map/extras';
+import { HOME, paintedRoom, type Outline } from '../map/outline';
 import { GLYPHS } from './kinds';
 import { spotStyle, type Area, type OverlayPlace } from './map-picture';
 import { PIN_RATIO } from './obstacles';
@@ -132,8 +132,9 @@ export function shownIcons({ payload }: Drawing, width: number, height: number, 
 }
 
 /** The icons over the map; none before it is measured. While the zoom changes they stay the ones that they were. */
-export function FurnitureIcons({ drawing, place, rooms = null, ...around }: {
+export function FurnitureIcons({ drawing, outline, place, rooms = null, ...around }: {
   drawing: Drawing;
+  outline: Outline;
   place: OverlayPlace;
   /** The rooms that are not grey; null for all. */
   rooms?: ReadonlySet<number> | null;
@@ -145,9 +146,15 @@ export function FurnitureIcons({ drawing, place, rooms = null, ...around }: {
   }
   const { width, height } = drawing.payload;
   const size = iconSize(around.pin);
-  const isGrey = (x: number, y: number) => {
-    const room = drawing.grid && roomAt(drawing.grid, x, y);
-    return rooms !== null && room !== null && !rooms.has(room);
+  // The ink of a grey room's name (light in the dark theme) in a grey room and outside every
+  // room, by the painted shapes: a past map has no grid of rooms, and a connection that is lost
+  // takes it away. Never on a map without rooms.
+  const isOff = (x: number, y: number) => {
+    if (outline.rooms.has(HOME)) {
+      return false;
+    }
+    const room = paintedRoom(outline, drawing.payload, x, y);
+    return room === null || (rooms !== null && !rooms.has(room));
   };
   if (!last.current || scale === settled) {
     last.current = shownIcons(drawing, shown.width * scale, shown.height * scale, around);
@@ -155,7 +162,7 @@ export function FurnitureIcons({ drawing, place, rooms = null, ...around }: {
   return (
     <>
       {last.current.map(({ kind, x, y }, index) => (
-        <svg key={index} class={`map-spot map-furniture-icon${isGrey(x / width, y / height) ? ' off' : ''}`} data-kind={kind} style={spotStyle(x / width, y / height)} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+        <svg key={index} class={`map-spot map-furniture-icon${isOff(x, y) ? ' off' : ''}`} data-kind={kind} style={spotStyle(x / width, y / height)} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
           <path d={FURNITURE_GLYPHS[kind]} />
         </svg>
       ))}

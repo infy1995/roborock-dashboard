@@ -9,7 +9,16 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- **A choice of colours for the rooms of the map**: the card's new option "Room colors" ("Calm", the default,
+  or "Vivid").
+
 ### Changed
+
+- **The rooms of the map have ten colours instead of five.** With up to ten rooms each has its own, the same
+  on Now, Schedule and History while your rooms stay the same. The colours change once with this version. The
+  way of the vacuum, the drives and the furniture stand out more.
 
 - **History no longer shows today's map in place of the map of a past clean or
   patrol.** Where the map is not there, a line says why, and where asking again

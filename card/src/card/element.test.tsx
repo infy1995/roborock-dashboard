@@ -59,6 +59,15 @@ describe('element', () => {
     expect(element.hasAttribute('dark')).toBe(false);
   });
 
+  it('has the vivid attribute while the card is set to the vivid colours of the rooms', async () => {
+    const { element } = await add(config);
+    expect(element.hasAttribute('vivid')).toBe(false);
+    await settle(() => element.setConfig({ ...config, room_colors: 'vivid' }));
+    expect(element.hasAttribute('vivid')).toBe(true);
+    await settle(() => element.setConfig(config));
+    expect(element.hasAttribute('vivid')).toBe(false);
+  });
+
   it('renders an ha-card with its styles in a shadow root', async () => {
     const { element, root } = await add(config);
     expect(root.querySelector('ha-card')).not.toBeNull();
