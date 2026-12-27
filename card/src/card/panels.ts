@@ -29,6 +29,7 @@ import { PhotosPanel } from '../panels/photos';
 import { ScheduleTab } from '../panels/schedule';
 import { SettingsPanel } from '../panels/settings';
 import type { CleanOrder } from '../data/order';
+import type { MapDrawingState } from '../ui/drawn-map';
 import type { Form } from '../ui/form';
 import type { Picture, ShapeMemory } from '../ui/map-picture';
 import type { Suggestion } from '../ui/room-advice';
@@ -163,6 +164,8 @@ export interface DashboardData {
    * or to the code of a refusal.
    */
   patrolPhotos(recordId: number, place: number): Promise<{ urls: string[] } | { code: string }>;
+  /** The current map as the card draws it; core's picture (`mapPicture`) only takes its place (ui/drawn-map.tsx: `mapOnPage`). */
+  mapDrawing: MapDrawingState;
   /**
    * The picture to show for an image entity; `held` while it must not be asked
    * for but comes back by itself (not connected, states not refreshed yet); null

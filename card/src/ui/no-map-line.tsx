@@ -21,7 +21,7 @@ export function NoMapLine({ children }: { children: ComponentChildren }) {
   return <InfoLine class="no-map">{children}</InfoLine>;
 }
 
-/** Under the picture of the map from before a patrol, for as long as the integration keeps it, also after the patrol. */
-export function MapNote({ live, t }: { live: Pick<LivePayload, 'map_before_patrol'>; t: Translate }) {
-  return live.map_before_patrol ? <p class="control-note map-note">{t('now.map_before_patrol')}</p> : null;
+/** Under the map from before a patrol, for as long as the integration keeps it, also after the patrol: a drawing tells it itself (`held`), and for a picture the live payload does. */
+export function MapNote({ live, held, t }: { live: Pick<LivePayload, 'map_before_patrol'>; held?: boolean; t: Translate }) {
+  return (held ?? live.map_before_patrol) ? <p class="control-note map-note">{t('now.map_before_patrol')}</p> : null;
 }

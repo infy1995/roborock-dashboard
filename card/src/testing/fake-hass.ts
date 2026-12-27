@@ -121,12 +121,13 @@ export function noFacts(): VacuumFacts {
   };
 }
 
-/** What a panel gets of the schedules on a vacuum without them. */
-export const noSchedules = (): Pick<DashboardData, 'useSchedules' | 'schedule' | 'scheduleControls' | 'mapRooms'> => ({
+/** What a panel gets of the schedules on a vacuum without them, and of the map where core's picture is all there is. */
+export const noSchedules = (): Pick<DashboardData, 'useSchedules' | 'schedule' | 'scheduleControls' | 'mapRooms' | 'mapDrawing'> => ({
   useSchedules: () => ({ asking: false, retry: () => {} }),
   schedule: { open: null, draft: null, offer: null },
   scheduleControls: null,
   mapRooms: { grid: null, names: {} },
+  mapDrawing: { model: null, fallback: true, name: '' },
 });
 
 /** Renders into an element of the document and flushes the effects. */

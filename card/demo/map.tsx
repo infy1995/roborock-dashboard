@@ -2,22 +2,18 @@
 // robot, the dock and today's layers over it, on the made-up house of the recordings. The
 // boards now-map-* of docs/design/card/ are made of this page. Not part of the card bundle.
 import { render } from 'preact';
-import { useLayoutEffect, useState } from 'preact/hooks';
 import { CELL_MM, cellOf, decodeDrawing, KIND, type Drawing } from '../src/data/map-drawing';
 import { cellsOf } from '../src/data/map-rooms';
-import type { LivePayload, MapDrawingPayload, MapLimits } from '../src/data/types';
+import type { LivePayload, MapDrawingPayload } from '../src/data/types';
 import { ageStep, type RoomAge } from '../src/format/room-age';
 import { createTranslator } from '../src/i18n';
-import { huesOf, inksOf } from '../src/map/look';
-import { boxOf, outlineOf, type Outline } from '../src/map/outline';
+import { nextModel } from '../src/map/model';
+import { outlineOf, type Outline } from '../src/map/outline';
 import { roomAtRobot } from '../src/map/places';
-import { isMopped } from '../src/map/route';
-import { MAP_DRAWING_STYLES, ROBOT_MIN } from '../src/styles/map-drawing';
 import { STYLES } from '../src/styles/styles';
-import { FurnitureIcons } from '../src/ui/furniture';
+import { clearAreas, robotMin, UnderNames } from '../src/ui/drawn-map';
 import { MapFloor, type ShownAge } from '../src/ui/map-drawing';
-import { LimitsLayer } from '../src/ui/map-limits';
-import { MapDock, MapRobot, MapRoute, MapTask } from '../src/ui/map-moving';
+import { MapDock, MapRobot, MapRoute } from '../src/ui/map-moving';
 import type { Area, OverlayPlace } from '../src/ui/map-picture';
 import { ObstaclePins, pinWidth, shownPins } from '../src/ui/obstacles';
 import { RoomLayer, type RoomChoice } from '../src/ui/room-choice';
@@ -33,13 +29,10 @@ const THEMES: Record<Theme, string> = {
   light: '--primary-color:#03a9f4;--primary-text-color:#212121;--card-background-color:#ffffff',
 };
 
-/** What Now does with today's layers over the drawing is not built yet: here as the boards want it. */
+/** What the frame of the map stands in. */
 const LAYERS = `
 .surface { box-sizing: border-box; padding: 16px; border-radius: 12px; background: var(--card-background-color); color: var(--primary-text-color); font-family: Roboto, system-ui, sans-serif; }
 .surface .map-frame { margin: 0; }
-.limit > .limit-edge { stroke: var(--rr-map-open); stroke-opacity: 1; }
-.limit > .limit-line { stroke: var(--rr-map-no-go); }
-.limit.no_mop > .limit-line { stroke: var(--rr-map-no-mop); }
 `;
 
 /** Below this width the card has its phone form, with smaller names, pins and robot. */
@@ -145,39 +138,20 @@ const withoutRooms = (drawing: Drawing): Drawing => ({
   grid: null,
 });
 
-/** The zones and walls in fractions of the map, as the live payload has them, and a zone without carpets, which the made-up house has not. */
-function limitsOf(drawing: Drawing) {
-  const { limits, width, height } = drawing.payload;
-  const place = (shapes: MapLimits['no_go']) =>
-    shapes?.map((shape) => shape.map(([x, y]) => cellOf(drawing.payload, x, y)).map(([x, y]) => [x / width, y / height])) as MapLimits['no_go'];
-  return limits && { no_go: place(limits.no_go), no_mop: place(limits.no_mop), walls: place(limits.walls) as MapLimits['walls'], no_carpet: place([zoneOf(drawing.payload, 126, 101, 146, 118)]) };
+/** With a zone without carpets, which the made-up house has not. */
+function withNoCarpet(drawing: Drawing): Drawing {
+  const { payload } = drawing;
+  return { ...drawing, payload: { ...payload, limits: payload.limits && { ...payload.limits, no_carpet: [zoneOf(payload, 126, 101, 146, 118)] } } };
 }
 
-/** What the names of the rooms take as they stand, in fractions of the map: for the icons of the furniture and the floor under a name. */
-function useNameAreas(surface: HTMLElement): (Area & { room: number })[] {
-  const [names, setNames] = useState<(Area & { room: number })[]>([]);
-  useLayoutEffect(() => {
-    const measure = () => {
-      const { left, top, width, height } = surface.querySelector('.map-drawing')!.getBoundingClientRect();
-      const boxes = [...surface.querySelectorAll('.map-room-name')].map((name) => ({ box: name.getBoundingClientRect(), room: Number(name.closest<HTMLElement>('[data-room]')!.dataset.room) }));
-      setNames(boxes.map(({ box, room }) => ({ room, x0: (box.left - left) / width, y0: (box.top - top) / height, x1: (box.right - left) / width, y1: (box.bottom - top) / height })));
-    };
-    measure();
-    // Once the layer of the names has drawn them in a font that came later.
-    const later = () => setTimeout(measure, 50);
-    document.fonts.addEventListener('loadingdone', later);
-    return () => document.fonts.removeEventListener('loadingdone', later);
-  }, []);
-  return names;
-}
+/** The robot on its dock, with no way to draw. */
+const atRest = (drawing: Drawing): Drawing => ({ ...drawing, route: null, flags: null, payload: { ...drawing.payload, robot: drawing.payload.dock } });
 
 function Home({ state, width, surface }: { state: State; width: number; surface: HTMLElement }) {
-  const names = useNameAreas(surface);
   const cleaning = state === 'clean' || state === 'zones';
-  const moving = { clean: cleanOf, zones: zonesOf, target: sentOf }[state as string];
-  const drawing = state === 'no-rooms' ? withoutRooms(house) : moving ? moving(house, outline) : { ...house, route: null, flags: null, payload: { ...house.payload, robot: house.payload.dock } };
-  const shapes = state === 'no-rooms' ? outlineOf(drawing) : outline;
-  const hues = huesOf(shapes, cells, new Map());
+  const moving = { clean: cleanOf, zones: zonesOf, target: sentOf, limits: (drawing: Drawing) => withNoCarpet(atRest(drawing)) }[state as string];
+  const drawing = state === 'no-rooms' ? withoutRooms(house) : moving ? moving(house, outline) : atRest(house);
+  const model = nextModel(null, drawing);
   const some = state === 'choose' || state === 'clean' ? new Set(chosen) : null;
   const here = state === 'clean' ? roomAtRobot(drawing) : null;
   const ring = new Set(state === 'choose' ? chosen : here === null ? [] : [here]);
@@ -187,7 +161,7 @@ function Home({ state, width, surface }: { state: State; width: number; surface:
   })) : null;
   const aged = ages && new Map([...ages].map(([room, age]): [number, ShownAge] => [room, age ? ageStep(age.days) : 'none']));
   const { width: across, height: down } = drawing.payload;
-  const box = boxOf(drawing.kinds, across, down);
+  const { box } = model;
   const [boxWidth, boxHeight] = [box.x1 - box.x0, box.y1 - box.y0];
   const whole = { width: width * INSET, height: (width * INSET * boxHeight) / boxWidth };
   const part = (from: number, of: number) => `${(from / of) * 100}%`;
@@ -197,6 +171,7 @@ function Home({ state, width, surface }: { state: State; width: number; surface:
     shown: { width: (whole.width * across) / boxWidth, height: (whole.height * down) / boxHeight },
     whole,
     scale: 1,
+    settled: 1,
     view: all,
     wholeView: all,
     seen: () => true,
@@ -206,29 +181,19 @@ function Home({ state, width, surface }: { state: State; width: number; surface:
   };
   const choice = { grid: drawing.grid, names: live.rooms, chosen: state === 'choose' ? chosen : [], toggle: () => {} } as unknown as RoomChoice;
   const obstacles = state === 'choose' || state === 'aged' ? null : live.obstacles;
-  const limits = state === 'limits' ? limitsOf(drawing) : null;
+  const limits = state === 'limits' ? model.limits : null;
   const { pins } = shownPins(obstacles, place, false);
   const pin = pinWidth(place.whole);
-  const inks = [...hues].map(([room, hue]) => {
-    const at = names.find((one) => one.room === room);
-    const mopped = !!at && isMopped(drawing, ((at.x0 + at.x1) / 2) * across, ((at.y0 + at.y1) / 2) * down);
-    const { under, name } = inksOf(hue, some !== null && !some.has(room), mopped);
-    return `.map-room[data-room="${room}"] { --name: ${name}; --under: ${under}; }`;
-  });
   return (
     <div class="map-frame">
-      <style>{aged ? '.map-room { --name: #fff; --under: transparent; } .map-room.on-light { --name: #0b0b0b; }' : inks.join('\n')}</style>
       <div class="map-view" style={{ '--map-w': String(boxWidth), '--map-h': String(boxHeight), '--map-max-height': 'none', '--img-width': part(across, boxWidth), '--img-height': part(down, boxHeight), '--img-left': part(-box.x0, boxWidth), '--img-top': part(-box.y0, boxHeight) }}>
         <div class="map-zoom">
           <div class="map-clip">
-            <MapFloor drawing={drawing} outline={shapes} hues={hues} shown={some} ring={ring} aged={aged} label={t('map.alt', { name: 'Downstairs' })}>
-              <MapRoute drawing={drawing} />
+            <MapFloor model={model} shown={some} ring={ring} aged={aged} label={t('map.alt', { name: 'Downstairs' })}>
+              <MapRoute model={model} />
             </MapFloor>
           </div>
           <div class="map-over">
-            {limits && <LimitsLayer limits={limits} place={place} />}
-            <MapTask drawing={drawing} pin={pin} />
-            {!aged && <FurnitureIcons drawing={drawing} place={place} pins={pins} pin={pin} names={names} />}
             <RoomLayer
               choice={choice}
               place={place}
@@ -239,11 +204,13 @@ function Home({ state, width, surface }: { state: State; width: number; surface:
               today={ages ? '2026-12-27' : ''}
               pins={pins}
               pin={pin}
+              drawn={{ model, shown: some, route: true, clear: clearAreas(model, place, pin, { icons: !ages, zones: !!limits }) }}
+              under={(names: Area[]) => <UnderNames model={model} limits={limits} place={place} names={names} pins={pins} pin={pin} icons={!ages} />}
               t={t}
             />
             <MapDock drawing={drawing} />
             <ObstaclePins obstacles={obstacles} place={place} preview={false} onOpen={() => {}} logged={{ current: null }} focused={{ current: null }} t={t} />
-            <MapRobot drawing={drawing} cleaning={cleaning} min={width < NARROW ? ROBOT_MIN.narrow : ROBOT_MIN.wide} />
+            <MapRobot drawing={drawing} cleaning={cleaning} min={robotMin(width < NARROW)} />
           </div>
         </div>
       </div>
@@ -264,7 +231,7 @@ function mount(shown: Theme): void {
   host.dataset.theme = shown;
   document.body.append(host);
   const styles = document.createElement('style');
-  styles.textContent = STYLES + MAP_DRAWING_STYLES + LAYERS;
+  styles.textContent = STYLES + LAYERS;
   const surface = document.createElement('div');
   surface.className = width < NARROW ? 'surface narrow' : 'surface';
   surface.style.width = `${width + 32}px`;

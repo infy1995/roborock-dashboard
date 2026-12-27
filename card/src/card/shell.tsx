@@ -15,7 +15,8 @@ import { daysSinceClean, isPatrol, recharging, vacuumFacts } from '../data/facts
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, usePastMap, usePhotos, useRecord } from '../data/hooks';
 import { useLocate, type Locate } from '../data/locate';
-import { useMapRooms } from '../data/map-rooms';
+import { mapRoomsOf, useMapDrawing } from '../data/map-drawing';
+import { useMapRooms, type MapRoomsState } from '../data/map-rooms';
 import { PhotoChanges } from '../data/photo-changes';
 import { findRoutines } from '../data/routines';
 import { useScheduleControls, useSchedules } from '../data/schedules';
@@ -24,6 +25,7 @@ import { useStatistics } from '../data/statistics';
 import { cleanTarget, stateLabel } from '../format/labels';
 import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
+import { modelOf, newModelMemory, type ModelMemory } from '../map/model';
 import { BatteryIcon, LOW_BATTERY } from '../ui/battery';
 import { Chip, IconButton } from '../ui/blocks';
 import { useFocusFallback } from '../ui/focus';
@@ -35,6 +37,7 @@ import { useRoomReset } from '../ui/room-reset';
 import { Section } from '../ui/section';
 import { useTapGuard } from '../ui/taps';
 import { WarningList } from '../ui/warnings';
+import { useVisible } from '../ui/visible';
 import type { ZoomMemory } from '../ui/zoom-store';
 import type { DashboardData, HistoryView, Nav, PanelDef, PanelId, ScheduleMemory } from './panels';
 
@@ -90,6 +93,8 @@ export interface CardMemory {
   mapShape: ShapeMemory;
   /** How far each map is zoomed in, and where. */
   mapZoom: ZoomMemory;
+  /** What the card draws of each vacuum's map. */
+  mapModels: Map<string, ModelMemory>;
   /** The layers of the map that are on, by vacuum. */
   mapView: MapViewMemory;
   /** The shape of the kept map of a past clean shown last, apart from the one of Now. */
@@ -122,6 +127,7 @@ export const newCardMemory = (): CardMemory => ({
   failedPictures: new Set(),
   mapShape: {},
   mapZoom: { places: new Map() },
+  mapModels: new Map(),
   mapView: newMapViewMemory(),
   pastMapShape: { volatile: true },
   pastMapZoom: { places: new Map(), volatile: true },
@@ -136,6 +142,8 @@ export const newCardMemory = (): CardMemory => ({
 
 /** States of the vacuum without the settings: none is known, or core cannot reach it. */
 const NO_STATE: ReadonlySet<string> = new Set(['unavailable', 'unknown', '']);
+/** Rooms that are not asked for. */
+const NOT_ASKED: MapRoomsState = { status: 'none' };
 /** No names of rooms, the same each time. */
 const NO_ROOMS: Record<string, string> = {};
 /** No unknown error. */
@@ -311,7 +319,20 @@ export function Shell(props: {
   // The rooms of the current map, asked as their version changes, and what Clean cleans. Schedule
   // shows its rooms on them also where the controls are hidden.
   const roomsWanted = stated && (controlsOn || position.panel === 'schedule');
-  const mapRooms = useMapRooms(hass, entityId, ready?.map_rooms_version, roomsWanted, epoch, ready);
+  // The drawing of that map, which holds the rooms too, is asked for while the card can be seen, also where Now
+  // or Schedule shows it without controls or while core cannot reach the vacuum. The rooms alone only where there is none.
+  const visible = useVisible(wrapper);
+  const mapShown = position.panel === 'now' || position.panel === 'schedule';
+  const drawingState = useMapDrawing(hass, entityId, ready?.map_drawing, visible && (roomsWanted || mapShown), epoch, ready);
+  const drawing = drawingState.status === 'ready' ? drawingState.drawing : drawingState.status === 'none' ? null : drawingState.last;
+  let models = memory.mapModels.get(entityId);
+  if (!models) {
+    models = newModelMemory();
+    memory.mapModels.set(entityId, models);
+  }
+  const model = drawing && modelOf(models, drawing);
+  const roomsAsked = useMapRooms(hass, entityId, ready?.map_rooms_version, roomsWanted && drawingState.status === 'none', epoch, ready);
+  const mapRooms = roomsWanted ? (mapRoomsOf(drawingState, ready?.map_rooms_version) ?? roomsAsked) : NOT_ASKED;
   const choice = useRoomChoice(mapRooms, ready?.rooms ?? NO_ROOMS, ready?.map_rooms_version);
   // In an error Clean is always the whole home (the integration refuses rooms and zones then):
   // the one value for what it sends, its name and What to clean; the choice comes back after it.
@@ -572,6 +593,11 @@ export function Shell(props: {
     schedule: scheduleMemory,
     scheduleControls: props.controls === false ? null : scheduleControls,
     mapRooms: { grid: choice.grid, names: choice.names },
+    mapDrawing: {
+      model,
+      fallback: drawingState.status === 'none' || (drawing !== null && !model),
+      name: String(hass.states[ready?.map_entity ?? '']?.attributes.friendly_name ?? props.name),
+    },
     usePhotos: (photoRetries) => usePhotos(hass, entityId, photoRetries),
     useStatistics: (wanted) => useStatistics(hass, entityId, wanted),
     starPhoto: (uid, starred) => updatePhoto(hass, entityId, uid, starred),
