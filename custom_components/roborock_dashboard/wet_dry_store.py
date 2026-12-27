@@ -63,8 +63,8 @@ def _from_json(data: object) -> Session:
 
 
 def _newer(old: Session, new: Session) -> Session:
-    # A newer row is the whole session: what it no longer tells is not known. Only
-    # an end stays: an open row that comes late does not open the session again.
+    # A newer row is the whole session: what it no longer tells is not known. But a
+    # session that ended stays as it is when an open row of it comes late.
     return old if new.end is None and old.end is not None else new
 
 

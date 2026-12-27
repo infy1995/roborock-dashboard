@@ -94,6 +94,8 @@ class RowStore[K: (int, str), Row]:
         self._readable = False
         # Whether a change is not written yet.
         self._unwritten = False
+        # Counts the changes, to see one that comes while a flush waits.
+        self._changes = 0
         self._listeners: list[Callable[[], None]] = []
 
     def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
@@ -195,6 +197,7 @@ class RowStore[K: (int, str), Row]:
         added = sum(1 for key in new_keys if key in self._rows)
         if added or filled:
             self._unwritten = True
+            self._changes += 1
             self._store.async_delay_save(self._data, self._save_delay)
         return added, filled
 
@@ -209,6 +212,7 @@ class RowStore[K: (int, str), Row]:
         if not self._readable or not self._unwritten:
             return
         data = self._data()
+        changes = self._changes
         # Read before the write: the store decides when it is called whether to
         # defer it, and a state that changed meanwhile must not hide a failure.
         stopping = self._hass.state is CoreState.stopping
@@ -233,7 +237,7 @@ class RowStore[K: (int, str), Row]:
                 "%s %s not written: the write failed", self._label, self._name
             )
             return
-        self._unwritten = False
+        self._unwritten = self._changes != changes
 
     def _parse(self, data: Any) -> dict[K, Row]:
         """Return the rows of a stored file; raise if anything is not ours.

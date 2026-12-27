@@ -132,10 +132,10 @@ class SessionTracker:
         self._phase: Phase | None = None
         self._settings: dict[WetDryDp, int] = {}
         self._battery: int | None = None
-        # By kind: the wall second of the last start, and the start it was given.
-        self._starts: dict[SessionKind, tuple[int, int]] = {}
+        # Every start given, a few a day: the wall clock may come back to one.
+        self._starts: set[tuple[SessionKind, int]] = set()
         if open_ is not None:
-            self._starts[open_.kind] = (open_.start, open_.start)
+            self._starts.add((open_.kind, open_.start))
         # Of the open session: the settings that came while it cleaned and those held
         # while it is off the dock, the seconds worked up to the last tick, and the
         # tick of the last exit from cleaning.
@@ -249,12 +249,10 @@ class SessionTracker:
             before is Phase.SELF_CLEAN_PAUSED and kind is SessionKind.SELF_CLEAN
         )
         # The key is the start and the kind, so no two of a kind start together.
-        first, last = self._starts.get(kind, (now, now - 1))
-        if first <= now <= last:
-            start = last + 1
-        else:
-            first = start = now
-        self._starts[kind] = (first, start)
+        start = now
+        while (kind, start) in self._starts:
+            start += 1
+        self._starts.add((kind, start))
         self._open = Session(
             kind,
             start=start,

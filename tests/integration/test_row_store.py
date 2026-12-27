@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from dataclasses import asdict, dataclass
 from typing import Any
 
+import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
@@ -80,3 +82,50 @@ async def test_a_known_key_is_merged(hass: HomeAssistant) -> None:
 
     assert store.upsert([Note("a", 2)]) == (0, 1)
     assert store.get("a") == Note("a", 3)
+
+
+async def test_a_change_during_a_flush_is_still_to_be_written(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = note_store(hass)
+    await store.async_load()
+    store.upsert([Note("a", 1)])
+    load = Store.async_load
+
+    async def load_and_change(self: Store[Any]) -> Any:
+        data = await load(self)
+        store.upsert([Note("b", 1)])
+        return data
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Store, "async_load", load_and_change)
+        await store.async_flush()
+    assert [note["name"] for note in stored(hass_storage)] == ["a"]
+
+    await store.async_flush()
+
+    assert [note["name"] for note in stored(hass_storage)] == ["a", "b"]
+
+
+async def test_rows_of_a_cancelled_flush_are_still_to_be_written(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = note_store(hass)
+    await store.async_load()
+    store.upsert([Note("a", 1)])
+
+    async def cancelled(self: Store[Any], data: Any) -> None:
+        raise asyncio.CancelledError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Store, "async_save", cancelled)
+        with pytest.raises(asyncio.CancelledError):
+            await store.async_flush()
+
+    await store.async_flush()
+
+    assert [note["name"] for note in stored(hass_storage)] == ["a"]

@@ -656,3 +656,13 @@ def test_a_start_after_the_clock_was_set_back_is_not_moved() -> None:
     _feed(tracker, (100, {201: 1}), (200, {201: 3}))
     (row,) = _feed(tracker, (300, {201: 1}), wall=T0 - 3600)
     assert row.start == T0 - 3300
+
+
+def test_a_clock_set_back_to_an_earlier_start_gives_another_key() -> None:
+    """Else the third clean would take the place of the first in the store."""
+    tracker = _docked()
+    rows = _feed(
+        tracker, (100, {201: 1}), (150, {201: 3}), (200, {201: 1}), (250, {201: 3})
+    )
+    rows += _feed(tracker, (300, {201: 1}), (350, {201: 3}), wall=T0 - 200)
+    assert [row.start - T0 for row in _closed(rows)] == [100, 200, 101]
