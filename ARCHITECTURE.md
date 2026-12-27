@@ -3160,8 +3160,11 @@ Rules of the card:
   itself or for a record that came from a read for a push (`Details` lets only the
   read that opening caused count: `useRecord` marks the other with `viaPush`), so on
   its own the card asks the robot for a map at most once per opening. `load` sends
-  one more on each tap, but none while a request for the record is on its way, and
-  an opening after an answered tap does not ask again. A status it does not know
+  one more on each tap, but none while a request of this view for the record is on
+  its way. Another opening is another view (`Details` is keyed by the clean and
+  whether the user opened it), which starts the hook afresh: it may send one more
+  `record_map`, also while an earlier one runs, for which the integration has it
+  wait. A status it does not know
   counts as no map. A record read again that holds the map wins over what
   `record_map` answered. An answer that there is no map ends when a later read of
   the record says `pending` ("not loaded yet" again); a busy, refused or `pending`

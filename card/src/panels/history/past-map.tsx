@@ -149,14 +149,15 @@ function AskPastMap({ reason, shown, preview, t }: {
   if (!ASKABLE.has(reason) || preview) {
     return null;
   }
-  // It gives the focus to the map that came, else to the line or the heading.
+  // It gives the focus to the map that came, else to the heading: not to the line,
+  // whose words the live region tells already.
   return (
     <AskPill
       class="past-map-ask"
       icon="readAgain"
       label={label}
       waiting={shown.asking}
-      targets={(root) => [held(root, '.past-map .map-view'), held(root, '.past-map .no-map'), held(root, '.clean-head')]}
+      targets={(root) => [held(root, '.past-map .map-view'), held(root, '.clean-head')]}
       said={(next) => ['roborock-dashboard-card: the map of a past clean: the focused button went; the focus goes to %s', next ? next.className.split(' ')[0] : 'nothing']}
       onPress={shown.load}
     />
@@ -234,7 +235,6 @@ export function PastMap({
     overlay,
     onHidden,
   } = useObstacleView({
-    // The pins of another map are not those of today's.
     obstacles,
     data,
     preview: !!preview,
@@ -244,14 +244,15 @@ export function PastMap({
   // In a fixed view the wheel over it zooms; elsewhere it scrolls the page, and
   // Ctrl with the wheel zooms.
   const common = { failed: data.failedPictures, fixed, t };
-  // The focus on the map goes with it when its picture does not load: to the button.
+  // The focus on the map goes with it when its picture does not load: to the button,
+  // where there is none to the heading.
   const block = useRef<HTMLDivElement>(null);
   const hadFocus = useRef(false);
   useLayoutEffect(() => {
     if (hadFocus.current && view.kind === 'fallback') {
       hadFocus.current = false;
       const root = block.current!.getRootNode() as Document | ShadowRoot;
-      focusFirstIfLost([root.querySelector<HTMLElement>('.past-map-ask'), held(root, '.past-map .no-map')]);
+      focusFirstIfLost([root.querySelector<HTMLElement>('.past-map-ask'), held(root, '.clean-head')]);
     }
   });
   let body;

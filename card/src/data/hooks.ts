@@ -461,8 +461,8 @@ interface Known {
  * again after a refusal or an answer without a map, nor after the record is read
  * again for a push of the history. A tap (`load`) sends one more, and takes the
  * link it brings out of `failedPictures`, so that the picture is asked for again.
- * What is known is kept by record, so a record shown again neither asks anew nor
- * loses its answer. Nothing is retried; an answer that there is no map ends when a
+ * What is known is kept by record for as long as the caller lives, so a record shown
+ * again neither asks anew nor loses its answer; another caller starts afresh. Nothing is retried; an answer that there is no map ends when a
  * later read of the record says `pending`.
  */
 export function usePastMap(

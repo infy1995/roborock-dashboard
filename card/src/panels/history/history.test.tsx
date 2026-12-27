@@ -1995,8 +1995,9 @@ describe('history map', () => {
   });
 
   it.each<[string, (sent: { resolve(value: unknown): void }) => void, string]>([
-    ['the map comes', (one) => one.resolve(kept), '.map-view'],
-    ['there is no map', (one) => one.resolve({ status: 'unavailable' }), '.no-map'],
+    ['the map comes', (one) => one.resolve(kept), '.past-map .map-view'],
+    // Not to the line: the live region tells its words already.
+    ['there is no map', (one) => one.resolve({ status: 'unavailable' }), '.clean-head'],
   ])('keeps the focus on the button while it asks, and hands it on as %s', async (_name, answer, target) => {
     const { root, sent } = await live({ status: 'pending' }, new Set(), false);
     const button = ask(root)!;
@@ -2007,7 +2008,7 @@ describe('history map', () => {
     await settle(() => answer(sent[0]));
     await settle();
     expect(ask(root)).toBeNull();
-    expect(document.activeElement).toBe(root.querySelector(`.past-map ${target}`));
+    expect(document.activeElement).toBe(root.querySelector(target));
   });
 
   it('gives a focus on the map to the button when its picture fails', async () => {
@@ -2021,6 +2022,20 @@ describe('history map', () => {
     });
     await settle();
     expect(document.activeElement).toBe(ask(root));
+  });
+
+  it('gives a focus on the map to the heading when its picture fails and no button comes', async () => {
+    const root = await showMap({}, { preview: true });
+    await loadMap(root);
+    const view = root.querySelector<HTMLElement>('.past-map .map-view')!;
+    view.tabIndex = -1;
+    view.focus();
+    await settle(() => {
+      image(root)!.dispatchEvent(new Event('error'));
+    });
+    await settle();
+    expect(ask(root)).toBeNull();
+    expect(document.activeElement).toBe(root.querySelector('.clean-head'));
   });
 
   it('keeps an empty frame while the map is on its way', async () => {

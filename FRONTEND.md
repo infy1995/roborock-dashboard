@@ -559,7 +559,7 @@ What the card does today, in every panel:
   itself); "No map of this clean is kept." or "Keeping the maps of past cleans is switched off." without a button. For a patrol it says "this patrol".
   One tap sends one request and nothing is sent again by itself, but once after a new connection for an opened clean whose map is still to come. While it is on its way the line stays and the pill is dimmed with the ring and
   "Loading the map…". The focus stays on the pill as its label changes; when the pill goes (the map came, or there is none) the focus goes to the
-  map, else to the line, else to the heading; when a picture that did not load takes the focused map away, it goes to the pill. The card asks on
+  map, else to the heading (not to the line, which its live region tells); when a picture that did not load takes the focused map away, it goes to the pill, where there is none to the heading. The card asks on
   its own only once for each clean it is opened, never for the newest clean it shows by itself and never after a push of
   the history. The map of a patrol is asked for and shown the same way, without pins, with
   "The recorded route of a patrol may be incomplete." in 12px under the map's frame.

@@ -1280,19 +1280,6 @@ describe('usePastMap', () => {
     expect(hook.calls).toHaveLength(1);
   });
 
-  it('does not ask again as a clean is opened after a tap that was answered', async () => {
-    silenceDebug();
-    const hook = asking();
-    await hook.show(pending, false);
-    await hook.tap();
-    await hook.show(pending);
-    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'not_asked' });
-    await settle(() => hook.calls[0].resolve(pending));
-    await hook.show({ status: 'pending' });
-    expect(hook.calls).toHaveLength(1);
-    expect(hook.last()).toEqual({ kind: 'fallback', reason: 'later' });
-  });
-
   it('keeps the button after a request that the connection cut off', async () => {
     silenceDebug();
     const hook = asking();
