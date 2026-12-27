@@ -98,6 +98,8 @@ const SOURCES = {
   'when-cleaned': { folder: 'schedules', frames: [0] },
   // The same map with no-go zones and a wall that reach past its picture (fake-hass.ts adds them).
   'limits-past-map': { folder: 'schedules', frames: [0] },
+  // A map that the integration does not draw (fake-hass.ts says it).
+  'map-picture': { folder: 'obstacles', frames: [0] },
   // The same dock while it cleans its tray (fake-hass.ts makes the job).
   'dock-task': { folder: 'dock-settings', frames: [0] },
   // The clean of the recording while the dock washes the mop (fake-hass.ts: core's vacuum Docked, the live state).
