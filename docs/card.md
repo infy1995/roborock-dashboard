@@ -696,7 +696,9 @@ They are read from what the integration stored, without asking the robot (for th
 clean that just ended, from the steps it read while the clean ran, maybe without
 the last ones of the dock), so
 they are missing while the timeline of the clean has not been read yet or cannot
-be read, and for a robot without timelines of past cleans. While the history is
+be read, and for a robot without timelines of past cleans. Where something stands under
+them that they would push down (on a phone, and in three columns that scroll), steps that come
+later show only when you open Now again; "Details" has them before. While the history is
 still empty the card says so, or that older cleans are being loaded.
 
 "Before that" lists the three cleans before the last one, each with its day and

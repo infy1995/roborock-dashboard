@@ -4537,6 +4537,17 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
 .last-steps {
   margin-top: 12px;
 }
+/* While the steps of the last clean are read, what is under them is not drawn and takes no
+   tap: its place is not known yet. Where the keyboard is in it, it stays drawn. Not in a fixed view, where "Before that"
+   stays at the bottom. */
+.steps-wait {
+  position: absolute;
+}
+:is(.narrow, .split) .zones-now:has(.steps-wait) > .zone-list > :is(.part-station, .previous-cleans):not(:has(:focus-visible)),
+.shell:not(.fixed) .zones-now > .zone-details:has(.steps-wait) > .previous-cleans:not(:has(:focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
+}
 /* A plain line in the place of something: of the map in Stage, or of the buttons
    while the vacuum patrols or is driven by hand. */
 .info-line {

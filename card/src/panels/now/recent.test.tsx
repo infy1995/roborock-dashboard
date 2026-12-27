@@ -1,3 +1,5 @@
+import { cloneElement, render } from 'preact';
+import { act } from 'preact/test-utils';
 import history from '../../../../tests/fixtures/websocket/history.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
 import record from '../../../../tests/fixtures/websocket/record.json';
@@ -12,7 +14,7 @@ import { button, mount, noFacts, noSchedules, settle, texts } from '../../testin
 import type { Form } from '../../ui/form';
 import { NowPanel } from '.';
 import { lastHeadline } from './last-clean';
-import { earlierCleans } from './recent';
+import { earlierCleans, STEPS_WAIT_MS } from './recent';
 import { mapViewOf } from '../../testing/map-view';
 
 const t = createTranslator('en');
@@ -226,11 +228,11 @@ describe('the last clean with its steps', () => {
     answer = { status: 'error', code: 'unavailable' };
     await mount(element(), root);
     expect(stepsLines()).toHaveLength(1);
-    // Shown, then not again: that is said again.
+    // Shown, then not again: that is said again. (On a phone they would wait, see below.)
     answer = ready(example);
-    await mount(element(), root);
+    await mount(element({}, {}, 'en', vi.fn(), 'medium'), root);
     answer = { status: 'error', code: 'unavailable' };
-    await mount(element(), root);
+    await mount(element({}, {}, 'en', vi.fn(), 'medium'), root);
     expect(stepsLines()).toHaveLength(2);
   });
 
@@ -263,6 +265,134 @@ describe('the last clean with its steps', () => {
     const { root } = await show({}, {}, 'pl');
     expect(root.querySelector('.last-clean h3')?.textContent).toBe('Ostatnie sprzątanie');
     expect(texts(root, '.last-steps .step-label')).toEqual(['Początek: Kitchen', 'Nieznany krok (99)']);
+  });
+});
+
+describe('what is under the last clean keeps its place', () => {
+  const waits = (root: Element) => root.querySelector('.steps-wait') !== null;
+  const steps = (root: Element) => root.querySelector('.last-steps') !== null;
+  const pending = () => ready({ ...example, timeline_status: 'pending' as const, events: [] });
+  const draw = (root: HTMLElement, form: Form = 'narrow', data: Partial<DashboardData> = {}, full = false) =>
+    mount(cloneElement(element(data, {}, 'en', vi.fn(), form), { full }), root);
+  async function screen(state: 'hidden' | 'visible') {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+  }
+
+  it('waits for the steps while the record loads, and no longer than for them', async () => {
+    answer = { status: 'loading' };
+    const { root } = await show();
+    expect(waits(root)).toBe(true);
+    answer = ready(example);
+    await draw(root);
+    expect([waits(root), steps(root)]).toEqual([false, true]);
+  });
+
+  it('waits also while the history loads', async () => {
+    const { root } = await show({ history: { status: 'loading' } });
+    expect(waits(root)).toBe(true);
+    await draw(root);
+    expect([waits(root), steps(root)]).toEqual([false, true]);
+  });
+
+  it.each([
+    ['a failed read', () => ({ status: 'error' as const, code: 'unavailable' })],
+    ['a timeline still to be read', pending],
+  ])('does not wait after %s', async (_name, given) => {
+    answer = given();
+    const { root } = await show();
+    expect([waits(root), steps(root)]).toEqual([false, false]);
+  });
+
+  it('gives up waiting for a slow answer, whose steps then stay out', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    answer = { status: 'loading' };
+    const root = document.body.appendChild(document.createElement('div'));
+    await act(() => render(element(), root));
+    await act(() => void vi.advanceTimersByTime(STEPS_WAIT_MS - 1));
+    expect(waits(root)).toBe(true);
+    await act(() => void vi.advanceTimersByTime(1));
+    expect(waits(root)).toBe(false);
+    expect(lines().filter((line) => line.includes('no answer for the last clean after'))).toHaveLength(1);
+    answer = ready(example);
+    await act(() => render(element({ stateText: 'Charging' }), root));
+    expect(steps(root)).toBe(false);
+  });
+
+  it('leaves nothing out again after a slow history, but waits anew for the next last clean', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    answer = { status: 'loading' };
+    const root = document.body.appendChild(document.createElement('div'));
+    const show = (history: DashboardData['history']) => act(() => render(element({ history }), root));
+    await show({ status: 'loading' });
+    await act(() => void vi.advanceTimersByTime(STEPS_WAIT_MS));
+    expect(waits(root)).toBe(false);
+    await show(list(five));
+    expect(waits(root)).toBe(false);
+    answer = ready(example);
+    await show(list(five));
+    expect(steps(root)).toBe(false);
+    answer = { status: 'loading' };
+    await show(list([{ ...NEWEST, record_id: NEWEST.record_id + 86_400 }, ...five]));
+    expect(waits(root)).toBe(true);
+  });
+
+  it('says nothing of a slow answer after a quick one', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    answer = { status: 'loading' };
+    const root = document.body.appendChild(document.createElement('div'));
+    await act(() => render(element(), root));
+    answer = ready(example);
+    await act(() => render(element({ stateText: 'Charging' }), root));
+    await act(() => void vi.advanceTimersByTime(STEPS_WAIT_MS * 2));
+    expect(steps(root)).toBe(true);
+    expect(lines().filter((line) => line.includes('no answer for the last clean after'))).toEqual([]);
+  });
+
+  it('keeps out steps that come late until Now is off the screen', async () => {
+    answer = pending();
+    const { root } = await show();
+    answer = ready(example);
+    await draw(root);
+    await draw(root);
+    expect(steps(root)).toBe(false);
+    expect(stepsLines().at(-1)).toContain('they came late, and would move what is under them');
+    await screen('hidden');
+    expect(steps(root)).toBe(true);
+    await screen('visible');
+    expect(steps(root)).toBe(true);
+  });
+
+  it('shows late steps as Now is opened again', async () => {
+    answer = pending();
+    const { root } = await show();
+    answer = ready(example);
+    await draw(root);
+    await mount(null, root);
+    await draw(root);
+    expect(steps(root)).toBe(true);
+  });
+
+  it.each([
+    ['beside the dock', 'medium', false, {}, true],
+    ['over Before that', 'wide', true, {}, false],
+    ['with nothing under them', 'wide', true, { history: list([NEWEST]) }, true],
+  ] as const)('late steps %s: %s', async (_name, form, full, data, shown) => {
+    answer = pending();
+    const root = await mount(cloneElement(element(data, {}, 'en', vi.fn(), form), { full }));
+    answer = ready(example);
+    await draw(root, form, data, full);
+    expect(steps(root)).toBe(shown);
+  });
+
+  it('shows late steps in a fixed view, where Before that stays at the bottom', async () => {
+    answer = pending();
+    const wide = () => cloneElement(element({}, {}, 'en', vi.fn(), 'wide'), { full: true, fixed: true });
+    const root = await mount(wide());
+    answer = ready(example);
+    await mount(wide(), root);
+    expect(steps(root)).toBe(true);
   });
 });
 

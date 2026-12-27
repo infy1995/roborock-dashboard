@@ -33,6 +33,11 @@ changes bump the minor version.
 - Where the map cannot be drawn, for example in an old browser, the card shows the picture as before.
 - To go back to the old map, install version 0.21.1 in HACS.
 
+### Fixed
+
+- **What stands under the last clean on Now, as the row Maintenance on a phone, no longer slides down** as the steps of
+  that clean come, so a tap does not miss it. Steps that come much later than the clean show when you open Now again.
+
 ## [0.21.1] - 2026-12-26
 
 ### Changed

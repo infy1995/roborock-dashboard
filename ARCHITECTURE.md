@@ -3047,7 +3047,8 @@ not opened, nor was the last clean whose steps "Now" shows while the vacuum
 rests: both are read with `ask` false, so each of their reads, also every
 repetition, sends `fetch: false`. "Now" asks for that record only once the
 history has a last clean, and shows the clean without steps while it loads and
-if it fails. For a record whose record or timeline the
+if it fails; what is under it waits for the answer (`StepsWait`), and steps that come later wait
+until "Now" is off the screen (see FRONTEND.md, States). For a record whose record or timeline the
 history lacks it is answered only after what is missing was read, with all pages
 of the timeline; the card has no timeout of its own and keeps loading unless a
 read for a push shows the record first. A failed first read is repeated with leave to ask only

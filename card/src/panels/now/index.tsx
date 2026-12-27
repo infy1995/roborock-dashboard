@@ -126,7 +126,9 @@ function blockFloor(details: HTMLElement, floor: number): number | null {
   const { top } = block.getBoundingClientRect();
   const below = px(getComputedStyle(block).paddingBottom);
   if (!steps) {
-    return block.lastElementChild!.getBoundingClientRect().bottom - top + below;
+    // Not the mark of the wait for the steps, which takes no room.
+    const last = [...block.children].filter((child) => !child.classList.contains('steps-wait')).at(-1)!;
+    return last.getBoundingClientRect().bottom - top + below;
   }
   // The head stays in place (only the list scrolls), so no scroll is added.
   return steps.getBoundingClientRect().top - top + floor + below;
@@ -715,7 +717,8 @@ function NowZones(
           {cleaning ? (
             <CleanSteps live={live} t={t} fixed={props.fixed} atEnd={atEnd} />
           ) : (
-            <LastClean {...props} />
+            // On a phone the dock is under it; in three columns "Before that", which a fixed view keeps at the bottom.
+            <LastClean {...props} visible={visible} under={phone || (place === 'details' && earlier.length > 0 && !props.fixed)} />
           )}
           {before('details')}
         </>

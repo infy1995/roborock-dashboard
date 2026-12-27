@@ -759,7 +759,10 @@ describe('shell and the photos', () => {
     ['the list, where it opens no clean', 375, null, '.schedule-list'],
   ])('the link of the next clean gives its focus to %s', async (_name, width, next, place) => {
     // The cards of the tests before: a real one looks for a place in its own shadow root only.
-    document.body.replaceChildren();
+    for (const before of [...document.body.children]) {
+      render(null, before);
+      before.remove();
+    }
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     const wide = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
     onTestFinished(() => {

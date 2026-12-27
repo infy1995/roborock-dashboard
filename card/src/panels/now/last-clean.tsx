@@ -1,6 +1,6 @@
 // The newest clean of the history, shown in Details while the vacuum does not
 // clean: when and how much, how it ended, and its steps.
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import type { RecordSummary } from '../../data/types';
 import { dayLabel, formatTime } from '../../format/dates';
@@ -10,17 +10,31 @@ import { CleanHeadline } from '../../ui/blocks';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { Section } from '../../ui/section';
-import { LastSteps, newestFirst } from './recent';
+import { LastSteps, newestFirst, StepsWait } from './recent';
+
+interface StepsPlace {
+  /** Whether something stands under the last clean that its steps would move. */
+  under: boolean;
+  /** Whether "Now" is on the screen. */
+  visible: boolean;
+}
 
 /**
  * The last clean, or what the history says instead of it: that it loads, could
  * not be read, or holds no clean yet.
  */
-export function LastClean(props: PanelProps) {
+export function LastClean(props: PanelProps & StepsPlace) {
   const { data, t } = props;
   const { history } = data;
+  // One wait that was too long draws what is under the last clean: it is not left out again for its steps.
+  const [slow, setSlow] = useState(false);
   if (history.status === 'loading') {
-    return <Notice>{t('notice.loading')}</Notice>;
+    return (
+      <>
+        <Notice>{t('notice.loading')}</Notice>
+        {!slow && <StepsWait onSlow={setSlow} />}
+      </>
+    );
   }
   if (history.status === 'error') {
     return <ErrorNotice code={history.code} t={t} />;
@@ -29,7 +43,7 @@ export function LastClean(props: PanelProps) {
   if (records.length === 0) {
     return <Notice>{t(complete ? 'history.empty' : 'history.loading_older')}</Notice>;
   }
-  return <LastCleanSection {...props} last={newestFirst(records)[0]} />;
+  return <LastCleanSection {...props} last={newestFirst(records)[0]} slow={slow} onSlow={setSlow} />;
 }
 
 /**
@@ -49,7 +63,7 @@ export function lastHeadline(last: RecordSummary, t: Translate, language: string
   });
 }
 
-function LastCleanSection({ last, data, nav, t, language, form }: PanelProps & { last: RecordSummary }) {
+function LastCleanSection({ last, data, nav, t, language, form, under, visible, slow, onSlow }: PanelProps & StepsPlace & { last: RecordSummary; slow: boolean; onSlow: (slow: boolean) => void }) {
   const section = useRef<HTMLElement>(null);
   const details = useRef<HTMLButtonElement>(null);
   const headline = useRef<HTMLDivElement>(null);
@@ -110,7 +124,11 @@ function LastCleanSection({ last, data, nav, t, language, form }: PanelProps & {
         key={last.record_id}
         data={data}
         recordId={last.record_id}
-        fold={form === 'narrow' || form === 'split'}
+        fold={fold}
+        under={under}
+        visible={visible}
+        slow={slow}
+        onSlow={onSlow}
         t={t}
       />
     </Section>

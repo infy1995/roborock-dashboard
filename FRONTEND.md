@@ -515,6 +515,13 @@ What the card does today, in every panel:
   come). A part with nothing to show is left out, also a tile or a section. A
   part read on its own (the steps of the last clean) is left out while it loads
   and after a failed read.
+- **What is under the steps of the last clean** (on a phone the Dock and "Before that", in three columns "Before that")
+  does not move as they come. While the history or the steps are read (at most `STEPS_WAIT_MS`, 2 s, each) it is not drawn and takes no
+  tap, unless the keyboard is in it. Once a wait was too long it is not left out again for the same clean; after a slow history
+  only the headline still moves it. Steps that come after it was drawn without them (a timeline still to be read, a failed or
+  slow read) stay out until "Now" is off the screen or opened again; "Details" has them meanwhile. Not where nothing
+  is under them, nor in a fixed view, where "Before that" stays at the bottom (it can still move in a cramped Details). A step or two that a later read
+  of the same clean adds is shown at once.
 - **Failed read:** where a read fails, data shown before stays while it is
   asked for again, and what then shows depends on the read:
   - Older cleans of the history: the list stays, with a notice in the alert
