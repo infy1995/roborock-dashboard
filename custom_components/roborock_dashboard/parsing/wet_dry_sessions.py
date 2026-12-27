@@ -1,0 +1,374 @@
+"""The cleans, self-cleans and dryings of a wet-dry vacuum (Roborock's A01 "Dyad"
+family), worked out of the messages it sends.
+
+python-roborock has nothing like it: it keeps the last value of each data point, and
+the vacuum keeps no history of its own.
+
+- A clean that leaves the state of cleaning is paused or over; both look alike. It
+  goes on when the vacuum cleans again within the limit, else it ended at that exit.
+- The settings of a clean are those of its time of cleaning. One that comes while it is
+  off the dock only fills what the row lacks; another one counts when the clean goes on,
+  else only for the next. An error that comes there is recorded, as it may be why the
+  vacuum stopped. When the row's mode was remembered from before a gap, a different mode
+  that comes in the pause counts as a change.
+- A gap is a time in which we may have missed messages (the vacuum went offline, Home
+  Assistant restarted). The run it cuts off ends at its last message, with an unknown
+  end, and what goes on after it is a new session with an unknown start.
+- The wall clock gives only the times of a session; durations come from a tick that
+  never jumps. The caller hands in both, and the limit.
+
+Pure Python, no Home Assistant; nothing here logs anything.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from enum import StrEnum
+from typing import Final
+
+from .wet_dry import Phase, WetDryDp, phase_of
+from .wet_dry_models import CleanMode
+
+__all__ = ["Session", "SessionKind", "SessionTracker"]
+
+
+class SessionKind(StrEnum):
+    """What the vacuum did."""
+
+    CLEAN = "clean"
+    SELF_CLEAN = "self_clean"
+    DRYING = "drying"
+
+
+@dataclass(frozen=True)
+class Session:
+    """One clean, self-clean or drying; the values are the raw codes."""
+
+    kind: SessionKind
+    # UTC seconds; a second later than it was when one of its kind has that start.
+    start: int
+    # ``None`` while the session is open.
+    end: int | None
+    # The time in the working state.
+    seconds: int
+    # The last message; for a paused clean its last exit from cleaning.
+    last: int
+    start_unknown: bool = False
+    end_unknown: bool = False
+    # Known only when the vacuum told it with the start or before.
+    battery_start: int | None = None
+    battery_end: int | None = None
+    # The first one other than 0, for a clean also while it is off the dock.
+    error: int | None = None
+    # Of a clean. The suction is that of the mode, the water only that of Auto.
+    mode: int | None = None
+    suction: int | None = None
+    water: int | None = None
+    # Of a self-clean; the intensity 3 is "smart".
+    temperature: int | None = None
+    intensity: int | None = None
+    # Of a drying: its mode, and the last percent of this run.
+    drying: int | None = None
+    # The temperature or the drying is the setting, as the run did not tell its own.
+    from_setting: bool = False
+    percent: int | None = None
+    # The mode, the suction or the water changed meanwhile.
+    changed: bool = False
+    # Open, but not working now: a clean off the dock, or a paused self-clean.
+    paused: bool = False
+
+    @property
+    def key(self) -> str:
+        """What tells the session from the others of its vacuum.
+
+        ``SessionTracker`` gives no two of a kind the same start. The start has 10
+        digits, so that keys sort by it, also those of a clock that was wrong.
+        """
+        return f"{self.start:010d}-{self.kind}"
+
+
+# The phases in which the vacuum works, and in which that work is paused.
+_WORKING: Final[Mapping[Phase, SessionKind]] = {
+    Phase.CLEANING: SessionKind.CLEAN,
+    Phase.SELF_CLEANING: SessionKind.SELF_CLEAN,
+    Phase.DRYING: SessionKind.DRYING,
+}
+_PAUSED: Final[Mapping[Phase, SessionKind]] = {
+    Phase.OFF_DOCK: SessionKind.CLEAN,
+    Phase.SELF_CLEAN_PAUSED: SessionKind.SELF_CLEAN,
+}
+# What the vacuum keeps between its runs. All else counts only in the run it came in.
+_SETTINGS: Final = frozenset(
+    {
+        WetDryDp.CLEAN_MODE,
+        WetDryDp.SUCTION,
+        WetDryDp.WATER_LEVEL,
+        WetDryDp.WATER_MODE_SUCTION,
+        WetDryDp.SELF_CLEAN_WATER_TEMP_LEVEL_SET,
+        WetDryDp.AUTO_SELF_CLEAN_SET_MODE,
+        WetDryDp.AUTO_SMART_SELF_CLEAN_SET,
+        WetDryDp.SILENT_DRY_DURATION,
+    }
+)
+# ``Session.intensity`` when the vacuum chooses it by the dirt.
+_SMART_INTENSITY: Final = 3
+
+
+class SessionTracker:
+    """Works out the sessions of one vacuum.
+
+    ``pause`` is how many seconds a clean may stay off the dock and still go on. The
+    methods give the rows to store, the older one first: a session as it opens and as
+    it ends. What changes in between is in ``open``. A session read from disk
+    (``open_``) stays as it is until the owner calls ``gap``.
+    """
+
+    def __init__(self, *, pause: int, open_: Session | None = None) -> None:
+        self._pause = pause
+        self._open = open_
+        self._from_disk = open_ is not None
+        # ``None`` while not sure: at the start and after a gap.
+        self._phase: Phase | None = None
+        self._settings: dict[WetDryDp, int] = {}
+        self._battery: int | None = None
+        # By kind: the wall second of the last start, and the start it was given.
+        self._starts: dict[SessionKind, tuple[int, int]] = {}
+        if open_ is not None:
+            self._starts[open_.kind] = (open_.start, open_.start)
+        # Of the open session: the settings that came while it cleaned and those held
+        # while it is off the dock, the seconds worked up to the last tick, and the
+        # tick of the last exit from cleaning.
+        self._received: dict[WetDryDp, int] = {}
+        self._held: dict[WetDryDp, int] = {}
+        self._worked = 0.0
+        self._tick = 0.0
+        self._exit = 0.0
+
+    @property
+    def open(self) -> Session | None:
+        """The session that goes on, also a paused one."""
+        return self._open
+
+    def message(
+        self, values: Mapping[WetDryDp, int], now: int, tick: float
+    ) -> list[Session]:
+        """Take the values of a message, received at ``now`` (UTC) and ``tick``.
+
+        In this order: a pause that is too long ends first, so that nothing of the
+        message is taken for that clean. Then the status goes on with the open session
+        or ends it; one that ends gets only what the vacuum measured of it, and only
+        when no other work begins. Then the settings are remembered, a new session
+        opens, and the open one gets the settings and the values.
+        """
+        settings = {dp: value for dp, value in values.items() if dp in _SETTINGS}
+        if self._from_disk:
+            self._settings |= settings
+            return []
+        rows = self.check(tick)
+        self._battery = values.get(WetDryDp.POWER, self._battery)
+        self._advance(now, tick)
+
+        opened = False
+        status = values.get(WetDryDp.STATUS)
+        if status is not None:
+            before, self._phase = self._phase, phase_of(status)
+            rows += self._follow(self._phase, values, now, tick)
+            kind = _WORKING.get(self._phase)
+            if self._open is None and kind is not None:
+                self._start(kind, before, now)
+                opened = True
+
+        self._settings |= settings
+        if self._open is not None:
+            self._open = self._with_settings(
+                self._with_measured(self._open, values), settings
+            )
+            if opened:
+                rows.append(self._open)
+        return rows
+
+    def gap(self) -> list[Session]:
+        """Messages may have been missed: end what is open, trust no phase."""
+        self._from_disk = False
+        self._phase = None
+        # The settings stay; the battery of before says nothing of the next start.
+        self._battery = None
+        open_ = self._open
+        if open_ is None:
+            return []
+        # The end of a clean off the dock is its last exit, which was seen.
+        return [self._close(open_, end_unknown=not _is_off_dock(open_))]
+
+    def check(self, tick: float) -> list[Session]:
+        """End a clean that is off the dock for too long, without a message."""
+        open_ = self._open
+        if (
+            open_ is None
+            or self._from_disk
+            or not _is_off_dock(open_)
+            or tick - self._exit < self._pause
+        ):
+            return []
+        return [self._close(open_)]
+
+    def _advance(self, now: int, tick: float) -> None:
+        """Bring the times of the open session up to this message."""
+        open_ = self._open
+        if open_ is not None and not _is_off_dock(open_):
+            if not open_.paused:
+                self._worked += max(0.0, tick - self._tick)
+            self._open = replace(
+                open_, last=max(open_.start, now), seconds=round(self._worked)
+            )
+        self._tick = tick
+
+    def _follow(
+        self, phase: Phase, values: Mapping[WetDryDp, int], now: int, tick: float
+    ) -> list[Session]:
+        """Go on with the open session, pause it or end it, by the status."""
+        open_ = self._open
+        if open_ is None:
+            return []
+        if _WORKING.get(phase) is open_.kind:
+            self._open = replace(open_, paused=False, last=max(open_.start, now))
+            return []
+        if _PAUSED.get(phase) is open_.kind:
+            if not open_.paused:
+                self._exit = tick
+                self._open = replace(open_, battery_end=self._battery, paused=True)
+            return []
+        # After a pause off the dock the clean ended before this message.
+        if phase not in _WORKING and not _is_off_dock(open_):
+            open_ = self._with_measured(open_, values)
+        return [self._close(open_)]
+
+    def _start(self, kind: SessionKind, before: Phase | None, now: int) -> None:
+        # A self-clean first seen paused began before we listened.
+        unknown = before is None or (
+            before is Phase.SELF_CLEAN_PAUSED and kind is SessionKind.SELF_CLEAN
+        )
+        # The key is the start and the kind, so no two of a kind start together.
+        first, last = self._starts.get(kind, (now, now - 1))
+        if first <= now <= last:
+            start = last + 1
+        else:
+            first = start = now
+        self._starts[kind] = (first, start)
+        self._open = Session(
+            kind,
+            start=start,
+            end=None,
+            seconds=0,
+            last=start,
+            start_unknown=unknown,
+            battery_start=self._battery,
+        )
+        self._received = {}
+        self._held = {}
+        self._worked = 0.0
+
+    def _close(self, session: Session, *, end_unknown: bool = False) -> Session:
+        self._open = None
+        return replace(session, end=session.last, end_unknown=end_unknown, paused=False)
+
+    def _with_measured(
+        self, session: Session, values: Mapping[WetDryDp, int]
+    ) -> Session:
+        """The session with what the vacuum tells of the run itself."""
+        # Off the dock the battery stays that of the exit, until the clean goes on.
+        if not _is_off_dock(session):
+            session = replace(session, battery_end=self._battery)
+        if session.error is None:
+            session = replace(session, error=values.get(WetDryDp.ERROR) or None)
+        if session.kind is SessionKind.SELF_CLEAN:
+            temperature = values.get(WetDryDp.SELF_CLEAN_CUR_TEMP)
+            if temperature is not None:
+                session = replace(session, temperature=temperature, from_setting=False)
+        elif session.kind is SessionKind.DRYING:
+            drying = values.get(WetDryDp.DRY_CUR_MODE)
+            if drying is not None:
+                session = replace(session, drying=drying, from_setting=False)
+            percent = values.get(WetDryDp.DRYING_RATE, session.percent)
+            session = replace(session, percent=percent)
+        return session
+
+    def _with_settings(self, session: Session, came: Mapping[WetDryDp, int]) -> Session:
+        """The session with the settings we know; ``came`` are those just received."""
+        known = self._settings.get
+        if session.kind is SessionKind.SELF_CLEAN:
+            smart = known(WetDryDp.AUTO_SMART_SELF_CLEAN_SET) == 1
+            level = known(WetDryDp.AUTO_SELF_CLEAN_SET_MODE)
+            session = replace(session, intensity=_SMART_INTENSITY if smart else level)
+            if session.temperature is None or session.from_setting:
+                setting = known(WetDryDp.SELF_CLEAN_WATER_TEMP_LEVEL_SET)
+                session = replace(
+                    session, temperature=setting, from_setting=setting is not None
+                )
+            return session
+        if session.kind is SessionKind.DRYING:
+            if session.drying is None or session.from_setting:
+                setting = known(WetDryDp.SILENT_DRY_DURATION)
+                session = replace(
+                    session, drying=setting, from_setting=setting is not None
+                )
+            return session
+
+        if _is_off_dock(session):
+            self._held |= came
+            return self._with_missing(session)
+        mode = known(WetDryDp.CLEAN_MODE)
+        suction = _suction_of(mode)
+        came = {**self._held, **came}
+        # What each value is compared with. What we remembered may be old, so the first
+        # one received in the run is no change; one held is compared with the row.
+        before: dict[WetDryDp, int | None] = dict(self._received)
+        row = {
+            WetDryDp.CLEAN_MODE: session.mode,
+            suction: session.suction,
+            WetDryDp.WATER_LEVEL: session.water,
+        }
+        before |= {dp: value for dp, value in row.items() if dp in self._held}
+        used = [WetDryDp.CLEAN_MODE, suction]
+        if mode == CleanMode.AUTO:
+            used.append(WetDryDp.WATER_LEVEL)
+        # Without a mode we do not know which of them the clean uses.
+        changed = session.mode is not None and any(
+            dp in came and before.get(dp) not in (None, came[dp]) for dp in used
+        )
+        self._held = {}
+        self._received |= came
+        return replace(
+            session,
+            mode=mode,
+            suction=None if mode is None else known(suction),
+            water=known(WetDryDp.WATER_LEVEL) if mode == CleanMode.AUTO else None,
+            changed=session.changed or changed,
+        )
+
+    def _with_missing(self, session: Session) -> Session:
+        """A clean off the dock, with the settings that it lacks and no others."""
+        known = self._settings.get
+        mode = known(WetDryDp.CLEAN_MODE)
+        if session.mode is None:
+            session = replace(session, mode=mode)
+        # The suction and the water of another mode are not those of the clean.
+        if mode is None or mode != session.mode:
+            return session
+        if session.suction is None:
+            session = replace(session, suction=known(_suction_of(mode)))
+        if session.water is None and mode == CleanMode.AUTO:
+            session = replace(session, water=known(WetDryDp.WATER_LEVEL))
+        return session
+
+
+def _suction_of(mode: int | None) -> WetDryDp:
+    """The data point with the suction of a cleaning mode."""
+    if mode == CleanMode.SPONGE:
+        return WetDryDp.WATER_MODE_SUCTION
+    return WetDryDp.SUCTION
+
+
+def _is_off_dock(session: Session) -> bool:
+    """A clean that is paused, or over: only what comes next tells."""
+    return session.paused and session.kind is SessionKind.CLEAN

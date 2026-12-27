@@ -37,7 +37,9 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `history_file.py` | The persistence of a history: the store key, loading with validation, saving and removal of the `Store`. |
 | `photo_store.py` | `PhotoStore`, the saved obstacle photos of one vacuum: their files, the index of them and of the deleted ones, pruning, and the deletion of all of a vacuum's photos. |
 | `past_map_store.py` | `PastMapStore`, the kept maps of past cleans of one vacuum: the PNG of each and an index with its obstacles, retention by the records the history holds, and the deletion of all of a vacuum's maps. Beside the map of a patrol a small file with its places that have photos. |
-| `clean_rows.py` | One row of figures per finished clean (`CleanRow`): `build_row` works it out of a record, its timeline, its kept map and its layer file, `merge_rows` fills a known row in without losing a value, `to_json` and `from_json` store it, and `CleanRowStore` keeps the rows of one vacuum for good in a Home Assistant store (see [Clean rows storage](#clean-rows-storage)). |
+| `clean_rows.py` | One row of figures per finished clean (`CleanRow`): `build_row` works it out of a record, its timeline, its kept map and its layer file, `merge_rows` fills a known row in without losing a value, `to_json` and `from_json` store it, and `CleanRowStore` keeps the rows of one vacuum for good in a `RowStore` (see [Clean rows storage](#clean-rows-storage)). |
+| `row_store.py` | `RowStore`, rows with a key in one file of a Home Assistant store: the load that leaves a file it cannot read as it is, the upsert with a limit, the delayed save, the flush that reads the file back, and the change listeners. What a row is, and how it is written, read and merged, its caller gives; the check of a stored number (`is_int`) and of a row that the load would refuse (`why_unloadable`) are there for them. |
+| `wet_dry_store.py` | `WetDrySessionStore`, the cleans, self-cleans and dryings of one wet-dry vacuum kept for good in a `RowStore`, and `async_delete_wet_dry_sessions` (see [Wet-dry sessions storage](#wet-dry-sessions-storage)). Nothing uses it yet. |
 | `statistics.py` | What the rows come to, as pure functions: the weeks and months (`periods`), the most frequent obstacles and errors of the last 30 days (`ranked_obstacles`, `ranked_errors`), the cleaning per day (`pace`) and per map how often and when each room was cleaned (`map_stats`, see [Statistics of the rooms](#statistics-of-the-rooms)). The days of each room of the current map come from the same rules (`room_past`, for `room_advice.py`). `statistics_view` puts them all together for one day (`StatisticsView`). A day is one of the zone the caller names; what is not known is `None`, never 0. No request, no Home Assistant import |
 | `room_advice.py` | The settings suggested for each room, as pure functions: `past_clean` takes from a record and its timeline what the rule needs, `room_advice` gives for each room the settings of three goals with their reasons, and its time (see [Suggested settings of each room](#suggested-settings-of-each-room)). No request, no log, no Home Assistant import |
 | `layer_store.py` | `LayerStore`, the layers kept of the past cleans of one vacuum and patrols (the plan, the route and where it mopped, see `parsing/map_layers.py`): one gzip file per record, no index, never overwritten, files that an interrupted write left deleted at the load, pruning by the records the history holds, and the deletion of all of a vacuum's layers. |
@@ -80,6 +82,9 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/schedules.py` | What a schedule means: when it runs (`parse_cron`: `Weekly`, `Once`, or `None` for a time we cannot read), its next run in the vacuum's wall time (`next_run`), whether it cleans or patrols (`kind_of`), what it cleans and how (`plan_of`), how far it may be edited (`edit_of`: all of it, only the time, or nothing when it holds anything we do not know), its version (`schedule_version`, also of whether it is on), why it cannot be turned on (`turn_on_block`), and whether the clocks of two zones differ within a week (`zones_differ`). Of a save: the modes and settings it may have (`schedule_modes`, `schedule_defaults`, `offered`), whether a date is the next one of its time (`once_on`), what is written (`cron_of`, `segments_text`, `schedule_params`, `set_timer_params`), how an entry differs from it (`difference`, `change_of`, `made_of`, with `same_content` and `in_full`), and what a save that nothing confirmed (`UnsureSave`) left on the robot (`is_stray`, `settles`) |
 | `parsing/blob.py` | A blob decoder that joins the 300 and 301 frames of a large obstacle photo, with limits on size and on unfinished responses (`create_blob_response_decoder`). The photos of a patrol come unpacked (`unpack`). |
 | `parsing/patrol_photos.py` | The photos of a patrol: the places of its map that have any (`read_patrol_points`, a `PatrolPoint` each, from one block of the map file) and the pictures of an answer (`split_patrol_photos`). What is damaged gives no places or no pictures. |
+| `parsing/wet_dry_models.py` | Which wet-dry vacuum a model is (`MODELS`: its group of features and whether the app offers it, by the end of the model's name) and what it has (`features_of`: the cleaning modes, whether suction and water can be chosen, the programs, and the data points of the one query; a model that is unknown or not offered is basic), and the names of the drying modes and times (`drying_name`). Our copy of what python-roborock does not tell; it goes once core ships a library that does. |
+| `parsing/wet_dry.py` | What a wet-dry vacuum sends: the data points we read (`WetDryDp`), the values of a message (`clean_values`: integers and decimal strings, a bad value drops only itself), the phase of a status (`Phase`, `phase_of`), how much of the life of a part is left (`percent_left`) and whether the vacuum tells the percent of a drying (`shows_percent`). |
+| `parsing/wet_dry_sessions.py` | The cleans, self-cleans and dryings of a wet-dry vacuum (`Session`, `SessionKind`), worked out of its messages by `SessionTracker`: `message` takes the values of one, `check` ends a clean that is off the dock for too long, and `gap` tells that messages may have been missed, so the open session ends and the next one may have begun unseen. Durations come from a monotonic tick, the wall clock gives only the times. |
 
 Besides the code: `manifest.json` (dependencies and the one place of the
 version), `strings.json` with `translations/en.json` and `translations/pl.json`,
@@ -2501,7 +2506,8 @@ one per vacuum, loaded by the setup as `_LAYER_STORES` and given to the manager)
 ## Clean rows storage
 
 `clean_rows.py` keeps one row of figures per finished clean, for the statistics
-(`statistics.py`); the manager fills it.
+(`statistics.py`); the manager fills it. The file and the rows in memory are a
+`RowStore` (`row_store.py`), of which `CleanRowStore` is a subclass.
 
 - The file is a Home Assistant `Store` (`roborock_dashboard.cleans.<vacuum
   hash>`, version `CLEAN_ROWS_STORAGE_VERSION`, atomic writes): `{"rows": [...]}`,
@@ -2592,6 +2598,30 @@ one per vacuum, loaded by the setup as `_LAYER_STORES` and given to the manager)
   a first sync reads a layer file per clean, and each would be a push.
 - `async_delete_clean_rows` removes the file of one vacuum; `async_remove_entry`
   does it for every noted vacuum.
+
+## Wet-dry sessions storage
+
+`wet_dry_store.py` keeps the sessions of a wet-dry vacuum (`Session`, see
+`parsing/wet_dry_sessions.py`), which the vacuum itself does not keep. Nothing
+uses it yet: neither the manager that fills it nor the removal of its file with
+the integration is there.
+
+- The file is a `RowStore` in a Home Assistant `Store`
+  (`roborock_dashboard.wet_dry_sessions.<vacuum hash>`, version
+  `WET_DRY_STORAGE_VERSION`, atomic writes). No device id is in it.
+- A row is a JSON array of the fields of `Session` in their order: `kind`,
+  `start`, `end`, `seconds`, `last`, `start_unknown`, `end_unknown`,
+  `battery_start`, `battery_end`, `error`, `mode`, `suction`, `water`,
+  `temperature`, `intensity`, `drying`, `from_setting`, `percent`, `changed` and
+  `paused`. A field added to `Session` needs the load of the older rows with it.
+- The key is `Session.key`, the start and the kind, so the rows are ordered by
+  their start. A newer row of a key replaces the old one whole, but an
+  open row never replaces a closed one. Past
+  `WET_DRY_ROWS_MAX` rows the oldest go.
+- A row of another shape (a wrong type, an unknown kind, a number outside a
+  signed 64-bit integer, an end before the start) is skipped and logged by
+  `upsert`; in a file it makes the whole file unreadable, so it is left as it is.
+- `open` gives the newest row without an end.
 
 ## Statistics
 
