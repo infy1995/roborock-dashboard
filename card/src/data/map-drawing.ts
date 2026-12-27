@@ -193,6 +193,8 @@ interface Ask {
 /** All the card holds of the map of one vacuum. */
 interface Entry {
   last: Drawing | null;
+  /** Why none came last, over which connection, until a drawing comes: a newer version is no reason to wait again. */
+  refused: { epoch: number; reason: string } | null;
   /** The connection that drawing came over. */
   epoch: number;
   /** The same without its rooms, once that connection is gone. */
@@ -207,7 +209,7 @@ interface Entry {
   work: Promise<void>;
 }
 
-const newEntry = (): Entry => ({ last: null, epoch: 0, adrift: null, ask: null, asked: 0, arrived: 0, flying: null, work: Promise.resolve() });
+const newEntry = (): Entry => ({ last: null, refused: null, epoch: 0, adrift: null, ask: null, asked: 0, arrived: 0, flying: null, work: Promise.resolve() });
 
 /** Whether the browser can unpack an answer. */
 const canUnpack = () => typeof DecompressionStream === 'function';
@@ -227,6 +229,10 @@ const say = (text: string, ...more: unknown[]) => console.debug(`roborock-dashbo
  * asked again with a later live payload, `MAX_ASKS` times in all. Meanwhile the last
  * drawing stays, and without one core's picture comes at once, as a vacuum that rests may
  * push nothing more.
+ *
+ * After such an answer the versions named later are each asked for once too, but it stays
+ * `none` until one brings a drawing, or the connection changes: else the map and the choice
+ * on it would come and go at every version.
  */
 export function useMapDrawing(
   hass: Hass,
@@ -277,6 +283,7 @@ export function useMapDrawing(
       held.last = drawing;
       held.adrift = null;
       held.epoch = over;
+      held.refused = null;
       ask.answered += 1;
       ask.result = 'ok';
     };
@@ -347,7 +354,12 @@ export function useMapDrawing(
   }
   // Without a map the fallback keeps its rooms in every tab too.
   if (told && told !== 'ok' && !(told.again && last && ask!.answered < MAX_ASKS)) {
-    return { status: 'none', reason: told.reason };
+    held.refused = { epoch, reason: told.reason };
+  } else if (known) {
+    held.refused = null;
+  }
+  if (held.refused?.epoch === epoch) {
+    return { status: 'none', reason: held.refused.reason };
   }
   if (!on) {
     const result = held.ask?.result;

@@ -318,7 +318,7 @@ describe('useMapDrawing', () => {
     expect(seen).toEqual({ status: 'none', reason: 'rotated' });
   });
 
-  it.each(['rotated', 'no_grid', 'unreadable', 'no_map'])('says %s at once, until the live payload names something else', async (reason) => {
+  it.each(['rotated', 'no_grid', 'unreadable', 'no_map'])('says %s at once, until a drawing comes, also once the live payload names one', async (reason) => {
     await show({ named: null });
     expect(ws.calls).toHaveLength(1);
     await answer(0, none(reason));
@@ -328,8 +328,10 @@ describe('useMapDrawing', () => {
     }
     expect(ws.calls).toHaveLength(1);
     await show({ named: v('d1') });
-    expect(seen).toEqual({ status: 'waiting', last: null });
+    expect(seen).toEqual({ status: 'none', reason });
     expect(ws.calls).toHaveLength(2);
+    await answer(1, plan('d1'));
+    expect(seen.status).toBe('ready');
   });
 
   it('takes a map also where the live payload named none yet', async () => {
@@ -587,6 +589,64 @@ describe('useMapDrawing', () => {
     expect(mapRoomsOf(seen, 'r1')).toBeNull();
     await show({ named: v('d1'), on: false });
     expect([seen.status, last()]).toEqual(['off', 'd1']);
+  });
+
+  it('stays without one through versions that fail, each asked for once, until a drawing comes', async () => {
+    await show({ named: v('d1') });
+    await answer(0, none('rotated'));
+    for (const [index, version] of ['d2', 'd3'].entries()) {
+      await show({ named: v(version) });
+      expect(seen).toEqual({ status: 'none', reason: 'rotated' });
+      expect(ws.calls).toHaveLength(index + 2);
+      await answer(index + 1, none('rotated'));
+      expect(seen.status).toBe('none');
+    }
+    await show({ named: v('d4') });
+    await answer(3, plan('d4'));
+    expect([seen.status, last()]).toEqual(['ready', 'd4']);
+    // Then a version is waited for with that one, as ever.
+    await show({ named: v('d5') });
+    expect([seen.status, last()]).toEqual(['waiting', 'd4']);
+  });
+
+  it('ends with a drawing also where a newer version is named by the time it comes', async () => {
+    await show({ named: v('d1') });
+    await answer(0, none('rotated'));
+    await show({ named: v('d2') });
+    await show({ named: v('d3') });
+    await answer(1, plan('d2'));
+    expect([seen.status, last(), ws.calls.length]).toEqual(['waiting', 'd2', 3]);
+  });
+
+  it('does not alternate between an old drawing and none, and waits anew on another connection', async () => {
+    await show({ named: v('d1') });
+    await answer(0, plan('d1'));
+    for (const index of [1, 2, 3]) {
+      await show({ named: v('d2'), live: {} });
+      expect([seen.status, last()]).toEqual(['waiting', 'd1']);
+      await answer(index, none('rotated'));
+    }
+    expect(seen).toEqual({ status: 'none', reason: 'rotated' });
+    await show({ named: v('d3') });
+    expect(seen).toEqual({ status: 'none', reason: 'rotated' });
+    // One that may come with a later payload does not bring the last drawing back meanwhile either.
+    await refuse(4, { code: 'not_found' });
+    expect(seen.status).toBe('none');
+    await show({ named: v('d3'), on: false });
+    expect(seen.status).toBe('none');
+    await show({ named: v('d3'), epoch: 1 });
+    expect([seen.status, last()]).toEqual(['waiting', 'd1']);
+  });
+
+  it('forgets the refusal once the drawing that it holds is the named one again', async () => {
+    await show({ named: v('d1') });
+    await answer(0, plan('d1'));
+    await show({ named: null });
+    await answer(1, none('no_map'));
+    await show({ named: v('d1') });
+    expect(seen.status).toBe('ready');
+    await show({ named: v('d2') });
+    expect([seen.status, last()]).toEqual(['waiting', 'd1']);
   });
 
   it('gives the same rooms while the route grows, and none of a version that is not the live one', async () => {

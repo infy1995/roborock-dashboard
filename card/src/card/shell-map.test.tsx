@@ -1,5 +1,6 @@
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
+import commands from '../../../tests/fixtures/websocket/commands.json';
 import recorded from '../../../tests/fixtures/websocket/live_active.json';
 import type { Hass } from '../data/hass';
 import type { MapDrawingPayload } from '../data/types';
@@ -11,6 +12,7 @@ import { ROOM_ZONE } from '../testing/zones';
 import type { DashboardData, PanelDef } from './panels';
 import { newCardMemory, Shell } from './shell';
 
+const ROOMS = commands.answers.map_rooms.example;
 /** 40 x 20 cells: room 1, 10 cells of wall, room 2. */
 const PLAN = rows(['a'.repeat(15) + '#'.repeat(10) + 'b'.repeat(15), 20]);
 const LABELS = [{ id: 1, x: 0.18, y: 0.5 }, { id: 2, x: 0.8, y: 0.5 }];
@@ -22,21 +24,24 @@ const live = (version: string | null, rooms: string | null = 'r1', more: object 
 });
 
 let data: DashboardData;
+/** Whether each drawing of the panel had the picture in its place. */
+const fallbacks = new Set<boolean>();
 const Probe: PanelDef['component'] = (props) => {
   data = props.data;
+  fallbacks.add(data.mapDrawing.fallback);
   return null;
 };
 const PANELS: PanelDef[] = (['now', 'schedule', 'photos'] as const).map((id) => ({ id, titleKey: `panel.${id}`, icon: id, component: Probe }));
 
 /** The card with these answers to `map_drawing`, the last one again and again. */
-async function show(answers: unknown[], { controls, state = 'docked' }: { controls?: boolean; state?: string } = {}) {
+async function show(answers: unknown[], { controls, state = 'docked', rooms = { code: 'not_found' } }: { controls?: boolean; state?: string; rooms?: object } = {}) {
   let fake = fakeConnection();
   const sent: string[] = [];
   const memory = newCardMemory();
   const callWS = <T,>(message: object) => {
     const type = (message as { type: string }).type.replace('roborock_dashboard/', '');
     sent.push(type);
-    const answer = type === 'map_drawing' ? (answers.length > 1 ? answers.shift() : answers[0]) : type === 'map_rooms' ? { code: 'not_found' } : { read: 'busy', cleaning: null };
+    const answer = type === 'map_drawing' ? (answers.length > 1 ? answers.shift() : answers[0]) : type === 'map_rooms' ? rooms : { read: 'busy', cleaning: null };
     return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer as T);
   };
   let hass: Hass = fakeHass({ connection: fake.connection, callWS });
@@ -193,6 +198,24 @@ describe('the drawing of the map in the shell', () => {
     await drawn('d1');
     await send({ ...live('d1'), map_drawing: undefined });
     expect(data.mapDrawing).toMatchObject({ model: null, fallback: true });
+  });
+
+  it('keeps the picture, its rooms and the choice while version after version fails, and shows the one that comes at last', async () => {
+    const REFUSED = { code: 'none', reason: 'rotated' };
+    const { send, drawn, asked } = await show([REFUSED, REFUSED, REFUSED, plan('d4')], { rooms: ROOMS });
+    const now = (version: string) => live(version, ROOMS.version);
+    await send(now('d1'));
+    await vi.waitFor(() => expect(data.mapRooms.grid).not.toBeNull());
+    await act(() => data.controls!.rooms.choose('rooms'));
+    await act(() => data.controls!.rooms.toggle(1));
+    fallbacks.clear();
+    await send(now('d2'));
+    await send(now('d3'));
+    expect([...fallbacks]).toEqual([true]);
+    expect([data.controls!.rooms.chosen, asked('map_drawing'), asked('map_rooms')]).toEqual([[1], 3, 1]);
+    await send(now('d4'));
+    await drawn('d4');
+    expect(data.mapDrawing.fallback).toBe(false);
   });
 
   it('leaves a drawing that cannot be worked out to the picture, with its rooms, and tries the next', async () => {
