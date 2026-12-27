@@ -291,6 +291,8 @@ export function useMapDrawing(
   };
 
   const known = held.epoch === epoch && !!named && held.last?.payload.version === named.version;
+  // One that is never answered on a connection that lives holds back all later versions
+  // until the next connection: accepted, as Home Assistant answers every command.
   const busy = held.flying?.epoch === epoch;
   // Also as another drawing comes: a late one of an older version may take the place of the named one.
   useEffect(() => {

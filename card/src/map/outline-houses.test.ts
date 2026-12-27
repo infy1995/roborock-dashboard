@@ -89,13 +89,23 @@ describe('a small part', () => {
     return Object.fromEntries([...rooms].map(([room, rings]) => [room, rings.map((ring) => {
       const twice = ring.reduce((sum, [x, y], at) => sum + ring.at(at - 1)![0] * y - x * ring.at(at - 1)![1], 0);
       return Math.round(Math.abs(twice) / 2);
-    })]));
+    }).sort((one, other) => one - other)]));
   };
 
   it('of the floor goes to a room beside it, not to the outside that is around most of it', () => {
     // A part of room 2, 5 x 11 cells, at the edge of the home between nothing and room 1.
     const all = sizes(['.', 0, 0, 40, 20], ['b', 0, 0, 12, 12], ['b', 20, 9, 5, 11]);
     expect(all).toEqual({ 1: [855], 2: [144] });
+  });
+
+  it('goes with those that it touches: to the room beside one of them, or to the largest of them', () => {
+    // 30 cells of room 1 and 42 of room 2 away from both rooms: no speck together.
+    const away = ['.', 0, 0, 40, 25] as const;
+    expect(sizes(away, ['b', 0, 0, 12, 12], ['a', 20, 5, 5, 6], ['b', 25, 5, 7, 6])).toEqual({ 1: [600], 2: [72, 144] });
+    expect(sizes(away, ['b', 0, 0, 12, 12], ['a', 20, 5, 5, 4], ['b', 25, 5, 5, 4])).toEqual({ 1: [600], 2: [144] });
+    // The upper one touches only the lower one, which touches room 1; and the other way round.
+    expect(sizes(away, ['b', 0, 0, 12, 12], ['c', 20, 0, 10, 10], ['c', 20, 14, 7, 5], ['b', 20, 19, 7, 6])).toEqual({ 1: [677], 2: [144], 3: [100] });
+    expect(sizes(['.', 0, 15, 40, 25], ['b', 0, 28, 12, 12], ['c', 20, 30, 10, 10], ['b', 20, 15, 7, 6], ['c', 20, 21, 7, 5])).toEqual({ 1: [677], 2: [144], 3: [100] });
   });
 
   it('is kept where it is all that there is of a room, whatever its size', () => {

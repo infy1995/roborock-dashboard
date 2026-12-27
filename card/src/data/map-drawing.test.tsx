@@ -160,12 +160,18 @@ describe('useMapDrawing', () => {
     }
   };
   const v = (version: string, map = 0): NamedDrawing => ({ version, map });
-  /** An answer, unpacked: the streams take some turns of the loop. */
+  /** How many streams are being read. */
+  let reading: number;
+  const { arrayBuffer } = Response.prototype;
+  /** Waits until all that came is unpacked: what follows a stream begins in the same turn of the loop as that ends. */
+  const unpacked = async () => {
+    do {
+      await settle();
+    } while (reading > 0);
+  };
   const answer = async (index: number, data: unknown) => {
     ws.calls[index].resolve(data);
-    for (let turn = 0; turn < 5; turn += 1) {
-      await settle();
-    }
+    await unpacked();
   };
   const refuse = async (index: number, error: unknown) => {
     ws.calls[index].reject(error);
@@ -177,6 +183,15 @@ describe('useMapDrawing', () => {
   const said = () => debug.mock.calls.map((call: unknown[]) => call.join(' '));
 
   beforeEach(() => {
+    reading = 0;
+    vi.spyOn(Response.prototype, 'arrayBuffer').mockImplementation(async function (this: Response) {
+      reading += 1;
+      try {
+        return await arrayBuffer.call(this);
+      } finally {
+        reading -= 1;
+      }
+    });
     ws = pendingWS();
     hass = fakeHass({ callWS: ws.callWS });
     debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
@@ -550,14 +565,11 @@ describe('useMapDrawing', () => {
         await Promise.resolve();
       }
       ws.calls[1].resolve(plan('d2'));
-      for (let turn = 0; turn < 8; turn += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      }
     });
+    await unpacked();
     expect([seen.status, last()]).toEqual(['ready', 'd2']);
     expect(unpacking).toHaveBeenCalledTimes(1);
   });
-
 });
 
 describe('two cards of one vacuum', () => {

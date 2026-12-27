@@ -134,8 +134,8 @@ function smoothed(cells: Uint8Array, width: number, height: number): Uint8Array 
   return out;
 }
 
-/** Goes over the parts of the areas, each cell once: `parts` holds the cells of one, `beside` is called for each side of a cell where another area lies. */
-function forParts(cells: Uint8Array, width: number, beside: (cell: number) => void, done: (part: Int32Array, size: number, own: number) => void): void {
+/** Goes over the parts of the areas, each cell once; the list of the cells of one is only good for the call. */
+function forParts(cells: Uint8Array, width: number, done: (part: Int32Array, own: number) => void): void {
   const seen = new Uint8Array(cells.length);
   const part = new Int32Array(cells.length);
   for (let start = 0; start < cells.length; start += 1) {
@@ -149,42 +149,68 @@ function forParts(cells: Uint8Array, width: number, beside: (cell: number) => vo
     for (let next = 0; next < size; next += 1) {
       const at = part[next];
       for (const to of [at - 1, at + 1, at - width, at + width]) {
-        if (to < 0 || to >= cells.length) {
-          continue;
-        }
-        if (cells[to] !== own) {
-          beside(cells[to]);
-        } else if (!seen[to]) {
+        if (cells[to] === own && !seen[to]) {
           seen[to] = 1;
           part[size] = to;
           size += 1;
         }
       }
     }
-    done(part, size, own);
+    done(part.subarray(0, size), own);
   }
 }
 
 /**
  * Gives small islands and holes to the room that lies around them most, to the outside only
  * where no room does. The largest part of a room stays, however small it is: its name and
- * its tap stay too.
+ * its tap stay too. Those that touch each other go one after another to the room beside one
+ * of them; where there is none, they are a part of the room that has most of them if they
+ * are no speck together, and else nothing.
  */
 function withoutSpecks(cells: Uint8Array, width: number): void {
   /** By room, the size of its largest part and a cell of it. */
   const largest = new Map<number, { size: number; at: number }>();
-  forParts(cells, width, () => {}, (part, size, own) => {
+  forParts(cells, width, ({ length: size, 0: at }, own) => {
     if (own !== 0 && size > (largest.get(own)?.size ?? 0)) {
-      largest.set(own, { size, at: part[0] });
+      largest.set(own, { size, at });
+    }
+  });
+  /** The parts that are to go, and 1 for each cell of them. */
+  let waiting: Int32Array[] = [];
+  const going = new Uint8Array(cells.length);
+  forParts(cells, width, (part, own) => {
+    if (part.length < SPECK && !part.includes(largest.get(own)?.at ?? -1)) {
+      waiting.push(part.slice());
+      part.forEach((at) => (going[at] = 1));
     }
   });
   const votes = new Votes();
-  forParts(cells, width, (cell) => cell !== 0 && votes.add(cell), (part, size, own) => {
-    const most = votes.take();
-    if (size < SPECK && !part.subarray(0, size).includes(largest.get(own)?.at ?? -1)) {
-      for (let next = 0; next < size; next += 1) {
-        cells[part[next]] = most;
+  for (let settled = true; settled; ) {
+    // All of one round by what stood before it, so that none depends on which comes first.
+    const rooms = waiting.map((part) => {
+      for (const at of part) {
+        for (const to of [at - 1, at + 1, at - width, at + width]) {
+          if (cells[to] && !going[to]) {
+            votes.add(cells[to]);
+          }
+        }
       }
+      return votes.take();
+    });
+    waiting.forEach((part, index) => {
+      if (rooms[index] !== 0) {
+        part.forEach((at) => ([cells[at], going[at]] = [rooms[index], 0]));
+      }
+    });
+    waiting = waiting.filter((_, index) => rooms[index] === 0);
+    settled = rooms.some((room) => room !== 0);
+  }
+  forParts(going, width, (part, isGoing) => {
+    if (isGoing) {
+      const floor = part.filter((at) => cells[at] !== 0);
+      floor.forEach((at) => votes.add(cells[at]));
+      const most = votes.take();
+      part.forEach((at) => (cells[at] = floor.length < SPECK ? 0 : most));
     }
   });
 }
