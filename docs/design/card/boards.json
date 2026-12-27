@@ -657,7 +657,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
+      "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map .map-clip > .map" }]
     },
     {
       "file": "history-wide-cramped.html",
@@ -665,7 +665,7 @@
       "width": 1440,
       "height": 644,
       "stage": "now",
-      "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
+      "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map .map-clip > .map" }]
     },
     {
       "file": "history-wide-no-map.html",
@@ -687,7 +687,7 @@
           "view": "panel",
           "tab": "History",
           "click": ".record >> nth=5",
-          "wait": ".past-map img.map"
+          "wait": ".past-map .map-clip > .map"
         }
       ]
     },
@@ -697,7 +697,7 @@
       "width": 900,
       "height": 1000,
       "stage": "now",
-      "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map img.map" }]
+      "demo": [{ "state": "past-map", "view": "panel", "tab": "History", "wait": ".past-map .map-clip > .map" }]
     },
     {
       "file": "history-phone.html",
@@ -708,7 +708,7 @@
       "stage": "now",
       "demo": [
         { "state": "past-map", "view": "card", "tab": "History" },
-        { "state": "past-map", "view": "card", "tab": "History", "click": ".record >> nth=3", "wait": ".past-map img.map" }
+        { "state": "past-map", "view": "card", "tab": "History", "click": ".record >> nth=3", "wait": ".past-map .map-clip > .map" }
       ]
     },
     {
