@@ -112,8 +112,18 @@ describe('the icons', () => {
     const half = rows(['a'.repeat(50) + '.'.repeat(50), 8], ['a'.repeat(20) + '.'.repeat(10) + 'a'.repeat(20) + '.'.repeat(50), 4], ['a'.repeat(50) + '.'.repeat(50), 38]);
     const bed = (x: number) => drawingOf(half, { furniture: [piece(BED, x, 10, 10, 10)] });
     expect([isLight(bed(25)), isLight(bed(75))]).toEqual([false, true]);
-    // Without a grid of rooms nothing is told.
-    expect(isLight({ ...bed(75), grid: null })).toBe(false);
+  });
+
+  it('are light also without a grid of rooms, as in History and while the connection is lost', () => {
+    const half = rows(['a'.repeat(50) + '.'.repeat(50), 50]);
+    const bed = (x: number) => ({ ...drawingOf(half, { furniture: [piece(BED, x, 10, 10, 10)] }), grid: null });
+    expect([isLight(bed(75)), isLight(bed(25), new Set([2])), isLight(bed(25), new Set([1]))]).toEqual([true, true, false]);
+  });
+
+  it('are never light on a map without rooms', () => {
+    const half = rows(['_'.repeat(50) + '.'.repeat(50), 50]);
+    const bed = (x: number) => drawingOf(half, { map_rooms_version: null, furniture: [piece(BED, x, 10, 10, 10)] });
+    expect([isLight(bed(25)), isLight(bed(75))]).toEqual([false, false]);
   });
 
   it('are judged by the size at this zoom, and are none before the map is measured', () => {

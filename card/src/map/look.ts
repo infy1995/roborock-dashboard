@@ -23,8 +23,9 @@ export const inksOf = (hue: number, off: boolean, mopped = false): { floor: stri
 };
 
 /**
- * The colour of each room, 0 to 9, by its id and never by its size, so that Now, Schedule and
- * every map of History agree without a memory. The colour a room prefers is its id less 16,
+ * The colour of each room, 0 to 9, by its id and never by its size: with the same rooms, and up to
+ * ten of them, Now, Schedule and every map of History agree without a memory. Other rooms or more
+ * than ten can give a room another colour. The colour a room prefers is its id less 16,
  * modulo ten: first each preferred colour goes to the lowest id that prefers it, then the
  * others, by id, take the first unused one counted on from theirs. Once all ten are used, a room keeps the one that
  * it had (`old`) unless a neighbour has it, else it gets the one that the fewest neighbours

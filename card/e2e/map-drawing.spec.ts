@@ -145,7 +145,7 @@ for (const [where, width] of [['a phone', 390], ['a wide card', 1280]] as const)
   });
 }
 
-test('the option of the card gives the rooms the vivid colours, in both themes', async ({ page }) => {
+test('the option of the card gives the rooms the vivid colours, in both themes', { tag: '@desktop' }, async ({ page }) => {
   for (const theme of ['light', 'dark'] as const) {
     const card = await openDemo(page, { state: 'dock-settings', theme });
     const fill = () => card.locator('.map-floor').first().evaluate((floor) => getComputedStyle(floor).fill);

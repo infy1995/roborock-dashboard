@@ -46,6 +46,8 @@ describe('the colours of the rooms', () => {
   it('give a colour that two rooms prefer to the lowest id, and the other the next free one', () => {
     // 26 prefers 0 as 16 does: first every room that prefers a free one takes it.
     expect(huesOf(home([26, 17, 16]), NONE)).toEqual(new Map([[16, 0], [17, 1], [26, 2]]));
+    // Also before a higher id that prefers the next one: without that, 26 would take it.
+    expect(huesOf(home([16, 26, 27]), NONE)).toEqual(new Map([[16, 0], [27, 1], [26, 2]]));
   });
 
   it('are never those of a neighbour with fourteen rooms', () => {

@@ -2,7 +2,7 @@
 // carpets as one path, the furniture and the dirty places; and any area told by its corners.
 import { cellOf, type Drawing } from '../data/map-drawing';
 import type { DirtyPlace, MapDrawingPayload } from '../data/types';
-import { ringsAround, smoothPath, type Point } from './outline';
+import { isIn, ringsAround, smoothPath, type Point } from './outline';
 
 /** How round the corners of a piece of furniture are, in cells. */
 const PIECE_RADIUS = 2;
@@ -20,13 +20,6 @@ const middleOf = (corners: readonly Point[]) => {
 
 /** An area as a path with sharp corners. */
 export const areaPath = (payload: MapDrawingPayload, points: readonly (readonly number[])[]): string => smoothPath(cornersOf(payload, points), true, 0);
-
-/** Whether a point lies in a shape. */
-const isIn = (corners: readonly Point[], x: number, y: number): boolean =>
-  corners.reduce((inside, [toX, toY], index) => {
-    const [fromX, fromY] = corners.at(index - 1)!;
-    return fromY > y !== toY > y && x < fromX + ((y - fromY) / (toY - fromY)) * (toX - fromX) ? !inside : inside;
-  }, false);
 
 /**
  * One path around all carpets, for its hatching and its edge. The areas are laid out in cells

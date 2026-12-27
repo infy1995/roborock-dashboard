@@ -60,6 +60,19 @@ describe('the model of a drawing', () => {
     expect(nextModel(found, given(false)).dirty).toBe(found.dirty);
   });
 
+  it('lets a room beyond ten keep its colour as the map changes', () => {
+    /** Rooms as strips side by side, in this order. */
+    const strips = (ids: readonly number[]): Drawing => {
+      const [wide, high] = [10 * ids.length + 4, 20];
+      const drawing = drawingOf(rows(['.'.repeat(wide), 4], [`..${'a'.repeat(wide - 4)}..`, 12], ['.'.repeat(wide), 4]));
+      return { ...drawing, rooms: Uint8Array.from({ length: wide * high }, (_one, at) => (drawing.rooms[at] ? ids[Math.floor(((at % wide) - 2) / 10)] : 0)) };
+    };
+    const first = nextModel(null, strips([16, 26, 17, 18, 19, 20, 21, 22, 23, 24, 25]));
+    const moved = strips([16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26]);
+    // Without the map before, it would take another one.
+    expect([first.hues.get(26), nextModel(null, moved).hues.get(26), nextModel(first, moved).hues.get(26)]).toEqual([2, 0, 2]);
+  });
+
   it('works out again what a new drawing changes, and what lies elsewhere on a larger grid', () => {
     const first = nextModel(null, drawingOf(MAP, THINGS, ROUTE));
     const { drawing } = first;

@@ -18,7 +18,7 @@ import {
 import { useRef } from 'preact/hooks';
 import type { Drawing } from '../data/map-drawing';
 import { piecesOf, type Piece } from '../map/extras';
-import { paintedRoom, type Outline } from '../map/outline';
+import { HOME, paintedRoom, type Outline } from '../map/outline';
 import { GLYPHS } from './kinds';
 import { spotStyle, type Area, type OverlayPlace } from './map-picture';
 import { PIN_RATIO } from './obstacles';
@@ -146,9 +146,10 @@ export function FurnitureIcons({ drawing, outline, place, rooms = null, ...aroun
   }
   const { width, height } = drawing.payload;
   const size = iconSize(around.pin);
-  // Light ink in a grey room and outside every room. Without a grid of rooms nothing is told.
+  // Light ink in a grey room and outside every room, by the painted shapes: a past map has no
+  // grid of rooms, and a connection that is lost takes it away. Never on a map without rooms.
   const isLight = (x: number, y: number) => {
-    if (!drawing.grid) {
+    if (outline.rooms.has(HOME)) {
       return false;
     }
     const room = paintedRoom(outline, drawing.payload, x, y);
