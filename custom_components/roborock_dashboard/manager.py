@@ -88,7 +88,7 @@ from .live import (
     status_fields,
 )
 from .map_bound import Kept, MapBound, MapChangedError
-from .map_view import MapDrawingNone, MapJob, MapView
+from .map_view import MapDrawingNone, MapJob, MapView, RecordOf, record_view
 from .notes import StatusNotes, status_notes, status_number
 from .options import (
     keep_past_maps,
@@ -110,6 +110,7 @@ from .parsing import (
     DndSetting,
     MapDrawing,
     MapLimits,
+    MapObstacle,
     MapObstacles,
     MapRooms,
     MapRoomsError,
@@ -6543,6 +6544,57 @@ class VacuumManager:
             points = stored.points if self.source.supports_patrol_photos else ()
             return replace(stored, obstacles=None, points=points)
         return stored
+
+    async def async_record_drawing(self, record_id: int) -> MapView:
+        """Return the kept map of a record to be drawn, or why there is none.
+
+        Out of the file that is kept beside its picture, so nothing is ever asked of the
+        robot, whatever the options. Never raises.
+        """
+        view = await self._async_record_view(record_id)
+        _LOGGER.debug(
+            "Record drawing of %s: %s",
+            short_id(self.duid),
+            self._map_view_note(view),
+        )
+        return view
+
+    async def _async_record_view(self, record_id: int) -> MapView:
+        record = self.history.get(record_id)
+        stored = self._map_to_show(record_id)
+        if record is None or stored is None or not self.layers.has(record_id):
+            return MapView(MapDrawingNone("no_data"))
+        is_patrol = self.history.is_patrol(record_id)
+        if stored.obstacles is None and not is_patrol:
+            # Only a rotated map of a clean is kept without them.
+            return MapView(MapDrawingNone("rotated"))
+        items = [] if stored.obstacles is None else stored.obstacles["items"]
+        data = await self.layers.async_read_bytes(record_id)
+        if data is None:
+            return MapView(MapDrawingNone("unreadable"))
+        kind = record.clean_type
+        return await self.hass.async_add_executor_job(
+            record_view,
+            data,
+            RecordOf(
+                flag=record.map_flag or 0,
+                is_patrol=is_patrol,
+                of_zones=kind is RoborockCleanType.draw_zone,
+                of_rooms=kind is RoborockCleanType.select_zone,
+                pins=tuple(
+                    MapObstacle(
+                        None,
+                        None,
+                        item["key"],
+                        item["code"],
+                        item["accuracy"],
+                        item["x"],
+                        item["y"],
+                    )
+                    for item in items
+                ),
+            ),
+        )
 
     async def async_past_map(  # noqa: PLR0911 - one return per reason
         self, record_id: int, fetch: bool = True

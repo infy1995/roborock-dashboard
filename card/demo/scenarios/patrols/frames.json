@@ -217,6 +217,68 @@
      }
     },
     {
+     "request": {"type": "roborock_dashboard/record_drawing", "entity_id": "vacuum.demo_robot", "record_id": 1796632202},
+     "result": {
+      "code": "ok",
+      "version": "c5517d175845b20f",
+      "map": null,
+      "held": false,
+      "map_rooms_version": null,
+      "top": 400,
+      "left": 400,
+      "width": 184,
+      "height": 124,
+      "cells": "eNrt3CsOgDAURUHe6pFIJBKJZHskiCoCLb9QMkffNLOAlzaN3i0qbHV3NxfD03Fzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nfd+eUTHeXKOX3Pn11cXNzc3Nzc3N/071VWuSVNS9482i6utvCYiooxr1iPhU3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzf3H92V/sOqN1sAG0ZfVg==",
+      "labels": [
+       {"id": 16, "x": 0.144, "y": 0.754},
+       {"id": 17, "x": 0.231, "y": 0.2218},
+       {"id": 18, "x": 0.4973, "y": 0.4798},
+       {"id": 19, "x": 0.7201, "y": 0.2218},
+       {"id": 20, "x": 0.606, "y": 0.754},
+       {"id": 21, "x": 0.3995, "y": 0.754},
+       {"id": 22, "x": 0.8342, "y": 0.754}
+      ],
+      "frame": {"a": 9200.0, "b": 0.0, "c": 20000.0, "d": 0.0, "e": -6200.0, "f": 26150.0},
+      "robot": {"x": 20250, "y": 23200, "angle": 90},
+      "dock": {"x": 20250, "y": 23200, "angle": 90},
+      "route": {"points": "eNr7d5ZpyWsmhp9S0wUPC59RZGBo4j0NJkHsFhD7i+k2dqD8ef7DwnvkQDK7wSSI3QJi35Ddxr7WJRkAsR8YGQ==", "flags": null},
+      "limits": {
+       "no_go": [[[27400, 25050], [28400, 25050], [28400, 26000], [27400, 26000]], [[20200, 20200], [20500, 20200], [20500, 20500], [20200, 20500]]],
+       "no_mop": [[[23000, 23750], [24000, 23650], [24100, 24650], [23100, 24750]]],
+       "walls": [[[22650, 20700], [24750, 20900]]],
+       "thresholds": null,
+       "no_carpet": null
+      },
+      "floors": {
+       "16": {"kind": "tile", "angle": 0},
+       "17": {"kind": "wood", "angle": 0},
+       "19": {"kind": "wood", "angle": 0},
+       "20": {"kind": "tile", "angle": 0},
+       "21": {"kind": "wood", "angle": 90}
+      },
+      "carpets": {
+       "areas": [[[20700, 24100], [22300, 24100], [22300, 25200], [20700, 25200]], [[26600, 20800], [27600, 20600], [27800, 21500], [26800, 21700]]],
+       "cells": null,
+       "cells_known": false
+      },
+      "furniture": [
+       {"kind": 46, "points": [[20600, 25400], [22100, 25400], [22100, 26050], [20600, 26050]]},
+       {"kind": 43, "points": [[20800, 23650], [22000, 23650], [22000, 23850], [20800, 23850]]},
+       {"kind": 45, "points": [[24500, 24900], [25700, 24900], [25700, 26050], [24500, 26050]]},
+       {"kind": 51, "points": [[28500, 23800], [29050, 23800], [29050, 25000], [28500, 25000]]},
+       {"kind": 47, "points": [[23300, 21800], [24200, 21800], [24200, 22400], [23300, 22400]]},
+       {"kind": 44, "points": [[24900, 22200], [25400, 22200], [25400, 22850], [24900, 22850]]},
+       {"kind": 63, "points": [[28000, 22000], [28500, 22200], [28300, 22700], [27800, 22500]]},
+       {"kind": 68, "points": [[20300, 22500], [20500, 22500], [20500, 22700], [20300, 22700]]}
+      ],
+      "dirty": null,
+      "pins": [],
+      "task_rooms": null,
+      "task_zones": null,
+      "target": null
+     }
+    },
+    {
      "request": {"type": "roborock_dashboard/record", "entity_id": "vacuum.demo_robot", "record_id": 1796551202},
      "result": {
       "begin": "2026-12-06T10:00:02+00:00",
@@ -410,6 +472,79 @@
      }
     },
     {
+     "request": {"type": "roborock_dashboard/record_drawing", "entity_id": "vacuum.demo_robot", "record_id": 1796551202},
+     "result": {
+      "code": "ok",
+      "version": "0e69ca7d7550a1cd",
+      "map": null,
+      "held": false,
+      "map_rooms_version": null,
+      "top": 400,
+      "left": 400,
+      "width": 184,
+      "height": 124,
+      "cells": "eNrt3CsOgDAURUHe6pFIJBKJZHskiCoCLb9QMkffNLOAlzaN3i0qbHV3NxfD03Fzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nfd+eUTHeXKOX3Pn11cXNzc3Nzc3N/071VWuSVNS9482i6utvCYiooxr1iPhU3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzf3H92V/sOqN1sAG0ZfVg==",
+      "labels": [
+       {"id": 16, "x": 0.144, "y": 0.754},
+       {"id": 17, "x": 0.231, "y": 0.2218},
+       {"id": 18, "x": 0.4973, "y": 0.4798},
+       {"id": 19, "x": 0.7201, "y": 0.2218},
+       {"id": 20, "x": 0.606, "y": 0.754},
+       {"id": 21, "x": 0.3995, "y": 0.754},
+       {"id": 22, "x": 0.8342, "y": 0.754}
+      ],
+      "frame": {"a": 9200.0, "b": 0.0, "c": 20000.0, "d": 0.0, "e": -6200.0, "f": 26150.0},
+      "robot": {"x": 20250, "y": 23200, "angle": 90},
+      "dock": {"x": 20250, "y": 23200, "angle": 90},
+      "route": {
+       "points": "eNr7d5ZpyWsmhp9S0wUPC59RZGBo4j0NJkHsFhD7i+k2dqD8ef7DwnvkQDK7wSSI3QJi35Ddxr7WJfma2kW2Izrb2I1+Sj3kPCz8QAik6D6YBLFbQOw/WmCjDgsfFl6iBpJZDCZB7BYQ+7MM2KhFiRfZ1jABjWqQXKlyUvCDOwPDHe73YBLOPq14UouhQfK67EnBM1YgsdNgEs7+43xSC2iU0TptEIuB4bfzQeYp7YwMDGuYJkMoJN4foCRQMQDbwVuV",
+       "flags": null
+      },
+      "limits": {
+       "no_go": [[[27400, 25050], [28400, 25050], [28400, 26000], [27400, 26000]], [[20200, 20200], [20500, 20200], [20500, 20500], [20200, 20500]]],
+       "no_mop": [[[23000, 23750], [24000, 23650], [24100, 24650], [23100, 24750]]],
+       "walls": [[[22650, 20700], [24750, 20900]]],
+       "thresholds": null,
+       "no_carpet": null
+      },
+      "floors": {
+       "16": {"kind": "tile", "angle": 0},
+       "17": {"kind": "wood", "angle": 0},
+       "19": {"kind": "wood", "angle": 0},
+       "20": {"kind": "tile", "angle": 0},
+       "21": {"kind": "wood", "angle": 90}
+      },
+      "carpets": {
+       "areas": [[[20700, 24100], [22300, 24100], [22300, 25200], [20700, 25200]], [[26600, 20800], [27600, 20600], [27800, 21500], [26800, 21700]]],
+       "cells": null,
+       "cells_known": false
+      },
+      "furniture": [
+       {"kind": 46, "points": [[20600, 25400], [22100, 25400], [22100, 26050], [20600, 26050]]},
+       {"kind": 43, "points": [[20800, 23650], [22000, 23650], [22000, 23850], [20800, 23850]]},
+       {"kind": 45, "points": [[24500, 24900], [25700, 24900], [25700, 26050], [24500, 26050]]},
+       {"kind": 51, "points": [[28500, 23800], [29050, 23800], [29050, 25000], [28500, 25000]]},
+       {"kind": 47, "points": [[23300, 21800], [24200, 21800], [24200, 22400], [23300, 22400]]},
+       {"kind": 44, "points": [[24900, 22200], [25400, 22200], [25400, 22850], [24900, 22850]]},
+       {"kind": 63, "points": [[28000, 22000], [28500, 22200], [28300, 22700], [27800, 22500]]},
+       {"kind": 68, "points": [[20300, 22500], [20500, 22500], [20500, 22700], [20300, 22700]]}
+      ],
+      "dirty": null,
+      "pins": [
+       {"key": "c52d1cff2ad5d9646e89", "x": 0.1522, "y": 0.2177},
+       {"key": "4f030ff739ccc7787379", "x": 0.1739, "y": 0.2097},
+       {"key": "de05200f6390819e2a62", "x": 0.1957, "y": 0.2177},
+       {"key": "4a5f02af55cbc4d10a03", "x": 0.6522, "y": 0.0242},
+       {"key": "1e020cf70e2990bdfc43", "x": 0.9783, "y": 0.75},
+       {"key": "5c9ac482cbf5eb55c1c2", "x": 0.1413, "y": 0.8306},
+       {"key": "edf54a2bdd001108", "x": 0.5978, "y": 0.75}
+      ],
+      "task_rooms": null,
+      "task_zones": null,
+      "target": null
+     }
+    },
+    {
      "request": {"type": "roborock_dashboard/record", "entity_id": "vacuum.demo_robot", "record_id": 1796494502},
      "result": {
       "begin": "2026-12-05T18:15:02+00:00",
@@ -474,6 +609,68 @@
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
       "past_map": {"status": "ready", "url": "past-map-1796494502.png", "obstacles": {"width": 736, "height": 496, "items": []}}
+     }
+    },
+    {
+     "request": {"type": "roborock_dashboard/record_drawing", "entity_id": "vacuum.demo_robot", "record_id": 1796494502},
+     "result": {
+      "code": "ok",
+      "version": "5c359fa8bf70efbd",
+      "map": null,
+      "held": false,
+      "map_rooms_version": null,
+      "top": 400,
+      "left": 400,
+      "width": 184,
+      "height": 124,
+      "cells": "eNrt3CsOgDAURUHe6pFIJBKJZHskiCoCLb9QMkffNLOAlzaN3i0qbHV3NxfD03Fzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nfd+eUTHeXKOX3Pn11cXNzc3Nzc3N/071VWuSVNS9482i6utvCYiooxr1iPhU3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzf3H92V/sOqN1sAG0ZfVg==",
+      "labels": [
+       {"id": 16, "x": 0.144, "y": 0.754},
+       {"id": 17, "x": 0.231, "y": 0.2218},
+       {"id": 18, "x": 0.4973, "y": 0.4798},
+       {"id": 19, "x": 0.7201, "y": 0.2218},
+       {"id": 20, "x": 0.606, "y": 0.754},
+       {"id": 21, "x": 0.3995, "y": 0.754},
+       {"id": 22, "x": 0.8342, "y": 0.754}
+      ],
+      "frame": {"a": 9200.0, "b": 0.0, "c": 20000.0, "d": 0.0, "e": -6200.0, "f": 26150.0},
+      "robot": {"x": 20250, "y": 23200, "angle": 90},
+      "dock": {"x": 20250, "y": 23200, "angle": 90},
+      "route": {"points": "eNp71MC85DXTZ9NdfH8EGRhusPwGk3D2F9ODMmtdkgEzow8H", "flags": null},
+      "limits": {
+       "no_go": [[[27400, 25050], [28400, 25050], [28400, 26000], [27400, 26000]], [[20200, 20200], [20500, 20200], [20500, 20500], [20200, 20500]]],
+       "no_mop": [[[23000, 23750], [24000, 23650], [24100, 24650], [23100, 24750]]],
+       "walls": [[[22650, 20700], [24750, 20900]]],
+       "thresholds": null,
+       "no_carpet": null
+      },
+      "floors": {
+       "16": {"kind": "tile", "angle": 0},
+       "17": {"kind": "wood", "angle": 0},
+       "19": {"kind": "wood", "angle": 0},
+       "20": {"kind": "tile", "angle": 0},
+       "21": {"kind": "wood", "angle": 90}
+      },
+      "carpets": {
+       "areas": [[[20700, 24100], [22300, 24100], [22300, 25200], [20700, 25200]], [[26600, 20800], [27600, 20600], [27800, 21500], [26800, 21700]]],
+       "cells": null,
+       "cells_known": false
+      },
+      "furniture": [
+       {"kind": 46, "points": [[20600, 25400], [22100, 25400], [22100, 26050], [20600, 26050]]},
+       {"kind": 43, "points": [[20800, 23650], [22000, 23650], [22000, 23850], [20800, 23850]]},
+       {"kind": 45, "points": [[24500, 24900], [25700, 24900], [25700, 26050], [24500, 26050]]},
+       {"kind": 51, "points": [[28500, 23800], [29050, 23800], [29050, 25000], [28500, 25000]]},
+       {"kind": 47, "points": [[23300, 21800], [24200, 21800], [24200, 22400], [23300, 22400]]},
+       {"kind": 44, "points": [[24900, 22200], [25400, 22200], [25400, 22850], [24900, 22850]]},
+       {"kind": 63, "points": [[28000, 22000], [28500, 22200], [28300, 22700], [27800, 22500]]},
+       {"kind": 68, "points": [[20300, 22500], [20500, 22500], [20500, 22700], [20300, 22700]]}
+      ],
+      "dirty": null,
+      "pins": [],
+      "task_rooms": null,
+      "task_zones": null,
+      "target": null
      }
     },
     {
@@ -936,6 +1133,68 @@
      }
     },
     {
+     "request": {"type": "roborock_dashboard/record_drawing", "entity_id": "vacuum.demo_robot", "record_id": 1796645100},
+     "result": {
+      "code": "ok",
+      "version": "29a6bb27ffc8f295",
+      "map": null,
+      "held": false,
+      "map_rooms_version": null,
+      "top": 400,
+      "left": 400,
+      "width": 184,
+      "height": 124,
+      "cells": "eNrt3CsOgDAURUHe6pFIJBKJZHskiCoCLb9QMkffNLOAlzaN3i0qbHV3NxfD03Fzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nfd+eUTHeXKOX3Pn11cXNzc3Nzc3N/071VWuSVNS9482i6utvCYiooxr1iPhU3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzf3H92V/sOqN1sAG0ZfVg==",
+      "labels": [
+       {"id": 16, "x": 0.144, "y": 0.754},
+       {"id": 17, "x": 0.231, "y": 0.2218},
+       {"id": 18, "x": 0.4973, "y": 0.4798},
+       {"id": 19, "x": 0.7201, "y": 0.2218},
+       {"id": 20, "x": 0.606, "y": 0.754},
+       {"id": 21, "x": 0.3995, "y": 0.754},
+       {"id": 22, "x": 0.8342, "y": 0.754}
+      ],
+      "frame": {"a": 9200.0, "b": 0.0, "c": 20000.0, "d": 0.0, "e": -6200.0, "f": 26150.0},
+      "robot": {"x": 20250, "y": 23200, "angle": 90},
+      "dock": {"x": 20250, "y": 23200, "angle": 90},
+      "route": {"points": "eNrbsofpwCumdS4pi9UYGBokGRgY/kssUWNY65IMAIknCQw=", "flags": null},
+      "limits": {
+       "no_go": [[[27400, 25050], [28400, 25050], [28400, 26000], [27400, 26000]], [[20200, 20200], [20500, 20200], [20500, 20500], [20200, 20500]]],
+       "no_mop": [[[23000, 23750], [24000, 23650], [24100, 24650], [23100, 24750]]],
+       "walls": [[[22650, 20700], [24750, 20900]]],
+       "thresholds": null,
+       "no_carpet": null
+      },
+      "floors": {
+       "16": {"kind": "tile", "angle": 0},
+       "17": {"kind": "wood", "angle": 0},
+       "19": {"kind": "wood", "angle": 0},
+       "20": {"kind": "tile", "angle": 0},
+       "21": {"kind": "wood", "angle": 90}
+      },
+      "carpets": {
+       "areas": [[[20700, 24100], [22300, 24100], [22300, 25200], [20700, 25200]], [[26600, 20800], [27600, 20600], [27800, 21500], [26800, 21700]]],
+       "cells": null,
+       "cells_known": false
+      },
+      "furniture": [
+       {"kind": 46, "points": [[20600, 25400], [22100, 25400], [22100, 26050], [20600, 26050]]},
+       {"kind": 43, "points": [[20800, 23650], [22000, 23650], [22000, 23850], [20800, 23850]]},
+       {"kind": 45, "points": [[24500, 24900], [25700, 24900], [25700, 26050], [24500, 26050]]},
+       {"kind": 51, "points": [[28500, 23800], [29050, 23800], [29050, 25000], [28500, 25000]]},
+       {"kind": 47, "points": [[23300, 21800], [24200, 21800], [24200, 22400], [23300, 22400]]},
+       {"kind": 44, "points": [[24900, 22200], [25400, 22200], [25400, 22850], [24900, 22850]]},
+       {"kind": 63, "points": [[28000, 22000], [28500, 22200], [28300, 22700], [27800, 22500]]},
+       {"kind": 68, "points": [[20300, 22500], [20500, 22500], [20500, 22700], [20300, 22700]]}
+      ],
+      "dirty": null,
+      "pins": [],
+      "task_rooms": null,
+      "task_zones": null,
+      "target": null
+     }
+    },
+    {
      "request": {"type": "roborock_dashboard/patrol_photos", "entity_id": "vacuum.demo_robot", "record": 1796645100, "point": 0},
      "result": {"urls": ["photo-e40c94970adad531c225.jpg"]}
     },
@@ -983,6 +1242,68 @@
       "rooms": {"16": "Kitchen", "17": "Living room", "18": "Hallway", "19": "Bedroom", "20": "Bathroom", "21": "Dining room", "22": "Office"},
       "map_entity": "image.demo_robot_downstairs",
       "past_map": {"status": "ready", "url": "past-map-1795977000.png", "obstacles": null, "photos": [1]}
+     }
+    },
+    {
+     "request": {"type": "roborock_dashboard/record_drawing", "entity_id": "vacuum.demo_robot", "record_id": 1795977000},
+     "result": {
+      "code": "ok",
+      "version": "02f8b3908244fb6c",
+      "map": null,
+      "held": false,
+      "map_rooms_version": null,
+      "top": 400,
+      "left": 400,
+      "width": 184,
+      "height": 124,
+      "cells": "eNrt3CsOgDAURUHe6pFIJBKJZHskiCoCLb9QMkffNLOAlzaN3i0qbHV3NxfD03Fzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nfd+eUTHeXKOX3Pn11cXNzc3Nzc3N/071VWuSVNS9482i6utvCYiooxr1iPhU3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzf3H92V/sOqN1sAG0ZfVg==",
+      "labels": [
+       {"id": 16, "x": 0.144, "y": 0.754},
+       {"id": 17, "x": 0.231, "y": 0.2218},
+       {"id": 18, "x": 0.4973, "y": 0.4798},
+       {"id": 19, "x": 0.7201, "y": 0.2218},
+       {"id": 20, "x": 0.606, "y": 0.754},
+       {"id": 21, "x": 0.3995, "y": 0.754},
+       {"id": 22, "x": 0.8342, "y": 0.754}
+      ],
+      "frame": {"a": 9200.0, "b": 0.0, "c": 20000.0, "d": 0.0, "e": -6200.0, "f": 26150.0},
+      "robot": {"x": 20250, "y": 23200, "angle": 90},
+      "dock": {"x": 20250, "y": 23200, "angle": 90},
+      "route": {"points": "eNrbsofpwCumdS4pC+QZjBokGRgM/0vMl2dY65IMAIy4CVk=", "flags": null},
+      "limits": {
+       "no_go": [[[27400, 25050], [28400, 25050], [28400, 26000], [27400, 26000]], [[20200, 20200], [20500, 20200], [20500, 20500], [20200, 20500]]],
+       "no_mop": [[[23000, 23750], [24000, 23650], [24100, 24650], [23100, 24750]]],
+       "walls": [[[22650, 20700], [24750, 20900]]],
+       "thresholds": null,
+       "no_carpet": null
+      },
+      "floors": {
+       "16": {"kind": "tile", "angle": 0},
+       "17": {"kind": "wood", "angle": 0},
+       "19": {"kind": "wood", "angle": 0},
+       "20": {"kind": "tile", "angle": 0},
+       "21": {"kind": "wood", "angle": 90}
+      },
+      "carpets": {
+       "areas": [[[20700, 24100], [22300, 24100], [22300, 25200], [20700, 25200]], [[26600, 20800], [27600, 20600], [27800, 21500], [26800, 21700]]],
+       "cells": null,
+       "cells_known": false
+      },
+      "furniture": [
+       {"kind": 46, "points": [[20600, 25400], [22100, 25400], [22100, 26050], [20600, 26050]]},
+       {"kind": 43, "points": [[20800, 23650], [22000, 23650], [22000, 23850], [20800, 23850]]},
+       {"kind": 45, "points": [[24500, 24900], [25700, 24900], [25700, 26050], [24500, 26050]]},
+       {"kind": 51, "points": [[28500, 23800], [29050, 23800], [29050, 25000], [28500, 25000]]},
+       {"kind": 47, "points": [[23300, 21800], [24200, 21800], [24200, 22400], [23300, 22400]]},
+       {"kind": 44, "points": [[24900, 22200], [25400, 22200], [25400, 22850], [24900, 22850]]},
+       {"kind": 63, "points": [[28000, 22000], [28500, 22200], [28300, 22700], [27800, 22500]]},
+       {"kind": 68, "points": [[20300, 22500], [20500, 22500], [20500, 22700], [20300, 22700]]}
+      ],
+      "dirty": null,
+      "pins": [],
+      "task_rooms": null,
+      "task_zones": null,
+      "target": null
      }
     },
     {"request": {"type": "roborock_dashboard/patrol_photos", "entity_id": "vacuum.demo_robot", "record": 1795977000, "point": 0}, "refused": "no_photo"},

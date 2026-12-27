@@ -14,7 +14,7 @@ import dataclasses
 import json
 import logging
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, date, timedelta
 from pathlib import Path
 from types import MappingProxyType
@@ -52,12 +52,16 @@ from custom_components.roborock_dashboard.map_view import (
     MapDrawingNone,
     MapDrawingReason,
     MapView,
+    RecordDrawingReason,
+    RecordOf,
+    record_view,
 )
 from custom_components.roborock_dashboard.parsing import (
     MapObstacle,
     MapObstacles,
     RoomPass,
     cells_by_room,
+    cut_layers,
     read_map_drawing,
     read_map_rooms,
 )
@@ -85,12 +89,14 @@ from custom_components.roborock_dashboard.source import NO_MAP, ControlFeatures
 from custom_components.roborock_dashboard.websocket import (
     ADMINS_ONLY,
     COMMAND_MAP_DRAWING,
+    COMMAND_RECORD_DRAWING,
     CONTROL_FIELDS,
     SCHEDULE_ACTIONS,
     clean_order_payload,
     cleaning_payload,
     map_drawing_payload,
     map_rooms_payload,
+    record_drawing_payload,
     room_advice_payload,
     room_settings_payload,
     schedules_answer_payload,
@@ -156,6 +162,8 @@ async def test_every_request_of_the_card_is_accepted(
         ("record_without_fetch", {"fetch": "no"}),
         ("record_map", {"record_id": "1700090000"}),
         ("record_map_without_fetch", {"fetch": "no"}),
+        ("record_drawing", {"record_id": "1700090000"}),
+        ("record_drawing", {"fetch": False}),
         ("photo_update", {"uid": "0000000000000000000g"}),
         ("photo_delete", {"uid": "00000000000000000001" * 2}),
         ("obstacle_photo", {"uid": None}),
@@ -1310,9 +1318,50 @@ def map_drawing_examples() -> dict[str, Any]:
     }
 
 
-def test_the_examples_of_the_drawing_are_what_the_integration_builds() -> None:
-    answers = COMMANDS["answers"]["map_drawing"]
-    built = map_drawing_examples()
+def record_drawing_examples() -> dict[str, Any]:
+    """The answers of ``record_drawing``, of made-up maps."""
+    raw = drawn_file(changes={17: carpet(DRAWN_ROOMS, [])})
+    pin = MapObstacle(None, None, "0123456789abcdef", 1, None, 0.25, 0.75)
+    none = {"of_zones": False, "of_rooms": False}
+    views = {
+        "zones": record_view(
+            cut_layers(raw),
+            RecordOf(1, is_patrol=False, of_zones=True, of_rooms=False, pins=(pin,)),
+        ),
+        "patrol": record_view(
+            cut_layers(raw, patrol=True), RecordOf(1, is_patrol=True, **none, pins=())
+        ),
+        **{
+            reason: MapView(MapDrawingNone(reason))
+            for reason in get_args(RecordDrawingReason.__value__)
+        },
+    }
+    return {
+        name: json.loads(json.dumps(record_drawing_payload(view)))
+        for name, view in views.items()
+    }
+
+
+@pytest.mark.parametrize(
+    ("command", "built", "reasons", "refusals"),
+    [
+        (COMMAND_MAP_DRAWING, map_drawing_examples, MapDrawingReason, ["not_found"]),
+        (
+            COMMAND_RECORD_DRAWING,
+            record_drawing_examples,
+            RecordDrawingReason,
+            ["not_found", "unavailable"],
+        ),
+    ],
+)
+def test_the_examples_of_the_drawing_are_what_the_integration_builds(
+    command: str,
+    built: Callable[[], dict[str, Any]],
+    reasons: Any,
+    refusals: list[str],
+) -> None:
+    name = command.removeprefix("roborock_dashboard/")
+    answers = COMMANDS["answers"][name]
 
     def plain(answer: dict[str, Any]) -> dict[str, Any]:
         """Unpacked, as another build of zlib may pack the same bytes otherwise."""
@@ -1327,12 +1376,12 @@ def test_the_examples_of_the_drawing_are_what_the_integration_builds() -> None:
             and {name: text and unpacked(text) for name, text in route.items()},
         }
 
-    assert {name: plain(answer) for name, answer in built.items()} == {
+    assert {name: plain(answer) for name, answer in built().items()} == {
         name: plain(answer) for name, answer in answers["examples"].items()
     }
-    assert answers["reasons"] == list(get_args(MapDrawingReason.__value__))
-    assert REQUESTS["map_drawing"]["type"] == COMMAND_MAP_DRAWING
-    assert ERRORS["map_drawing"] == ["not_found"]
+    assert answers["reasons"] == list(get_args(reasons.__value__))
+    assert REQUESTS[name]["type"] == command
+    assert ERRORS[name] == refusals
 
 
 def test_the_example_of_the_rooms_is_what_the_integration_builds() -> None:

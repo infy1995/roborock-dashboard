@@ -283,7 +283,8 @@ class Recorder:
         # `fetch: false` for a clean: the integration asks the robot for
         # nothing. The card leaves `fetch` out of a request unless it is false,
         # so it is no part of the request's key.
-        sent = request | ({"fetch": False} if "record_id" in fields else {})
+        fetches = command in ("record", "record_map")
+        sent = request | ({"fetch": False} if fetches else {})
         answer = await self._send(client, sent)
         if command == "patrol_photos" and not answer["success"]:
             # The photos of an older patrol are gone from the robot.
@@ -304,7 +305,9 @@ class Recorder:
     async def _records(self, frame: dict[str, Any], history: dict[str, Any]) -> None:
         """Record every clean and every patrol the card may open."""
         client = await self.ws_client()
-        for summary in [*history["records"], *history["patrols"]["records"]]:
+        cleans, patrols = history["records"], history["patrols"]["records"]
+        drawn = [*cleans[:_DRAWN_CLEANS], *patrols[:_DRAWN_PATROLS]]
+        for summary in [*cleans, *patrols]:
             record_id = summary["record_id"]
             record = await self._reply(client, frame, "record", record_id=record_id)
             past = record["past_map"]
@@ -312,6 +315,8 @@ class Recorder:
                 past = await self._reply(
                     client, frame, "record_map", record_id=record_id
                 )
+            if past["status"] == "ready" and summary in drawn:
+                await self._reply(client, frame, "record_drawing", record_id=record_id)
             # The photos of a patrol, place by place, as a tap asks for them.
             for point in range(len(past.get("photos", []))):
                 await self._reply(
@@ -345,6 +350,9 @@ def pixels(data: bytes) -> tuple[tuple[int, int], bytes]:
         return image.size, image.convert("RGBA").tobytes()
 
 
+# The newest cleans and patrols whose map is recorded to be drawn, which keeps the files
+# small. The demo shows the older ones as those from before the drawing: as pictures.
+_DRAWN_CLEANS, _DRAWN_PATROLS = 3, 2
 # A value of at most this many characters as compact JSON stays on one line.
 _LINE = 160
 

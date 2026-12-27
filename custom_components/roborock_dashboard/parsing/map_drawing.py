@@ -571,6 +571,23 @@ def _limits(
     return found
 
 
+def _version_of_layers(layers: MapFile) -> str:
+    """Return the version of the drawing of a layer file."""
+    digest = hashlib.blake2b(digest_size=_VERSION_BYTES)
+    for block in layers.blocks:
+        digest.update(block.header)
+        digest.update(block.payload)
+    return digest.hexdigest()
+
+
+def read_layers_drawing(layers: MapFile, flag: int) -> MapDrawing:
+    """Return the drawing of a layer file (``parsing/map_layers.py``).
+
+    Raises ``MapRoomsError`` as ``read_map_drawing`` does.
+    """
+    return _draw(layers, flag, _version_of_layers(layers))
+
+
 def read_map_drawing(raw: bytes, flag: int) -> MapDrawing:
     """Return the drawing of a map file's bytes, the map's flag being ``flag``.
 
@@ -581,6 +598,11 @@ def read_map_drawing(raw: bytes, flag: int) -> MapDrawing:
         map_file = split_map_file(raw)
     except MapFileParseError as err:
         raise MapRoomsError("unreadable") from err
+    return _draw(map_file, flag, _version(flag, raw))
+
+
+def _draw(map_file: MapFile, flag: int, version: str) -> MapDrawing:
+    """Return the drawing of a map file under a version."""
     grid, removed = grid_of(map_file)
     problems: list[Problem] = []
     carpets = _carpets(map_file, grid, problems)
@@ -610,7 +632,7 @@ def read_map_drawing(raw: bytes, flag: int) -> MapDrawing:
     dirty = _dirty(map_file, problems)
     problems.extend(_not_drawn(map_file))
     return MapDrawing(
-        version=_version(flag, raw),
+        version=version,
         map=flag,
         top=grid.top,
         left=grid.left,
