@@ -105,7 +105,7 @@ A vacuum on its dock has the bolt beside its battery. A room skipped has the ico
 ## The drawn map
 
 `now-map-{rest,choose,clean,zones,target,limits-drawn,no-rooms,aged}-{phone,wide}` are the approved boards of the map that the card
-draws itself in place of core's picture, on Now and Schedule. The other boards of these tabs still draw the picture, which the card shows only where it has no drawing;
+draws itself in place of core's picture, on Now and Schedule. Every other board with a map still draws it as before 0.22.0 (the picture, which the card shows only where it has no drawing);
 for the map itself these ones count.
 Each has the map alone, without its buttons, in the dark theme and below it in the light one, as its colours are of its own in both. They are
 made of the demo page `card/demo/map.html` (its HTML with the styles in use), which draws the made-up house with the card's own components:
@@ -521,7 +521,8 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol, the hin
 - `now-when-cleaned-phone`, `now-when-cleaned-wide`: the layer When cleaned colours the
   rooms in one hue from dark (0–1 days) to light (7 days or more), hatched without data,
   with the words under the name ("today", "3 days", and "7+ days" for a room not cleaned once since the data began), which are there also with the
-  names hidden. They take two lines at most, and are cut where those are not enough. The steps are
+  names hidden. They take two lines at most, and are cut where those are not enough. In a room too low for two lines, as the hallway of `now-when-cleaned-phone`,
+  the card has both on one line ("Hallway · today"), or the words alone, which the board does not draw. The steps are
   even in lightness, and the words have 4.5:1 or more on each, as on the hatching. On the two light steps the words are near-black without a shadow, on
   the others white as every name of the map. The room that no other board names is "Study" here.
   The legend and "Select those not cleaned for 7 days (2)" stand right under the map, on a wide map in one line;

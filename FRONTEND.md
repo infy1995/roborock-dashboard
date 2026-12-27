@@ -1247,6 +1247,12 @@ are the rules of the controls, which the pull requests that add them keep; where
   beside its buttons and note; while the vacuum is unavailable the section holds
   its note only, no rows, whatever settings are still held, and no read; with
   no state of the vacuum, nothing.
+- **The drawn map** (the boards `now-map-*`; `ui/map-drawing.tsx`, `ui/map-moving.tsx`) of Now and Schedule. From below: the floors
+  with their patterns, the carpets, the way, the furniture and the walls, the zones and walls of the layer, the icons of the
+  furniture, the names, drawn zones, the dock, the pins and, over everything, the robot. The robot, the dock and the icons take no tap: it is of the room under them.
+  Core's picture is only the fallback, shown when there is surely no drawing: never while one is on its way, when
+  the frame is kept or the last drawing of the vacuum stays. Nothing below the map moves as one takes the place of the other.
+  A drawing that comes during a drag, a pinch or a turn of the wheel waits for its end, and no tap that began meanwhile counts.
 - **When cleaned and the layers** (the boards `now-map-layers-*` and `now-when-cleaned-*`). Hidden names
   are gone where they only read, and stay in Rooms and in the editor of the order, where they are the
   buttons; the switch keeps the user's choice, and the button does not call them hidden there. In Rooms and in that
@@ -1259,7 +1265,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   line where one would cut them and no name loses by it, never a third, and end in an ellipsis where that is
   not enough; no word is broken. In a room too low for the name and its words they stand on one line
   ("Hallway · today"), and where that is wider than the room too the words stand alone (`inLowRooms`), the name being
-  there for a screen reader, so that nothing lies on a wall or on the colour of the next room. The boxes of two rooms never meet, as each takes the taps of its room
+  there for a screen reader. A name that is cut is cut inside its room (its words stay whole for it), so that nothing lies on a wall or on the colour of the next room. The boxes of two rooms never meet, as each takes the taps of its room
   (`nameBoxes`). While it is on no room is dimmed, as the colours say something: a chosen room has its check, the
   room of a clean its ring. While the figures load, could not be asked for (the shared
   `ErrorNotice`, with its reason) or cannot be read, a line under the map says so and the map stays as it was,

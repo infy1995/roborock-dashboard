@@ -9,6 +9,23 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- **The card draws the map itself** on Now and Schedule: sharp at every zoom, with carpets, furniture and, where the
+  vacuum knows it, floors of planks or tiles. During a clean it shows where the vacuum cleaned, where it only drove
+  and where it mopped, and a ring marks the room it is in.
+
+### Changed
+
+- **The map looks different.** The rooms have other colours, and rooms you did not choose are grey. The way of the
+  vacuum shows only during a clean, no longer after it.
+- **The map options of the Roborock integration no longer change the map of the card.** What only they add, as
+  the planned path or ignored obstacles, is not on it. They still change the image entity of that integration.
+- The map on Now is no longer a picture, so the browser cannot save it as one. Use the image entity of the
+  Roborock integration for that.
+- Where the map cannot be drawn, for example in an old browser, the card shows the picture as before.
+- To go back to the old map, install version 0.21.1 in HACS.
+
 ## [0.21.1] - 2026-12-26
 
 ### Changed
