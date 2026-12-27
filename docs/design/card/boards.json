@@ -112,7 +112,7 @@
       "width": 1440,
       "height": 900,
       "stage": "now",
-      "later": "The rest is built: the rooms of a running room clean in colour, the other rooms dimmed, the ring (white over a near-black halo, the outer edge only) on the room core's sensor puts the robot in; no hint.",
+      "later": "The rest is built: the rooms of a running room clean in colour, the other rooms grey, the ring inside the walls of the room core's sensor puts the robot in; no hint.",
       "demo": [{ "state": "cleaning-rooms", "view": "panel", "wait": ".map-ring" }]
     },
     {
