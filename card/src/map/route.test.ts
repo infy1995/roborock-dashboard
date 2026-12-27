@@ -1,5 +1,5 @@
 import { drawingOf, rows } from '../testing/maps';
-import { routeOf } from './route';
+import { isMopped, MOP_WIDTH, routeOf } from './route';
 
 // The grid of testing/maps.ts: left 200, top 100; 100 cells wide and 20 high, so x 10000 mm and
 // y 6000 mm are its top left corner, and 50 mm are a cell.
@@ -30,5 +30,31 @@ describe('the way of the robot', () => {
     const none = { full: '', dots: '', mop: '' };
     expect(route([[4, 4]], [1])).toEqual(none);
     expect(routeOf(drawingOf(MAP))).toEqual(none);
+  });
+});
+
+describe('the mopped floor', () => {
+  /** With the mop from 10,5 to 20,5 and on the spot at 40,5; driving from there to 60,5. */
+  const places = [[10, 5], [20, 5], [40, 5], [40, 5], [60, 5]] as const;
+  const drawing = (flags?: number[]) => drawingOf(MAP, {}, { points: places.map(([x, y]) => [10000 + 50 * x, 6000 - 50 * y] as const), flags });
+
+  it.each([
+    [15, 5, true],
+    [15, 5 + MOP_WIDTH / 2 - 0.1, true],
+    [15, 5 + MOP_WIDTH / 2 + 0.1, false],
+    // Past the ends of the line, which are round.
+    [7, 5, true],
+    [7, 2, false],
+    [22.5, 7.5, false],
+    [41, 6, true],
+    [50, 5, false],
+    [30, 5, false],
+  ])('at %f, %f: %s', (x, y, mopped) => {
+    // The first flag is that of no way.
+    expect(isMopped(drawing([1, 1, 0, 9, 8]), x, y)).toBe(mopped);
+  });
+
+  it('is nowhere without a route or its flags', () => {
+    expect([isMopped(drawing(), 15, 5), isMopped(drawingOf(MAP), 15, 5)]).toEqual([false, false]);
   });
 });

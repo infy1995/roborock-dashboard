@@ -51,12 +51,14 @@ const patternOf = ({ kind, angle }: RoomFloor): (typeof PATTERNS)[number] => (ki
 const placeOf = (outline: Outline, { payload }: Drawing) => `translate(${shiftOf(outline, payload).join(' ')})`;
 
 /**
- * Whether two draws of the floors would be alike: of the drawing only the place of its grid
- * counts, and the floors, carpets and furniture, which `decodeDrawing` keeps while they are equal.
+ * Whether two draws of the floors would be alike: of the drawing only the place and the size of
+ * its grid count (the carpets end with it), and the floors, carpets and furniture, which `decodeDrawing` keeps while they are equal.
  */
 const alike = (one: FloorProps, other: FloorProps) =>
   one.outline === other.outline &&
   placeOf(one.outline, one.drawing) === placeOf(other.outline, other.drawing) &&
+  one.drawing.payload.width === other.drawing.payload.width &&
+  one.drawing.payload.height === other.drawing.payload.height &&
   one.drawing.payload.floors === other.drawing.payload.floors &&
   one.drawing.payload.carpets === other.drawing.payload.carpets &&
   one.drawing.carpetCells === other.drawing.carpetCells &&
@@ -214,8 +216,8 @@ export function MapFloor({ label, children, ...props }: FloorProps & { label: st
   const paths = useMemo(() => pathsOf(outline), [outline]);
   const place = placeOf(outline, drawing);
   const { width, height, left, top, carpets, furniture } = drawing.payload;
-  // `place` alone tells of a grid that grew: these are in its cells.
-  const carpet = useMemo(() => carpetPath(drawing), [carpets, drawing.carpetCells, left, top + height]);
+  // Both are in the cells of the grid, and the carpets end with it.
+  const carpet = useMemo(() => carpetPath(drawing), [carpets, drawing.carpetCells, left, top, width, height]);
   const pieces = useMemo(() => piecesOf(drawing.payload), [furniture, left, top + height]);
   const floors = useAlike(props, alike, ({ hues, shown, aged }) => (
     <Floors paths={paths} place={place} hues={hues} shown={shown} aged={aged} floors={drawing.payload.floors} carpet={carpet} id={id} />

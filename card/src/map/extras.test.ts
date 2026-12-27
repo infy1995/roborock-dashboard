@@ -56,6 +56,14 @@ describe('the carpets', () => {
     expect(turns[0]).toBe(-turns[1]);
   });
 
+  it('leave the cells of the drawing as they are: the areas go into a copy', () => {
+    const drawing = drawingOf(MAP, { carpets: { areas: [box(2, 2, 10, 8)], cells: null, cells_known: true } }, null, marked(20, 4, 30, 12));
+    const before = drawing.carpetCells!.slice();
+    const path = carpetPath(drawing);
+    expect(drawing.carpetCells).toEqual(before);
+    expect(carpetPath(drawing)).toBe(path);
+  });
+
   it('end with the grid', () => {
     expect(cornersOf(carpets([box(-5, -5, 6, 6), box(34, 15, 60, 60)]))).toEqual(['0,0', '0,6', '34,15', '34,20', '40,15', '40,20', '6,0', '6,6']);
   });

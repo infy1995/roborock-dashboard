@@ -83,7 +83,8 @@ export const STYLES = `
   --rr-map-off-name: #4a5257;
   --rr-map-ring: #16191b;
   --rr-map-route: #0d3b5c;
-  --rr-map-mop: rgba(255, 255, 255, 0.6);
+  --rr-map-wet: 60%;
+  --rr-map-mop: rgba(255, 255, 255, var(--rr-map-wet));
   --rr-map-no-go: #d32f2f;
   --rr-map-no-mop: #7b3fd0;
   --rr-map-no-carpet: #455a64;
@@ -119,7 +120,7 @@ export const STYLES = `
   --rr-map-off-name: #eceff0;
   --rr-map-ring: #ffffff;
   --rr-map-route: #0b2a3d;
-  --rr-map-mop: rgba(255, 255, 255, 0.4);
+  --rr-map-wet: 40%;
   --rr-map-no-go: #ff5a52;
   --rr-map-no-mop: #b388ff;
   --rr-map-no-carpet: #cfd8dc;

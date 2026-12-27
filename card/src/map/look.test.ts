@@ -93,7 +93,7 @@ describe('the contrast of the names', () => {
   /** The map's colours of a theme, as the card's styles have them. */
   const tokens = (from: string) => {
     const block = STYLES.slice(STYLES.indexOf(from), STYLES.indexOf('\n}', STYLES.indexOf(from)));
-    return new Map([...block.matchAll(/--rr-map-([\w-]+): (#[0-9a-f]{6});/g)].map(([, name, colour]) => [name, colour]));
+    return new Map([...block.matchAll(/--rr-map-([\w-]+): (#[0-9a-f]{6}|\d+%);/g)].map(([, name, colour]) => [name, colour]));
   };
   const light = (colour: string) =>
     [1, 3, 5]
@@ -116,13 +116,38 @@ describe('the contrast of the names', () => {
     expect(contrast(colourOf(off.name), colourOf(off.floor))).toBeGreaterThanOrEqual(6);
   });
 
+  it.each([['light', ':host {'], ['dark', ':host([dark]) {']])('is enough where the vacuum mopped in a %s card, also in a grey room, and the halo has the colour of that floor', (_, from) => {
+    const colours = tokens(from);
+    const wet = parseInt(colours.get('wet')!, 10) / 100;
+    // The trail itself is white as strong as that: over a floor it gives the colour that is mixed.
+    expect(STYLES.match(/--rr-map-mop: ([^;]*);/g)).toEqual(['--rr-map-mop: rgba(255, 255, 255, var(--rr-map-wet));']);
+    const inks = [...Array.from({ length: HUES }, (_one, hue) => [hue, false] as const), [0, true] as const];
+    for (const [hue, off] of inks) {
+      const { floor, under, name } = inksOf(hue, off, true);
+      expect([floor, under]).toEqual([inksOf(hue, off).floor, `color-mix(in srgb, #fff var(--rr-map-wet), ${floor})`]);
+      const [dry, ink] = [floor, name].map((one) => colours.get(one.match(/--rr-map-([\w-]+)/)![1])!);
+      const mixed = [1, 3, 5].map((at) => Math.round(255 * wet + parseInt(dry.slice(at, at + 2), 16) * (1 - wet)).toString(16).padStart(2, '0'));
+      expect(contrast(ink, `#${mixed.join('')}`), `${floor} mopped`).toBeGreaterThanOrEqual(4.5);
+      expect(inksOf(hue, off).under).toBe(floor);
+    }
+  });
+
   it.each(['read', 'read dim', '', 'chosen', 'dim', 'aged'])('keeps lines off the letters: a name "%s" has a halo over a drawn map, and none over a picture', (state) => {
     const rules = [...MAP_DRAWING_STYLES.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, name, body]) => ({ name: name.trim(), body }));
     const [halo, ...more] = rules.filter(({ body }) => body.includes('var(--under'));
     expect(more).toEqual([]);
-    // 3 px around each letter: half of the line lies under it.
-    expect(halo.body).toContain('-webkit-text-stroke: 6px var(--under');
-    expect(halo.body).toContain('paint-order: stroke fill;');
+    // Older browsers draw a stroke over the letters.
+    expect(MAP_DRAWING_STYLES).not.toContain('text-stroke');
+    const copies = [...halo.body.matchAll(/(-?[\d.]+)px (-?[\d.]+)px 0 var\(--under, transparent\)/g)].map(([, x, y]) => [Number(x), Number(y)]);
+    expect(halo.body.match(/var\(--under/g)).toHaveLength(copies.length);
+    // 3 px each way, and not a gap: the lines of the letters are 1.4 px wide.
+    for (let angle = 0; angle < 360; angle += 5) {
+      for (let far = 0; far <= 2.9; far += 0.1) {
+        const [x, y] = [far * Math.cos((angle * Math.PI) / 180), far * Math.sin((angle * Math.PI) / 180)];
+        expect(Math.min(...[[0, 0], ...copies].map(([left, down]) => Math.hypot(left - x, down - y))), `${far} px at ${angle}`).toBeLessThanOrEqual(0.7);
+      }
+    }
+    expect(Math.max(...copies.map(([left, down]) => Math.hypot(left, down)))).toBeCloseTo(3, 1);
     const page = document.createElement('div');
     page.innerHTML = ['<svg class="map-drawing"></svg>', '<img>'].map((map) => `<div class="map-view">${map}<i class="map-room ${state}"></i></div>`).join('');
     expect([...page.querySelectorAll('.map-room')].map((one) => one.matches(halo.name))).toEqual([true, false]);

@@ -6,11 +6,19 @@ import type { Outline } from './outline';
 export const HUES = 5;
 
 /**
- * The colours of a room: of its floor, which the halo of its name has too (`--under` of
- * styles/map-drawing.ts), and of the name. `off` is a room that is not chosen.
+ * The colours of a room: of its floor, of the name on it, and of what lies under the name,
+ * which its halo has too (`--under` of styles/map-drawing.ts). `off` is a room that is not
+ * chosen; `mopped`, that the middle of the name lies where the vacuum mopped (`isMopped` of
+ * map/route.ts), whose floor is lighter: the light name of a grey room is not read there.
  */
-export const inksOf = (hue: number, off: boolean): { floor: string; name: string } =>
-  off ? { floor: 'var(--rr-map-off)', name: 'var(--rr-map-off-name)' } : { floor: `var(--rr-map-floor-${hue})`, name: 'var(--rr-map-name)' };
+export const inksOf = (hue: number, off: boolean, mopped = false): { floor: string; under: string; name: string } => {
+  const floor = off ? 'var(--rr-map-off)' : `var(--rr-map-floor-${hue})`;
+  return {
+    floor,
+    under: mopped ? `color-mix(in srgb, #fff var(--rr-map-wet), ${floor})` : floor,
+    name: off && !mopped ? 'var(--rr-map-off-name)' : 'var(--rr-map-name)',
+  };
+};
 
 /**
  * The colour of each room, 0 to 4: never that of a neighbour while one is free, else the

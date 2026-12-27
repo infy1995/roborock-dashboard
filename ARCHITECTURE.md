@@ -1594,7 +1594,8 @@ it. `_read_map` reads all of the map that an update may change and then replaces
 go: a `MapView` (`map_view.py`), the drawing with the names, pins and rooms of the task of the same update, and one
 `version` for all of them (a hash of the drawing's own version, `held`, `map_rooms_version`, the pins, and the rooms, zones and target of
 the task). The zones and the target stay in the bytes after their job, so `_map_job` lets them through only while core's
-status says a clean of zones (also paused) or the way to a target. The command `map_drawing` answers out of that view alone, never out of `LiveClean`, so an update that
+status says a clean of zones (also paused) or the way to a target. As such a job starts, those of the one before it can show until
+core reads a new map, as the rooms of a clean can. The command `map_drawing` answers out of that view alone, never out of `LiveClean`, so an update that
 fails later cannot mix two floors in an answer; the live payload carries the version and map of the view
 (`map_drawing`). A drawing of an equal version of its own stays the same object, so its large
 parts are packed once per drawing, and only when a client asks, whatever else of the view changes. `_follow_map_flag` says once per update which map
@@ -1612,7 +1613,7 @@ smoothed, small islands and holes given to the room beside them (never the last 
 straight (level and upright only where no point moves by more than two cells for it, so a house that stands slanted stays slanted), and cut into walls (where the laser saw one) and open lines. `nextOutline` keeps the shapes of the whole map while no room
 changed by 1% of its cells, so the walls do not shimmer during a clean; they are kept in cells of the robot's frame, so on a grid that grew they
 stay the same and are only moved along (`shiftOf`), while the part of the grid that is shown is worked out of each drawing (`boxOf`). `card/src/map/look.ts` gives
-the rooms their colours, never one of a neighbour while another is free and rather not that of a room at the corner, and a name the colours of its floor (`inksOf`),
+the rooms their colours, never one of a neighbour while another is free and rather not that of a room at the corner, and a name the colours of the floor under it (`inksOf`), also where the vacuum mopped (`isMopped` of `card/src/map/route.ts`),
 `card/src/map/extras.ts` the carpets, all areas and cells as one shape, and the furniture,
 `card/src/map/route.ts` the paths of the way and `card/src/map/places.ts` the room of the robot and of a tap beside a room, and what names keep
 clear of. `MapFloor` (`card/src/ui/map-drawing.tsx`) draws the floors with their patterns, the carpets, the furniture and the lines only when one of them changes; `MapRoute`, `MapTask` (the zones of a clean or the target of a drive), `MapDock` and

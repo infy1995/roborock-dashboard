@@ -201,15 +201,23 @@ describe('a new drawing', () => {
     // Another answer: `decodeDrawing` keeps the objects that are equal.
     next({ version: 'd2' });
     expect(drawn['map-wall']).toBe(1);
+    // One of them alone each time, and back: a step from one to the next would change two at once.
+    const now = () => [page.querySelectorAll('.map-pattern').length, find('.map-carpet').getAttribute('d'), page.querySelectorAll('.map-piece').length];
+    const [patterns, carpet, pieces] = now();
     next({ floors: { 1: { kind: 'tile', angle: 0 } } });
-    expect(page.querySelectorAll('.map-pattern')).toHaveLength(1);
+    expect(now()).toEqual([1, carpet, pieces]);
+    next({});
     next({ carpets: { ...THINGS.carpets, areas: [box(2, 2, 6, 6)] } });
-    expect(find('.map-carpet').getAttribute('d')).toContain('Q6 6 ');
+    expect(now()).toEqual([patterns, expect.stringContaining('Q6 6 '), pieces]);
+    next({});
     next({}, cells);
-    expect(find('.map-carpet').getAttribute('d')).toContain('Q30 9 ');
+    expect(now()).toEqual([patterns, expect.stringContaining('Q30 9 '), pieces]);
+    next({});
     next({ furniture: [] });
-    expect(find('.map-piece')).toBeNull();
-    expect(drawn['map-wall']).toBe(5);
+    expect(now()).toEqual([patterns, carpet, 0]);
+    next({});
+    expect(now()).toEqual([patterns, carpet, pieces]);
+    expect(drawn['map-wall']).toBe(9);
   });
 
   it('with other rooms chosen, another ring or other days draws them again', () => {
@@ -248,6 +256,23 @@ describe('a new drawing', () => {
     // The floors that cut the trail of the mop too.
     expect(find('clipPath path').getAttribute('transform')).toBe('translate(0 3)');
     expect(find('svg').getAttribute('viewBox')).toBe('0 0 30 33');
+  });
+
+  it.each([
+    ['right', MAP.map((row) => `${row}${'.'.repeat(14)}`), {}],
+    ['down', [...MAP, ...rows(['.'.repeat(30), 14])], { top: 86 }],
+  ])('on a grid that grew %s, with the same shapes, has the whole of a carpet that ended with the grid', (_, picture, more) => {
+    const things = { ...THINGS, carpets: { ...THINGS.carpets, areas: [box(20, 20, 40, 40)] } };
+    const outline = outlineOf(drawingOf(MAP));
+    draw(floor(drawingOf(MAP, things), { outline }));
+    const cut = find('.map-carpet').getAttribute('d');
+    const grown = drawingOf(picture, { ...things, ...more });
+    draw(floor(grown, { outline: nextOutline(outline, grown) }));
+    const whole = find('.map-carpet').getAttribute('d');
+    render(null, page);
+    draw(floor(grown));
+    expect(find('.map-carpet').getAttribute('d')).toBe(whole);
+    expect(whole).not.toBe(cut);
   });
 });
 

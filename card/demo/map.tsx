@@ -11,6 +11,7 @@ import { createTranslator } from '../src/i18n';
 import { huesOf, inksOf } from '../src/map/look';
 import { boxOf, outlineOf, type Outline } from '../src/map/outline';
 import { roomAtRobot } from '../src/map/places';
+import { isMopped } from '../src/map/route';
 import { MAP_DRAWING_STYLES, ROBOT_MIN } from '../src/styles/map-drawing';
 import { STYLES } from '../src/styles/styles';
 import { FurnitureIcons } from '../src/ui/furniture';
@@ -152,14 +153,14 @@ function limitsOf(drawing: Drawing) {
   return limits && { no_go: place(limits.no_go), no_mop: place(limits.no_mop), walls: place(limits.walls) as MapLimits['walls'], no_carpet: place([zoneOf(drawing.payload, 126, 101, 146, 118)]) };
 }
 
-/** What the names take as they stand, in fractions of the map, for the icons of the furniture. */
-function useNameAreas(surface: HTMLElement): Area[] {
-  const [names, setNames] = useState<Area[]>([]);
+/** What the names of the rooms take as they stand, in fractions of the map: for the icons of the furniture and the floor under a name. */
+function useNameAreas(surface: HTMLElement): (Area & { room: number })[] {
+  const [names, setNames] = useState<(Area & { room: number })[]>([]);
   useLayoutEffect(() => {
     const measure = () => {
       const { left, top, width, height } = surface.querySelector('.map-drawing')!.getBoundingClientRect();
-      const boxes = [...surface.querySelectorAll('.map-room-name')].map((name) => name.getBoundingClientRect());
-      setNames(boxes.map((box) => ({ x0: (box.left - left) / width, y0: (box.top - top) / height, x1: (box.right - left) / width, y1: (box.bottom - top) / height })));
+      const boxes = [...surface.querySelectorAll('.map-room-name')].map((name) => ({ box: name.getBoundingClientRect(), room: Number(name.closest<HTMLElement>('[data-room]')!.dataset.room) }));
+      setNames(boxes.map(({ box, room }) => ({ room, x0: (box.left - left) / width, y0: (box.top - top) / height, x1: (box.right - left) / width, y1: (box.bottom - top) / height })));
     };
     measure();
     // Once the layer of the names has drawn them in a font that came later.
@@ -209,8 +210,10 @@ function Home({ state, width, surface }: { state: State; width: number; surface:
   const { pins } = shownPins(obstacles, place, false);
   const pin = pinWidth(place.whole);
   const inks = [...hues].map(([room, hue]) => {
-    const { floor, name } = inksOf(hue, some !== null && !some.has(room));
-    return `.map-room[data-room="${room}"] { --name: ${name}; --under: ${floor}; }`;
+    const at = names.find((one) => one.room === room);
+    const mopped = !!at && isMopped(drawing, ((at.x0 + at.x1) / 2) * across, ((at.y0 + at.y1) / 2) * down);
+    const { under, name } = inksOf(hue, some !== null && !some.has(room), mopped);
+    return `.map-room[data-room="${room}"] { --name: ${name}; --under: ${under}; }`;
   });
   return (
     <div class="map-frame">

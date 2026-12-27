@@ -2,8 +2,16 @@
 // ui/furniture.tsx) and of the names on it, on the tokens `--rr-map-*` of styles.ts. Apart from it as long as only the demo's page of
 // the map uses them.
 
+import { MOP_WIDTH } from '../map/route';
+
 /** The least size of the robot on a phone and elsewhere, in pixels. */
 export const ROBOT_MIN = { narrow: 19, wide: 24 } as const;
+
+/** `count` copies of a text all around it, `far` pixels away, for its halo. */
+const around = (far: number, count: number): string[] =>
+  Array.from({ length: count }, (_, at) => (at * 2 * Math.PI) / count).map((angle) => `${[Math.cos(angle), Math.sin(angle)].map((part) => `${(far * part).toFixed(1)}px`).join(' ')} 0 var(--under, transparent)`);
+/** The halo of a name: copies near enough to each other that nothing shows between them, also at three pixels of the screen for one. */
+const HALO = [...around(3, 16), ...around(2, 12), ...around(1, 8)].join(', ');
 
 export const MAP_DRAWING_STYLES = `
 /* Its colours carry the meaning, so forced colours leave them, and the names that lie on
@@ -12,22 +20,17 @@ export const MAP_DRAWING_STYLES = `
   forced-color-adjust: none;
 }
 /* A name has the colours of inksOf (map/look.ts) as --name and --under: its halo is the
-   colour of its floor, opaque and 3 px wide, so that no plank, carpet or piece of furniture
-   touches a letter. */
+   colour of the floor under it, opaque and 3 px wide, so that no plank, carpet or piece of furniture
+   touches a letter. Made of shadows: a stroke under the letters (paint-order) lies over them
+   in browsers before Chrome 123. */
 .map-view:has(.map-drawing) .map-room {
   color: var(--name, var(--rr-map-name));
-  text-shadow: none;
-  -webkit-text-stroke: 6px var(--under, transparent);
-  stroke-linejoin: round;
-  paint-order: stroke fill;
+  text-shadow: ${HALO};
 }
 /* The name cuts what is too long for it, but not its halo. */
 .map-view:has(.map-drawing) .map-room-name {
   margin: -3px;
   padding: 3px;
-}
-.map-view:has(.map-drawing) .map-room-check {
-  -webkit-text-stroke: 0;
 }
 /* The colour of a room is on its shape, as --floor: its outline has it too, so that no
    gap shows between two rooms. The lines keep their width at every size and zoom. */
@@ -90,10 +93,10 @@ export const MAP_DRAWING_STYLES = `
   stroke-width: calc(6px * var(--unzoom, 1));
   vector-effect: non-scaling-stroke;
 }
-/* The trail of the mop is as wide as the mop: 32 cm, in cells. */
+/* The trail of the mop is as wide as the mop, in cells. */
 .map-drawing .map-mop {
   stroke: var(--rr-map-mop);
-  stroke-width: 6.4;
+  stroke-width: ${MOP_WIDTH};
 }
 .map-drawing :is(.map-way, .map-drive) {
   --way: 1.2px;
