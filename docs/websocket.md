@@ -749,7 +749,7 @@ lines.
 The kept map of a past clean or patrol for a client that draws it itself, beside the picture of
 [`record_map`](#roborock_dashboardrecord_map). Read-only, for every signed-in user, out of the files of Home
 Assistant: the robot is never asked. It exists for a record whose `past_map` is `ready` and whose map was kept by
-version 0.22.0 or later. The answer never changes, so a client asks once.
+version 0.22.0 or later. A drawing never changes, so a client asks for it once; `no_data` may still turn into one.
 
 The answer is that of [`map_drawing`](#roborock_dashboardmap_drawing), but for these:
 

@@ -723,7 +723,7 @@ state of a board says so (FRONTEND rule 10).
   numbers, unknown kinds of cells (never the whole value, which may name a room) and reasons,
   and the log also the version.
 - The kept map of a past clean or patrol is drawn by the card too (`roborock_dashboard/record_drawing`), out of the
-  layers beside its picture: for every signed-in user, asked once when the map of an opened record is there, and never of
+  layers beside its picture: for every signed-in user, asked once per opening when the map of a record is there and the card does not hold its drawing, and never of
   the robot. Only a file that holds the place of the robot (block 8, kept since 0.22.0) is drawn; every other record keeps
   its picture, and no older map is read again for it. The zones and rooms of the job are told only of a clean of zones
   or of rooms, a target never. The log holds counts, the version and reasons, no record id.
@@ -792,11 +792,11 @@ state of a board says so (FRONTEND rule 10).
   is fetched or stored, in the background or on a user's open, and the maps
   already kept stay, are served and are pruned with their records. A map that
   its record no longer has is not served. Beside its picture the integration
-  keeps, from the same answer and only with a kept picture, the map file's
+  keeps, from the same answer and written just before the picture (a file whose picture did not come is no kept map), the map file's
   blocks of the path, the grid, the mopped flags, the dock, the asked zones and
   rooms and the dirt rectangles, and since 0.22.0 of the whole plan (the robot, the limits, the thresholds, the
   carpets, the floors, the furniture and the dirty places; no obstacle block, and the name of a photo that a
-  dirty place carries is zeroed: `LAYER_BLOCKS`), gzip, one file per clean
+  dirty place carries is zeroed, and that block dropped when its form is not the known one: `LAYER_BLOCKS`), gzip, one file per clean
   under `layers/<hash>`, pruned and deleted with the picture. For a picture
   kept without them (before 0.13.0, or a cut that failed) the robot is asked
   once more (`get_clean_record_map`), as the last job, in the map's slot and

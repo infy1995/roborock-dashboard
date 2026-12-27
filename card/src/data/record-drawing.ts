@@ -20,14 +20,28 @@ export type RecordDrawing =
 const WAITING: RecordDrawing = { status: 'waiting' };
 const NONE: RecordDrawing = { status: 'none' };
 
-/** How many records are held: the maps of one home are not small. */
+/** The kept maps that were drawn, by vacuum and record, the one shown last at the end; in memory only (`CardMemory`). */
+export type DrawnRecords = Map<string, RecordDrawing & { status: 'ready' }>;
+
+/** How many of them are held: the maps of a home are not small. */
 const HELD = 6;
 
-/** What is known of the map of one record. */
-interface Known {
+/** Keeps a drawing as the one shown last. */
+function keep(drawn: DrawnRecords, key: string, drawing: RecordDrawing & { status: 'ready' }): void {
+  drawn.delete(key);
+  drawn.set(key, drawing);
+  for (const old of [...drawn.keys()].slice(0, -HELD)) {
+    drawn.delete(old);
+  }
+}
+
+/** What one opening of a record knows of a map that is not drawn. */
+interface Asked {
+  key: string;
   /** The connection it was last asked over. */
   epoch: number | null;
-  drawing: RecordDrawing;
+  /** The picture stands. */
+  none: boolean;
 }
 
 const say = (text: string, ...more: unknown[]) => console.debug(`roborock-dashboard-card: the drawing of a past map: ${text}`, ...more);
@@ -49,30 +63,32 @@ async function modelIn(answer: RecordDrawingAnswer): Promise<MapModel | null> {
 }
 
 /**
- * The kept map of a record as the card draws it. Asked once for each record, vacuum and
+ * The kept map of a record as the card draws it. Asked once for each opening, record and
  * connection (`epoch`) while `wanted`, which says that its map is kept, and never again once it
- * came: a map of the past does not change. After a new connection the picture stays until a
- * drawing comes. The last `HELD` records are kept for as long as the caller lives.
+ * came: a map of the past does not change. A drawing stays in `drawn` for the next opening;
+ * that there is none does not, as the integration may have a map to draw by then. After a new connection
+ * the picture stays until a drawing comes.
  */
-export function useRecordDrawing(hass: Hass, entityId: string, recordId: number, wanted: boolean, epoch: number): RecordDrawing {
-  const memory = useRef(new Map<string, Known>());
+export function useRecordDrawing(hass: Hass, entityId: string, recordId: number, wanted: boolean, epoch: number, drawn: DrawnRecords): RecordDrawing {
+  const key = `${entityId} ${recordId}`;
+  const memory = useRef<Asked>({ key, epoch: null, none: false });
+  if (memory.current.key !== key) {
+    memory.current = { key, epoch: null, none: false };
+  }
   const [, setKnown] = useState(0);
   const latest = useRef(hass);
   latest.current = hass;
-  const key = `${entityId} ${recordId}`;
   const asking = wanted && canDraw();
   useEffect(() => {
-    const known = memory.current.get(key) ?? { epoch: null, drawing: WAITING };
-    // The one shown last stays the longest.
-    memory.current.delete(key);
-    memory.current.set(key, known);
-    for (const old of [...memory.current.keys()].slice(0, -HELD)) {
-      memory.current.delete(old);
+    const asked = memory.current;
+    const ready = drawn.get(key);
+    if (ready) {
+      keep(drawn, key, ready);
     }
-    if (!asking || known.drawing.status === 'ready' || known.epoch === epoch) {
+    if (!asking || ready || asked.epoch === epoch) {
       return;
     }
-    known.epoch = epoch;
+    asked.epoch = epoch;
     say('asking for it');
     void latest.current
       .callWS<RecordDrawingAnswer>({ type: RECORD_DRAWING, entity_id: entityId, record_id: recordId })
@@ -82,12 +98,15 @@ export function useRecordDrawing(hass: Hass, entityId: string, recordId: number,
       })
       .then((model) => {
         if (model) {
-          known.drawing = { status: 'ready', model };
-        } else if (model === null && known.drawing.status === 'waiting') {
-          known.drawing = NONE;
+          keep(drawn, key, { status: 'ready', model });
+        } else if (model === null) {
+          asked.none = true;
         }
         setKnown((count) => count + 1);
       });
   }, [asking, key, epoch]);
-  return asking ? (memory.current.get(key)?.drawing ?? WAITING) : NONE;
+  if (!asking) {
+    return NONE;
+  }
+  return drawn.get(key) ?? (memory.current.none ? NONE : WAITING);
 }

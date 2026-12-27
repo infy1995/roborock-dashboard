@@ -1,6 +1,6 @@
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import { fakeHass, mount, pendingWS, settle, VACUUM } from '../testing/fake-hass';
-import { RECORD_DRAWING, useRecordDrawing, type RecordDrawing } from './record-drawing';
+import { RECORD_DRAWING, useRecordDrawing, type DrawnRecords, type RecordDrawing } from './record-drawing';
 
 const { examples, reasons } = commands.answers.record_drawing;
 const ID = commands.requests.record_drawing.record_id;
@@ -21,9 +21,10 @@ const lines = (): string[] => debug.mock.calls.map((call: unknown[]) => call.joi
 function hook() {
   const { calls, callWS } = pendingWS();
   const seen: RecordDrawing[] = [];
+  const drawn: DrawnRecords = new Map();
   let root: HTMLElement | undefined;
   function Probe({ record, wanted, epoch }: { record: number; wanted: boolean; epoch: number }) {
-    seen.push(useRecordDrawing(fakeHass({ callWS }), VACUUM, record, wanted, epoch));
+    seen.push(useRecordDrawing(fakeHass({ callWS }), VACUUM, record, wanted, epoch, drawn));
     return null;
   }
   return {

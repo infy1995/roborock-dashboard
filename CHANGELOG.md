@@ -15,7 +15,8 @@ changes bump the minor version.
   vacuum knows it, floors of planks or tiles. During a clean it shows where the vacuum cleaned, where it only drove
   and where it mopped, and a ring marks the room it is in.
 - **The maps of past cleans and patrols in History are drawn the same way**, with the way that the vacuum went. Only
-  for cleans and patrols from this version on: older ones keep their pictures. The files of the maps, also in
+  for maps that the integration reads from this version on, also of an older clean that had none yet: those it
+  kept before stay pictures. The files of the maps, also in
   the backups of Home Assistant, are a little larger for it.
 
 ### Changed

@@ -246,7 +246,7 @@ function Past() {
     photoChanges: changes.current,
     usePhotos: () => ({ status: 'loading' }),
     usePastMap: (_id: number, map: PastMapPayload) => ({ kind: 'ready', map }),
-    useRecordDrawing: (id: number, wanted: boolean) => useRecordDrawing({ callWS } as unknown as Hass, past.vacuum, id, wanted, 1),
+    useRecordDrawing: (id: number, wanted: boolean) => useRecordDrawing({ callWS } as unknown as Hass, past.vacuum, id, wanted, 1, memory.current.drawnRecords),
   } as unknown as DashboardData;
   const record = kept.reply({ type: 'roborock_dashboard/record', entity_id: past.vacuum, record_id }) as RecordPayload;
   return <PastMap record={record} data={data} ask={false} fixed={false} phone={width < NARROW} t={t} language="en" />;

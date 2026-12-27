@@ -537,7 +537,8 @@ What the card does today, in every panel:
   kept, with the pins of the obstacles the robot saw. It is drawn as that of Now (the boards `history-map-*`), with its names, the dock, the
   whole way, faint, and the robot at rest, but without a ring, the bright end of the way, the layers and any tap on a room; after a
   clean of rooms the others are grey, and a clean of zones has its zones. A record from before 0.22.0, and one that cannot be drawn,
-  has its kept picture. While it is not known which of the two, the frame is kept empty, and nothing below moves. Its zoom is kept in memory
+  has its kept picture. While it is not known which of the two, the frame is kept empty, so that nothing below moves; only at the first map of a page may it move a little on a phone, as its shape is not known yet. One drawn before
+  on the same page is there at once. Its zoom is kept in memory
   only, apart from the zoom of "Now", for as long as the page is open: a clean
   opened again in the same session returns as it was zoomed, and a reload
   forgets it. The fallback below is the map of "Now" and shares its remembered,

@@ -768,7 +768,7 @@ In some cases the card shows the picture of that image entity instead, as it did
 integration cannot make a drawing of the map (for example of a rotated one), refuses it or is older than the card, when
 the browser is too old for it (Safari before 16.4, Firefox before 121, Chrome and Edge before 105), and when the drawing arrived damaged or cannot be drawn. See
 [Troubleshooting](troubleshooting.md#the-map-is-a-picture-or-looks-wrong). The maps in History of
-cleans and patrols from before 0.22.0 are pictures too ([Map of the clean](#map-of-the-clean)).
+cleans and patrols that were kept before 0.22.0 are pictures too ([Map of the clean](#map-of-the-clean)).
 On a picture the rooms you did not choose dim instead of turning grey, and the ring of a clean is there only in a
 clean of rooms and goes by the core integration's current room sensor.
 
@@ -1195,7 +1195,7 @@ fills its place and stays in view while the details scroll, and the wheel alone
 zooms it, as on "Now"; elsewhere the wheel scrolls the page and Ctrl with the
 wheel zooms. On a phone it is at most half the window high.
 
-The map of a clean or patrol from version 0.22.0 on is drawn by the card, as the [map](#map) of "Now": the home as the
+The map of a clean or patrol that the integration kept with version 0.22.0 or later is drawn by the card, as the [map](#map) of "Now": the home as the
 vacuum knew it then, the names of its rooms, its carpets and furniture, the whole way, the zones of a zone clean, and the vacuum
 where it was at the end. After a clean of rooms the other rooms are grey. An older one stays the picture that was
 kept, and so does a map that is rotated in the Roborock app or cannot be drawn.

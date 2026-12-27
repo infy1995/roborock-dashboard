@@ -555,7 +555,8 @@ Maps of past cleans:
   and the rooms and zones it was asked to clean (no obstacles, and no name of a photo), which gives the
   [statistics](card.md#statistics) the size of each room. From 0.22.0 on they hold the whole plan too: the
   vacuum's place, the no-go zones and walls, carpets, furniture and what the floors are made of. With it the card
-  [draws the map](card.md#map-of-the-clean); nothing is asked again for the older ones, which stay pictures. They lie in `layers/<hash>/<id>.v1.map.gz` of the same
+  [draws the map](card.md#map-of-the-clean); maps and layers that were kept before stay as they are, so those maps
+  stay pictures, while an older clean whose map or layers are read only after the update is drawn too. They lie in `layers/<hash>/<id>.v1.map.gz` of the same
   folder, one file per clean, so they are in the backups too, and go with the
   map. The map of a clean kept before 0.13.0 has none: for each such clean that
   the robot still lists, the robot is asked once more, in the background, as the

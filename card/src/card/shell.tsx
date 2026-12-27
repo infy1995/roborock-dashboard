@@ -14,7 +14,7 @@ import { rememberLast, useCleaningRead } from '../data/settings';
 import { daysSinceClean, isPatrol, recharging, vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, usePastMap, usePhotos, useRecord } from '../data/hooks';
-import { useRecordDrawing } from '../data/record-drawing';
+import { type DrawnRecords, useRecordDrawing } from '../data/record-drawing';
 import { useLocate, type Locate } from '../data/locate';
 import { mapRoomsOf, useMapDrawing } from '../data/map-drawing';
 import { useMapRooms, type MapRoomsState } from '../data/map-rooms';
@@ -102,6 +102,8 @@ export interface CardMemory {
   pastMapShape: ShapeMemory;
   /** How far the kept maps of past cleans are zoomed in, in memory only. */
   pastMapZoom: ZoomMemory;
+  /** The last kept maps of past cleans and patrols that the card drew, in memory only. */
+  drawnRecords: DrawnRecords;
   /**
    * The photo changes on their way and the refused ones, by vacuum, also while
    * another tab is open or the card shows another vacuum.
@@ -132,6 +134,7 @@ export const newCardMemory = (): CardMemory => ({
   mapView: newMapViewMemory(),
   pastMapShape: { volatile: true },
   pastMapZoom: { places: new Map(), volatile: true },
+  drawnRecords: new Map(),
   photoChanges: new Map(),
   last: new Map(),
   ended: new Map(),
@@ -583,7 +586,7 @@ export function Shell(props: {
       return useRecord(hass, entityId, recordId, pushed, ask);
     },
     usePastMap: (recordId, past, ask) => usePastMap(hass, entityId, recordId, past, ask),
-    useRecordDrawing: (recordId, wanted) => useRecordDrawing(hass, entityId, recordId, wanted, epoch),
+    useRecordDrawing: (recordId, wanted) => useRecordDrawing(hass, entityId, recordId, wanted, epoch, memory.drawnRecords),
     useDeviceSettings: (group, visible) => {
       const unasked = ready?.device_settings?.[group]?.rows.some((row) => row.status === 'unasked');
       return useDeviceSettings(hass, entityId, group, visible, epoch, unasked, ready);

@@ -45,14 +45,14 @@ afterEach(() => {
 const viewer = (): Partial<DashboardData> => ({ live: { status: 'loading' }, usePhotos: () => ({ status: 'loading' }), photoChanges: new PhotoChanges() });
 
 /** The map of a record in the page, with what the integration has of it; again in the same page with `root`. */
-async function show(told: RecordDrawing, { patrol = false, obstacles = PINS, photos }: { patrol?: boolean; obstacles?: MapObstacles | null; photos?: number[] } = {}, root?: HTMLElement) {
+async function show(told: RecordDrawing, { patrol = false, obstacles = PINS, photos, broken = false }: { patrol?: boolean; obstacles?: MapObstacles | null; photos?: number[]; broken?: boolean } = {}, root?: HTMLElement) {
   const { pastMapShape, pastMapZoom } = newCardMemory();
   const useRecordDrawing = vi.fn(() => told);
   const data: Partial<DashboardData> = {
     ...viewer(),
     usePastMap: () => ({ kind: 'ready', map: { status: 'ready', url: URL, obstacles: patrol ? null : obstacles, ...(photos && { photos }) } as never }),
     useRecordDrawing,
-    failedPictures: new Set(),
+    failedPictures: new Set(broken ? [URL] : []),
     mapPicture: () => null,
     pastMapShape,
     pastMapZoom,
@@ -97,6 +97,12 @@ describe('the drawn map of a clean', () => {
     await show(drawing(), {}, root);
     expect(root.querySelector('.map-frame')).toBe(frame);
     expect(root.querySelector('svg.map')).not.toBeNull();
+  });
+
+  it('is drawn also where its picture could not be loaded', async () => {
+    const { root } = await show(drawing(), { broken: true });
+    expect(root.querySelector('svg.map')).not.toBeNull();
+    expect(root.querySelector('.no-map')).toBeNull();
   });
 
   it('is its picture where there is nothing to draw', async () => {
