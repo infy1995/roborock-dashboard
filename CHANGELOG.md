@@ -15,7 +15,7 @@ The card now draws the map itself instead of showing a picture of it.
 
 The new map was tried on the demo home and with the maps of one vacuum, a Saros 10R, not yet through a
 whole clean at home or on every phone. If something looks wrong, please open an issue. To go back to the old map,
-install version 0.21.1 in HACS.
+install version 0.21.1 in the Marketplace of Home Assistant.
 
 ### Added
 
