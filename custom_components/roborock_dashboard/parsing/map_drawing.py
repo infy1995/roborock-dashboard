@@ -21,6 +21,7 @@ from typing import Final, Literal
 from .map_blocks import (
     FURNITURE_SIZE,
     MODE_ZONE_SIZE,
+    PLANK_SIZE,
     QUAD_SIZE,
     ZONE_SIZE,
     BlockType,
@@ -423,9 +424,10 @@ def _task_zones(map_file: MapFile, problems: list[Problem]) -> LimitPoints | Non
 
 def _floors(map_file: MapFile, problems: list[Problem]) -> dict[int, RoomFloor] | None:
     """Return the floors by room. Without its direction a floor lies along x."""
-    directions = _part(
-        map_file, BlockType.PLANK_DIRECTIONS, decode_plank_directions, problems
-    )
+    turning = BlockType.PLANK_DIRECTIONS
+    directions = _few(
+        map_file, {turning: (PLANK_SIZE, decode_plank_directions)}, problems
+    )[turning]
     codes = _part(map_file, BlockType.FLOOR_MATERIALS, lambda b: b.payload, problems)
     if codes is None:
         return None

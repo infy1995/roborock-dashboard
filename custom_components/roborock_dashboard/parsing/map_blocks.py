@@ -66,7 +66,7 @@ _AUTO_ZONE_SIZE = 18
 _AUTO_ZONE_TAIL_SIZE = 8
 FURNITURE_SIZE = 23
 _FURNITURE_FLAGS = 5
-_PLANK_SIZE = 3
+PLANK_SIZE = 3
 MODE_ZONE_SIZE = QUAD_SIZE + 4
 _DIRTY_SIZE = 2 + QUAD_SIZE
 # The robot's name of a photo stands behind the area.
@@ -614,7 +614,7 @@ def decode_plank_directions(block: MapBlock) -> tuple[PlankDirection, ...]:
 
     A real block has no count in its header; one that has a count must agree.
     """
-    return _each(block, _PLANK_SIZE, _plank_direction)
+    return _each(block, PLANK_SIZE, _plank_direction)
 
 
 def decode_carpet_mode_zones(block: MapBlock) -> tuple[CarpetModeZone, ...]:
