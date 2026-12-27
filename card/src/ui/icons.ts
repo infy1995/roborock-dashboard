@@ -38,6 +38,7 @@ import {
   mdiImageMultipleOutline,
   mdiInformationOutline,
   mdiLayersOutline,
+  mdiLightningBolt,
   mdiMapMarker,
   mdiMapMarkerRadius,
   mdiMinus,
@@ -107,6 +108,7 @@ export const ICONS = {
   // the app's routines.
   find: mdiMapMarkerRadius,
   target: mdiMapMarker,
+  bolt: mdiLightningBolt,
   routines: mdiPlaylistPlay,
   // What a clean has.
   currentClean: mdiPlayCircleOutline,

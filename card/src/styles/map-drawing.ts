@@ -7,6 +7,9 @@ import { MOP_WIDTH } from '../map/route';
 /** The least size of the robot on a phone and elsewhere, in pixels. */
 export const ROBOT_MIN = { narrow: 19, wide: 24 } as const;
 
+/** On a phone a pin of the obstacles is drawn this much smaller than the button that it is, so that it hides less of a small map. */
+export const PHONE_PIN = 26 / 32;
+
 /** `count` copies of a text all around it, `far` pixels away, for its halo. */
 const around = (far: number, count: number): string[] =>
   Array.from({ length: count }, (_, at) => (at * 2 * Math.PI) / count).map((angle) => `${[Math.cos(angle), Math.sin(angle)].map((part) => `${(far * part).toFixed(1)}px`).join(' ')} 0 var(--under, transparent)`);
@@ -137,6 +140,13 @@ export const MAP_DRAWING_STYLES = `
   stroke-opacity: 0.45;
   stroke-dasharray: calc(1px * var(--unzoom, 1)) calc(3.2 * var(--way) * var(--unzoom, 1));
 }
+/* A light band under the dots, which are dark: only a dark theme has it, for the rooms that are grey there. */
+.map-drawing .map-drive.edge {
+  stroke: var(--rr-map-route-edge);
+  stroke-width: calc(2 * var(--way) * var(--unzoom, 1));
+  stroke-opacity: 1;
+  stroke-dasharray: none;
+}
 :is(.narrow, .split) .map-drawing .map-open {
   --line: 1.2px;
 }
@@ -174,11 +184,11 @@ export const MAP_DRAWING_STYLES = `
   pointer-events: none;
 }
 .map-furniture-icon path {
-  fill: #fff;
-  stroke: var(--rr-map-icon-edge);
-  stroke-width: 1.4;
-  stroke-linejoin: round;
-  paint-order: stroke;
+  fill: var(--rr-map-icon);
+}
+/* In a room that is grey: as its name. */
+.map-furniture-icon.off path {
+  fill: var(--rr-map-off-name);
 }
 /* On the map and in the legend: brown and white, so that one of them stands out on any floor. */
 .dirty-disc {
@@ -193,6 +203,8 @@ export const MAP_DRAWING_STYLES = `
 .map-spot.map-target {
   --spot-y: 100%;
   width: var(--pin);
+  /* Over the names. */
+  z-index: 1;
 }
 .map-target path {
   fill: var(--primary-color);
@@ -200,6 +212,9 @@ export const MAP_DRAWING_STYLES = `
   stroke-width: 1.5;
   stroke-linejoin: round;
   paint-order: stroke;
+}
+.map-target circle {
+  fill: #fff;
 }
 /* Where a carpet is not treated as one (ui/map-limits.tsx): of no colour, as nothing is forbidden there. */
 .limit.no_carpet > .limit-line {
@@ -259,8 +274,20 @@ path.limit-rungs {
 :is(.map-robot, .map-dock) :is(circle, rect) {
   vector-effect: non-scaling-stroke;
 }
-.map-dock rect {
+/* Over the pins; the one with the focus is over it. */
+.map-robot {
+  z-index: 99999;
+}
+.dock-tower {
   fill: var(--rr-map-dock);
+}
+.dock-ramp {
+  fill: var(--rr-map-ramp);
+}
+.dock-bolt {
+  fill: #fff;
+}
+.map-dock rect {
   stroke: #fff;
   stroke-width: calc(1.5px * var(--unzoom, 1));
 }
@@ -286,11 +313,7 @@ path.limit-rungs {
   stroke-width: 0.3;
   stroke-linecap: round;
 }
-/* Its line grows with the robot. */
-.map-robot .robot-turret {
-  fill: none;
-  stroke: #5b666d;
-  stroke-width: 0.13;
-  vector-effect: none;
+.robot-turret {
+  fill: #37474f;
 }
 `;

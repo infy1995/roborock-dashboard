@@ -17,6 +17,7 @@ import {
 } from '@mdi/js';
 import { useRef } from 'preact/hooks';
 import type { Drawing } from '../data/map-drawing';
+import { roomAt } from '../data/map-rooms';
 import { piecesOf, type Piece } from '../map/extras';
 import { GLYPHS } from './kinds';
 import { spotStyle, type Area, type OverlayPlace } from './map-picture';
@@ -131,7 +132,12 @@ export function shownIcons({ payload }: Drawing, width: number, height: number, 
 }
 
 /** The icons over the map; none before it is measured. While the zoom changes they stay the ones that they were. */
-export function FurnitureIcons({ drawing, place, ...around }: { drawing: Drawing; place: OverlayPlace } & Around) {
+export function FurnitureIcons({ drawing, place, rooms = null, ...around }: {
+  drawing: Drawing;
+  place: OverlayPlace;
+  /** The rooms that are not grey; null for all. */
+  rooms?: ReadonlySet<number> | null;
+} & Around) {
   const { shown, scale, settled } = place;
   const last = useRef<Piece[] | null>(null);
   if (!shown) {
@@ -139,13 +145,17 @@ export function FurnitureIcons({ drawing, place, ...around }: { drawing: Drawing
   }
   const { width, height } = drawing.payload;
   const size = iconSize(around.pin);
+  const isGrey = (x: number, y: number) => {
+    const room = drawing.grid && roomAt(drawing.grid, x, y);
+    return rooms !== null && room !== null && !rooms.has(room);
+  };
   if (!last.current || scale === settled) {
     last.current = shownIcons(drawing, shown.width * scale, shown.height * scale, around);
   }
   return (
     <>
       {last.current.map(({ kind, x, y }, index) => (
-        <svg key={index} class="map-spot map-furniture-icon" data-kind={kind} style={spotStyle(x / width, y / height)} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+        <svg key={index} class={`map-spot map-furniture-icon${isGrey(x / width, y / height) ? ' off' : ''}`} data-kind={kind} style={spotStyle(x / width, y / height)} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
           <path d={FURNITURE_GLYPHS[kind]} />
         </svg>
       ))}

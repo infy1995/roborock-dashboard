@@ -8,7 +8,7 @@
 body{margin:0;background:#111111}
 button{font:inherit}
 /* The map as the card draws it, made of its own components (card/demo). */
-.drawn-map { --rr-primary-ink: var(--primary-color); --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; --rr-map-name: #0f1418; --rr-map-ring: #ffffff; --rr-map-aged-wall: #0b0b0b; --rr-map-aged-rim: #ffffff; --rr-map-dock: #43a047; --rr-map-bumper: #0277bd; --primary-color: #03a9f4; position: relative; isolation: isolate; width: 100%; height: 100%; font: 14px/1.4 Roboto, sans-serif; color: var(--primary-text-color); }
+.drawn-map { --rr-primary-ink: var(--primary-color); --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; --rr-map-name: #0f1418; --rr-map-ring: #ffffff; --rr-map-aged-wall: #0b0b0b; --rr-map-aged-rim: #ffffff; --rr-map-dock: #2e7d32; --rr-map-ramp: #b0bec5; --rr-map-bumper: #0277bd; --primary-color: #03a9f4; position: relative; isolation: isolate; width: 100%; height: 100%; font: 14px/1.4 Roboto, sans-serif; color: var(--primary-text-color); }
 .drawn-map button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; background: none; color: var(--rr-primary-ink); font: inherit; }
 .drawn-map .map-view { position: relative; border-radius: 8px; container-type: size; width: 100%; aspect-ratio: var(--map-w, 4) / var(--map-h, 3); max-height: var(--map-max-height, 28rem); min-height: calc(60px); }
 .drawn-map .map { position: absolute; top: var(--img-top, 0); left: var(--img-left, 0); width: var(--img-width, 100%); height: var(--img-height, 100%); object-fit: contain; }
@@ -41,11 +41,15 @@ button{font:inherit}
 .drawn-map .map-robot, .drawn-map .map-dock { position: absolute; left: calc(var(--img-left, 0%) + var(--img-width, 100%) * var(--x)); top: calc(var(--img-top, 0%) + var(--img-height, 100%) * var(--y)); width: max(calc(var(--least) * var(--unzoom, 1)), calc(var(--img-width, 100%) * var(--across))); aspect-ratio: 1 / 1; transform: translate(-50%, -50%); overflow: visible; }
 .drawn-map .map-dock { --least: 24px; }
 .drawn-map :is(.map-robot, .map-dock) :is(circle, rect) { vector-effect: non-scaling-stroke; }
-.drawn-map .map-dock rect { fill: var(--rr-map-dock); stroke: rgb(255, 255, 255); stroke-width: calc(1.5px * var(--unzoom, 1)); }
+.drawn-map .map-robot { z-index: 99999; }
+.drawn-map .dock-tower { fill: var(--rr-map-dock); }
+.drawn-map .dock-ramp { fill: var(--rr-map-ramp); }
+.drawn-map .dock-bolt { fill: rgb(255, 255, 255); }
+.drawn-map .map-dock rect { stroke: rgb(255, 255, 255); stroke-width: calc(1.5px * var(--unzoom, 1)); }
 .drawn-map .robot-rim { fill: none; stroke: rgb(255, 255, 255); stroke-width: calc(3.2px * var(--unzoom, 1)); }
 .drawn-map .robot-body { fill: rgb(255, 255, 255); stroke: rgb(11, 11, 11); stroke-width: calc(2px * var(--unzoom, 1)); }
 .drawn-map .robot-bumper { fill: none; stroke: var(--rr-map-bumper); stroke-width: 0.3; stroke-linecap: round; }
-.drawn-map .map-robot .robot-turret { fill: none; stroke: rgb(91, 102, 109); stroke-width: 0.13; vector-effect: none; }
+.drawn-map .robot-turret { fill: rgb(55, 71, 79); }
 .drawn-map .map-view { height: 100%; max-height: none; min-height: 0px; aspect-ratio: auto; }
 </style>
 </head>
@@ -115,7 +119,7 @@ button{font:inherit}
 </span>
 <span class="map-room-words">no data</span>
 </button>
-<svg class="map-dock" viewBox="-1 -1 2 2" style="--x:0.02717391304347826;--y:0.4838709677419355;--across:0.03804347826086957"><rect x="-1.3" y="-1.3" width="1.15" height="2.6" rx=".3" transform="rotate(-90)"/></svg>
+<svg class="map-dock" viewBox="-1 -1 2 2" style="--x:0.02717391304347826;--y:0.4838709677419355;--across:0.03804347826086957"><g transform="rotate(-90)"><rect class="dock-ramp" x="-1.2" y="-0.95" width="1.5" height="1.9" rx=".2"/><rect class="dock-tower" x="-2.1" y="-1.25" width="1.1" height="2.5" rx=".3"/></g><path class="dock-bolt" transform="translate(-0.48 1.07) scale(0.04)" d="M11 15H6L13 1V9H18L11 23V15Z"/></svg>
 <svg class="map-robot" viewBox="-1 -1 2 2" style="--x:0.02717391304347826;--y:0.4838709677419355;--across:0.03804347826086957;--least:24px"><circle class="robot-rim" r="1"/><circle class="robot-body" r="1"/><g transform="rotate(-90)"><path class="robot-bumper" d="M.36-.62A.74 .74 0 0 1 .36 .62"/><circle class="robot-turret" cx="-.1" r=".3"/></g></svg>
 </div>
 </div>

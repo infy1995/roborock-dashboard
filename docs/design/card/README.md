@@ -116,13 +116,13 @@ made of the demo page `card/demo/map.html` (its HTML with the styles in use), wh
 - **What the floors are made of**: planks along the room or across it, or tiles, also in a room that is grey; a floor that the vacuum does not know is plain.
 - **Carpets** are hatched, inside the walls only, all of them as one shape. **Furniture** is a grey shape at its own angle, over the way of the robot,
   with an icon as large as the glyph in a pin at every zoom, where the piece is as large as it, or where a narrower one has room for it beside the names, the pins and the
-  other icons. A piece of an unknown kind has no icon.
+  other icons. The icon is dark and flat, and light on a grey room in the dark theme. A piece of an unknown kind has no icon.
 - **Chosen rooms** (`choose`) keep their colour and have a ring inside their walls; the others are grey. In a clean
   (`clean`) the rooms of the clean keep it, and the ring is of the room of the robot.
 - **The way** of a clean: faint where the robot cleaned, dotted where it only drove, and lighter floor where it
   mopped. On a phone all lines are thinner.
-- **The robot** lies over everything, at least 19 px large on a phone and 24 px elsewhere, with a halo during a clean; the dock is a green plate behind it.
-- **The zones of a clean** (`zones`) are dashed as those that the user draws, while it runs; a pin in the primary colour (`target`) shows the place that the robot is on its way to.
+- **The robot** lies over everything, at least 19 px large on a phone and 24 px elsewhere, with a halo during a clean; the dock is drawn from above, a green tower with an upright bolt behind the robot and a light ramp under it (the shape and its colour chosen by the owner on 2026-12-27).
+- **The zones of a clean** (`zones`) are dashed as those that the user draws, while it runs; a pin in the primary colour with a white eye (`target`) shows the place that the robot is on its way to. A pin of several obstacles is slate, not in that colour. On a phone the pins are drawn smaller (26 px) than what takes the tap (32 px).
 - **A zone without carpets**, where the robot treats a carpet as a plain floor (`limits-drawn`), is dotted and of no colour, with a crossed rug (accepted by the owner on 2026-12-27). A threshold is a ladder in its doorway. The legend counts both.
 - **Dirty places** (`dirty`, accepted by the owner on 2026-12-27) are soft brown areas with a brown disc in the middle, dots for dry and a drop for wet, and
   the legend under the map says how many. The disc is darker than on the accepted picture (#693d16, not #7a4a1e), so that it or its ring has 3:1 on every floor.
@@ -692,7 +692,7 @@ redraws a board only for a state it adds.
   its edge (the largest circle that fits in it), never at an edge of an L-shaped
   room, the name centred on that point. A chosen room's check stands left of its
   name and the pair is centred on the point. With no
-  grid of the map (the fifth map of `now-rooms-states-wide`) there are no names. The names of the boards stand where the card puts them: it moves a name that a pin would cover one or two of its heights down or up, but not aside from the robot marker or a ring, and it does not slide a chosen room's check and name sideways into the room (the pair is centred on the point and the name is cut where it would reach the next one). `now-settings-sheet-phone` marks the chosen rooms of its docked maps with the numbers 1 and 2, as the card does with an order stored (with none, checks).
+  grid of the map (the fifth map of `now-rooms-states-wide`) there are no names. The names of the boards stand where the card puts them: it moves a name that a pin would cover one or two of its heights down or up, else to the nearest free place of its room, and off a robot that stands, but not off one that moves or a ring, and it does not slide a chosen room's check and name sideways into the room (the pair is centred on the point and the name is cut where it would reach the next one). `now-settings-sheet-phone` marks the chosen rooms of its docked maps with the numbers 1 and 2, as the card does with an order stored (with none, checks).
   Each room on the map is also reached with Tab and chosen with Enter or Space,
   so the map is the one place to choose rooms. The order of the taps does not
   count, as in the Roborock app, which sends the same command: the vacuum keeps

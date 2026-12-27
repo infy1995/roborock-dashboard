@@ -92,6 +92,15 @@ describe('the icons', () => {
     expect(MAP_DRAWING_STYLES).toMatch(/\.map-spot:is\(\.map-furniture-icon, \.map-dirty-icon, \.map-target\) \{[^}]*pointer-events: none;/);
   });
 
+  it('are light in a room that is grey, and only there', () => {
+    const drawing = { ...home(piece(BED, 25, 10, 10, 10)), grid: { payload: { width: 100, height: 50 }, cells: new Uint8Array(5000).fill(2) } } as unknown as Parameters<typeof FurnitureIcons>[0]['drawing'];
+    const off = (rooms: ReadonlySet<number> | null) => {
+      act(() => render(<FurnitureIcons drawing={drawing} place={{ shown: { width: 400, height: 200 }, scale: 1, settled: 1 } as OverlayPlace} rooms={rooms} {...NOTHING} />, page));
+      return page.querySelector('.map-furniture-icon')!.classList.contains('off');
+    };
+    expect([off(null), off(new Set([2])), off(new Set([1]))]).toEqual([false, false, true]);
+  });
+
   it('are judged by the size at this zoom, and are none before the map is measured', () => {
     const small = home(piece(BED, 25, 10, 2, 2));
     draw({}, small);

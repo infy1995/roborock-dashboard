@@ -1626,7 +1626,7 @@ the rooms their colours, never one of a neighbour while another is free and rath
 clear of. `MapFloor` (`card/src/ui/map-drawing.tsx`) draws the floors with their patterns, the carpets, the furniture, the areas of the dirty places and the lines only when one of them or its `layers` (`PlanLayers`: the switches of the furniture, the floors and the dirty places) changes; `MapRoute`, `MapTask` (the zones of a clean or the target of a drive), `MapDock` and
 `MapRobot` (`card/src/ui/map-moving.tsx`) draw what moves, and `FurnitureIcons` (`card/src/ui/furniture.tsx`) is a layer over the map, as the icons keep their size on the screen, and so are the icons of the dirty places (`DirtyIcons`, `card/src/ui/dirty-places.tsx`), to which those of the furniture give way. The styles are `card/src/styles/map-drawing.ts`,
 the colours are tokens (`--rr-map-*`). `drawnPicture` of `card/src/ui/drawn-map.tsx` hands the floors to `MapPicture` (`drawn`), which sizes, zooms and moves them as a picture
-and holds a new drawing back until a drag, a pinch or a turn of the wheel ends; `UnderNames` and `clearAreas` there say what lies under the names and what they keep clear of. What is clipped to
+and holds a new drawing back until a drag, a pinch or a turn of the wheel ends; `UnderNames` and `clearAreas` there say what lies under the names and what they keep clear of. A name that no step up or down clears goes to the nearest free place of its room (`asideNames`, `card/src/ui/room-choice.tsx`); the robot counts there only while it stands. What is clipped to
 the floors goes through `OnFloors` (`card/src/ui/map-drawing.tsx`), as WebKit cuts a clipped group at the box of its fills.
 
 While the dock cleans its tray or drains the robot's tank, core says that the robot

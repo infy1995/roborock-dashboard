@@ -52,14 +52,22 @@ describe('the robot', () => {
 });
 
 describe('the dock', () => {
-  it('is a plate behind a robot on it, turned as it stands', () => {
+  it('is a ramp under the robot and a tower behind it, turned as it stands, with a bolt that stays upright', () => {
     draw(<MapDock drawing={drawingOf(MAP, { dock: POSE })} />);
     expect(style(find('.map-dock'), '--x', '--y', '--across')).toEqual(['0.25', '0.4', '0.07']);
-    const plate = find('.map-dock rect');
-    expect(['x', 'y', 'width', 'height', 'transform'].map((name) => plate.getAttribute(name))).toEqual(['-1.3', '-1.3', '1.15', '2.6', 'rotate(-90)']);
+    const box = (part: string) => ['x', 'y', 'width', 'height'].map((name) => find(part).getAttribute(name));
+    expect([box('.dock-ramp'), box('.dock-tower')]).toEqual([['-1.2', '-0.95', '1.5', '1.9'], ['-2.1', '-1.25', '1.1', '2.5']]);
+    const turned = find('.dock-tower').parentElement!;
+    const bolt = () => find('.dock-bolt').getAttribute('transform')!.match(/-?[\d.]+/g)!.slice(0, 2).map((one) => Number(one) + 0.48);
+    const near = (at: number[], to: number[]) => at.forEach((one, index) => expect(one).toBeCloseTo(to[index]));
+    expect(turned.getAttribute('transform')).toBe('rotate(-90)');
+    // It heads up, so its tower is below; the bolt is moved there, not turned.
+    near(bolt(), [0, 1.55]);
+    expect(find('.dock-bolt').getAttribute('transform')).not.toContain('rotate');
     expect(find('.map-dock').getAttribute('aria-hidden')).toBe('true');
     draw(<MapDock drawing={drawingOf(MAP, { dock: { ...POSE, angle: null } })} />);
-    expect(plate.getAttribute('transform')).toBe('rotate(0)');
+    expect(turned.getAttribute('transform')).toBe('rotate(0)');
+    near(bolt(), [-1.55, 0]);
   });
 });
 
@@ -67,9 +75,9 @@ describe('the way', () => {
   const route = { points: [[10000, 7500], [10500, 7500], [11000, 7500], [11500, 7500]] as const, flags: [0, 1, 0, 8] };
   const paths = () => [...page.querySelectorAll('path')].map((one) => [one.getAttribute('class'), one.getAttribute('d')]);
 
-  it('has the trail of the mop on the floors only', () => {
+  it('has the trail of the mop on the floors only, and a band under the dots of a drive', () => {
     draw(<MapHome.Provider value="home"><svg><MapRoute model={nextModel(null, drawingOf(MAP, {}, route))} /></svg></MapHome.Provider>);
-    expect(paths()).toEqual([['map-mop', 'M0 0L10 0'], ['map-way', 'M0 0L10 0L20 0'], ['map-drive', 'M20 0L30 0']]);
+    expect(paths()).toEqual([['map-mop', 'M0 0L10 0'], ['map-way', 'M0 0L10 0L20 0'], ['map-drive edge', 'M20 0L30 0'], ['map-drive', 'M20 0L30 0']]);
     expect(find('.map-mop').parentElement!.getAttribute('clip-path')).toBe('url(#home)');
     // WebKit cuts the group at the box of its fills: one as large as the map keeps the width of the trail.
     const box = find('.map-mop').parentElement!.querySelector('rect')!;

@@ -1262,6 +1262,9 @@ are the rules of the controls, which the pull requests that add them keep; where
 - **The drawn map** (the boards `now-map-*`; `ui/map-drawing.tsx`, `ui/map-moving.tsx`) of Now, Schedule and History. From below: the floors
   with their patterns, the carpets, the way, the furniture, the dirty places and the walls, the zones and walls of the layer, the icons of the
   dirty places and of the furniture, the names, drawn zones, the dock, the pins and, over everything, the robot. The robot, the dock and the icons take no tap: it is of the room under them.
+  The dock is seen from above: a green tower with a white bolt, which stays upright, and a light ramp under the robot. The place that the vacuum is sent to is a pin in the primary
+  colour with a white eye, over the names; a pin that stands for several obstacles is slate, so that the two are never taken for each other. On a phone the pins are drawn 26 px wide in their button of 32 px
+  (`PHONE_PIN`). The icons of the furniture are flat, without an outline: dark in a room with its colour, as its name in one that is grey. In the dark theme a light band lies under the dots of the way.
   Core's picture is only the fallback, shown when there is surely no drawing: never while one is on its way, when
   the frame is kept or the last drawing of the vacuum stays. Nothing below the map moves as one takes the place of the other, as the tab or a version changes or on a reconnect: while a drawing is on its way the legend of the dirty places keeps the
   height that it had with the last one of that vacuum and map (`legendRows`, in memory only), and during a clean, once it is there, until the clean is over, also when no place is left. The one exception:
@@ -1323,8 +1326,10 @@ are the rules of the controls, which the pull requests that add them keep; where
   without the grid, or with `controls: false`, there are none. A name that a pin
   would cover moves one or two of its own heights down or up where that clears
   every pin and stays in its own room and off another name (`clearOfPins`), else it
-  stays; it does not avoid the robot marker or the ring, which the boards keep
-  clear (a named difference). In the same way names and ages keep clear of the zoom pill and the button of the
+  stays; it does not avoid the ring, which the boards keep
+  clear (a named difference). On the map that the card draws it goes to the nearest free place of its room then, also to the side (`asideNames`; a name wider than its room
+  only down or up), and keeps clear of the dock, the icon of a dirty place, the pin of the place that the vacuum is sent to and, with the zones shown, of their signs, the walls and the thresholds
+  too, and of the robot only while it stands: no name runs from one that moves. With no free place it stays, covered. In the same way names and ages keep clear of the zoom pill and the button of the
   layers while the map is whole in the middle (`taken` of the overlay's place); zoomed or moved, it can be moved
   from under them. On a map drawn smaller than whole no name is cut: one that is not whole in its room is hidden, and
   with When cleaned both stand on one line where that fits, and the days stay where only they do, else the name (`wholeNames`). A chosen room keeps its check or its number, its

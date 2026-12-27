@@ -494,11 +494,11 @@ function Stage({ data, live, entry, choice: own, picks, locked, phone, fixed, t 
         overlay={(place) => {
           const on = bare ? null : model;
           const pin = pinWidth(place.whole);
-          const under = (areas: Area[]) => <UnderNames model={on} limits={null} place={place} names={areas} pins={NO_PINS} pin={pin} layers={PLAN} />;
+          const under = (areas: Area[]) => <UnderNames model={on} shown={marked} limits={null} place={place} names={areas} pins={NO_PINS} pin={pin} layers={PLAN} />;
           return (
             <>
               {grid ? (
-                <RoomLayer choice={choice} place={place} disabled={!picks || locked} mode={picks || chosen.length > 0 ? 'choose' : 'read'} pin={pin} drawn={on && { model: on, shown: marked, route: false, clear: clearAreas(on, place, pin, { ...PLAN, zones: false }) }} under={under} t={t} />
+                <RoomLayer choice={choice} place={place} disabled={!picks || locked} mode={picks || chosen.length > 0 ? 'choose' : 'read'} pin={pin} drawn={on && { model: on, shown: marked, route: false, clear: clearAreas(on, place, pin, { ...PLAN, zones: false, least: robotMin(phone), still: true }) }} under={under} t={t} />
               ) : (
                 under([])
               )}

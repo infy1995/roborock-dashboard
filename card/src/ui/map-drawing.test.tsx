@@ -75,7 +75,7 @@ describe('the floors', () => {
     draw(floor(drawingOf(MAP, THINGS, route), { ring: new Set([1]), layers: EVERYTHING }));
     const all = [...page.querySelectorAll('path')].filter((one) => !one.closest('defs, clipPath'));
     expect(all.map((one) => one.getAttribute('class'))).toEqual([
-      'map-floor', 'map-floor', 'map-pattern', 'map-pattern', 'map-carpet', 'map-marks', 'map-mop', 'map-way', 'map-drive', 'map-piece', 'map-dirty', 'map-open', 'map-wall', 'map-ring',
+      'map-floor', 'map-floor', 'map-pattern', 'map-pattern', 'map-carpet', 'map-marks', 'map-mop', 'map-way', 'map-drive edge', 'map-drive', 'map-piece', 'map-dirty', 'map-open', 'map-wall', 'map-ring',
     ]);
     // One row of what stands there is one box.
     expect(find('.map-marks').getAttribute('d')).toBe('M21 20h3v1h-3zM21 21h3v1h-3zM21 22h3v1h-3z');

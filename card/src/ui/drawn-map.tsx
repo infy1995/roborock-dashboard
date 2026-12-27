@@ -4,19 +4,21 @@
 // layers that lie over a picture too; here are only those that a drawing needs besides.
 import { useMemo, useRef } from 'preact/hooks';
 import type { DashboardData } from '../card/panels';
+import { cellOf } from '../data/map-drawing';
 import type { RingRoom } from '../data/map-rooms';
 import type { LivePayload, MapObstacle, MapObstacles } from '../data/types';
 import type { MapModel } from '../map/model';
 import { PICTURE_CELL } from '../map/outline';
-import { keepClear, roomAtRobot } from '../map/places';
+import { keepClear, ROBOT_RADIUS, roomAtRobot } from '../map/places';
 import { ROBOT_MIN } from '../styles/map-drawing';
 import type { Translate } from '../i18n';
 import { FurnitureIcons, wideIcons } from './furniture';
 import { DirtyIcons, dirtyIcons } from './dirty-places';
 import { MapFloor, type FloorLook, type PlanLayers } from './map-drawing';
-import { LimitsLayer, type DrawnLimits } from './map-limits';
+import { LimitsLayer, SIGN_FROM, type DrawnLimits } from './map-limits';
 import { MapRoute, MapTask } from './map-moving';
 import type { Area, DrawnPicture, OverlayPlace, Picture } from './map-picture';
+import { PIN_RATIO } from './obstacles';
 
 /** The map of a vacuum as the card draws it. */
 export interface MapDrawingState {
@@ -90,38 +92,55 @@ export const robotMin = (phone: boolean) => (phone ? ROBOT_MIN.narrow : ROBOT_MI
 /** Half of the sign of a zone with a little air, and the least half of a threshold, in pixels. */
 const HALF_SIGN = 9;
 const HALF_SILL = 6;
+/** Half of a wall with a little air, and how far apart the places along it are that stand for it. */
+const HALF_WALL = 5;
 
 /**
  * What the names on a drawn map keep clear of besides the pins and the buttons, in fractions
  * of the grid: the dock, the icons of the furniture that always stand (`furniture`), those of the
- * dirty places (`dirty`), and with the zones shown (`zones`) their signs and the thresholds.
- * Never the robot, which moves.
+ * dirty places (`dirty`), the place that the vacuum is sent to, and with the zones shown (`zones`) their
+ * signs, the walls and the thresholds. The robot, drawn at least `least` pixels large, only while it stands
+ * `still`: a name does not run from one that moves.
  */
 export function clearAreas(
   model: MapModel,
   place: OverlayPlace,
   pin: number,
-  { furniture, dirty, zones }: Pick<PlanLayers, 'furniture' | 'dirty'> & { zones: boolean },
+  { furniture, dirty, zones, least, still }: Pick<PlanLayers, 'furniture' | 'dirty'> & { zones: boolean; least: number; still: boolean },
 ): Area[] {
   const { shown, scale, settled } = place;
   if (!shown) {
     return [];
   }
   const { drawing, limits } = model;
-  const { width, height } = drawing.payload;
+  const { width, height, target, held } = drawing.payload;
   const [wide, high] = [shown.width * scale, shown.height * scale];
   const around = ({ x0, y0, x1, y1 }: Area, by: number): Area => ({ x0: x0 - by / wide, y0: y0 - by / high, x1: x1 + by / wide, y1: y1 + by / high });
-  const { dock, signs } = keepClear(drawing);
+  const cell = wide / width;
+  const { dock, robot, signs } = keepClear(drawing, { radius: Math.max(ROBOT_RADIUS, least / 2 / cell), signed: SIGN_FROM / cell });
   const inGrid = ({ x0, y0, x1, y1 }: Area): Area => ({ x0: x0 / width, y0: y0 / height, x1: x1 / width, y1: y1 / height });
   const sills = (limits?.thresholds ?? []).map((corners): Area => {
     const [xs, ys] = [0, 1].map((axis) => corners.map((corner) => corner[axis]));
     return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
   });
+  const walls = (limits?.walls ?? []).flatMap(([[x0, y0], [x1, y1]]): Area[] => {
+    const steps = Math.ceil(Math.hypot((x1 - x0) * wide, (y1 - y0) * high) / HALF_WALL) || 1;
+    return Array.from({ length: steps + 1 }, (_, at) => {
+      const [x, y] = [x0 + ((x1 - x0) * at) / steps, y0 + ((y1 - y0) * at) / steps];
+      return around({ x0: x, y0: y, x1: x, y1: y }, HALF_WALL);
+    });
+  });
+  const pinOf = ([x, y]: readonly number[]): Area => {
+    const [across, down] = cellOf(drawing.payload, x, y);
+    return { x0: across / width - pin / 2 / wide, y0: down / height - (pin * PIN_RATIO) / high, x1: across / width + pin / 2 / wide, y1: down / height };
+  };
   return [
     ...(dock ? [inGrid(dock)] : []),
+    ...(robot && still && !held ? [inGrid(robot)] : []),
+    ...(target && !held ? [pinOf(target)] : []),
     ...(furniture ? wideIcons(drawing, wide, high, pin, shown.width * settled) : []),
     ...(dirty ? dirtyIcons(model, place, pin).map(({ area }) => area) : []),
-    ...(zones ? [...signs.map((one) => around(inGrid(one), HALF_SIGN)), ...sills.map((one) => around(one, HALF_SILL))] : []),
+    ...(zones ? [...signs.map((one) => around(inGrid(one), HALF_SIGN)), ...sills.map((one) => around(one, HALF_SILL)), ...walls] : []),
   ];
 }
 
@@ -131,8 +150,10 @@ export function clearAreas(
  * vacuum was sent to and the icons of the furniture, which give way to the names and to those of
  * the dirty places. `layers`: which of these icons are shown.
  */
-export function UnderNames({ model, limits, place, names, pins, pin, layers }: {
+export function UnderNames({ model, limits, place, names, pins, pin, layers, shown }: {
   model: MapModel | null;
+  /** The rooms that are not grey; null for all. */
+  shown: ReadonlySet<number> | null;
   limits: DrawnLimits | null;
   place: OverlayPlace;
   names: readonly Area[];
@@ -149,6 +170,7 @@ export function UnderNames({ model, limits, place, names, pins, pin, layers }: {
         <FurnitureIcons
           drawing={model.drawing}
           place={place}
+          rooms={shown}
           names={names}
           pins={pins}
           pin={pin}

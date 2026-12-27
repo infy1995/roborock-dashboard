@@ -14,6 +14,7 @@ import type { Area, OverlayPlace } from './map-picture';
 import type { CleanTarget } from '../data/controls';
 import {
   choiceTarget,
+  asideNames,
   clearOfPins,
   nameWidths,
   wholeNames,
@@ -1052,6 +1053,45 @@ describe('the names of the rooms outside Rooms', () => {
       expect(names()[0].style.getPropertyValue('--name-height')).toBe('24px');
       expect(names()[0].style.getPropertyValue('--spot-dy')).toBe('24px');
     }
+  });
+});
+
+describe('asideNames', () => {
+  // A 400 x 300 map with a name of 61 x 28 pixels in its middle, and a pin on every place above and below it.
+  const one = [{ id: 1, x: 0.5, y: 0.5, name: 'Bedroom' }];
+  const clearing = { width: 400, height: 300, pin: 32, nameHeight: 28 };
+  const column = [0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 1].map((y) => ({ x: 0.5, y }));
+  const put = (pins: { x: number; y: number }[], more: object = {}, labels = one) => asideNames(labels, labels, pins, new Map(), { ...clearing, ...more });
+
+  it('puts a name that no step up or down clears at the nearest free place beside', () => {
+    const [{ x, y }] = put(column);
+    expect(y).toBe(0.5);
+    // Clear of the pins by half of the name and half of a pin, and no further than a step more.
+    const far = Math.abs(x - 0.5) * 400;
+    expect(far).toBeGreaterThanOrEqual(46);
+    expect(far).toBeLessThan(54);
+  });
+
+  it('leaves the names that are free, and those that a step up or down clears', () => {
+    expect(put([])).toBe(one);
+    expect(put([{ x: 0.5, y: 0.5 }])).toBe(one);
+  });
+
+  it('stays in its room, and beside the other names', () => {
+    // Its room ends right of the pins: only the left is free.
+    expect(put(column, { inRoom: (_: number, x: number) => x < 0.6, cells: { width: 80, height: 60 } })[0].x).toBeLessThan(0.5);
+    const other = { id: 2, x: 0.35, y: 0.5, name: 'Bedroom' };
+    const [moved, stays] = put(column, {}, [one[0], other]);
+    expect([moved.x > 0.5, stays]).toEqual([true, other]);
+    // A room with no free place: it stays.
+    expect(put(column, { inRoom: (_: number, x: number) => Math.abs(x - 0.5) < 0.1, cells: { width: 80, height: 60 } })).toBe(one);
+  });
+
+  it('moves a name wider than its room up or down only', () => {
+    // Above the lowest pin there is a gap, further than the steps of clearOfPins go.
+    const pins = [0.4, 0.55, 0.7].map((y) => ({ x: 0.5, y }));
+    const [{ x, y }] = put(pins, { inRoom: (_: number, across: number) => Math.abs(across - 0.5) < 0.05, cells: { width: 80, height: 60 } });
+    expect([x, y !== 0.5]).toEqual([0.5, true]);
   });
 });
 

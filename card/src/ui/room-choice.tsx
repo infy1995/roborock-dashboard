@@ -41,6 +41,7 @@ import { isMopped } from '../map/route';
 import { useChoiceFocusFallback } from './focus';
 import { Icon } from './icon';
 import { spotStyle, type Area, type OverlayPlace } from './map-picture';
+import { PHONE_PIN } from '../styles/map-drawing';
 import { PIN_RATIO } from './obstacles';
 import { RadioTabs } from './radio-tabs';
 
@@ -1077,6 +1078,52 @@ export function clearOfPins(
   return moves;
 }
 
+/** How far a name goes for a free place, in heights of a name: down or up, and to the side; and in which steps, in pixels. */
+const ASIDE = { down: 4, across: 7, step: 6 };
+
+/**
+ * On a map that the card draws: the names that no step up or down clears (`clearOfPins`), each at the nearest free
+ * place of its room, also to the side; those without one stay where they are. One wider than its room stands over
+ * the walls beside it already: it goes down or up only, with its middle in the room.
+ */
+export function asideNames<Label extends { id: number; x: number; y: number }>(
+  labels: readonly Label[],
+  placed: readonly PlacedName[],
+  pins: readonly { x: number; y: number }[],
+  widths: ReadonlyMap<number, number>,
+  clearing: Clearing,
+): readonly Label[] {
+  const { width, height, nameHeight } = clearing;
+  const { boxOf, covered, inside } = aroundNames(pins, widths, clearing);
+  const moves = clearOfPins(placed, pins, widths, clearing);
+  const boxes = placed.map((one) => boxOf(one, moves.get(one.id) ?? 0));
+  const spots = new Map<number, { x: number; y: number }>();
+  placed.forEach((one, index) => {
+    if (moves.has(one.id) || !covered(boxes[index])) {
+      return;
+    }
+    const steps = (heights: number) => {
+      const most = Math.floor((heights * nameHeight) / ASIDE.step);
+      return Array.from({ length: 2 * most + 1 }, (_, at) => (at - most) * ASIDE.step);
+    };
+    const isWide = !inside(boxes[index]);
+    const kept = (box: Box) => inside(isWide ? { ...box, x0: one.x * width, x1: one.x * width + 1 } : box);
+    const [best] = steps(ASIDE.down)
+      .flatMap((dy) => (isWide ? [0] : steps(ASIDE.across)).map((dx) => ({ dx, dy, far: Math.hypot(dx, dy) })))
+      .sort((a, b) => a.far - b.far)
+      .flatMap(({ dx, dy }) => {
+        const spot = { x: one.x + dx / width, y: one.y + dy / height };
+        return { spot, box: boxOf({ ...one, ...spot }, 0, true) };
+      })
+      .filter(({ box }) => !covered(box) && !boxes.some((other, at) => at !== index && meet(box, other)) && kept(box));
+    if (best) {
+      spots.set(one.id, best.spot);
+      boxes[index] = best.box;
+    }
+  });
+  return spots.size === 0 ? labels : labels.map((one) => ({ ...one, ...spots.get(one.id) }));
+}
+
 /** The names that stand in their rooms whole, clear of the pins, of the buttons and of each other. */
 export function freeNames(
   labels: readonly PlacedName[],
@@ -1263,18 +1310,21 @@ export function RoomLayer({
   const clearing: Clearing = {
     width,
     height,
-    pin,
+    pin: narrow ? pin * PHONE_PIN : pin,
     nameHeight,
     inRoom: (id, x, y) => roomAt(grid, x, y) === id,
     cells: grid.payload,
     taken: place.taken,
     clear: drawn?.clear,
   };
-  const labels = drawn && place.shown
+  const stood = drawn && place.shown
     ? keptNames(drawn.model.drawing, kept.current.spots, own, (some) => freeNames(placed(some, boxesOf(some)), pins, null, clearing))
     : own;
+  const widthsOf = (taking: ReturnType<typeof boxesOf>) => new Map([...taking].map(([id, box]) => [id, box.width]));
+  const standing = boxesOf(stood);
+  const labels = drawn && place.shown ? asideNames(stood, placed(stood, standing), pins, widthsOf(standing), clearing) : stood;
   const shown = new Map(labels.map((one) => [one.id, one]));
-  const boxes = boxesOf(labels);
+  const boxes = labels === stood ? standing : boxesOf(labels);
   const words = new Map(
     all.flatMap(({ id, words: said }) => {
       const age = ages?.get(id) ?? null;
@@ -1284,13 +1334,13 @@ export function RoomLayer({
     }),
   );
   const moves = place.shown
-    ? clearOfPins(placed(labels, boxes), pins, new Map([...boxes].map(([id, box]) => [id, box.width])), clearing)
+    ? clearOfPins(placed(labels, boxes), pins, widthsOf(boxes), clearing)
     : null;
   // A name that moved may have left a line, and the others on it their room.
   const free = !place.shown
     ? null
     : !moves!.size
-      ? new Map([...boxes].map(([id, box]) => [id, box.width]))
+      ? widthsOf(boxes)
       : boxWidths(
           labels.map((one) => ({ ...one, y: one.y + (moves!.get(one.id) ?? 0) / height })),
           width,

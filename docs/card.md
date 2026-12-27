@@ -762,8 +762,9 @@ integration holds, so it changes when that integration reads a new one:
   stands how many there are of each. The card shows those that the vacuum tells with its map; when it tells them is up to the vacuum. A tap on one is a tap on the room.
 - **The way** of the vacuum is there during a clean, not between cleans: a faint line where it cleaned, dots where
   it only drove, and a lighter floor where it mopped.
-- **The zones** of a zone clean are dashed, and a pin marks the place that you sent the vacuum to, while that job runs.
-- **The vacuum** lies on top of everything, with its dock as a green plate.
+- **The zones** of a zone clean are dashed, and a blue pin with a white dot marks the place that you sent the vacuum to, while that job runs.
+- **The vacuum** lies on top of everything, and its dock is drawn from above: a green
+  tower with a bolt, and the light ramp that the vacuum stands on.
 
 The colours are the card's own, in a light and in a dark theme. The map options of the core Roborock integration do not
 change this map; they still change its own image entity.

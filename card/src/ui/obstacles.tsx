@@ -287,8 +287,8 @@ const TEARDROP = 'M16 40.75L4.16 24.79A14.75 14.75 0 1 1 27.84 24.79Z';
 
 /**
  * A pin: a teardrop in the colour of the kind with a white outline and a white
- * glyph, whose tip is the obstacle's place; or, for several, in the primary
- * colour with their count. The ring of the focus is drawn around it.
+ * glyph, whose tip is the obstacle's place; or, for several, in slate
+ * with their count, as blue is the place that the vacuum is sent to. The ring of the focus is drawn around it.
  */
 function Pin({ glyph, count }: { glyph: string | null; count: number }) {
   return (
