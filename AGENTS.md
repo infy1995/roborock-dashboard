@@ -722,6 +722,11 @@ state of a board says so (FRONTEND rule 10).
   every signed-in user, and never into the log or the diagnostics: those hold counts, block
   numbers, unknown kinds of cells (never the whole value, which may name a room) and reasons,
   and the log also the version.
+- The kept map of a past clean or patrol is drawn by the card too (`roborock_dashboard/record_drawing`), out of the
+  layers beside its picture: for every signed-in user, asked once when the map of an opened record is there, and never of
+  the robot. Only a file that holds the place of the robot (block 8, kept since 0.22.0) is drawn; every other record keeps
+  its picture, and no older map is read again for it. The zones and rooms of the job are told only of a clean of zones
+  or of rooms, a target never. The log holds counts, the version and reasons, no record id.
 - The no-go zones, the no-mop zones and the walls (`map_limits` of the live push) come from the
   same bytes too (blocks 9, 12 and 10): no request, no timer, nothing stored. They are only
   shown: nothing here changes or sends one. Unknown is never told as none: a block that is
@@ -789,7 +794,9 @@ state of a board says so (FRONTEND rule 10).
   its record no longer has is not served. Beside its picture the integration
   keeps, from the same answer and only with a kept picture, the map file's
   blocks of the path, the grid, the mopped flags, the dock, the asked zones and
-  rooms and the dirt rectangles (no obstacle block), gzip, one file per clean
+  rooms and the dirt rectangles, and since 0.22.0 of the whole plan (the robot, the limits, the thresholds, the
+  carpets, the floors, the furniture and the dirty places; no obstacle block, and the name of a photo that a
+  dirty place carries is zeroed: `LAYER_BLOCKS`), gzip, one file per clean
   under `layers/<hash>`, pruned and deleted with the picture. For a picture
   kept without them (before 0.13.0, or a cut that failed) the robot is asked
   once more (`get_clean_record_map`), as the last job, in the map's slot and
@@ -808,10 +815,9 @@ state of a board says so (FRONTEND rule 10).
   in the background after the maps of all cleans that are due, the newest first (a clean
   whose map got no answer twice waits behind the patrols), or on a
   user's open, and never early nor while the robot patrols (then an open still gets that of a
-  clean, the background asks for none). Only its
-  picture is kept, drawn without the
-  obstacles, the mop path and the asked zones, which are of earlier cleans. It has no pins (nor has
-  one that an older version kept), no layers, not by a back-read either, and gives nothing
+  clean, the background asks for none). Its picture and its layers are kept without the
+  obstacles, the mop path, the dirty places and the asked zones and rooms, which are of earlier cleans. It has no pins (nor has
+  one that an older version kept), its layers come with the map only, never by a back-read, and it gives nothing
   to its row of figures. A timeout of it counts towards the pause as any, but gives up at
   most that record (after a sign since its previous timeout, or at the third; after the third the next
   sign that MQTT works has it asked once more (a failure on our side does not count), and its silence is then final for the run) and never
