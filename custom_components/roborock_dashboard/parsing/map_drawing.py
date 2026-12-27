@@ -96,13 +96,14 @@ _OPTIONAL: Final = frozenset(
     }
 )
 # The blocks that are drawn, and then those that are not and are no news: the
-# obstacles, which are the pins, the places of a patrol, and what every map has (what
+# obstacles, which are the pins, the places of a patrol, the ways to a target (4 and 5,
+# which ``parsing/map_blocks.py`` decodes), and what every map has (what
 # is not in ``BlockType`` has no known meaning, but for the digest, 1024). Any other
 # one that is not empty is named in the log, so that the first real example is noticed.
 _EXPECTED_BLOCKS: Final = (
     _OPTIONAL
     | {1, 2, 3, 8, 9, 10, 12, 17, 18, 28}
-    | {13, 14, 15, 16, 20, 21, 26, 33, 34, 37, 38, 48, 57, 1024}
+    | {4, 5, 13, 14, 15, 16, 20, 21, 26, 33, 34, 37, 38, 48, 57, 1024}
 )
 _FLOOR_KINDS: Final[Mapping[int, FloorKind]] = {3: "wood", 4: "tile"}
 # The direction of the planks that lie along y; any other angle counts as along x.
@@ -488,7 +489,12 @@ def _large_groups(cells: bytes, width: int) -> bytes | None:
 def _carpets(
     map_file: MapFile, grid: MapGrid, problems: list[Problem]
 ) -> Carpets | None:
-    """Return the carpets, ``None`` when nothing of the map tells them."""
+    """Return the carpets, ``None`` when nothing of the map tells them.
+
+    The areas are only none (empty) when both of their blocks could be read or are
+    surely not there: else what is damaged may hold some.
+    """
+    before = len(problems)
     kinds = _few(
         map_file,
         {
@@ -503,6 +509,8 @@ def _carpets(
     if drawn is not None or found is not None:
         large = (shape for shape in found or () if _area(shape) >= _LEAST_CARPET_MM2)
         areas = _once((*(drawn or ()), *large))
+        if not areas and len(problems) > before:
+            areas = None
     flags = map_file.find(BlockType.CARPET_FLAGS)
     if flags is None or len(flags.payload) != len(grid.cells):
         if flags is not None:

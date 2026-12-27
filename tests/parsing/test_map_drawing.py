@@ -19,6 +19,7 @@ from custom_components.roborock_dashboard.parsing import (
     read_map_drawing,
     read_map_rooms,
 )
+from custom_components.roborock_dashboard.parsing import map_blocks as blocks_module
 from custom_components.roborock_dashboard.parsing import map_drawing as drawing_module
 from custom_components.roborock_dashboard.parsing.map_blocks import decode_quads
 from custom_components.roborock_dashboard.parsing.map_rooms import (
@@ -521,9 +522,31 @@ def test_a_damaged_block_of_carpets_leaves_the_other(damaged: int) -> None:
     assert len(found.carpets.areas) == 1
 
 
+@pytest.mark.parametrize("damaged", [22, 39])
+def test_no_carpet_beside_a_damaged_block_is_not_none_of_them(damaged: int) -> None:
+    other = 61 - damaged
+    # 50 x 45 cm: a speck, which only the robot found, is not a carpet either.
+    speck = carpet_zones(((0, 0), (10, 0), (10, 9), (0, 9)))
+    broken = {f"b{damaged}": block(damaged, b"\x01", count=2)}
+    for nothing in (block(other, count=0), *((speck,) if other == 39 else ())):
+        assert read(**broken, **{f"b{other}": nothing}).carpets is None
+    # The cells are told, and the areas are not known.
+    cells = read(**broken, b17=carpet(ROOMS, []), **{f"b{other}": block(other)})
+    assert cells.carpets is not None
+    assert cells.carpets.areas is None
+    assert cells.carpets.cells_known
+
+
+def test_no_carpet_in_a_file_that_is_cut_off_is_not_none_of_them() -> None:
+    whole = map_file(grid_of_picture(ROOMS), block(22), PARTS[3])
+    assert read_map_drawing(whole, 0).carpets == Carpets((), None, cells_known=False)
+    # Block 39 may have stood behind the cut.
+    assert read_map_drawing(whole[:-1], 0).carpets is None
+
+
 def cells_of(rows: list[str]) -> tuple[Carpets | None, str]:
     """Read cells drawn as text (``x`` a carpet), and draw what is kept of them."""
-    flags = {"x": 1, "b": 1 | 8, "r": 1 | 16, "k": 8, ".": 0, "o": 2}
+    flags = {"x": 1, "b": 1 | 8, "r": 1 | 16, "k": 8, ".": 0, "o": 2, "m": 5}
     raw = b"".join(bytes(flags[one] for one in row) for row in reversed(rows))
     picture = ["a" * len(rows[0])] * len(rows)
     changes = {17: block(17, raw), 22: None, 39: None}
@@ -575,6 +598,18 @@ def test_removed_cells_are_no_carpet_and_do_not_join_one() -> None:
     assert kept.splitlines() == ["x" * 10 + "." * 8] * 4
     none, _ = cells_of(["." * 50])
     assert none == Carpets(None, None, cells_known=True)
+
+
+def test_a_carpet_that_was_mopped_is_a_carpet() -> None:
+    carpets, kept = cells_of(["m" * 5 + "x" * 5 + "." * 5] * 5)
+    assert carpets is not None
+    assert kept.splitlines() == ["x" * 10 + "." * 5] * 5
+    # Its floor stays that of its room.
+    flags = {17: block(17, bytes([5]) * len(ROOMS) * len(ROOMS[0]))}
+    drawing = read_map_drawing(drawn_file(changes=flags), 0)
+    assert drawing.cells == read_map_drawing(drawn_file(), 0).cells
+    assert drawing.packed.carpet_cells is not None
+    assert unpacked(drawing.packed.carpet_cells) == bytes([1]) * len(drawing.cells)
 
 
 def test_the_kind_and_the_corners_of_the_furniture() -> None:
@@ -661,6 +696,22 @@ def test_too_many_of_a_kind_are_not_known(
     assert more.no_go is not None
 
 
+@pytest.mark.parametrize(
+    ("number", "record"), [(42, DIRTY[:18]), (45, DIRTY[:18] + bytes(16))]
+)
+def test_too_many_dirty_places_are_not_even_decoded(
+    monkeypatch: pytest.MonkeyPatch, number: int, record: bytes
+) -> None:
+    decode = Mock(wraps=blocks_module._dirty_place)
+    monkeypatch.setattr(blocks_module, "_dirty_place", decode)
+    alone: dict[str, bytes | None] = {"b42": None, "b45": None}
+    read(**alone | {f"b{number}": block(number, record * MAX_LIMITS)})
+    assert decode.call_count == MAX_LIMITS
+    decode.reset_mock()
+    read(**alone | {f"b{number}": block(number, record * (MAX_LIMITS + 1))})
+    decode.assert_not_called()
+
+
 def test_blocks_of_one_kind_share_their_hundred() -> None:
     fifty = block(36, ONE * 50)
     full = read(b6=block(6, ONE[:8] * 50), b36=fifty)
@@ -702,10 +753,10 @@ def test_what_an_older_model_does_not_have_is_no_news() -> None:
 def test_a_filled_block_that_is_not_drawn_is_named() -> None:
     changes: dict[int, bytes | None] = {
         number: block(number, bytes(9), count=3)
-        for number in (4, 5, 29, 30, 31, 44, 46, 59, 777)
+        for number in (29, 30, 31, 44, 46, 59, 777)
     }
-    # Those that every map has, or that are read elsewhere.
-    known = (13, 14, 16, 20, 21, 26, 33, 34, 37, 38, 48, 57, 1024)
+    # Those that every map has, the ways to a target, or that are read elsewhere.
+    known = (4, 5, 13, 14, 16, 20, 21, 26, 33, 34, 37, 38, 48, 57, 1024)
     changes |= {number: block(number, bytes(9)) for number in known}
     # An empty one is none.
     changes |= {number: block(number, count=0) for number in (27, 41, 60)}
@@ -713,5 +764,5 @@ def test_a_filled_block_that_is_not_drawn_is_named() -> None:
 
     assert drawing.problems == tuple(
         Problem(number, "3 not read, 9 bytes")
-        for number in (4, 5, 29, 30, 31, 44, 46, 59, 777)
+        for number in (29, 30, 31, 44, 46, 59, 777)
     )
