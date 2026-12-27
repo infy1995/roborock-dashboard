@@ -123,7 +123,7 @@ made of the demo page `card/demo/map.html` (its HTML with the styles in use), wh
 - **The zones of a clean** (`zones`) are dashed as those that the user draws, while it runs; a pin in the primary colour (`target`) shows the place that the robot is on its way to.
 - **A zone without carpets**, where the robot treats a carpet as a plain floor (`limits-drawn`), is dotted and of no colour, with a crossed rug. Still to be seen by the owner.
 - **When cleaned** (`aged`) fills the rooms with the colours of its steps, hatched for no data, without the spots, the patterns, the carpets and the furniture. Its pins are left out here.
-- The names are today's, dark on the floors, with a halo of 3 px in the colour of the floor; on a phone the two lines of a low hallway, and a name wider than its room, reach over the walls as today.
+- The names are today's, dark on the floors, with a halo of 3 px in the colour of the floor under them, the lighter one where the vacuum mopped (not with When cleaned); on a phone the two lines of a low hallway, and a name wider than its room, reach over the walls as today.
 
 ## The group Maintenance
 

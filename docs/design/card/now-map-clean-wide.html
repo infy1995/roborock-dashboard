@@ -7,8 +7,8 @@
 <style>
 body{margin:0;background:#111111}
 .board{width:792px;display:grid;gap:16px}
-.card { display: block; --rr-primary-ink: color-mix(in srgb, var(--primary-color) 55%, var(--primary-text-color)); --rr-map-floor-3: #aedfd5; --rr-map-floor-4: #d8cbec; --rr-map-wall: #56636b; --rr-map-open: #ffffff; --rr-map-name: #16191b; --rr-map-off: #eef0f1; --rr-map-off-name: #4a5257; --rr-map-ring: #16191b; --rr-map-route: #0d3b5c; --rr-map-mop: rgba(255, 255, 255, 0.6); --rr-map-lines: rgba(0, 0, 0, 0.14); --rr-map-carpet: rgba(0, 0, 0, 0.28); --rr-map-carpet-edge: rgba(0, 0, 0, 0.35); --rr-map-piece: rgba(128, 128, 128, 0.22); --rr-map-piece-edge: rgba(128, 128, 128, 0.85); --rr-map-icon-edge: rgba(0, 0, 0, 0.55); --rr-map-dock: #43a047; --rr-map-bumper: #0277bd; --rr-map-halo: rgba(3, 169, 244, 0.35); }
-.card[dark] { --rr-primary-ink: var(--primary-color); --rr-map-floor-3: #56aa9a; --rr-map-floor-4: #a48bc3; --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; --rr-map-name: #0f1418; --rr-map-off: #41474b; --rr-map-off-name: #eceff0; --rr-map-ring: #ffffff; --rr-map-route: #0b2a3d; --rr-map-mop: rgba(255, 255, 255, 0.4); }
+.card { display: block; --rr-primary-ink: color-mix(in srgb, var(--primary-color) 55%, var(--primary-text-color)); --rr-map-floor-3: #aedfd5; --rr-map-floor-4: #d8cbec; --rr-map-wall: #56636b; --rr-map-open: #ffffff; --rr-map-name: #16191b; --rr-map-off: #eef0f1; --rr-map-off-name: #4a5257; --rr-map-ring: #16191b; --rr-map-route: #0d3b5c; --rr-map-wet: 60%; --rr-map-mop: rgba(255, 255, 255, var(--rr-map-wet)); --rr-map-lines: rgba(0, 0, 0, 0.14); --rr-map-carpet: rgba(0, 0, 0, 0.28); --rr-map-carpet-edge: rgba(0, 0, 0, 0.35); --rr-map-piece: rgba(128, 128, 128, 0.22); --rr-map-piece-edge: rgba(128, 128, 128, 0.85); --rr-map-icon-edge: rgba(0, 0, 0, 0.55); --rr-map-dock: #43a047; --rr-map-bumper: #0277bd; --rr-map-halo: rgba(3, 169, 244, 0.35); }
+.card[dark] { --rr-primary-ink: var(--primary-color); --rr-map-floor-3: #56aa9a; --rr-map-floor-4: #a48bc3; --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; --rr-map-name: #0f1418; --rr-map-off: #41474b; --rr-map-off-name: #eceff0; --rr-map-ring: #ffffff; --rr-map-route: #0b2a3d; --rr-map-wet: 40%; }
 button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; background: none; color: var(--rr-primary-ink); font: inherit; cursor: pointer; }
 .map-frame { margin-top: 16px; }
 .map-view { position: relative; border-radius: 8px; container-type: size; width: 100%; aspect-ratio: var(--map-w, 4) / var(--map-h, 3); max-height: var(--map-max-height, 28rem); min-height: calc(60px); user-select: none; touch-action: pan-x pan-y; }
@@ -32,7 +32,7 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 .map-room-name { min-width: 0px; overflow: hidden; text-overflow: ellipsis; }
 .map-room.read { pointer-events: none; cursor: default; }
 .map-drawing, .map-robot, .map-dock, .map-task, .map-target, .map-furniture-icon, .map-view:has(.map-drawing) .map-room { forced-color-adjust: none; }
-.map-view:has(.map-drawing) .map-room { color: var(--name, var(--rr-map-name)); text-shadow: none; -webkit-text-stroke: 6px var(--under, transparent); stroke-linejoin: round; paint-order: stroke; }
+.map-view:has(.map-drawing) .map-room { color: var(--name, var(--rr-map-name)); text-shadow: 3.0px 0.0px 0 var(--under, transparent), 2.8px 1.1px 0 var(--under, transparent), 2.1px 2.1px 0 var(--under, transparent), 1.1px 2.8px 0 var(--under, transparent), 0.0px 3.0px 0 var(--under, transparent), -1.1px 2.8px 0 var(--under, transparent), -2.1px 2.1px 0 var(--under, transparent), -2.8px 1.1px 0 var(--under, transparent), -3.0px 0.0px 0 var(--under, transparent), -2.8px -1.1px 0 var(--under, transparent), -2.1px -2.1px 0 var(--under, transparent), -1.1px -2.8px 0 var(--under, transparent), -0.0px -3.0px 0 var(--under, transparent), 1.1px -2.8px 0 var(--under, transparent), 2.1px -2.1px 0 var(--under, transparent), 2.8px -1.1px 0 var(--under, transparent), 2.0px 0.0px 0 var(--under, transparent), 1.7px 1.0px 0 var(--under, transparent), 1.0px 1.7px 0 var(--under, transparent), 0.0px 2.0px 0 var(--under, transparent), -1.0px 1.7px 0 var(--under, transparent), -1.7px 1.0px 0 var(--under, transparent), -2.0px 0.0px 0 var(--under, transparent), -1.7px -1.0px 0 var(--under, transparent), -1.0px -1.7px 0 var(--under, transparent), -0.0px -2.0px 0 var(--under, transparent), 1.0px -1.7px 0 var(--under, transparent), 1.7px -1.0px 0 var(--under, transparent), 1.0px 0.0px 0 var(--under, transparent), 0.7px 0.7px 0 var(--under, transparent), 0.0px 1.0px 0 var(--under, transparent), -0.7px 0.7px 0 var(--under, transparent), -1.0px 0.0px 0 var(--under, transparent), -0.7px -0.7px 0 var(--under, transparent), -0.0px -1.0px 0 var(--under, transparent), 0.7px -0.7px 0 var(--under, transparent); }
 .map-view:has(.map-drawing) .map-room-name { margin: -3px; padding: 3px; }
 .map-drawing path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .map-drawing .map-floor { fill: var(--floor); fill-rule: evenodd; stroke: var(--floor-edge, var(--floor)); stroke-width: calc(0.8px * var(--unzoom, 1)); vector-effect: non-scaling-stroke; }
@@ -65,14 +65,14 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 .map-room[data-room="18"] { --name: var(--rr-map-off-name); --under: var(--rr-map-off); }
 .map-room[data-room="21"] { --name: var(--rr-map-off-name); --under: var(--rr-map-off); }
 .map-room[data-room="20"] { --name: var(--rr-map-off-name); --under: var(--rr-map-off); }
-.map-room[data-room="19"] { --name: var(--rr-map-name); --under: var(--rr-map-floor-3); }
-.map-room[data-room="17"] { --name: var(--rr-map-name); --under: var(--rr-map-floor-4); }
+.map-room[data-room="19"] { --name: var(--rr-map-name); --under: color-mix(in srgb, #fff var(--rr-map-wet), var(--rr-map-floor-3)); }
+.map-room[data-room="17"] { --name: var(--rr-map-name); --under: color-mix(in srgb, #fff var(--rr-map-wet), var(--rr-map-floor-4)); }
 .map-room[data-room="22"] { --name: var(--rr-map-off-name); --under: var(--rr-map-off); }
 .map-room[data-room="16"] { --name: var(--rr-map-off-name); --under: var(--rr-map-off); }
 </style>
 </head>
 <body>
-<!-- Mockup board of the card (docs/design/card/README.md). Invented data. Made from card/demo/map.html?state=clean: the dark theme, then the light one. -->
+<!-- Mockup board of the card (docs/design/card/README.md). Invented data. Made from card/demo/map.html?state=clean&theme=both&width=760: the dark theme, then the light one. -->
 <div class="board">
 <div class="card" dark style="--primary-color:#03a9f4;--primary-text-color:#e1e1e1;--card-background-color:#1c1c1c">
 <div class="surface" style="width: 792px;">

@@ -28,9 +28,8 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 :is(.narrow, .split) .map-room { padding: 2px min(4px, calc(var(--name-width, 8px) / 2)); font-size: 12px; }
 .map-room-check { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--primary-color); color: rgb(11, 11, 11); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; text-shadow: none; }
 .map-drawing, .map-robot, .map-dock, .map-task, .map-target, .map-furniture-icon, .map-view:has(.map-drawing) .map-room { forced-color-adjust: none; }
-.map-view:has(.map-drawing) .map-room { color: var(--name, var(--rr-map-name)); text-shadow: none; -webkit-text-stroke: 6px var(--under, transparent); stroke-linejoin: round; paint-order: stroke; }
+.map-view:has(.map-drawing) .map-room { color: var(--name, var(--rr-map-name)); text-shadow: 3.0px 0.0px 0 var(--under, transparent), 2.8px 1.1px 0 var(--under, transparent), 2.1px 2.1px 0 var(--under, transparent), 1.1px 2.8px 0 var(--under, transparent), 0.0px 3.0px 0 var(--under, transparent), -1.1px 2.8px 0 var(--under, transparent), -2.1px 2.1px 0 var(--under, transparent), -2.8px 1.1px 0 var(--under, transparent), -3.0px 0.0px 0 var(--under, transparent), -2.8px -1.1px 0 var(--under, transparent), -2.1px -2.1px 0 var(--under, transparent), -1.1px -2.8px 0 var(--under, transparent), -0.0px -3.0px 0 var(--under, transparent), 1.1px -2.8px 0 var(--under, transparent), 2.1px -2.1px 0 var(--under, transparent), 2.8px -1.1px 0 var(--under, transparent), 2.0px 0.0px 0 var(--under, transparent), 1.7px 1.0px 0 var(--under, transparent), 1.0px 1.7px 0 var(--under, transparent), 0.0px 2.0px 0 var(--under, transparent), -1.0px 1.7px 0 var(--under, transparent), -1.7px 1.0px 0 var(--under, transparent), -2.0px 0.0px 0 var(--under, transparent), -1.7px -1.0px 0 var(--under, transparent), -1.0px -1.7px 0 var(--under, transparent), -0.0px -2.0px 0 var(--under, transparent), 1.0px -1.7px 0 var(--under, transparent), 1.7px -1.0px 0 var(--under, transparent), 1.0px 0.0px 0 var(--under, transparent), 0.7px 0.7px 0 var(--under, transparent), 0.0px 1.0px 0 var(--under, transparent), -0.7px 0.7px 0 var(--under, transparent), -1.0px 0.0px 0 var(--under, transparent), -0.7px -0.7px 0 var(--under, transparent), -0.0px -1.0px 0 var(--under, transparent), 0.7px -0.7px 0 var(--under, transparent); }
 .map-view:has(.map-drawing) .map-room-name { margin: -3px; padding: 3px; }
-.map-view:has(.map-drawing) .map-room-check { -webkit-text-stroke: 0px; }
 .map-drawing path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .map-drawing .map-floor { fill: var(--floor); fill-rule: evenodd; stroke: var(--floor-edge, var(--floor)); stroke-width: calc(0.8px * var(--unzoom, 1)); vector-effect: non-scaling-stroke; }
 .map-drawing .map-pattern { fill: var(--pattern); fill-rule: evenodd; }
@@ -68,7 +67,7 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 </style>
 </head>
 <body>
-<!-- Mockup board of the card (docs/design/card/README.md). Invented data. Made from card/demo/map.html?state=choose: the dark theme, then the light one. -->
+<!-- Mockup board of the card (docs/design/card/README.md). Invented data. Made from card/demo/map.html?state=choose&theme=both&width=358: the dark theme, then the light one. -->
 <div class="board">
 <div class="card" dark style="--primary-color:#03a9f4;--primary-text-color:#e1e1e1;--card-background-color:#1c1c1c">
 <div class="surface narrow" style="width: 390px;">
