@@ -72,6 +72,12 @@ export interface LivePayload {
    */
   map_limits?: MapLimits | null;
   /**
+   * Which drawing of the map there is: the version of the whole answer of `map_drawing`
+   * (data/map-drawing.ts), another one also as the route grows, and the flag of the map.
+   * Null when there is none to give. Missing in an older integration, which has no such command.
+   */
+  map_drawing?: NamedDrawing | null;
+  /**
    * Whether core reports a clean that is not finished (also on the dock or in an
    * error), which Resume continues; not true for a clean that only the robot's
    * state or a room start shows so far, as `active` is. Missing in an older
@@ -349,6 +355,12 @@ export interface MapLimits {
   no_go: number[][][] | null;
   no_mop: number[][][] | null;
   walls: number[][][] | null;
+}
+
+/** What the live payload says of the drawing of the map. */
+export interface NamedDrawing {
+  version: string;
+  map: number;
 }
 
 export interface MapObstacles {
@@ -710,3 +722,47 @@ export interface RecordPayload extends RecordSummary {
    */
   past_map?: PastMapPayload;
 }
+
+/** A place on the robot's map in mm; the angle in degrees, null where the robot tells none. */
+export interface MapPose {
+  x: number;
+  y: number;
+  angle: number | null;
+}
+
+/** The limits in the robot's mm: zones and thresholds by four corners `[x, y]`, walls by two ends. */
+export interface DrawingLimits extends MapLimits {
+  thresholds: number[][][] | null;
+}
+
+/** The whole current map (`map_drawing`); docs/websocket.md says what the packed texts hold. */
+export interface MapDrawingPayload {
+  code: 'ok';
+  /** One version for everything in the answer. */
+  version: string;
+  map: number;
+  /** Only the plan of the last map told before a patrol: no command may take a place on it. */
+  held: boolean;
+  /** The version of the rooms of the same map, as the live payload names it. */
+  map_rooms_version: string | null;
+  /** The place of the grid in cells of 50 mm of the robot's frame: its lowest row and first column. */
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+  /** Packed: a byte for each cell, the top row first, `room << 3 | kind`. */
+  cells: string;
+  labels: RoomLabel[];
+  frame: MapFrame;
+  robot: MapPose | null;
+  dock: MapPose | null;
+  /** Packed: the steps from point to point, and the robot's flag of each point. */
+  route: { points: string; flags: string | null } | null;
+  limits: DrawingLimits | null;
+  /** The obstacles of the live payload by their `key`, in fractions of the grid. */
+  pins: { key: string; x: number; y: number }[];
+  task_rooms: number[] | null;
+}
+
+/** The answer of `map_drawing`; `none` where there is nothing to draw. */
+export type MapDrawingAnswer = MapDrawingPayload | { code: 'none'; reason: string };
