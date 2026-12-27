@@ -1027,7 +1027,12 @@ function aroundNames(
     }
     return true;
   };
-  return { boxOf, underButton, covered, inside };
+  /** Whether a name may stand there: whole in its room, or, where it is wider than that (`wide`), with its middle, as it stands over the walls beside it already. */
+  const fits = (box: Box, wide: boolean) => {
+    const middle = (box.x0 + box.x1) / 2;
+    return inside(wide ? { ...box, x0: middle, x1: middle + 1 } : box);
+  };
+  return { boxOf, underButton, covered, inside, fits };
 }
 
 const meet = (one: Box, other: Box) => one.x0 < other.x1 && one.x1 > other.x0 && one.y0 < other.y1 && one.y1 > other.y0;
@@ -1047,8 +1052,8 @@ export function clearOfPins(
   widths: ReadonlyMap<number, number> | null,
   clearing: Clearing,
 ): Map<number, number> {
-  const { width, nameHeight } = clearing;
-  const { boxOf, underButton, covered, inside } = aroundNames(pins, widths, clearing);
+  const { nameHeight } = clearing;
+  const { boxOf, underButton, covered, inside, fits } = aroundNames(pins, widths, clearing);
   const boxes = labels.map((one) => boxOf(one, 0));
   const moves = new Map<number, number>();
   labels.forEach((one, index) => {
@@ -1063,12 +1068,11 @@ export function clearOfPins(
     for (let dy = FINE; dy < 2 * nameHeight; dy += FINE) {
       steps.push(dy, -dy);
     }
-    // A name wider than its room stands over the walls beside it already: to clear a button only its middle has to stay.
+    // To clear a button.
     const wide = underButton(boxes[index]) && !inside(boxes[index]);
-    const kept = (box: Box) => inside(wide ? { ...box, x0: one.x * width, x1: one.x * width + 1 } : box);
     for (const dy of steps) {
       const box = boxOf(one, dy, cut);
-      if (!covered(box) && !meets(box) && kept(box)) {
+      if (!covered(box) && !meets(box) && fits(box, wide)) {
         moves.set(one.id, dy);
         boxes[index] = box;
         return;
@@ -1080,6 +1084,8 @@ export function clearOfPins(
 
 /** How far a name goes for a free place, in heights of a name: down or up, and to the side; and in which steps, in pixels. */
 const ASIDE = { down: 4, across: 7, step: 6 };
+/** The air that two names on a line keep between them, in pixels (`nameWidths`). */
+const AIR = 4;
 
 /**
  * On a map that the card draws: the names that no step up or down clears (`clearOfPins`), each at the nearest free
@@ -1094,31 +1100,41 @@ export function asideNames<Label extends { id: number; x: number; y: number }>(
   clearing: Clearing,
 ): readonly Label[] {
   const { width, height, nameHeight } = clearing;
-  const { boxOf, covered, inside } = aroundNames(pins, widths, clearing);
+  const { boxOf, covered, inside, fits } = aroundNames(pins, widths, clearing);
   const moves = clearOfPins(placed, pins, widths, clearing);
+  const steps = (heights: number) => {
+    const most = Math.floor((heights * nameHeight) / ASIDE.step);
+    return Array.from({ length: 2 * most + 1 }, (_, at) => (at - most) * ASIDE.step);
+  };
+  // The nearest first; made once, and only when a name needs them.
+  let ways: { dx: number; dy: number }[] | null = null;
   const boxes = placed.map((one) => boxOf(one, moves.get(one.id) ?? 0));
   const spots = new Map<number, { x: number; y: number }>();
   placed.forEach((one, index) => {
     if (moves.has(one.id) || !covered(boxes[index])) {
       return;
     }
-    const steps = (heights: number) => {
-      const most = Math.floor((heights * nameHeight) / ASIDE.step);
-      return Array.from({ length: 2 * most + 1 }, (_, at) => (at - most) * ASIDE.step);
-    };
+    ways ??= steps(ASIDE.down)
+      .flatMap((dy) => steps(ASIDE.across).map((dx) => ({ dx, dy })))
+      .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
     const isWide = !inside(boxes[index]);
-    const kept = (box: Box) => inside(isWide ? { ...box, x0: one.x * width, x1: one.x * width + 1 } : box);
-    const [best] = steps(ASIDE.down)
-      .flatMap((dy) => (isWide ? [0] : steps(ASIDE.across)).map((dx) => ({ dx, dy, far: Math.hypot(dx, dy) })))
-      .sort((a, b) => a.far - b.far)
-      .flatMap(({ dx, dy }) => {
-        const spot = { x: one.x + dx / width, y: one.y + dy / height };
-        return { spot, box: boxOf({ ...one, ...spot }, 0, true) };
-      })
-      .filter(({ box }) => !covered(box) && !boxes.some((other, at) => at !== index && meet(box, other)) && kept(box));
-    if (best) {
-      spots.set(one.id, best.spot);
-      boxes[index] = best.box;
+    // Only what a name can reach is looked at for each of the places.
+    const own = boxOf(one, 0, true);
+    const [far, high] = [ASIDE.across * nameHeight, ASIDE.down * nameHeight];
+    const near = ({ x0, y0, x1, y1 }: Area) => x0 * width < own.x1 + far && x1 * width > own.x0 - far && y0 * height < own.y1 + high && y1 * height > own.y0 - high;
+    const { covered: hidden } = aroundNames(pins, widths, { ...clearing, clear: clearing.clear?.filter(near) });
+    for (const { dx, dy } of ways) {
+      if (isWide && dx !== 0) {
+        continue;
+      }
+      const spot = { x: one.x + dx / width, y: one.y + dy / height };
+      const box = boxOf({ ...one, ...spot }, 0, true);
+      const airy = { ...box, x0: box.x0 - AIR, x1: box.x1 + AIR };
+      if (!hidden(box) && !boxes.some((other, at) => at !== index && meet(airy, other)) && fits(box, isWide)) {
+        spots.set(one.id, spot);
+        boxes[index] = box;
+        return;
+      }
     }
   });
   return spots.size === 0 ? labels : labels.map((one) => ({ ...one, ...spots.get(one.id) }));

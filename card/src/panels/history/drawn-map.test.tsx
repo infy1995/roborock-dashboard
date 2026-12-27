@@ -83,6 +83,18 @@ describe('the drawn map of a clean', () => {
     expect(root.querySelector('.robot-halo')).toBeNull();
   });
 
+  it('has the names make way for the robot, which stands where the clean ended', async () => {
+    // Names make way only on a map with a size.
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    const first = async (robot: { x: number; y: number }) => {
+      const { root } = await show(drawing({ robot: { ...robot, angle: 0 }, pins: [] }), { obstacles: null });
+      return root.querySelector('.map-room[data-room="1"]')!.getAttribute('style');
+    };
+    expect(await first(mm(10, 15))).not.toBe(await first(mm(30, 10)));
+  });
+
   it('has its pins one row lower than on the picture, and opens the photo that it opens there', async () => {
     const { root } = await show(drawing());
     expect(pin(root).getAttribute('aria-label')).toBe('Pet, accuracy 86%');

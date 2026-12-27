@@ -1087,6 +1087,16 @@ describe('asideNames', () => {
     expect(put(column, { inRoom: (_: number, x: number) => Math.abs(x - 0.5) < 0.1, cells: { width: 80, height: 60 } })).toBe(one);
   });
 
+  it('gives two names two places', () => {
+    // Beside the pins, free for both is one row, wide enough for the two of them.
+    const two = [{ ...one[0], y: 0.45 }, { ...one[0], id: 2, y: 0.55 }];
+    const row = { inRoom: (_: number, x: number, y: number) => Math.abs(x - 0.5) < 0.1 || (x > 0.5 && y > 0.43 && y < 0.57), cells: { width: 80, height: 60 } };
+    const [a, b] = put(column, row, two);
+    expect([a.x > 0.6, b.x > 0.6]).toEqual([true, true]);
+    // With the air that keeps both whole.
+    expect(Math.abs(a.x - b.x) * 400).toBeGreaterThanOrEqual(65);
+  });
+
   it('moves a name wider than its room up or down only', () => {
     // Above the lowest pin there is a gap, further than the steps of clearOfPins go.
     const pins = [0.4, 0.55, 0.7].map((y) => ({ x: 0.5, y }));
@@ -1612,12 +1622,12 @@ describe('the names on a map that the card draws', () => {
   const modelOf = (more: Parameters<typeof drawingOf>[1] = {}, route: Parameters<typeof drawingOf>[2] = null) => nextModel(null, drawingOf(PLAN, { labels: LABELS, ...more }, route));
   let root: HTMLElement;
   let below: Area[];
-  type Look = { grey?: number[] | null; route?: boolean; clear?: Area[]; pins?: { x: number; y: number }[]; at?: OverlayPlace; mode?: 'choose' | 'read'; ages?: Map<number, null>; chosen?: number[] };
-  const draw = (model: MapModel, { grey = null, route = false, clear = [], pins = [], mode = 'read', ages, chosen = [], ...more }: Look = {}) => {
+  type Look = { grey?: number[] | null; route?: boolean; clear?: Area[]; pins?: { x: number; y: number }[]; at?: OverlayPlace; mode?: 'choose' | 'read'; ages?: Map<number, null>; chosen?: number[]; names?: Record<string, string> };
+  const draw = (model: MapModel, { grey = null, route = false, clear = [], pins = [], mode = 'read', ages, chosen = [], names = NAMES, ...more }: Look = {}) => {
     act(() =>
       render(
         <RoomLayer
-          choice={{ grid: model.drawing.grid, names: NAMES, chosen, toggle: () => {} } as unknown as RoomChoice}
+          choice={{ grid: model.drawing.grid, names, chosen, toggle: () => {} } as unknown as RoomChoice}
           place={more.at ?? at()}
           disabled={false}
           mode={mode}
@@ -1675,6 +1685,58 @@ describe('the names on a map that the card draws', () => {
     expect([x, y, dy !== 0]).toEqual([0.25, 0.5, true]);
     const stays = spotOf(draw(modelOf())[0]);
     expect([stays[0], Math.round(stays[1] * 400), stays[2]]).toEqual([0.25, 200 + dy, 0]);
+  });
+
+  it('moves a name to the side where no step up or down clears it', () => {
+    const [x, y, dy] = spotOf(draw(modelOf(), { clear: [{ x0: 0.24, y0: 0, x1: 0.26, y1: 1 }] })[0]);
+    expect([y, dy]).toEqual([0.5, 0]);
+    // Its 61 px stand beside, no further than a step more.
+    expect(Math.abs(x - 0.25) * 800).toBeGreaterThanOrEqual(8 + 30.5);
+    expect(Math.abs(x - 0.25) * 800).toBeLessThan(8 + 30.5 + 6);
+  });
+
+  it('keeps clear of a pin as it is drawn on a phone, smaller than what takes the tap', () => {
+    const frame = document.createElement('div');
+    frame.className = 'narrow';
+    // 14 px beside the name, whose own width is 53.5 px on a phone and 61 px elsewhere: half of a pin is 13 px there and 16 px here.
+    const beside = (name: number) => [{ x: 0.25 + (name / 2 + 14) / 800, y: 0.5 }];
+    expect(spotOf(draw(modelOf(), { pins: beside(53.5), at: at({ frame }) })[0])).toEqual([0.25, 0.5, 0]);
+    act(() => render(null, root));
+    expect(spotOf(draw(modelOf(), { pins: beside(61) })[0])).not.toEqual([0.25, 0.5, 0]);
+  });
+
+  it('cuts no name for one that goes to the side', () => {
+    // Six rooms, whose names share their lines.
+    const row = (ids: string) => [...ids].map((id) => id.repeat(25)).join('##') + '#';
+    const house = [...Array(20).fill(row('abc')), ...Array(20).fill(row('def'))];
+    const across = house[0].length;
+    const size = { width: 400, height: 200 };
+    const names = Object.fromEntries([1, 2, 3, 4, 5, 6].map((id) => [id, id % 2 ? 'Living room' : 'Dining room']));
+    const phone = document.createElement('div');
+    phone.className = 'narrow';
+    // The same made-up places every time.
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const drawn = (model: MapModel, clear: Area[]) => {
+      act(() => render(null, root));
+      draw(model, { names, clear, at: at({ shown: size, whole: size, frame: phone }) });
+      return [...root.querySelectorAll<HTMLElement>('.map-room')].map((one) => ({
+        x: Number(one.style.getPropertyValue('--x')),
+        width: Number.parseFloat(one.style.getPropertyValue('--name-width')),
+        // One line of 11 letters, or its longer word.
+        needs: one.querySelector('.long') ? 47 : 79,
+      }));
+    };
+    let aside = 0;
+    for (let round = 0; round < 100; round += 1) {
+      const labels = [0, 1, 2, 3, 4, 5].map((at) => ({ id: at + 1, x: ((at % 3) * 27 + 5 + random() * 15) / across, y: (at < 3 ? 0.25 : 0.75) + (random() - 0.5) * 0.3 }));
+      const model = nextModel(null, drawingOf(house, { labels }));
+      const before = drawn(model, []);
+      const after = drawn(model, labels.flatMap(({ id, x }): Area[] => (random() < 0.5 ? [] : [{ x0: x - 0.02, y0: id < 4 ? 0 : 0.5, x1: x + 0.02, y1: id < 4 ? 0.5 : 1 }])));
+      aside += after.filter(({ x }, at) => Math.abs(x - before[at].x) > 0.005).length;
+      after.forEach(({ width, needs }, at) => expect(width).toBeGreaterThanOrEqual(Math.min(before[at].width, needs)));
+    }
+    expect(aside).toBeGreaterThan(5);
   });
 
   it('keeps a name in its place of the home as its room gets another middle and the map grows', () => {

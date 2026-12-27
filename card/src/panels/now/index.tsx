@@ -6,6 +6,7 @@
 import type { ComponentChildren, Ref } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
+import { standsStill } from '../../data/clean-actions';
 import { isDrivenByHand, isPatrol } from '../../data/facts';
 import type { MapObstacles, RecordSummary } from '../../data/types';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
@@ -406,7 +407,7 @@ function NowZones(
     : [];
   const hasLegend = underAges.dirty && !(cleanedOn && figures.status === 'loading');
   const drawnNames = (place: OverlayPlace, pin: number, grey: ReadonlySet<number> | null, icons: PlanLayers) =>
-    on && { model: on, shown: grey, route, clear: clearAreas(on, place, pin, { ...icons, zones: !!limits, least: robotMin(phone), still: !route || live.state === 'paused' }) };
+    on && { model: on, shown: grey, route, clear: clearAreas(on, place, pin, { ...icons, zones: !!limits, least: robotMin(phone), still: standsStill(live) }) };
   const robot = on && <MapRobot drawing={on.drawing} cleaning={cleaning} min={robotMin(phone)} />;
   const zoneLayer = (editable: boolean) =>
     zoning && (

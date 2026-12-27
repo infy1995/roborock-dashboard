@@ -1435,6 +1435,34 @@ describe('the controls in Now', () => {
           expect(await named(modelOf(inName), { cleaned: true }, ages)).toEqual(await named(modelOf(bare), { cleaned: true }, ages));
         });
 
+        it('has the names make way for a robot that stands, never for one that moves', async () => {
+          // It is on the name of the first room.
+          const model = modelOf({ robot: pose(7, 10) });
+          const at = async (state: string, more: Partial<DashboardData> = {}, now: Partial<LivePayload> = {}) => {
+            const root = await draw(model, { ...whole(model), ...more }, { ...live, state, ...now });
+            const { style } = root.querySelector<HTMLElement>('.map-room[data-room="1"]')!;
+            return ['--x', '--y', '--spot-dy'].map((name) => style.getPropertyValue(name)).join(' ');
+          };
+          const own = await at('segment_cleaning', {}, { active: true });
+          for (const state of ['returning_home', 'remote_control_active', 'going_to_wash_the_mop']) {
+            expect(await at(state)).toBe(own);
+          }
+          // Without its way too, as with When cleaned.
+          expect(await at('segment_cleaning', { ...of({ cleaned: true }), ...ages }, { active: true })).toBe(own);
+          for (const state of ['charging', 'idle', 'error', 'paused']) {
+            expect(await at(state)).not.toBe(own);
+          }
+        });
+
+        it('has the icon of the furniture light in a room that is not chosen', async () => {
+          const model = modelOf({ furniture: things.furniture, robot: null });
+          const off = async (chosen: number[]) => {
+            const root = await draw(model, { ...withControls('docked', null, roomsOn(model, { area: 'rooms', chosen })), ...of() });
+            return [...root.querySelectorAll('.map-furniture-icon')].map((one) => one.classList.contains('off'));
+          };
+          expect([await off([]), await off([1]), await off([2])]).toEqual([[false], [false], [true]]);
+        });
+
         it('is in the full screen of a phone what the switches say, the names clear of the icons that are shown', async () => {
           const box = [[10200, 5700], [10500, 5700], [10500, 5300], [10200, 5300]];
           const inDialog = async (dirty: typeof things.dirty, view: Partial<MapView> = {}, more: Partial<DashboardData> = {}) => {

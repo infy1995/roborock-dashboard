@@ -26,6 +26,15 @@ const DOCK_DOING: Record<string, 'empty' | 'wash' | null> = {
 };
 /** Finer states of no clean that core may still call cleaning. */
 const NOT_A_CLEAN = new Set(['updating', 'mapping', 'remote_control_active', 'manual_mode', 'patrol', 'going_to_target']);
+/** The robot states in which it does not move: at rest, stopped, or at the dock's work. */
+const STANDS = new Set([
+  'charging', 'charging_complete', 'charging_problem', 'charger_disconnected', 'device_offline', 'idle', 'paused', 'error', 'shutting_down',
+  'locked', 'updating', 'emptying_the_bin', 'washing_the_mop', 'washing_the_mop_2', 'attaching_the_mop', 'detaching_the_mop',
+]);
+
+/** Whether the robot surely stands: not while its state is not known. */
+export const standsStill = ({ state }: Pick<LivePayload, 'state'>): boolean => state !== null && STANDS.has(state);
+
 /** The vacuum states with no action. */
 const NONE = new Set(['error', 'unavailable', 'unknown', '']);
 
