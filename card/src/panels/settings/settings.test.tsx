@@ -93,6 +93,7 @@ const element = ({ live = { status: 'ready', data: liveOf(ROWS) }, controls = co
           return asks;
         },
         settingsGroups: kept,
+        legendMemory: new Map(),
         entityId: VACUUM,
         photoChanges: new PhotoChanges(),
         facts: { ...noFacts(), parts, partsUnread: unread, station: [{ action: 'dry', entityId: 'switch.dry', on: drying }] },

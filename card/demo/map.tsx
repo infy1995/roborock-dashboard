@@ -19,7 +19,7 @@ import { roomAtRobot } from '../src/map/places';
 import { PastMap } from '../src/panels/history/past-map';
 import { STYLES } from '../src/styles/styles';
 import { clearAreas, robotMin, UnderNames } from '../src/ui/drawn-map';
-import { DirtyLegend } from '../src/ui/dirty-places';
+import { DirtyLegend, rowsOf } from '../src/ui/dirty-places';
 import { EVERYTHING, MapFloor, PLAN, type ShownAge } from '../src/ui/map-drawing';
 import { MapLayers } from '../src/ui/map-layers';
 import { LimitsLegend } from '../src/ui/map-limits';
@@ -245,7 +245,7 @@ function Home({ state, width, surface }: { state: State; width: number; surface:
         )}
       </div>
       {limits && <LimitsLegend limits={limits} t={t} />}
-      {state === 'dirty' && <DirtyLegend spots={model.dirty} t={t} />}
+      {state === 'dirty' && <DirtyLegend rows={rowsOf(model.dirty)} t={t} />}
     </div>
   );
 }

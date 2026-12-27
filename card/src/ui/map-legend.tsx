@@ -9,14 +9,14 @@ export const SIGN = 16;
 export function MapLegend({ label, rows, note }: {
   label: string;
   /** `sign`: what is in the picture of a row, whose own size is `box`. */
-  rows: readonly { key: string; box: number; sign: ComponentChildren; text: string }[];
+  rows: readonly { key: string; box: number; sign: ComponentChildren; text: string; /** Only keeps its place: nobody sees or hears it. */ held?: boolean }[];
   note?: string;
 }) {
   return (
-    <div class="map-legend" role="group" aria-label={label}>
+    <div class="map-legend" role="group" aria-label={label} aria-hidden={rows.every(({ held }) => held) || undefined}>
       <span class="legend-rows">
-        {rows.map(({ key, box, sign, text }) => (
-          <span key={key}>
+        {rows.map(({ key, box, sign, text, held }) => (
+          <span key={key} class={held ? 'held' : undefined}>
             <svg width={SIGN} height={SIGN} viewBox={`0 0 ${box} ${box}`} aria-hidden="true">
               {sign}
             </svg>

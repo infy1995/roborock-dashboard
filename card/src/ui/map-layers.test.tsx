@@ -1,3 +1,4 @@
+import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
@@ -85,6 +86,32 @@ describe('the menu of the map layers', () => {
     await key(button(root), 'Escape');
     expect(onKey).toHaveBeenCalledTimes(1);
     window.removeEventListener('keydown', onKey);
+  });
+
+  it('gives the focus to its button when the row with it goes, whichever it is, and leaves it on one that stays', async () => {
+    const items = ['names', 'obstacles', 'dirty'].map((key) => layer({ key, label: key }));
+    const root = await mount(element(items));
+    const rowsNow = () => [...root.querySelectorAll<HTMLElement>('[role="switch"]')];
+    await press(button(root));
+    for (const gone of items) {
+      const at = items.indexOf(gone);
+      rowsNow()[at].focus();
+      const stays = items.find((one) => one !== gone)!;
+      await act(() => render(element(items.filter((one) => one !== gone)), root));
+      expect(document.activeElement, gone.key).toBe(button(root));
+      expect(menu(root)).not.toBeNull();
+      const other = rowsNow()[0];
+      other.focus();
+      await act(() => render(element(items), root));
+      await act(() => render(element([stays]), root));
+      expect(document.activeElement, gone.key).toBe(other);
+      await act(() => render(element(items), root));
+    }
+    // Nor does it take a focus that is elsewhere.
+    const elsewhere = root.querySelector<HTMLElement>('.elsewhere')!;
+    elsewhere.focus();
+    await act(() => render(element([items[0]]), root));
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   it('closes by Escape elsewhere in the card, where the focus stays', async () => {

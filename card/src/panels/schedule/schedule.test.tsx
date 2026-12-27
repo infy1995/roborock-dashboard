@@ -442,6 +442,13 @@ describe('Schedule', () => {
         const { root } = await show({ schedules: { entries: [entry] }, data: given(modelOf({ dirty: [{ kind: 'dry', points: box }], furniture: [{ kind: 45, points: box }] })) });
         // On a map with a size: the furniture has its icon, also where the dirt would have its own.
         expect(has(root, '.map-furniture-icon', '.map-dirty', '.map-dirty-icon', '.map-legend')).toEqual([true, false, false, false]);
+        // Nor do its names make way for them: one lies in the middle of the first room.
+        const middle = [[10200, 5700], [10500, 5700], [10500, 5300], [10200, 5300]];
+        const names = async (dirty: { kind: 'dry'; points: number[][] }[]) =>
+          [...(await show({ schedules: { entries: [entry] }, data: given(modelOf({ dirty })) })).root.querySelectorAll('.map-room')].map((one) => one.outerHTML);
+        const usual = await names([]);
+        expect(usual).toHaveLength(2);
+        expect(await names([{ kind: 'dry', points: middle }])).toEqual(usual);
       });
 
       it('keeps its zoom and its proportions with those of the same map in Now', async () => {

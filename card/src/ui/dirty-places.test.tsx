@@ -8,7 +8,7 @@ import { STYLES } from '../styles/styles';
 import { contrast, mixed, tokensOf } from '../testing/colours';
 import { mount, texts } from '../testing/fake-hass';
 import { drawingOf, rows } from '../testing/maps';
-import { DirtyAreas, DirtyIcons, DirtyLegend, dirtyIcons, dirtySaid, dirtySize } from './dirty-places';
+import { DirtyAreas, DirtyIcons, DirtyLegend, dirtyIcons, dirtySaid, dirtySize, legendRows, rowsOf, type LegendMemory } from './dirty-places';
 import type { OverlayPlace } from './map-picture';
 
 /** 100 x 50 cells; their top left corner is x 10000 mm, y 7500 mm. Shown 400 x 200 px large a cell has 4 px. */
@@ -55,6 +55,13 @@ describe('the dirty places', () => {
     expect(kinds(2, 1)).toEqual(['dry']);
   });
 
+  it('have no icon where its middle lies outside of the drawing', () => {
+    const at = (x: number, y: number): DirtyPlace => ({ kind: 'dry', points: box(x - 2, y - 2, x + 2, y + 2) });
+    const shown = (x: number, y: number) => dirtyIcons(modelWith(at(x, y)), place(), 32).length;
+    expect([shown(-1, 25), shown(101, 25), shown(50, -1), shown(50, 51)]).toEqual([0, 0, 0, 0]);
+    expect([shown(1, 25), shown(99, 25), shown(50, 1), shown(50, 49)]).toEqual([1, 1, 1, 1]);
+  });
+
   it('take on the map what their icon covers at this zoom', () => {
     const [{ area }] = dirtyIcons(modelWith(DRY), place({ scale: 2 }), 32);
     expect([area.x0 * 800, area.y0 * 400, area.x1 * 800, area.y1 * 400].map(Math.round)).toEqual([149, 109, 171, 131]);
@@ -63,7 +70,7 @@ describe('the dirty places', () => {
 });
 
 describe('the legend of the dirty places', () => {
-  const legend = (...dirty: DirtyPlace[]) => mount(<DirtyLegend spots={modelWith(...dirty).dirty} t={t} />);
+  const legend = (...dirty: DirtyPlace[]) => mount(<DirtyLegend rows={rowsOf(modelWith(...dirty).dirty)} t={t} />);
 
   it('says to a screen reader too how many there are of each kind, only of a kind that there is', async () => {
     const root = await legend(DRY, WET, WET);
@@ -78,8 +85,46 @@ describe('the legend of the dirty places', () => {
   });
 
   it('has its words in Polish', async () => {
-    const root = await mount(<DirtyLegend spots={modelWith(DRY, WET).dirty} t={createTranslator('pl')} />);
+    const root = await mount(<DirtyLegend rows={rowsOf(modelWith(DRY, WET).dirty)} t={createTranslator('pl')} />);
     expect(texts(root, '.legend-rows > span')).toEqual(['Suchy brud: 1', 'Mokry brud: 1']);
+  });
+});
+
+describe('the height of the legend on Now', () => {
+  const [dry, wet] = [modelWith(DRY).dirty, modelWith(WET).dirty];
+  let memory: LegendMemory;
+  beforeEach(() => {
+    memory = new Map();
+  });
+  /** The kinds, one that only holds its place with a minus. */
+  const rowsAt = (spots: Parameters<typeof legendRows>[1]['spots'], clean: number | null = null, map: number | undefined = 0, vacuum = 'vacuum.a') =>
+    legendRows(memory, { vacuum, map, clean, spots }).map(({ kind, held }) => (held ? `-${kind}` : kind));
+
+  it('is that of the last drawing of the same map while one is on its way, without its words', () => {
+    expect(rowsAt('waiting')).toEqual([]);
+    expect(rowsAt(dry)).toEqual(['dry']);
+    expect([rowsAt('waiting'), rowsAt('waiting', null, 1), rowsAt('waiting', null, 0, 'vacuum.b')]).toEqual([['-dry'], [], []]);
+    expect(rowsAt(wet, null, 1)).toEqual(['wet']);
+    expect(rowsAt('waiting')).toEqual(['-dry']);
+    expect([rowsAt([]), rowsAt('waiting')]).toEqual([[], []]);
+  });
+
+  it('stays until the clean is over once it is there, also without a drawing or a word of the map', () => {
+    expect([rowsAt([], 1), rowsAt(dry, 1), rowsAt([], 1), rowsAt(wet, 1), rowsAt([], 1)]).toEqual([[], ['dry'], ['-dry'], ['wet', '-dry'], ['-wet', '-dry']]);
+    expect([rowsAt('waiting', 1), rowsAt(null, 1), legendRows(memory, { vacuum: 'vacuum.a', map: undefined, clean: 1, spots: null }).length]).toEqual([['-wet', '-dry'], ['-wet', '-dry'], 2]);
+    expect([rowsAt([]), rowsAt(dry, 2), rowsAt([], 3)]).toEqual([[], ['dry'], []]);
+    // The begin of a clean may come after it.
+    expect([rowsAt(dry, 0), rowsAt([], 4), rowsAt([], 5)]).toEqual([['dry'], ['-dry'], []]);
+  });
+
+  it('is held by rows that nobody sees or hears', async () => {
+    rowsAt(dry, 1);
+    const root = await mount(<DirtyLegend rows={legendRows(memory, { vacuum: 'vacuum.a', map: 0, clean: 1, spots: [] })} t={t} />);
+    expect(root.querySelector('.map-legend')!.getAttribute('aria-hidden')).toBe('true');
+    expect(root.querySelectorAll('.legend-rows > .held')).toHaveLength(1);
+    expect(STYLES).toMatch(/\.legend-rows > \.held \{\s*visibility: hidden;/);
+    const both = await mount(<DirtyLegend rows={legendRows(memory, { vacuum: 'vacuum.a', map: 0, clean: 1, spots: wet })} t={t} />);
+    expect([both.querySelector('.map-legend')!.getAttribute('aria-hidden'), texts(both, '.legend-rows > span:not(.held)')]).toEqual([null, ['Wet dirt: 1']]);
   });
 });
 

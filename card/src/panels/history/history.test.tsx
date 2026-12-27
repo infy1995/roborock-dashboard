@@ -85,6 +85,7 @@ function element(
         useStatistics: () => ({ status: 'loading' }),
         useDeviceSettings: () => ({ retry: () => {}, opening: false, retrying: new Set() }),
         settingsGroups: new Map(),
+        legendMemory: new Map(),
         ...noSchedules(),
         starPhoto: () => Promise.resolve(null),
         deletePhoto: () => Promise.resolve(null),
@@ -2177,10 +2178,8 @@ describe("History's arrange: the heading and the facts beside the map, or above 
     expect(cramped(element)).toBe(expected);
   });
 
-  it('leaves the map its minimum also with a legend under it', () => {
-    // 543 as above, and the legend with its gap: 16 + 8.
-    expect(arrangeHistory(build({ zones: 567, legend: 16 }))).toBe('not cramped');
-    expect(arrangeHistory(build({ zones: 566, legend: 16 }))).toBe('cramped');
+  it('is the same with a legend under the map, which is in its minimum and may come after it', () => {
+    expect([543, 542].map((zones) => arrangeHistory(build({ zones, legend: 16 })))).toEqual(['not cramped', 'cramped']);
   });
 
   it('un-cramps when the window grows past the bound of the third column', () => {

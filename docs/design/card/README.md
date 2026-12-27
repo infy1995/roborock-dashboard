@@ -127,7 +127,7 @@ made of the demo page `card/demo/map.html` (its HTML with the styles in use), wh
   the legend under the map says how many. The disc is darker than on the accepted picture (#693d16, not #7a4a1e), so that it or its ring has 3:1 on every floor.
 - **The menu of the layers** (`menu`, its rows accepted on 2026-12-27) with all its switches; Furniture, Floors and carpets and Dirty places are each there only when the map has some.
 - **A past clean in History** (`history-map-{phone,wide}`, not yet seen by the owner; `map.html?state=history`, with the zoom buttons) has the
-  same map, as the vacuum knew it then: its names and pins, the dirty places, the whole way, faint, and the vacuum at rest where the clean ended. There is no
+  same map, as the vacuum knew it then: its names and pins, the dirty places, the whole way, faint, and the vacuum at rest where the clean ended. In the card the map is lower by the legend under it. There is no
   ring and nothing to tap but the pins. A patrol has no pins. Every other board with an open clean still draws the picture, which cleans and patrols from before 0.22.0 keep.
 - **When cleaned** (`aged`) fills the rooms with the colours of its steps, hatched for no data, without the spots, the patterns, the carpets, the furniture and the dirty places. The walls are near-black with a white edge
   on both sides in both themes, and so is the thinner line of an open door (accepted by the owner on 2026-12-27). Its pins are left out here.

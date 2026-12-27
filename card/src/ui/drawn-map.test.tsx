@@ -114,6 +114,11 @@ describe('what the names keep clear of', () => {
     expect([count({}), count({ scale: 3 }), count({ scale: 3, settled: 3 }), count({ scale: 3, settled: 3 }, false)]).toEqual([0, 0, 1, 0]);
   });
 
+  it('is no icon of a piece whose middle lies outside of the drawing', () => {
+    const bed = (x: number) => areas({ furniture: [{ kind: 45, points: box(x - 4, 6, x + 4, 14) }] }, { furniture: true, zones: false }).length;
+    expect([bed(-1), bed(41), bed(20)]).toEqual([0, 0, 1]);
+  });
+
   it('is the icon of each dirty place, as large at every zoom, only while they are shown', () => {
     const spots = { dirty: [{ kind: 'dry' as const, points: box(8, 8, 12, 12) }] };
     // 22 px in the middle of it, at (100, 100).
@@ -139,6 +144,16 @@ describe('the icons under the names', () => {
     };
     expect([await icons(true, true), await icons(true, false), await icons(false, true), await icons(false, false)]).toEqual([[0, 1], [1, 0], [0, 1], [0, 0]]);
   });
+});
+
+it('no piece of furniture has its icon beside the drawing', async () => {
+  const bed = (x: number) => ({ kind: 45, points: [mm(x - 5, 2), mm(x + 5, 2), mm(x + 5, 12), mm(x - 5, 12)] });
+  const whole = { width: 400, height: 200 };
+  const place = { shown: whole, whole, scale: 1, settled: 1, seen: () => true, frame: null } as unknown as OverlayPlace;
+  const root = await mount(
+    <UnderNames model={modelOf({ furniture: [bed(-2), bed(42), bed(20)] })} limits={null} place={place} names={[]} pins={[]} pin={32} layers={{ furniture: true, dirty: false }} />,
+  );
+  expect(root.querySelectorAll('.map-furniture-icon')).toHaveLength(1);
 });
 
 describe('the pins on a drawing', () => {

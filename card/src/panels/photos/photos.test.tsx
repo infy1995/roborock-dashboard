@@ -101,6 +101,7 @@ function element(
         useStatistics: () => ({ status: 'loading' }),
         useDeviceSettings: () => ({ retry: () => {}, opening: false, retrying: new Set() }),
         settingsGroups: new Map(),
+        legendMemory: new Map(),
         ...noSchedules(),
         starPhoto: () => Promise.resolve(null),
         deletePhoto: () => Promise.resolve(null),

@@ -13,7 +13,7 @@ import { AreaDialog, AreaPills, useAreaView, usePictureOfGrid } from '../../ui/a
 import { ControlsSection } from '../../ui/controls';
 import { Routines } from '../../ui/routines';
 import { MapLayers, type MapLayer } from '../../ui/map-layers';
-import { DirtyLegend, dirtySaid } from '../../ui/dirty-places';
+import { DirtyLegend, dirtySaid, legendRows } from '../../ui/dirty-places';
 import { type DrawnLimits, hasLimits, LimitsLegend, limitsSaid } from '../../ui/map-limits';
 import { MapPicture, type ShapeMemory } from '../../ui/map-picture';
 import { MapNote, NoMapLine } from '../../ui/no-map-line';
@@ -393,6 +393,16 @@ function NowZones(
   const floor = (look: Pick<FloorLook, 'shown' | 'ring'>) => drawnPicture(data.mapDrawing, { aged: null, route, layers: plan, ...look }, t);
   /** What stands and lies in the rooms: nothing under the days of When cleaned, whose colours mean them. */
   const underAges: PlanLayers = ages ? { furniture: false, floors: false, dirty: false } : plan;
+  // The legend is gone already while the days load, so that nothing below moves as they come.
+  const dirtyRows = layered
+    ? legendRows(data.legendMemory, {
+        vacuum: data.entityId,
+        map: model?.drawing.payload.map ?? live.map_drawing?.map,
+        clean: cleaning ? (live.begin ?? 0) : null,
+        spots: on ? on.dirty : data.mapDrawing.fallback ? null : 'waiting',
+      })
+    : [];
+  const hasLegend = underAges.dirty && !(cleanedOn && figures.status === 'loading');
   const drawnNames = (place: OverlayPlace, pin: number, grey: ReadonlySet<number> | null, icons: PlanLayers) =>
     on && { model: on, shown: grey, route, clear: clearAreas(on, place, pin, { ...icons, zones: !!limits }) };
   const robot = on && <MapRobot drawing={on.drawing} cleaning={cleaning} min={robotMin(phone)} />;
@@ -664,7 +674,7 @@ function NowZones(
           />
           {!noMap && <MapNote live={live} held={model?.drawing.payload.held} t={t} />}
           {limits && <LimitsLegend limits={limits} t={t} />}
-          {on && underAges.dirty && <DirtyLegend spots={on.dirty} t={t} />}
+          {hasLegend && <DirtyLegend rows={dirtyRows} t={t} />}
           {cleanedOn && (
             <WhenCleaned
               figures={figures}

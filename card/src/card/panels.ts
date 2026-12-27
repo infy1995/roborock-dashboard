@@ -30,6 +30,7 @@ import { PhotosPanel } from '../panels/photos';
 import { ScheduleTab } from '../panels/schedule';
 import { SettingsPanel } from '../panels/settings';
 import type { CleanOrder } from '../data/order';
+import type { LegendMemory } from '../ui/dirty-places';
 import type { MapDrawingState } from '../ui/drawn-map';
 import type { Form } from '../ui/form';
 import type { Picture, ShapeMemory } from '../ui/map-picture';
@@ -133,6 +134,8 @@ export interface DashboardData {
   useDeviceSettings(group: DeviceSettingsGroup, visible: boolean): DeviceReads;
   /** The group of Settings chosen last, by vacuum, kept for the life of the card. */
   settingsGroups: Map<string, SettingsGroup>;
+  /** What `legendRows` keeps of the legend of the dirty places, for the life of the card. */
+  legendMemory: LegendMemory;
   /**
    * A hook: call it as one. Has the integration read the schedules while `panel`
    * shows them, null while it does not; they come with `live`.

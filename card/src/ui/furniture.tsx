@@ -77,6 +77,9 @@ interface Around {
 
 export const touch = (one: Area, other: Area) => one.x0 < other.x1 && one.x1 > other.x0 && one.y0 < other.y1 && one.y1 > other.y0;
 
+/** Whether the middle of something lies on the drawing: elsewhere an icon would stand beside the map and make the page wider. */
+export const isOnDrawing = ({ width, height }: Drawing['payload'], { x, y }: { x: number; y: number }) => x >= 0 && y >= 0 && x <= width && y <= height;
+
 /** What an icon in the middle of something takes on a map `width` by `height` pixels large, in these pixels. */
 export function iconArea(payload: Drawing['payload'], { x, y }: { x: number; y: number }, width: number, height: number, size: number): Area {
   const [middleX, middleY] = [(x / payload.width) * width, (y / payload.height) * height];
@@ -90,7 +93,7 @@ export function iconArea(payload: Drawing['payload'], { x, y }: { x: number; y: 
 export function wideIcons({ payload }: Drawing, width: number, height: number, pin: number, settled: number): Area[] {
   const size = iconSize(pin);
   return piecesOf(payload)
-    .filter(({ kind, sides }) => kind in FURNITURE_GLYPHS && (sides[0] / payload.width) * settled >= size)
+    .filter((piece) => piece.kind in FURNITURE_GLYPHS && (piece.sides[0] / payload.width) * settled >= size && isOnDrawing(payload, piece))
     .map((piece) => iconArea(payload, piece, width, height, size))
     .map(({ x0, y0, x1, y1 }) => ({ x0: x0 / width, y0: y0 / height, x1: x1 / width, y1: y1 / height }));
 }
@@ -98,7 +101,8 @@ export function wideIcons({ payload }: Drawing, width: number, height: number, p
 /**
  * The pieces with an icon, where the map is shown `width` by `height` pixels large: those at
  * least as large as it both ways, and of those that are so one way only the ones whose icon
- * touches no name, no pin and no other icon. None whose icon would touch that of a dirty place.
+ * touches no name, no pin and no other icon. None whose icon would touch that of a dirty place
+ * or stand beside the drawing.
  */
 export function shownIcons({ payload }: Drawing, width: number, height: number, { pins, pin, names, dirty = [] }: Around): Piece[] {
   const size = iconSize(pin);
@@ -107,7 +111,7 @@ export function shownIcons({ payload }: Drawing, width: number, height: number, 
   const inPixels = ({ x0, y0, x1, y1 }: Area): Area => ({ x0: x0 * width, y0: y0 * height, x1: x1 * width, y1: y1 * height });
   const spots = dirty.map(inPixels);
   const known = piecesOf(payload).filter(
-    (piece) => piece.kind in FURNITURE_GLYPHS && piece.sides[1] * cell >= size && !spots.some((spot) => touch(iconOf(piece), spot)),
+    (piece) => piece.kind in FURNITURE_GLYPHS && isOnDrawing(payload, piece) && piece.sides[1] * cell >= size && !spots.some((spot) => touch(iconOf(piece), spot)),
   );
   const isWide = ({ sides }: Piece) => sides[0] * cell >= size;
   const shown = known.filter(isWide);

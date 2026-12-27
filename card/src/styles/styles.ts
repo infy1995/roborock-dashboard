@@ -1368,6 +1368,10 @@ path.limit-mark {
   align-items: center;
   gap: 6px;
 }
+/* One that only keeps the height of the legend (ui/dirty-places.tsx). */
+.legend-rows > .held {
+  visibility: hidden;
+}
 .legend-rows svg {
   flex: none;
 }
@@ -2279,6 +2283,19 @@ dialog > .viewer {
 }
 .past-map > .map-legend {
   margin-top: 8px;
+}
+/* Where the page scrolls the map gives up the height of its legend, a line and the gap over
+   it, so that nothing below moves as it comes with the drawing: a border keeps the
+   proportions of the view with it, and what lies in the view leaves it free. */
+@supports (width: 1cqw) {
+  .shell:not(.fixed) .past-map:has(> .map-legend) .map-view {
+    box-sizing: border-box;
+    border-bottom: 24px solid transparent;
+  }
+  .shell:not(.fixed) .past-map > .map-legend {
+    position: relative;
+    margin-top: -16px;
+  }
 }
 .past-map-note:first-child {
   margin-top: 0;

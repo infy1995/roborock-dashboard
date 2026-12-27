@@ -12,7 +12,7 @@ import type { Translate } from '../../i18n';
 import type { MapModel } from '../../map/model';
 import { PICTURE_CELL } from '../../map/outline';
 import { clearAreas, drawnPicture, robotMin, UnderNames, useObstaclesOn } from '../../ui/drawn-map';
-import { DirtyLegend, dirtySaid } from '../../ui/dirty-places';
+import { DirtyLegend, dirtySaid, rowsOf } from '../../ui/dirty-places';
 import { EVERYTHING } from '../../ui/map-drawing';
 import { MapDock, MapRobot } from '../../ui/map-moving';
 import { MapPicture, type Area, type OverlayPlace, type Picture } from '../../ui/map-picture';
@@ -229,7 +229,7 @@ export function PastMap({
           onHidden={onHidden}
           onFailed={shown.failed}
         />
-        {model && <DirtyLegend spots={model.dirty} t={t} />}
+        {model && <DirtyLegend rows={rowsOf(model.dirty)} t={t} />}
         {!kept && (
           <p class="past-map-note secondary" role="status">
             {t('notice.loading')}

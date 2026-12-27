@@ -110,6 +110,7 @@ function element(
         useStatistics: () => ({ status: 'loading' }),
         useDeviceSettings: () => ({ retry: () => {}, opening: false, retrying: new Set() }),
         settingsGroups: new Map(),
+        legendMemory: new Map(),
         ...noSchedules(),
         starPhoto: () => Promise.resolve(null),
         deletePhoto: () => Promise.resolve(null),
@@ -1370,7 +1371,35 @@ describe('the controls in Now', () => {
           expect([...root.querySelectorAll('.map-layers [role="switch"]')].map((one) => one.getAttribute('aria-checked'))).toEqual(Array(6).fill('true'));
           // Without the figures the map stays as it was, and so do they.
           const waiting = await draw(model, { ...whole(model), ...of({ cleaned: true }), useStatistics: () => ({ status: 'loading' }) as never });
-          expect([has(waiting, ...parts), icons(waiting)]).toEqual([[true, true, true, true], 2]);
+          // The legend is gone from the start, so that nothing below moves as they come.
+          expect([has(waiting, ...parts), icons(waiting)]).toEqual([[true, true, true, false], 2]);
+          const refused = await draw(model, { ...whole(model), ...of({ cleaned: true }), useStatistics: () => ({ status: 'error', code: 'failed' }) as never });
+          expect(has(refused, ...parts)).toEqual([true, true, true, true]);
+        });
+
+        it('has them in the menu also without the rooms of the map', async () => {
+          const model = modelOf({ ...things, map_rooms_version: null });
+          const data = { ...withControls('docked', null, inRooms({ grid: null })), ...of() };
+          expect(await rows(await draw(model, data))).toEqual(['Obstacles', 'Furniture', 'Floors and carpets', 'Dirty places']);
+        });
+
+        it('keeps the height of its legend while a drawing is on its way, and once it is there until the clean is over', async () => {
+          const legendMemory: DashboardData['legendMemory'] = new Map();
+          const legend = async (model: MapModel | null, now: LivePayload = live, fallback = false) => {
+            const root = await draw(model, { ...(model && whole(model)), ...of(), legendMemory, mapDrawing: { model, fallback, name: 'Downstairs' } }, now);
+            return ['span:not(.held)', '.held'].map((one) => root.querySelectorAll(`.map-legend .legend-rows > ${one}`).length);
+          };
+          const [dirt, clear] = [modelOf(things), modelOf({ ...things, dirty: [] })];
+          expect(await legend(null)).toEqual([0, 0]);
+          expect(await legend(dirt)).toEqual([2, 0]);
+          expect(await legend(null)).toEqual([0, 2]);
+          expect(await legend(null, { ...live, map_drawing: { map: 1, version: 'd9' } })).toEqual([0, 0]);
+          expect(await legend(clear)).toEqual([0, 0]);
+          const running = { ...live, active: true, state: 'cleaning', begin: 1798358400 };
+          expect(await legend(dirt, running)).toEqual([2, 0]);
+          expect(await legend(clear, running)).toEqual([0, 2]);
+          expect(await legend(null, running, true)).toEqual([0, 2]);
+          expect(await legend(clear, live)).toEqual([0, 0]);
         });
 
         it('shows no dirty place on patrol', async () => {
@@ -1414,6 +1443,16 @@ describe('the controls in Now', () => {
           expect(await inDialog(one, { dirty: false })).toEqual(without);
           expect((await inDialog(one, { furniture: false })).parts).toEqual([false, true, true, 1]);
           expect((await inDialog(one, { floors: false })).parts).toEqual([true, false, true, 1]);
+          // A piece of furniture in the middle of the first room, as the dirt before it.
+          const beside = async (furniture: boolean) => {
+            const model = modelOf({ furniture: [{ kind: 45, points: box }], dirty: null });
+            const root = await draw(model, { ...withControls('docked', null, roomsOn(model, { area: 'zones', frame: model.drawing.payload.frame })), ...of({ furniture }) }, live, 'narrow');
+            await act(() => root.querySelector<HTMLElement>('.map-tool-edit')!.click());
+            const dialog = root.querySelector('dialog.zones-dialog')!;
+            return [dialog.querySelectorAll('.map-furniture-icon').length, dialog.querySelector('.map-room')!.outerHTML];
+          };
+          const [stands, gone] = [await beside(true), await beside(false)];
+          expect([stands[0], gone[0], stands[1] === gone[1]]).toEqual([1, 0, false]);
           // It has no days of When cleaned, so it keeps what lies in the rooms.
           expect((await inDialog(one, { cleaned: true }, ages)).parts).toEqual([true, true, true, 1]);
         });
