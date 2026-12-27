@@ -137,12 +137,34 @@ describe('the drawn map of a clean', () => {
     expect(other).not.toBe(den);
   });
 
-  it('does not draw the dirty places, nor write its proportions to the browser', async () => {
+  it('has the dirty places of the clean with their legend under it, and says how many to the log', async () => {
     const corners = [mm(3, 3), mm(9, 3), mm(9, 9), mm(3, 9)].map(({ x, y }) => [x, y]);
-    const { root } = await show(drawing());
-    const plain = root.innerHTML;
-    const dirty = await show(drawing({ dirty: [{ kind: 'dry', points: corners }] }));
-    expect(dirty.root.innerHTML).toBe(plain);
+    // An icon stands only on a map with a size.
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    const { root } = await show(drawing({ dirty: [{ kind: 'dry', points: corners }] }));
+    expect([root.querySelectorAll('.map-dirty').length, root.querySelectorAll('.map-dirty-icon').length]).toEqual([1, 1]);
+    expect(texts(root, '.past-map > .map-legend .legend-rows > span')).toEqual(['Dry dirt: 1']);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: dirty places of a past map: %s', '1 dry, 0 wet');
+    // Neither is told as none where it is not known.
+    const unknown = (await show(drawing({ dirty: null }))).root;
+    expect(unknown.querySelector('.map-dirty, .map-legend')).toBeNull();
+  });
+
+  it('keeps its names clear of the icons of the dirty places', async () => {
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    // In the middle of the first room, where its name would stand.
+    const points = [mm(7, 12), mm(13, 12), mm(13, 18), mm(7, 18)].map(({ x, y }) => [x, y]);
+    const placed = async (dirty: MapDrawingPayload['dirty']) =>
+      [...(await show(drawing({ dirty, pins: [] }), { obstacles: null })).root.querySelectorAll('.map-room')].map((one) => one.outerHTML);
+    const [clear, usual] = [await placed([{ kind: 'dry', points }]), await placed([])];
+    expect(usual).toHaveLength(2);
+    expect([clear[0] === usual[0], clear[1] === usual[1]]).toEqual([false, true]);
+  });
+
+  it('writes nothing to the browser', async () => {
+    await show(drawing());
     expect(localStorage.length).toBe(0);
   });
 });

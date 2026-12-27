@@ -4,12 +4,13 @@ import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
 import { STYLES } from '../styles/styles';
 import { ICONS } from './icons';
-import { hasLimits, inLegend, LimitsLayer, LimitsLegend, limitsSaid } from './map-limits';
+import { hasLimits, LimitsLayer, LimitsLegend, limitsSaid } from './map-limits';
 import type { OverlayPlace } from './map-picture';
 
 const t = createTranslator('en');
 /** A turned no-go zone, a no-mop zone and a wall that leaves the picture. */
 const ALL: MapLimits = liveActive.map_limits;
+const UNKNOWN: MapLimits = { no_go: null, no_mop: null, walls: null };
 const NONE: MapLimits = { no_go: [], no_mop: [], walls: [] };
 /** A picture of 800 x 600 shown at half its size: a pixel of the screen has two of its units. */
 const place = (more: Partial<OverlayPlace> = {}): OverlayPlace => ({
@@ -64,8 +65,6 @@ describe('the no-go zones and the walls on the map', () => {
     expect([sign.querySelector('.limit-mark')!.getAttribute('d'), sign.querySelectorAll('.limit-cross')]).toMatchObject([ICONS.carpets, { length: 2 }]);
     // Not in the live payload, and not known on an older map.
     expect((await layer({ ...ALL, no_carpet: null })).querySelector('.no_carpet')).toBeNull();
-    // The legend has no words for them yet.
-    expect((await mount(<LimitsLegend limits={{ ...ALL, no_carpet: [zone] } as MapLimits} t={t} />)).querySelectorAll('.limits-kinds > span')).toHaveLength(3);
   });
 
   describe('the thresholds', () => {
@@ -91,15 +90,42 @@ describe('the no-go zones and the walls on the map', () => {
       expect(sill(await layer({ ...NONE, thresholds: [upright] }))).toEqual(['translate(405 375) rotate(90)', -75, -10, 150, 20]);
     });
 
-    it('have no row in the legend yet, and are none where they are not known', async () => {
-      expect((await layer({ ...ALL, thresholds: null })).querySelector('.thresholds')).toBeNull();
-      expect((await mount(<LimitsLegend limits={{ ...ALL, thresholds: [SILL] } as MapLimits} t={t} />)).querySelectorAll('.limits-kinds > span')).toHaveLength(3);
+    it('have a row in the legend after the others, as the zones without carpets have, only where there are some', async () => {
+      const legend = async (more: object, base: MapLimits = NONE) => mount(<LimitsLegend limits={{ ...base, ...more }} t={t} />);
+      const all = await legend({ no_carpet: [SILL, SILL], thresholds: [SILL] }, ALL);
+      expect(texts(all, '.legend-rows > span')).toEqual(['No-go zones: 1', 'No-mop zones: 1', 'Virtual walls: 1', 'No-carpet zones: 2', 'Thresholds: 1']);
+      // The signs of the map: the crossed rug, and a ladder of two rungs.
+      const signs = [...all.querySelectorAll('.legend-rows svg')];
+      expect(signs[3].querySelectorAll('.limit-disc.no_carpet, .limit-cross')).toHaveLength(3);
+      expect(signs[4].querySelector('.limit-rungs')!.getAttribute('d')!.match(/M/g)).toHaveLength(2);
+      expect(texts(await legend({ no_carpet: [], thresholds: [SILL] }), '.legend-rows > span')).toEqual(['Thresholds: 1']);
+      const polish = await mount(<LimitsLegend limits={{ ...NONE, no_carpet: [SILL], thresholds: [SILL] }} t={createTranslator('pl')} />);
+      expect(texts(polish, '.legend-rows > span')).toEqual(['Strefy bez dywanu: 1', 'Progi: 1']);
     });
 
-    it('alone offer the switch of the zones, but no legend; so does a zone without carpets', () => {
+    it('are none on the map and have no row where they are not known, never a 0', async () => {
+      expect((await layer({ ...ALL, thresholds: null })).querySelector('.thresholds')).toBeNull();
+      const root = await mount(<LimitsLegend limits={{ ...ALL, thresholds: null, no_carpet: null }} t={t} />);
+      expect(texts(root, '.legend-rows > span')).toEqual(['No-go zones: 1', 'No-mop zones: 1', 'Virtual walls: 1']);
+    });
+
+    it('do not offer the switch by being known as none where no kind of the others is known', () => {
+      expect([hasLimits({ ...UNKNOWN, thresholds: [], no_carpet: [] }), hasLimits({ ...UNKNOWN, thresholds: [] }), hasLimits({ ...UNKNOWN, no_carpet: [] })]).toEqual([false, false, false]);
+    });
+
+    it('stand alone in the legend where no kind of the others is known: no word of those', async () => {
+      const alone = { ...UNKNOWN, thresholds: [SILL], no_carpet: [] };
+      expect([hasLimits(alone), hasLimits({ ...UNKNOWN, no_carpet: [SILL] })]).toEqual([true, true]);
+      expect(texts(await mount(<LimitsLegend limits={alone} t={t} />), '.legend-rows > span')).toEqual(['Thresholds: 1']);
+      expect(texts(await mount(<LimitsLegend limits={{ ...alone, no_mop: [] }} t={t} />), '.legend-rows > span')).toEqual([
+        'No-go zones: no data', 'Virtual walls: no data', 'Thresholds: 1',
+      ]);
+    });
+
+    it('alone offer the switch of the zones; so does a zone without carpets', () => {
       const alone = { ...NONE, thresholds: [SILL] };
-      expect([hasLimits(alone), inLegend(alone), hasLimits({ ...NONE, no_carpet: [SILL] })]).toEqual([true, false, true]);
-      expect([hasLimits({ ...NONE, thresholds: [], no_carpet: null }), inLegend(ALL)]).toEqual([false, true]);
+      expect([hasLimits(alone), hasLimits({ ...NONE, no_carpet: [SILL] }), hasLimits(ALL)]).toEqual([true, true, true]);
+      expect([hasLimits({ ...NONE, thresholds: [], no_carpet: null }), hasLimits({ ...UNKNOWN, thresholds: null, no_carpet: null })]).toEqual([false, false]);
       expect(limitsSaid({ ...alone, no_carpet: [] })).toBe('0 no-go, 0 no-mop, 0 walls, 1 thresholds, 0 no-carpet');
     });
   });
@@ -197,16 +223,16 @@ describe('the no-go zones and the walls on the map', () => {
   it('are counted under the map by kind, only those there are, with where they come from', async () => {
     const root = await mount(<LimitsLegend limits={ALL} t={t} />);
     expect(root.querySelector('[role="group"]')!.getAttribute('aria-label')).toBe('No-go zones and walls');
-    expect(texts(root, '.limits-kinds > span')).toEqual(['No-go zones: 1', 'No-mop zones: 1', 'Virtual walls: 1']);
-    expect(root.querySelectorAll('.limits-kinds svg[aria-hidden="true"]')).toHaveLength(3);
+    expect(texts(root, '.legend-rows > span')).toEqual(['No-go zones: 1', 'No-mop zones: 1', 'Virtual walls: 1']);
+    expect(root.querySelectorAll('.legend-rows svg[aria-hidden="true"]')).toHaveLength(3);
     expect(root.textContent).toContain('From the last reading of the map. You can change them in the Roborock app.');
     const walls = await mount(<LimitsLegend limits={{ ...NONE, walls: [ALL.walls![0], ALL.walls![0]] }} t={t} />);
-    expect(texts(walls, '.limits-kinds > span')).toEqual(['Virtual walls: 2']);
+    expect(texts(walls, '.legend-rows > span')).toEqual(['Virtual walls: 2']);
   });
 
   it('say of a kind that is not known that there is no data, never that there is none', async () => {
     const legend = async (limits: Partial<MapLimits>, language = 'en') =>
-      texts(await mount(<LimitsLegend limits={{ ...NONE, ...limits }} t={createTranslator(language)} />), '.limits-kinds > span');
+      texts(await mount(<LimitsLegend limits={{ ...NONE, ...limits }} t={createTranslator(language)} />), '.legend-rows > span');
     expect(await legend({ no_go: ALL.no_go, no_mop: null })).toEqual(['No-go zones: 1', 'No-mop zones: no data']);
     expect(await legend({ no_go: null })).toEqual(['No-go zones: no data']);
     expect(await legend({ walls: null })).toEqual(['Virtual walls: no data']);
@@ -225,6 +251,6 @@ describe('the no-go zones and the walls on the map', () => {
     ]);
     const partly: MapLimits = { ...NONE, no_mop: null };
     expect([hasLimits(partly), limitsSaid(partly)]).toEqual([true, '0 no-go, no-mop not known, 0 walls']);
-    expect(hasLimits({ no_go: null, no_mop: null, walls: null })).toBe(false);
+    expect(hasLimits(UNKNOWN)).toBe(false);
   });
 });

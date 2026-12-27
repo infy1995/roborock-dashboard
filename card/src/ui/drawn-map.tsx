@@ -12,7 +12,8 @@ import { keepClear, roomAtRobot } from '../map/places';
 import { ROBOT_MIN } from '../styles/map-drawing';
 import type { Translate } from '../i18n';
 import { FurnitureIcons, wideIcons } from './furniture';
-import { MapFloor, type FloorLook } from './map-drawing';
+import { DirtyIcons, dirtyIcons } from './dirty-places';
+import { MapFloor, type FloorLook, type PlanLayers } from './map-drawing';
 import { LimitsLayer, type DrawnLimits } from './map-limits';
 import { MapRoute, MapTask } from './map-moving';
 import type { Area, DrawnPicture, OverlayPlace, Picture } from './map-picture';
@@ -92,10 +93,17 @@ const HALF_SILL = 6;
 
 /**
  * What the names on a drawn map keep clear of besides the pins and the buttons, in fractions
- * of the grid: the dock, the icons of the furniture that always stand (`icons`), and with the
- * zones shown (`zones`) their signs and the thresholds. Never the robot, which moves.
+ * of the grid: the dock, the icons of the furniture that always stand (`furniture`), those of the
+ * dirty places (`dirty`), and with the zones shown (`zones`) their signs and the thresholds.
+ * Never the robot, which moves.
  */
-export function clearAreas(model: MapModel, { shown, scale, settled }: OverlayPlace, pin: number, { icons, zones }: { icons: boolean; zones: boolean }): Area[] {
+export function clearAreas(
+  model: MapModel,
+  place: OverlayPlace,
+  pin: number,
+  { furniture, dirty, zones }: Pick<PlanLayers, 'furniture' | 'dirty'> & { zones: boolean },
+): Area[] {
+  const { shown, scale, settled } = place;
   if (!shown) {
     return [];
   }
@@ -111,30 +119,42 @@ export function clearAreas(model: MapModel, { shown, scale, settled }: OverlayPl
   });
   return [
     ...(dock ? [inGrid(dock)] : []),
-    ...(icons ? wideIcons(drawing, wide, high, pin, shown.width * settled) : []),
+    ...(furniture ? wideIcons(drawing, wide, high, pin, shown.width * settled) : []),
+    ...(dirty ? dirtyIcons(model, place, pin).map(({ area }) => area) : []),
     ...(zones ? [...signs.map((one) => around(inGrid(one), HALF_SIGN)), ...sills.map((one) => around(one, HALF_SILL))] : []),
   ];
 }
 
 /**
  * What lies on the floors under the names: the zones and walls (`limits`, also over a picture),
- * and on a drawn map the zones of the clean, the place that the vacuum was sent to and the icons
- * of the furniture (not with `icons` off), which give way to the names.
+ * and on a drawn map the icons of the dirty places, the zones of the clean, the place that the
+ * vacuum was sent to and the icons of the furniture, which give way to the names and to those of
+ * the dirty places. `layers`: which of these icons are shown.
  */
-export function UnderNames({ model, limits, place, names, pins, pin, icons }: {
+export function UnderNames({ model, limits, place, names, pins, pin, layers }: {
   model: MapModel | null;
   limits: DrawnLimits | null;
   place: OverlayPlace;
   names: readonly Area[];
   pins: readonly { x: number; y: number }[];
   pin: number;
-  icons: boolean;
+  layers: Pick<PlanLayers, 'furniture' | 'dirty'>;
 }) {
   return (
     <>
       {limits && <LimitsLayer limits={limits} place={place} />}
+      {model && layers.dirty && <DirtyIcons model={model} place={place} pin={pin} />}
       {model && <MapTask drawing={model.drawing} pin={pin} />}
-      {model && icons && !model.drawing.payload.held && <FurnitureIcons drawing={model.drawing} place={place} names={names} pins={pins} pin={pin} />}
+      {model && layers.furniture && !model.drawing.payload.held && (
+        <FurnitureIcons
+          drawing={model.drawing}
+          place={place}
+          names={names}
+          pins={pins}
+          pin={pin}
+          dirty={layers.dirty ? dirtyIcons(model, place, pin).map(({ area }) => area) : []}
+        />
+      )}
     </>
   );
 }

@@ -145,6 +145,7 @@ function element(live: Loadable<LivePayload>, preview = false) {
             useStatistics: () => ({ status: 'loading' }),
             useDeviceSettings: () => ({ retry: () => {}, opening: false, retrying: new Set() }),
             settingsGroups: new Map(),
+            legendMemory: new Map(),
             ...noSchedules(),
             starPhoto,
             deletePhoto,

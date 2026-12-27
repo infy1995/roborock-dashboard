@@ -129,6 +129,36 @@ test('the map of a new clean is drawn, that of an old one is its picture, and no
   expect(await places()).toHaveLength(1);
 });
 
+test('on a phone nothing below the map of a clean moves as its drawing comes with a legend', { tag: '@phone' }, async ({ page }) => {
+  await page.clock.setFixedTime(RECORDED_AT);
+  const card = await openDemo(page, { state: 'past-map' });
+  await setNarrow(page, card);
+  await openTab(card, 'History');
+  // Another map first: the shape of the first one of the page is not known before it.
+  await card.locator('.record').nth(0).click();
+  await loadedMap(card.locator('.past-map'));
+  await card.locator('.back').click();
+  await card.evaluate((host) => {
+    const seen = new Set<string>();
+    const painted = () => {
+      const [head, map] = ['.clean-head', '.past-map'].map((one) => host.shadowRoot!.querySelector(one)?.getBoundingClientRect());
+      if (head && map) {
+        seen.add([head.top - map.top, map.height].map(Math.round).join(' '));
+      }
+      requestAnimationFrame(() => setTimeout(painted));
+    };
+    painted();
+    Object.assign(window, { seen });
+  });
+  await card.locator('.record').nth(ROW).click();
+  await expect(card.locator('.past-map > .map-legend')).toBeVisible();
+  await drawn(page);
+  expect(await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen])).toHaveLength(1);
+  // The legend stands under the map, not on it.
+  const view = await card.locator('.past-map .map-view').evaluate((one) => one.getBoundingClientRect().top + one.clientHeight);
+  expect((await card.locator('.past-map > .map-legend').boundingBox())!.y).toBeCloseTo(view + 8, 0);
+});
+
 // The map fills Stage: in three columns and in the side column it touches its
 // top and bottom (or, where it is wider than high, its sides); without a map
 // frame the line stands at the top of Stage and the clean takes its place.

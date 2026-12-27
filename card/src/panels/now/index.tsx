@@ -13,7 +13,8 @@ import { AreaDialog, AreaPills, useAreaView, usePictureOfGrid } from '../../ui/a
 import { ControlsSection } from '../../ui/controls';
 import { Routines } from '../../ui/routines';
 import { MapLayers, type MapLayer } from '../../ui/map-layers';
-import { type DrawnLimits, hasLimits, inLegend, LimitsLegend, limitsSaid } from '../../ui/map-limits';
+import { DirtyLegend, dirtySaid, legendRows } from '../../ui/dirty-places';
+import { type DrawnLimits, hasLimits, LimitsLegend, limitsSaid } from '../../ui/map-limits';
 import { MapPicture, type ShapeMemory } from '../../ui/map-picture';
 import { MapNote, NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
@@ -28,7 +29,7 @@ import { addZone, ZoneLayer, ZonesDialog, ZoneTool } from '../../ui/zone-editor'
 import type { ZoomMemory } from '../../ui/zoom-store';
 import type { Area, OverlayPlace } from '../../ui/map-picture';
 import { clearAreas, drawnPicture, mapOnPage, ringOf, robotMin, UnderNames, useObstaclesOn } from '../../ui/drawn-map';
-import type { FloorLook, ShownAge } from '../../ui/map-drawing';
+import { hasFloors, type FloorLook, type PlanLayers, type ShownAge } from '../../ui/map-drawing';
 import { MapDock, MapRobot } from '../../ui/map-moving';
 import { NEAR } from '../../map/places';
 import { pinWidth, shownPins } from '../../ui/obstacles';
@@ -353,19 +354,32 @@ function NowZones(
   useEffect(() => {
     sayOnChange(data.photoChanges, 'roborock-dashboard-card: no-go zones and walls of the map: %s', limitsNow);
   }, [limitsNow, data.photoChanges]);
+  const dirtyNow = layered ? dirtySaid(on) : 'none on patrol';
+  useEffect(() => {
+    sayOnChange(data.photoChanges, 'roborock-dashboard-card: dirty places of the map: %s', dirtyNow);
+  }, [dirtyNow, data.photoChanges]);
   // In Rooms and in the editor of the order the names are the buttons: they stay.
   const names = mapView.names || !!choosing || !!ordered;
   // Then every tap is for a room: a pin would take it, and stand on the names.
   const pinless = choosing?.rooms.grid ? 'the rooms are being chosen' : ordered?.grid ? 'the order is being edited' : null;
+  // What only a drawing has, each with a switch only where this one has some of it.
+  const plan: PlanLayers = { furniture: mapView.furniture, floors: mapView.floors, dirty: mapView.dirty };
+  const planLayers = [
+    { key: 'furniture', label: t('map.layer_furniture'), on: plan.furniture, set: mapView.setFurniture, there: !!on && on.pieces.length > 0 },
+    { key: 'floors', label: t('map.layer_floors'), on: plan.floors, set: mapView.setFloors, there: !!on && hasFloors(on) },
+    { key: 'dirty', label: t('map.layer_dirty'), on: plan.dirty, set: mapView.setDirty, there: !!on && on.dirty.length > 0 },
+  ].filter(({ there }) => there);
   const layers: MapLayer[] = [
     { key: 'names', label: t('map.layer_names'), on: mapView.names, set: mapView.setNames },
     { key: 'obstacles', label: t('map.layer_obstacles'), on: mapView.obstacles, set: mapView.setObstacles },
+    ...planLayers,
     { key: 'cleaned', label: t('map.layer_cleaned'), on: mapView.cleaned, extra: true, set: mapView.setCleaned },
     { key: 'limits', label: t('map.layer_limits'), on: mapView.limits, extra: true, set: mapView.setLimits },
-  ].filter(({ key }) => (key === 'limits' ? found : key === 'obstacles' ? pinless === null : layerGrid));
+  ].filter(({ key }) => (key === 'limits' ? found : key === 'obstacles' ? pinless === null : key === 'names' || key === 'cleaned' ? layerGrid : true));
   const hidden = [
     ...(layerGrid && !names ? [t('map.layer_names')] : []),
     ...(mapView.obstacles || pinless !== null ? [] : [t('map.layer_obstacles')]),
+    ...planLayers.filter((layer) => !layer.on).map(({ label }) => label),
   ];
   // Otherwise, with the rooms of the map known, their names stand on it, read only
   // (also while the zones are drawn).
@@ -376,9 +390,21 @@ function NowZones(
   const aged = ages && new Map([...ages].map(([room, age]): [number, ShownAge] => [room, age ? ageStep(age.days) : 'none']));
   // The way of the robot is of the last clean until the next one: shown while one is on, or a drive to a place.
   const route = !!on && !ages && (cleaning || !!on.drawing.payload.target);
-  const floor = (look: Pick<FloorLook, 'shown' | 'ring'>) => drawnPicture(data.mapDrawing, { aged: null, route, ...look }, t);
-  const drawnNames = (place: OverlayPlace, pin: number, grey: ReadonlySet<number> | null, icons: boolean) =>
-    on && { model: on, shown: grey, route, clear: clearAreas(on, place, pin, { icons, zones: !!limits }) };
+  const floor = (look: Pick<FloorLook, 'shown' | 'ring'>) => drawnPicture(data.mapDrawing, { aged: null, route, layers: plan, ...look }, t);
+  /** What stands and lies in the rooms: nothing under the days of When cleaned, whose colours mean them. */
+  const underAges: PlanLayers = ages ? { furniture: false, floors: false, dirty: false } : plan;
+  // The legend is gone already while the days load, so that nothing below moves as they come.
+  const dirtyRows = layered
+    ? legendRows(data.legendMemory, {
+        vacuum: data.entityId,
+        map: model?.drawing.payload.map ?? live.map_drawing?.map,
+        clean: cleaning ? (live.begin ?? 0) : null,
+        spots: on ? on.dirty : data.mapDrawing.fallback ? null : 'waiting',
+      })
+    : [];
+  const hasLegend = underAges.dirty && !(cleanedOn && figures.status === 'loading');
+  const drawnNames = (place: OverlayPlace, pin: number, grey: ReadonlySet<number> | null, icons: PlanLayers) =>
+    on && { model: on, shown: grey, route, clear: clearAreas(on, place, pin, { ...icons, zones: !!limits }) };
   const robot = on && <MapRobot drawing={on.drawing} cleaning={cleaning} min={robotMin(phone)} />;
   const zoneLayer = (editable: boolean) =>
     zoning && (
@@ -400,8 +426,8 @@ function NowZones(
     const drawn = pinless === null && (mapView.obstacles || !layered);
     const { pins, width: pin } = shownPins(drawn ? obstacles : null, place, !!props.preview);
     // Over the colours of the rooms, under their names.
-    const under = (areas: Area[]) => <UnderNames model={on} limits={limits} place={place} names={areas} pins={pins} pin={pin} icons={!ages} />;
-    const layerProps = { pins, pin, under, drawn: drawnNames(place, pin, shown, !ages), ages, today, language, place, t };
+    const under = (areas: Area[]) => <UnderNames model={on} limits={limits} place={place} names={areas} pins={pins} pin={pin} layers={underAges} />;
+    const layerProps = { pins, pin, under, drawn: drawnNames(place, pin, shown, underAges), ages, today, language, place, t };
     return (
       <>
         {ages && !on ? <RoomTint grid={layerGrid!} ages={ages} /> : null}
@@ -434,11 +460,11 @@ function NowZones(
       fixed
       overlay={(place) => {
         const pin = pinWidth(place.whole);
-        const under = (areas: Area[]) => <UnderNames model={on} limits={limits} place={place} names={areas} pins={NO_PINS} pin={pin} icons />;
+        const under = (areas: Area[]) => <UnderNames model={on} limits={limits} place={place} names={areas} pins={NO_PINS} pin={pin} layers={plan} />;
         return (
           <>
             {named && mapView.names ? (
-              <RoomLayer choice={named} place={place} disabled mode="read" pin={pin} drawn={drawnNames(place, pin, null, true)} under={under} t={t} />
+              <RoomLayer choice={named} place={place} disabled mode="read" pin={pin} drawn={drawnNames(place, pin, null, plan)} under={under} t={t} />
             ) : (
               under([])
             )}
@@ -609,7 +635,7 @@ function NowZones(
           {noMap && <NoMapLine>{t('now.no_map')}</NoMapLine>}
           <MapPicture
             picture={picture}
-            drawn={drawnPicture(data.mapDrawing, { shown, ring: chosen ?? (ring?.room != null ? new Set([ring.room]) : NO_RING), aged, route }, t)}
+            drawn={drawnPicture(data.mapDrawing, { shown, ring: chosen ?? (ring?.room != null ? new Set([ring.room]) : NO_RING), aged, route, layers: plan }, t)}
             failed={data.failedPictures}
             shape={data.mapShape}
             entity={entity}
@@ -647,7 +673,8 @@ function NowZones(
             t={t}
           />
           {!noMap && <MapNote live={live} held={model?.drawing.payload.held} t={t} />}
-          {limits && inLegend(limits) && <LimitsLegend limits={limits} t={t} />}
+          {limits && <LimitsLegend limits={limits} t={t} />}
+          {hasLegend && <DirtyLegend rows={dirtyRows} t={t} />}
           {cleanedOn && (
             <WhenCleaned
               figures={figures}

@@ -20,6 +20,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from roborock.map.map_parser import MapParser, MapParserConfig
 
+from custom_components.roborock_dashboard.parsing.map_drawing import read_map_drawing
 from tests.sim.core import FROZEN_AT, Simulated
 from tests.sim.history import (
     ROBOT_KEEPS,
@@ -125,6 +126,11 @@ def test_history_is_the_same_every_run() -> None:
     # Only one clean saw the obstacles, and only its map holds them.
     with_obstacles = [i for i, m in first.past_maps.items() if m.obstacles is None]
     (seen,) = with_obstacles
+    # The same one found the dirty places, a dry and a wet one.
+    assert [i for i, m in first.past_maps.items() if m.dirty] == [seen]
+    drawing = read_map_drawing(HOUSE.map_bytes(first.past_maps[seen]), 0)
+    assert drawing.dirty is not None
+    assert [place.is_dry for place in drawing.dirty] == [True, False]
     assert first.records[seen]["avoid_count"] == len(HOUSE.obstacles)
     assert first.records[seen]["clean_type"] == 1
 

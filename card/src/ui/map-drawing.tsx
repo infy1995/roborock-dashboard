@@ -1,7 +1,7 @@
 // The map of the vacuum as the card draws it (map/outline.ts and map/extras.ts have its
 // shapes): the floors in the colours of the rooms with their planks and tiles, the carpets,
-// what stands on them, the furniture (its icons are ui/furniture.tsx's), the walls and the
-// ring of a chosen room. Drawn only when one of these changes: a new place of the robot or a longer route
+// what stands on them, the furniture (its icons are ui/furniture.tsx's), the dirty places
+// (ui/dirty-places.tsx), the walls and the ring of a chosen room. Drawn only when one of these changes: a new place of the robot or a longer route
 // (ui/map-moving.tsx) leaves it alone, and the lines keep their width by the stylesheet
 // (styles/map-drawing.ts), so a zoom does too.
 import { createContext, type ComponentChildren, type VNode } from 'preact';
@@ -12,6 +12,7 @@ import type { Piece } from '../map/extras';
 import { inksOf } from '../map/look';
 import type { MapModel, OutlinePaths } from '../map/model';
 import { HOME, shiftOf } from '../map/outline';
+import { DirtyAreas } from './dirty-places';
 import { AGE_COLOURS, NO_AGE_COLOURS } from './room-choice';
 
 /** What `clip-path` of the way of the mop names: the floors of the map it is drawn in. */
@@ -35,6 +36,22 @@ export function OnFloors({ home, children }: { home: string | undefined; childre
 /** When a room was cleaned, by the step of its colour; `none` where that is not known. */
 export type ShownAge = AgeStep | 'none';
 
+/** What is drawn on the floors besides the rooms, the walls and the way. */
+export interface PlanLayers {
+  furniture: boolean;
+  /** What the floors are made of, and the carpets. */
+  floors: boolean;
+  dirty: boolean;
+}
+/** The plan alone, as Schedule has it. */
+export const PLAN: PlanLayers = { furniture: true, floors: true, dirty: false };
+/** All of it, as on the map of a past clean. */
+export const EVERYTHING: PlanLayers = { ...PLAN, dirty: true };
+
+/** Whether a drawing has floors of a known kind or carpets. */
+export const hasFloors = ({ carpet, paths, drawing: { payload } }: MapModel): boolean =>
+  carpet !== '' || [...paths.rooms.keys()].some((room) => !!payload.floors?.[room]);
+
 /** What the floors say besides the rooms. */
 export interface FloorLook {
   /** The rooms that are chosen, or that a clean is for: the others are grey. Null for all. */
@@ -43,6 +60,8 @@ export interface FloorLook {
   ring: ReadonlySet<number>;
   /** With the layer When cleaned the colour says that, not the room; null without it. */
   aged: ReadonlyMap<number, ShownAge> | null;
+  /** `PLAN` without it. With When cleaned none of them shows, whatever it says. */
+  layers?: PlanLayers;
 }
 
 interface FloorProps extends FloorLook {
@@ -58,6 +77,8 @@ const sameSet = (one: ReadonlySet<number> | null, other: ReadonlySet<number> | n
   one === other || (!!one && !!other && one.size === other.size && [...one].every((room) => other.has(room)));
 const sameMap = (one: ReadonlyMap<number, unknown> | null, other: ReadonlyMap<number, unknown> | null) =>
   one === other || (!!one && !!other && one.size === other.size && [...one].every(([room, value]) => other.get(room) === value));
+
+const sameLayers = (one = PLAN, other = PLAN) => one.furniture === other.furniture && one.floors === other.floors && one.dirty === other.dirty;
 
 /** What the floors are made of, by the pattern of it. */
 const PATTERNS = ['planks', 'planks-up', 'tiles'] as const;
@@ -76,6 +97,8 @@ const alike = (one: FloorProps, other: FloorProps) =>
   one.model.drawing.payload.floors === other.model.drawing.payload.floors &&
   one.model.carpet === other.model.carpet &&
   one.model.pieces === other.model.pieces &&
+  one.model.dirty === other.model.dirty &&
+  sameLayers(one.layers, other.layers) &&
   sameMap(one.model.hues, other.model.hues) &&
   sameSet(one.shown, other.shown) &&
   sameSet(one.ring, other.ring) &&
@@ -90,7 +113,7 @@ function useAlike<P>(props: P, same: (one: P, other: P) => boolean, draw: (props
   return last.current.drawn;
 }
 
-interface FloorsProps extends Omit<FloorProps, 'model' | 'ring'> {
+interface FloorsProps extends Omit<FloorProps, 'model' | 'ring' | 'layers'> {
   paths: OutlinePaths;
   hues: ReadonlyMap<number, number>;
   place: string;
@@ -175,12 +198,17 @@ const Furniture = ({ pieces }: { pieces: readonly Piece[] }) => (
   </>
 );
 
-/** The lines over the way of the robot: between the rooms, the walls, and the rings, each inside its room. */
-function Lines({ paths, place, ring, id }: { paths: OutlinePaths; place: string; ring: ReadonlySet<number>; id: string }) {
+/**
+ * The lines over the way of the robot: between the rooms, the walls, and the rings, each inside its room.
+ * With When cleaned (`rimmed`) the first two are dark with a light rim, so that they part any two of its colours.
+ */
+function Lines({ paths, place, ring, rimmed, id }: { paths: OutlinePaths; place: string; ring: ReadonlySet<number>; rimmed: boolean; id: string }) {
   const ringed = [...paths.rooms].filter(([room]) => room !== HOME && ring.has(room));
   return (
-    <g transform={place}>
+    <g class={rimmed ? 'map-rimmed' : undefined} transform={place}>
+      {rimmed && paths.open !== '' && <path class="map-open rim" d={paths.open} />}
       {paths.open !== '' && <path class="map-open" d={paths.open} />}
+      {rimmed && <path class="map-wall rim" d={paths.walls} />}
       <path class="map-wall" d={paths.walls} />
       {ringed.map(([room, d]) => (
         <g key={room}>
@@ -203,13 +231,23 @@ export function MapFloor({ label, children, ...props }: FloorProps & { label: st
   const id = useId();
   const { drawing } = props.model;
   const { width, height } = drawing.payload;
-  const floors = useAlike(props, alike, ({ model, shown, aged }) => (
-    <Floors paths={model.paths} place={placeOf(model)} hues={model.hues} shown={shown} aged={aged} floors={model.drawing.payload.floors} carpet={model.carpet} id={id} />
+  const floors = useAlike(props, alike, ({ model, shown, aged, layers = PLAN }) => (
+    <Floors
+      paths={model.paths}
+      place={placeOf(model)}
+      hues={model.hues}
+      shown={shown}
+      aged={aged}
+      floors={layers.floors ? model.drawing.payload.floors : null}
+      carpet={layers.floors ? model.carpet : ''}
+      id={id}
+    />
   ));
-  const lines = useAlike(props, alike, ({ model, ring, aged }) => (
+  const lines = useAlike(props, alike, ({ model, ring, aged, layers = PLAN }) => (
     <>
-      {!aged && <Furniture pieces={model.pieces} />}
-      <Lines paths={model.paths} place={placeOf(model)} ring={ring} id={id} />
+      {!aged && layers.furniture && <Furniture pieces={model.pieces} />}
+      {!aged && layers.dirty && <DirtyAreas spots={model.dirty} />}
+      <Lines paths={model.paths} place={placeOf(model)} ring={ring} rimmed={!!aged} id={id} />
     </>
   ));
   return (

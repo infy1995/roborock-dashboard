@@ -471,7 +471,7 @@
      "request": {"type": "roborock_dashboard/record_drawing", "entity_id": "vacuum.demo_robot", "record_id": 1796551202},
      "result": {
       "code": "ok",
-      "version": "0e69ca7d7550a1cd",
+      "version": "b726c3c4a9ac6edc",
       "map": null,
       "held": false,
       "map_rooms_version": null,
@@ -525,7 +525,10 @@
        {"kind": 63, "points": [[28000, 22000], [28500, 22200], [28300, 22700], [27800, 22500]]},
        {"kind": 68, "points": [[20300, 22500], [20500, 22500], [20500, 22700], [20300, 22700]]}
       ],
-      "dirty": null,
+      "dirty": [
+       {"kind": "dry", "points": [[22800, 25100], [23700, 25100], [23700, 25750], [22800, 25750]]},
+       {"kind": "wet", "points": [[27100, 23850], [28100, 23850], [28100, 24550], [27100, 24550]]}
+      ],
       "pins": [
        {"key": "c52d1cff2ad5d9646e89", "x": 0.1522, "y": 0.2177},
        {"key": "4f030ff739ccc7787379", "x": 0.1739, "y": 0.2097},

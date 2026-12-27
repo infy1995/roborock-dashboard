@@ -43,6 +43,15 @@ describe('the model of a drawing', () => {
     expect(same.drawing.payload.version).toBe('d2');
   });
 
+  it('has the dirty places again once the map is no longer held, though they are the same', () => {
+    const dirty = [{ kind: 'dry' as const, points: [[10100, 5900], [10500, 5900], [10500, 5500]] }];
+    const { drawing } = nextModel(null, drawingOf(MAP, { ...THINGS, dirty }));
+    const given = (held: boolean) => ({ ...drawing, payload: { ...drawing.payload, held } });
+    const [found, held] = [nextModel(null, given(false)), nextModel(null, given(true))];
+    expect([found, held, nextModel(found, given(true)), nextModel(held, given(false))].map((one) => one.dirty.length)).toEqual([1, 0, 0, 1]);
+    expect(nextModel(found, given(false)).dirty).toBe(found.dirty);
+  });
+
   it('works out again what a new drawing changes, and what lies elsewhere on a larger grid', () => {
     const first = nextModel(null, drawingOf(MAP, THINGS, ROUTE));
     const { drawing } = first;

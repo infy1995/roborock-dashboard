@@ -12,6 +12,8 @@ import type { Translate } from '../../i18n';
 import type { MapModel } from '../../map/model';
 import { PICTURE_CELL } from '../../map/outline';
 import { clearAreas, drawnPicture, robotMin, UnderNames, useObstaclesOn } from '../../ui/drawn-map';
+import { DirtyLegend, dirtySaid, rowsOf } from '../../ui/dirty-places';
+import { EVERYTHING } from '../../ui/map-drawing';
 import { MapDock, MapRobot } from '../../ui/map-moving';
 import { MapPicture, type Area, type OverlayPlace, type Picture } from '../../ui/map-picture';
 import { NoMapLine } from '../../ui/no-map-line';
@@ -65,6 +67,12 @@ function usePastMapShown(data: Data, record: RecordPayload, ask: boolean): PastM
       console.debug('roborock-dashboard-card: the drawing of a past map: not of the size of its picture, which is shown');
     }
   }, [other]);
+  const dirty = model && dirtySaid(model);
+  useEffect(() => {
+    if (dirty) {
+      console.debug('roborock-dashboard-card: dirty places of a past map: %s', dirty);
+    }
+  }, [dirty]);
   // A picture that did not load counts as no map: the floor map or the reason shows in
   // its place, not an empty frame. Its link stays the same, so it stays failed until
   // the integration signs a new one.
@@ -98,7 +106,7 @@ function roomsOf({ drawing: { payload } }: MapModel): ReadonlySet<number> | null
 }
 
 /**
- * What lies on a drawn map of the past: the names of its rooms, the furniture, the zones of a
+ * What lies on a drawn map of the past: the names of its rooms, the furniture, the dirty places, the zones of a
  * clean of zones, the dock, the pins (`children`) and the robot where it stood at the end.
  */
 function OnDrawing({ model, record, obstacles, place, phone, preview, children, t }: {
@@ -114,7 +122,7 @@ function OnDrawing({ model, record, obstacles, place, phone, preview, children, 
   const { drawing } = model;
   const shown = roomsOf(model);
   const { pins, width: pin } = shownPins(obstacles, place, preview);
-  const under = (names: Area[]) => <UnderNames model={model} limits={null} place={place} names={names} pins={pins} pin={pin} icons />;
+  const under = (names: Area[]) => <UnderNames model={model} limits={null} place={place} names={names} pins={pins} pin={pin} layers={EVERYTHING} />;
   return (
     <>
       <RoomLayer
@@ -124,7 +132,7 @@ function OnDrawing({ model, record, obstacles, place, phone, preview, children, 
         mode="read"
         pins={pins}
         pin={pin}
-        drawn={{ model, shown, route: true, clear: clearAreas(model, place, pin, { icons: true, zones: false }) }}
+        drawn={{ model, shown, route: true, clear: clearAreas(model, place, pin, { ...EVERYTHING, zones: false }) }}
         under={under}
         t={t}
       />
@@ -200,7 +208,7 @@ export function PastMap({
           picture={picture}
           drawn={drawnPicture(
             { model, fallback: !model, name },
-            { shown: model && roomsOf(model), ring: NO_RING, aged: null, route: true },
+            { shown: model && roomsOf(model), ring: NO_RING, aged: null, route: true, layers: EVERYTHING },
             t,
           )}
           shape={data.pastMapShape}
@@ -221,6 +229,7 @@ export function PastMap({
           onHidden={onHidden}
           onFailed={shown.failed}
         />
+        {model && <DirtyLegend rows={rowsOf(model.dirty)} t={t} />}
         {!kept && (
           <p class="past-map-note secondary" role="status">
             {t('notice.loading')}

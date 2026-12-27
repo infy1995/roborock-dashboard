@@ -6,7 +6,7 @@ import { createTranslator } from '../i18n';
 import { nextModel, type MapModel } from '../map/model';
 import { mount } from '../testing/fake-hass';
 import { drawingOf, rows } from '../testing/maps';
-import { clearAreas, drawnPicture, mapOnPage, ringOf, robotMin, useObstaclesOn } from './drawn-map';
+import { clearAreas, drawnPicture, mapOnPage, ringOf, robotMin, UnderNames, useObstaclesOn } from './drawn-map';
 import type { OverlayPlace } from './map-picture';
 
 /** 40 x 20 cells: room 1, 10 cells of wall, room 2. The top left corner is x 10000 mm, y 6000 mm. */
@@ -93,30 +93,67 @@ describe('what the names keep clear of', () => {
   const box = (x0: number, y0: number, x1: number, y1: number) => [mm(x0, y0), mm(x1, y0), mm(x1, y1), mm(x0, y1)];
   const limits = { no_go: [box(2, 2, 6, 6)], no_mop: null, walls: [], thresholds: [box(20, 10, 24, 11)], no_carpet: null };
   const px = ({ x0, y0, x1, y1 }: { x0: number; y0: number; x1: number; y1: number }) => [x0 * 400, y0 * 200, x1 * 400, y1 * 200].map((one) => Math.round(one * 10) / 10);
-  const areas = (more: Parameters<typeof modelOf>[0], what: { icons: boolean; zones: boolean }, at = place) => clearAreas(modelOf(more), at, 32, what).map(px);
+  const areas = (more: Parameters<typeof modelOf>[0], what: { furniture: boolean; zones: boolean; dirty?: boolean }, at = place) => clearAreas(modelOf(more), at, 32, { dirty: false, ...what }).map(px);
 
   it('is the dock, but not the robot', () => {
-    const [dock, ...more] = areas({ dock: pose(20, 10), robot: pose(5, 5) }, { icons: true, zones: true });
+    const [dock, ...more] = areas({ dock: pose(20, 10), robot: pose(5, 5) }, { furniture: true, zones: true });
     expect(more).toEqual([]);
     expect([dock[0] < 200, dock[2] > 200, dock[1] < 100, dock[3] > 100]).toEqual([true, true, true, true]);
   });
 
   it('is the sign of each zone and each threshold with a little air, only while they are shown', () => {
-    expect(areas({ limits }, { icons: true, zones: true })).toEqual([[31, 31, 49, 49], [194, 94, 246, 116]]);
-    expect(areas({ limits }, { icons: true, zones: false })).toEqual([]);
+    expect(areas({ limits }, { furniture: true, zones: true })).toEqual([[31, 31, 49, 49], [194, 94, 246, 116]]);
+    expect(areas({ limits }, { furniture: true, zones: false })).toEqual([]);
     // A sign is as large at every zoom.
-    expect(areas({ limits }, { icons: true, zones: true }, { ...place, scale: 2 })[0]).toEqual([35.5, 35.5, 44.5, 44.5]);
+    expect(areas({ limits }, { furniture: true, zones: true }, { ...place, scale: 2 })[0]).toEqual([35.5, 35.5, 44.5, 44.5]);
   });
 
   it('is an icon that stands in its piece, which goes by the settled zoom', () => {
     const bed = { furniture: [{ kind: 45, points: box(9.25, 9.25, 10.75, 10.75) }] };
-    const count = (at: Partial<OverlayPlace>, icons = true) => areas(bed, { icons, zones: false }, { ...place, ...at }).length;
+    const count = (at: Partial<OverlayPlace>, furniture = true) => areas(bed, { furniture, zones: false }, { ...place, ...at }).length;
     expect([count({}), count({ scale: 3 }), count({ scale: 3, settled: 3 }), count({ scale: 3, settled: 3 }, false)]).toEqual([0, 0, 1, 0]);
   });
 
-  it('is not known before the map is measured', () => {
-    expect(clearAreas(modelOf({ dock: pose(20, 10) }), { ...place, shown: null }, 32, { icons: true, zones: true })).toEqual([]);
+  it('is no icon of a piece whose middle lies outside of the drawing', () => {
+    const bed = (x: number) => areas({ furniture: [{ kind: 45, points: box(x - 4, 6, x + 4, 14) }] }, { furniture: true, zones: false }).length;
+    expect([bed(-1), bed(41), bed(20)]).toEqual([0, 0, 1]);
   });
+
+  it('is the icon of each dirty place, as large at every zoom, only while they are shown', () => {
+    const spots = { dirty: [{ kind: 'dry' as const, points: box(8, 8, 12, 12) }] };
+    // 22 px in the middle of it, at (100, 100).
+    expect(areas(spots, { furniture: true, zones: false, dirty: true })).toEqual([[89, 89, 111, 111]]);
+    expect(areas(spots, { furniture: true, zones: false, dirty: true }, { ...place, scale: 2 })).toEqual([[94.5, 94.5, 105.5, 105.5]]);
+    expect(areas(spots, { furniture: true, zones: true })).toEqual([]);
+  });
+
+  it('is not known before the map is measured', () => {
+    expect(clearAreas(modelOf({ dock: pose(20, 10) }), { ...place, shown: null }, 32, { furniture: true, dirty: true, zones: true })).toEqual([]);
+  });
+});
+
+describe('the icons under the names', () => {
+  it('are those of the layers that are shown, and no piece of furniture has its own under a dirty place', async () => {
+    const box = [mm(2, 2), mm(12, 2), mm(12, 12), mm(2, 12)];
+    const model = modelOf({ furniture: [{ kind: 45, points: box }], dirty: [{ kind: 'dry', points: box }] });
+    const whole = { width: 400, height: 200 };
+    const place = { shown: whole, whole, scale: 1, settled: 1, seen: () => true, frame: null } as unknown as OverlayPlace;
+    const icons = async (furniture: boolean, dirty: boolean) => {
+      const root = await mount(<UnderNames model={model} limits={null} place={place} names={[]} pins={[]} pin={32} layers={{ furniture, dirty }} />);
+      return ['.map-furniture-icon', '.map-dirty-icon'].map((one) => root.querySelectorAll(one).length);
+    };
+    expect([await icons(true, true), await icons(true, false), await icons(false, true), await icons(false, false)]).toEqual([[0, 1], [1, 0], [0, 1], [0, 0]]);
+  });
+});
+
+it('no piece of furniture has its icon beside the drawing', async () => {
+  const bed = (x: number) => ({ kind: 45, points: [mm(x - 5, 2), mm(x + 5, 2), mm(x + 5, 12), mm(x - 5, 12)] });
+  const whole = { width: 400, height: 200 };
+  const place = { shown: whole, whole, scale: 1, settled: 1, seen: () => true, frame: null } as unknown as OverlayPlace;
+  const root = await mount(
+    <UnderNames model={modelOf({ furniture: [bed(-2), bed(42), bed(20)] })} limits={null} place={place} names={[]} pins={[]} pin={32} layers={{ furniture: true, dirty: false }} />,
+  );
+  expect(root.querySelectorAll('.map-furniture-icon')).toHaveLength(1);
 });
 
 describe('the pins on a drawing', () => {

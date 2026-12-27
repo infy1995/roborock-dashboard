@@ -49,6 +49,11 @@ describe('the pieces with an icon', () => {
     expect(kinds(home(piece(51, 50, 25, 2, 10), piece(43, 52, 25, 2, 10)))).toEqual([51]);
   });
 
+  it('are none whose icon would lie under that of a dirty place, also of the large ones', () => {
+    const drawing = home(piece(BED, 20, 20, 10, 10), piece(46, 60, 20, 10, 10));
+    expect(kinds(drawing, { dirty: [{ x0: 0.22, y0: 0.4, x1: 0.3, y1: 0.5 }] })).toEqual([46]);
+  });
+
   it('are none of a kind that the card does not know', () => {
     expect(kinds(home(piece(99, 20, 20, 20, 20)))).toEqual([]);
     expect(kinds(drawingOf(MAP))).toEqual([]);
@@ -84,7 +89,7 @@ describe('the icons', () => {
     // What undoes the zoom.
     expect(icon.classList.contains('map-spot')).toBe(true);
     expect(icon.querySelector('path')!.getAttribute('d')).toBe(mdi.mdiBed);
-    expect(MAP_DRAWING_STYLES).toMatch(/\.map-spot:is\(\.map-furniture-icon, \.map-target\) \{[^}]*pointer-events: none;/);
+    expect(MAP_DRAWING_STYLES).toMatch(/\.map-spot:is\(\.map-furniture-icon, \.map-dirty-icon, \.map-target\) \{[^}]*pointer-events: none;/);
   });
 
   it('are judged by the size at this zoom, and are none before the map is measured', () => {

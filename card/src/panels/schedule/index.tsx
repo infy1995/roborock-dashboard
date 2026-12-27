@@ -39,6 +39,7 @@ import { FactList } from '../../ui/blocks';
 import { ActionButton } from '../../ui/controls';
 import { focusFirstIfLost, focusIfLost, holdsFocus } from '../../ui/focus';
 import { clearAreas, drawnPicture, mapOnPage, robotMin, UnderNames } from '../../ui/drawn-map';
+import { PLAN } from '../../ui/map-drawing';
 import { MapDock, MapRobot } from '../../ui/map-moving';
 import { type Area, MapPicture } from '../../ui/map-picture';
 import { pinWidth } from '../../ui/obstacles';
@@ -493,11 +494,11 @@ function Stage({ data, live, entry, choice: own, picks, locked, phone, fixed, t 
         overlay={(place) => {
           const on = bare ? null : model;
           const pin = pinWidth(place.whole);
-          const under = (areas: Area[]) => <UnderNames model={on} limits={null} place={place} names={areas} pins={NO_PINS} pin={pin} icons />;
+          const under = (areas: Area[]) => <UnderNames model={on} limits={null} place={place} names={areas} pins={NO_PINS} pin={pin} layers={PLAN} />;
           return (
             <>
               {grid ? (
-                <RoomLayer choice={choice} place={place} disabled={!picks || locked} mode={picks || chosen.length > 0 ? 'choose' : 'read'} pin={pin} drawn={on && { model: on, shown: marked, route: false, clear: clearAreas(on, place, pin, { icons: true, zones: false }) }} under={under} t={t} />
+                <RoomLayer choice={choice} place={place} disabled={!picks || locked} mode={picks || chosen.length > 0 ? 'choose' : 'read'} pin={pin} drawn={on && { model: on, shown: marked, route: false, clear: clearAreas(on, place, pin, { ...PLAN, zones: false }) }} under={under} t={t} />
               ) : (
                 under([])
               )}

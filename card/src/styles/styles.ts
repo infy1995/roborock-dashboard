@@ -98,6 +98,11 @@ export const STYLES = `
   --rr-map-piece: rgba(128, 128, 128, 0.22);
   --rr-map-piece-edge: rgba(128, 128, 128, 0.85);
   --rr-map-icon-edge: rgba(0, 0, 0, 0.55);
+  --rr-map-dirty: rgba(138, 90, 43, 0.32);
+  --rr-map-dirty-edge: #8a5a2b;
+  --rr-map-dirty-sign: #693d16;
+  --rr-map-aged-wall: #0b0b0b;
+  --rr-map-aged-rim: #ffffff;
   --rr-map-dock: #43a047;
   --rr-map-bumper: #0277bd;
   --rr-map-halo: rgba(3, 169, 244, 0.35);
@@ -1344,7 +1349,7 @@ dt {
 path.limit-mark {
   fill: #fff;
 }
-/* Their legend under the map. */
+/* The legends under the map (ui/map-legend.tsx): of the zones and walls, and of the dirty places. */
 .map-legend {
   display: flex;
   flex: none;
@@ -1353,17 +1358,21 @@ path.limit-mark {
   font-size: 12px;
   line-height: 16px;
 }
-.limits-kinds {
+.legend-rows {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
 }
-.limits-kinds > span {
+.legend-rows > span {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-.limits-kinds svg {
+/* One that only keeps the height of the legend (ui/dirty-places.tsx). */
+.legend-rows > .held {
+  visibility: hidden;
+}
+.legend-rows svg {
   flex: none;
 }
 /* Under the map with When cleaned: what its colours mean, and the button that selects. */
@@ -2271,6 +2280,20 @@ dialog > .viewer {
 }
 .past-map-note {
   margin-top: 8px;
+}
+.past-map > .map-legend {
+  margin-top: 8px;
+}
+/* Where the page scrolls the map gives up the height of its legend, a line and the gap over
+   it, so that nothing below moves as it comes with the drawing: a border keeps the
+   proportions of the view with it, and what lies in the view leaves it free. */
+.shell:not(.fixed) .past-map:has(> .map-legend) .map-view {
+  box-sizing: border-box;
+  border-bottom: 24px solid transparent;
+}
+.shell:not(.fixed) .past-map > .map-legend {
+  position: relative;
+  margin-top: -16px;
 }
 .past-map-note:first-child {
   margin-top: 0;
@@ -4821,6 +4844,13 @@ ${MAP_DRAWING_STYLES}/* A browser without container units cannot size the map in
   .map-view {
     width: min(100%, calc(var(--map-max-height, 28rem) * var(--map-w, 4) / var(--map-h, 3)));
     margin: 0 auto;
+  }
+  /* The map is sized by the width alone: its legend comes under the whole of it. */
+  .shell:not(.fixed) .past-map:has(> .map-legend) .map-view {
+    border-bottom: 0;
+  }
+  .shell:not(.fixed) .past-map > .map-legend {
+    margin-top: 8px;
   }
   /* In a fixed view the frame is as high as its zone: the view takes that height
      and its width follows from its proportions, so that the map stays inside the

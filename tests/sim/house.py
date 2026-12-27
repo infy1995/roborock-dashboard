@@ -46,6 +46,7 @@ _DRAWN_CARPETS = 22
 _FURNITURE = 25
 _PLANKS = 32
 _CARPET_ZONES = 39
+_DIRTY_PLACES = 42
 
 # The length of a photo's id on the robot's map, in ASCII characters.
 PHOTO_ID_LENGTH = 16
@@ -109,8 +110,10 @@ class MapState:
     """What the map shows at a moment: the path, the robot and the obstacles.
 
     `obstacles` None shows those of the house (`House.obstacles`). `task_rooms`
-    are those of the room clean that runs. `patrol` is the id of the task of a patrol
-    and `patrol_points` where it took how many photos; `video` says of which kind.
+    are those of the room clean that runs. `dirty` are the places it found dirty, each
+    the robot's number of its kind and its corners. `patrol` is the id of the task of
+    a patrol and `patrol_points` where it took how many photos; `video` says of which
+    kind.
     """
 
     path: list[Point] = field(default_factory=list)
@@ -118,6 +121,7 @@ class MapState:
     angle: int = 90
     obstacles: tuple[Obstacle, ...] | None = None
     task_rooms: tuple[int, ...] = ()
+    dirty: tuple[tuple[int, tuple[Point, ...]], ...] = ()
     patrol: int = 0
     patrol_points: tuple[tuple[Point, int], ...] = ()
     video: bool = True
@@ -281,6 +285,17 @@ class House:
         obstacles = self.obstacles if state.obstacles is None else state.obstacles
         rooms = state.task_rooms
         task = [block(_TASK_ROOMS, bytes(rooms), count=len(rooms))] if rooms else []
+        if state.dirty:
+            task.append(
+                block(
+                    _DIRTY_PLACES,
+                    b"".join(
+                        struct.pack("<H", kind) + _corners(shape)
+                        for kind, shape in state.dirty
+                    ),
+                    count=len(state.dirty),
+                )
+            )
         points = [(*place, photos) for place, photos in state.patrol_points]
         if points:
             task.append(patrol_points_block(state.patrol, *points, video=state.video))
@@ -382,6 +397,10 @@ def _box(x0: int, y0: int, x1: int, y1: int) -> tuple[Point, ...]:
     """Return the corners of cells ``x0 <= x < x1``, ``y0 <= y < y1``."""
     return _corner(x0, y0), _corner(x1, y0), _corner(x1, y1), _corner(x0, y1)
 
+
+# A dry place in the living room and a wet one in the bedroom, by the robot's numbers
+# (any but 64 is wet; made up). On the map of the cleans that found them only.
+DIRTY = ((64, _box(56, 102, 74, 115)), (65, _box(142, 77, 162, 91)))
 
 # The furniture, by the robot's numbers.
 _TELEVISION, _TOILET, _BED, _SOFA, _DINNER_TABLE = 43, 44, 45, 46, 47

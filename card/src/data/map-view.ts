@@ -4,7 +4,7 @@ import { useState } from 'preact/hooks';
 import { inStorage, storeKey, type StoreMemory } from './browser-store';
 
 /** The layers whose switch the browser keeps, and how each is until the user says otherwise. */
-const USUAL = { names: true, obstacles: true, limits: false };
+const USUAL = { names: true, obstacles: true, furniture: true, floors: true, dirty: true, limits: false };
 
 type Kept = typeof USUAL;
 type KeptLayer = keyof Kept;
@@ -24,6 +24,11 @@ export interface MapView extends Readonly<Kept> {
   cleaned: boolean;
   setNames(on: boolean): void;
   setObstacles(on: boolean): void;
+  setFurniture(on: boolean): void;
+  /** What the floors are made of, and the carpets. */
+  setFloors(on: boolean): void;
+  /** The dirty places. */
+  setDirty(on: boolean): void;
   /** The no-go zones, the no-mop zones and the walls. */
   setLimits(on: boolean): void;
   setCleaned(on: boolean): void;
@@ -96,6 +101,9 @@ export function useMapView(entityId: string, memory: MapViewMemory): MapView {
     cleaned: memory.cleaned.has(entityId),
     setNames: (on) => set('names', on),
     setObstacles: (on) => set('obstacles', on),
+    setFurniture: (on) => set('furniture', on),
+    setFloors: (on) => set('floors', on),
+    setDirty: (on) => set('dirty', on),
     setLimits: (on) => set('limits', on),
     setCleaned: (on) => {
       if (on) {

@@ -1,6 +1,6 @@
 import type { MapDrawingPayload } from '../data/types';
 import { drawingOf, payloadOf, rows } from '../testing/maps';
-import { areaPath, carpetPath, piecesOf } from './extras';
+import { areaPath, carpetPath, dirtyOf, piecesOf } from './extras';
 
 // The grid of testing/maps.ts: left 200, top 100; 40 cells wide and 20 high, so x 10000 mm and
 // y 6000 mm are its top left corner, and 50 mm are a cell.
@@ -88,6 +88,18 @@ describe('the furniture', () => {
 
   it('is none where the map tells none, or does not know it', () => {
     expect([pieces([]), pieces(null)]).toEqual([[], []]);
+  });
+});
+
+describe('the dirty places', () => {
+  const dirty = [{ kind: 'wet' as const, points: box(2, 2, 12, 10) }];
+
+  it('have their shape with round corners and their middle', () => {
+    expect(dirtyOf(payloadOf(MAP, { dirty }))).toEqual([{ kind: 'wet', path: 'M2 5Q2 2 5 2L9 2Q12 2 12 5L12 7Q12 10 9 10L5 10Q2 10 2 7Z', x: 7, y: 6 }]);
+  });
+
+  it('are none where the map tells none, does not know them, or is held for a patrol', () => {
+    expect([dirtyOf(payloadOf(MAP, { dirty: [] })), dirtyOf(payloadOf(MAP)), dirtyOf(payloadOf(MAP, { dirty, held: true }))]).toEqual([[], [], []]);
   });
 });
 

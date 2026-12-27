@@ -30,6 +30,7 @@ import { modelOf, newModelMemory, type ModelMemory } from '../map/model';
 import { BatteryIcon, LOW_BATTERY } from '../ui/battery';
 import { Chip, IconButton } from '../ui/blocks';
 import { useFocusFallback } from '../ui/focus';
+import type { LegendMemory } from '../ui/dirty-places';
 import { useForm, useTall } from '../ui/form';
 import { Icon } from '../ui/icon';
 import type { ShapeMemory } from '../ui/map-picture';
@@ -122,6 +123,8 @@ export interface CardMemory {
   zoneSettings: Map<string, RoomValues>;
   /** The group of Settings chosen last, by vacuum, in memory only; none yet is the first. */
   settingsGroups: Map<string, SettingsGroup>;
+  /** The height of the legend of the dirty places on Now, by vacuum, in memory only. */
+  legendMemory: LegendMemory;
   /** What the tab Schedule keeps, by vacuum, in memory only. */
   schedules: Map<string, ScheduleMemory>;
 }
@@ -141,6 +144,7 @@ export const newCardMemory = (): CardMemory => ({
   finished: new Map(),
   zoneSettings: new Map(),
   settingsGroups: new Map(),
+  legendMemory: new Map(),
   schedules: new Map(),
 });
 
@@ -592,6 +596,7 @@ export function Shell(props: {
       return useDeviceSettings(hass, entityId, group, visible, epoch, unasked, ready);
     },
     settingsGroups: memory.settingsGroups,
+    legendMemory: memory.legendMemory,
     useSchedules: (panel) =>
       useSchedules(hass, entityId, panel, ready?.schedules?.status ?? null, stated, epoch, (offer) => {
         scheduleMemory.offer = offer;

@@ -85,6 +85,7 @@ function element(
         useStatistics: () => ({ status: 'loading' }),
         useDeviceSettings: () => ({ retry: () => {}, opening: false, retrying: new Set() }),
         settingsGroups: new Map(),
+        legendMemory: new Map(),
         ...noSchedules(),
         starPhoto: () => Promise.resolve(null),
         deletePhoto: () => Promise.resolve(null),
@@ -2134,6 +2135,7 @@ describe("History's arrange: the heading and the facts beside the map, or above 
     full = true,
     zones = 900,
     frame = true,
+    legend = 0,
     clean = true,
     timeline = true,
     mid = [29, 234],
@@ -2143,7 +2145,7 @@ describe("History's arrange: the heading and the facts beside the map, or above 
     shell.className = ['shell', full ? 'wide full' : 'wide', fixed && 'fixed'].filter(Boolean).join(' ');
     shell.innerHTML = `<div class="zones zones-history" style="row-gap: 12px">
       <div class="zone-list"></div>
-      <div class="zone-stage">${frame ? '<div class="past-map"><div class="map-frame"></div></div>' : '<div class="past-map no-frame"><p class="no-map"></p></div>'}</div>
+      <div class="zone-stage">${frame ? `<div class="past-map"><div class="map-frame"></div>${legend ? '<div class="map-legend" style="margin-top: 8px"></div>' : ''}</div>` : '<div class="past-map no-frame"><p class="no-map"></p></div>'}</div>
       <div class="zone-details" style="row-gap: 12px">${
         clean ? '<div class="clean-headline clean-head"></div><section class="clean-facts"></section>' : ''
       }${clean && timeline ? '<section class="past-steps"></section>' : ''}</div>
@@ -2159,6 +2161,8 @@ describe("History's arrange: the heading and the facts beside the map, or above 
     if (facts) Object.defineProperty(facts, 'offsetHeight', { get: () => where()[1], configurable: true });
     const line = shell.querySelector('.past-map.no-frame');
     if (line) height(line, 18, 'offsetHeight');
+    const rows = shell.querySelector('.map-legend');
+    if (rows) height(rows, legend, 'offsetHeight');
     return element;
   }
   const cramped = (zones: HTMLElement) => zones.querySelector('.zone-details')!.classList.contains('cramped');
@@ -2172,6 +2176,10 @@ describe("History's arrange: the heading and the facts beside the map, or above 
     const element = build({ zones });
     expect(arrangeHistory(element)).toBe(expected ? 'cramped' : 'not cramped');
     expect(cramped(element)).toBe(expected);
+  });
+
+  it('is the same with a legend under the map, which is in its minimum and may come after it', () => {
+    expect([543, 542].map((zones) => arrangeHistory(build({ zones, legend: 16 })))).toEqual(['not cramped', 'cramped']);
   });
 
   it('un-cramps when the window grows past the bound of the third column', () => {

@@ -7,8 +7,9 @@
 <style>
 body{margin:0;background:#111111}
 .board{width:390px;display:grid;gap:16px}
-.card { display: block; --rr-primary-ink: color-mix(in srgb, var(--primary-color) 55%, var(--primary-text-color)); --rr-map-floor-0: #b9d6ee; --rr-map-floor-1: #f0dc9f; --rr-map-floor-2: #f3c6b6; --rr-map-floor-3: #aedfd5; --rr-map-floor-4: #d8cbec; --rr-map-wall: #56636b; --rr-map-open: #ffffff; --rr-map-name: #16191b; --rr-map-no-go: #d32f2f; --rr-map-no-mop: #7b3fd0; --rr-map-no-carpet: #455a64; --rr-map-no-carpet-sign: #546e7a; --rr-map-lines: rgba(0, 0, 0, 0.14); --rr-map-carpet: rgba(0, 0, 0, 0.28); --rr-map-carpet-edge: rgba(0, 0, 0, 0.35); --rr-map-piece: rgba(128, 128, 128, 0.22); --rr-map-piece-edge: rgba(128, 128, 128, 0.85); --rr-map-icon-edge: rgba(0, 0, 0, 0.55); --rr-map-dock: #43a047; --rr-map-bumper: #0277bd; }
-.card[dark] { --rr-primary-ink: var(--primary-color); --rr-map-floor-0: #6f9ccb; --rr-map-floor-1: #b39359; --rr-map-floor-2: #c78479; --rr-map-floor-3: #56aa9a; --rr-map-floor-4: #a48bc3; --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; --rr-map-name: #0f1418; --rr-map-no-go: #ff5a52; --rr-map-no-mop: #b388ff; --rr-map-no-carpet: #cfd8dc; }
+.card { display: block; --rr-primary-ink: color-mix(in srgb, var(--primary-color) 55%, var(--primary-text-color)); --rr-map-floor-0: #b9d6ee; --rr-map-floor-1: #f0dc9f; --rr-map-floor-2: #f3c6b6; --rr-map-floor-3: #aedfd5; --rr-map-floor-4: #d8cbec; --rr-map-wall: #56636b; --rr-map-open: #ffffff; --rr-map-name: #16191b; --rr-map-no-go: #d32f2f; --rr-map-no-mop: #7b3fd0; --rr-map-no-carpet: #455a64; --rr-map-no-carpet-sign: #546e7a; --rr-map-sill: #0b0b0b; --rr-map-sill-edge: #ffffff; --rr-map-lines: rgba(0, 0, 0, 0.14); --rr-map-carpet: rgba(0, 0, 0, 0.28); --rr-map-carpet-edge: rgba(0, 0, 0, 0.35); --rr-map-piece: rgba(128, 128, 128, 0.22); --rr-map-piece-edge: rgba(128, 128, 128, 0.85); --rr-map-icon-edge: rgba(0, 0, 0, 0.55); --rr-map-dock: #43a047; --rr-map-bumper: #0277bd; }
+.card[dark] { --rr-primary-ink: var(--primary-color); --rr-map-floor-0: #6f9ccb; --rr-map-floor-1: #b39359; --rr-map-floor-2: #c78479; --rr-map-floor-3: #56aa9a; --rr-map-floor-4: #a48bc3; --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; --rr-map-name: #0f1418; --rr-map-no-go: #ff5a52; --rr-map-no-mop: #b388ff; --rr-map-no-carpet: #cfd8dc; --rr-map-sill: #ffffff; --rr-map-sill-edge: #0b0b0b; }
+h2, h3, p, ol, ul, dl, dd { margin: 0px; padding: 0px; }
 button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; background: none; color: var(--rr-primary-ink); font: inherit; cursor: pointer; }
 .map-frame { margin-top: 16px; }
 .map-view { position: relative; border-radius: 8px; container-type: size; width: 100%; aspect-ratio: var(--map-w, 4) / var(--map-h, 3); max-height: var(--map-max-height, 28rem); min-height: calc(60px); user-select: none; touch-action: pan-x pan-y; }
@@ -44,7 +45,13 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 .limit-disc { fill: rgb(229, 57, 53); stroke: rgb(255, 255, 255); }
 .limit-disc.no_mop { fill: rgb(142, 78, 224); }
 path.limit-mark { fill: rgb(255, 255, 255); }
-.map-drawing, .map-robot, .map-dock, .map-task, .map-target, .map-furniture-icon, .map-view:has(.map-drawing) .map-room { forced-color-adjust: none; }
+.map-legend { display: flex; flex: 0 0 auto; flex-direction: column; gap: 4px; font-size: 12px; line-height: 16px; }
+.legend-rows { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.legend-rows > span { display: inline-flex; align-items: center; gap: 6px; }
+.legend-rows svg { flex: 0 0 auto; }
+.control-note { margin: 12px 0px 0px; color: var(--secondary-text-color); font-size: 12px; }
+.control-note.map-note { margin: 0px; }
+.map-drawing, .map-robot, .map-dock, .map-task, .map-target, .map-furniture-icon, .map-dirty-icon, .map-view:has(.map-drawing) .map-room { forced-color-adjust: none; }
 .map-view:has(.map-drawing) .map-room { color: var(--name, var(--rr-map-name)); text-shadow: 3.0px 0.0px 0 var(--under, transparent), 2.8px 1.1px 0 var(--under, transparent), 2.1px 2.1px 0 var(--under, transparent), 1.1px 2.8px 0 var(--under, transparent), 0.0px 3.0px 0 var(--under, transparent), -1.1px 2.8px 0 var(--under, transparent), -2.1px 2.1px 0 var(--under, transparent), -2.8px 1.1px 0 var(--under, transparent), -3.0px 0.0px 0 var(--under, transparent), -2.8px -1.1px 0 var(--under, transparent), -2.1px -2.1px 0 var(--under, transparent), -1.1px -2.8px 0 var(--under, transparent), -0.0px -3.0px 0 var(--under, transparent), 1.1px -2.8px 0 var(--under, transparent), 2.1px -2.1px 0 var(--under, transparent), 2.8px -1.1px 0 var(--under, transparent), 2.0px 0.0px 0 var(--under, transparent), 1.7px 1.0px 0 var(--under, transparent), 1.0px 1.7px 0 var(--under, transparent), 0.0px 2.0px 0 var(--under, transparent), -1.0px 1.7px 0 var(--under, transparent), -1.7px 1.0px 0 var(--under, transparent), -2.0px 0.0px 0 var(--under, transparent), -1.7px -1.0px 0 var(--under, transparent), -1.0px -1.7px 0 var(--under, transparent), -0.0px -2.0px 0 var(--under, transparent), 1.0px -1.7px 0 var(--under, transparent), 1.7px -1.0px 0 var(--under, transparent), 1.0px 0.0px 0 var(--under, transparent), 0.7px 0.7px 0 var(--under, transparent), 0.0px 1.0px 0 var(--under, transparent), -0.7px 0.7px 0 var(--under, transparent), -1.0px 0.0px 0 var(--under, transparent), -0.7px -0.7px 0 var(--under, transparent), -0.0px -1.0px 0 var(--under, transparent), 0.7px -0.7px 0 var(--under, transparent); }
 .map-view:has(.map-drawing) .map-room-name { margin: -3px; padding: 3px; }
 .map-drawing path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
@@ -55,11 +62,12 @@ path.limit-mark { fill: rgb(255, 255, 255); }
 .map-drawing .map-hatch { stroke: var(--rr-map-carpet); stroke-width: 0.45; }
 .map-drawing .map-carpet { fill: var(--pattern); fill-rule: evenodd; stroke: var(--rr-map-carpet-edge); stroke-width: 0.5; }
 .map-drawing .map-piece { fill: var(--rr-map-piece); stroke: var(--rr-map-piece-edge); stroke-width: 0.6; }
-.map-drawing .map-open { stroke: var(--rr-map-open); stroke-width: calc(1.5px * var(--unzoom, 1)); vector-effect: non-scaling-stroke; }
-.map-drawing .map-wall { stroke: var(--rr-map-wall); stroke-width: calc(3px * var(--unzoom, 1)); vector-effect: non-scaling-stroke; }
-:is(.narrow, .split) .map-drawing .map-open { stroke-width: calc(1.2px * var(--unzoom, 1)); }
-:is(.narrow, .split) .map-drawing .map-wall { stroke-width: calc(2.1px * var(--unzoom, 1)); }
-.map-spot:is(.map-furniture-icon, .map-target) { overflow: visible; pointer-events: none; }
+.map-drawing .map-open { --line: 1.5px; stroke: var(--rr-map-open); }
+.map-drawing .map-wall { --line: 3px; stroke: var(--rr-map-wall); }
+.map-drawing :is(.map-open, .map-wall) { stroke-width: calc((var(--line) + var(--rim, 0px)) * var(--unzoom, 1)); vector-effect: non-scaling-stroke; }
+:is(.narrow, .split) .map-drawing .map-open { --line: 1.2px; }
+:is(.narrow, .split) .map-drawing .map-wall { --line: 2.1px; }
+.map-spot:is(.map-furniture-icon, .map-dirty-icon, .map-target) { overflow: visible; pointer-events: none; }
 .map-furniture-icon path { fill: rgb(255, 255, 255); stroke: var(--rr-map-icon-edge); stroke-width: 1.4; stroke-linejoin: round; paint-order: stroke; }
 .limit.no_carpet > .limit-line { fill: var(--rr-map-piece); stroke: var(--rr-map-no-carpet); }
 .limit-disc.no_carpet { fill: var(--rr-map-no-carpet-sign); }
@@ -68,6 +76,8 @@ path.limit-cross.gap { stroke: var(--rr-map-no-carpet-sign); stroke-width: 3.5; 
 .map-view:has(.map-drawing) .limit > .limit-edge { stroke: var(--rr-map-open); stroke-opacity: 1; }
 .map-view:has(.map-drawing) .limit:is(.no_go, .walls) > .limit-line { stroke: var(--rr-map-no-go); }
 .map-view:has(.map-drawing) .limit.no_mop > .limit-line { stroke: var(--rr-map-no-mop); }
+.limit-sill { fill: var(--rr-map-sill); stroke: var(--rr-map-sill-edge); }
+path.limit-rungs { stroke: var(--rr-map-sill-edge); stroke-linecap: butt; }
 .map-robot, .map-dock { position: absolute; left: calc(var(--img-left, 0%) + var(--img-width, 100%) * var(--x)); top: calc(var(--img-top, 0%) + var(--img-height, 100%) * var(--y)); width: max(calc(var(--least) * var(--unzoom, 1)), calc(var(--img-width, 100%) * var(--across))); aspect-ratio: 1 / 1; transform: translate(-50%, -50%); overflow: visible; pointer-events: none; }
 .map-dock { --least: 24px; }
 :is(.narrow, .split) .map-dock { --least: 19px; }
@@ -79,6 +89,7 @@ path.limit-cross.gap { stroke: var(--rr-map-no-carpet-sign); stroke-width: 3.5; 
 .map-robot .robot-turret { fill: none; stroke: rgb(91, 102, 109); stroke-width: 0.13; vector-effect: none; }
 .surface { box-sizing: border-box; padding: 16px; border-radius: 12px; background: var(--card-background-color); color: var(--primary-text-color); font-family: Roboto, system-ui, sans-serif; }
 .surface .map-frame { margin: 0px; }
+.surface .map-frame, .surface .map-view { --map-max-height: 40rem !important; }
 </style>
 </head>
 <body>
@@ -185,6 +196,12 @@ path.limit-cross.gap { stroke: var(--rr-map-no-carpet-sign); stroke-width: 3.5; 
 </div>
 <div class="map-over">
 <svg class="map-limits" viewBox="0 0 736 496" preserveAspectRatio="none" aria-hidden="true" style="--x: 0; --y: 0; --w: 1; --h: 1;">
+<g class="limit thresholds" transform="translate(172 212) rotate(0)">
+<rect class="limit-sill" x="-16" y="-12.85" width="32" height="25.7" rx="5.14" stroke-width="3.854748603351955">
+</rect>
+<path class="limit-rungs" d="M-8 -7.71v15.42M8 -7.71v15.42" stroke-width="4.111731843575419">
+</path>
+</g>
 <g class="limit no_carpet">
 <path class="limit-edge" d="M504 404L584 404L584 472L504 472Z" stroke-width="12.849162011173183">
 </path>
@@ -250,14 +267,18 @@ path.limit-cross.gap { stroke: var(--rr-map-no-carpet-sign); stroke-width: 3.5; 
 <path d="M2 7H22V10H20L21 19H18.5L17.94 14H6.06L5.5 19H3L4 10H2V7M17.5 10H6.5L6.29 12H17.71L17.5 10Z">
 </path>
 </svg>
+<svg class="map-spot map-furniture-icon" data-kind="43" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.152174; --y: 0.395161;">
+<path d="M21,17H3V5H21M21,3H3A2,2 0 0,0 1,5V17A2,2 0 0,0 3,19H8V21H16V19H21A2,2 0 0,0 23,17V5A2,2 0 0,0 21,3Z">
+</path>
+</svg>
 <svg class="map-spot map-furniture-icon" data-kind="51" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.953804; --y: 0.290323;">
 <path d="M4 4V19C4 20.1 4.9 21 6 21V22H8V21H11.5V2H6C4.9 2 4 2.9 4 4M8 10H10V13H8V10M18 2H12.5V21H16V22H18V21C19.1 21 20 20.1 20 19V4C20 2.9 19.1 2 18 2M16 13H14V10H16V13Z">
 </path>
 </svg>
-<span class="map-spot map-room read" data-room="16" style="--x: 0.144; --y: 0.754; --name-width: 92px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-2);">
+<span class="map-spot map-room read" data-room="16" style="--x: 0.144; --y: 0.754; --name-width: 90px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-2);">
 <span class="map-room-name">Kitchen</span>
 </span>
-<span class="map-spot map-room read" data-room="17" style="--x: 0.231; --y: 0.2218; --name-width: 114px; --name-height: 24px; --spot-dy: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-4);">
+<span class="map-spot map-room read" data-room="17" style="--x: 0.231; --y: 0.2218; --name-width: 114px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-4);">
 <span class="map-room-name">Living room</span>
 </span>
 <span class="map-spot map-room read" data-room="18" style="--x: 0.4973; --y: 0.4798; --name-width: 114px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-0);">
@@ -266,13 +287,13 @@ path.limit-cross.gap { stroke: var(--rr-map-no-carpet-sign); stroke-width: 3.5; 
 <span class="map-spot map-room read" data-room="19" style="--x: 0.7201; --y: 0.2218; --name-width: 114px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-3);">
 <span class="map-room-name">Bedroom</span>
 </span>
-<span class="map-spot map-room read" data-room="20" style="--x: 0.606; --y: 0.754; --name-width: 64px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-2);">
+<span class="map-spot map-room read" data-room="20" style="--x: 0.606; --y: 0.754; --name-width: 62px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-2);">
 <span class="map-room-name">Bathroom</span>
 </span>
-<span class="map-spot map-room read" data-room="21" style="--x: 0.3995; --y: 0.754; --name-width: 46px; --name-height: 36px; --spot-dy: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
+<span class="map-spot map-room read" data-room="21" style="--x: 0.3995; --y: 0.878347; --name-width: 48px; --name-height: 36px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
 <span class="map-room-name long">Dining room</span>
 </span>
-<span class="map-spot map-room read" data-room="22" style="--x: 0.8342; --y: 0.754; --name-width: 63px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
+<span class="map-spot map-room read" data-room="22" style="--x: 0.8342; --y: 0.754; --name-width: 61px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
 <span class="map-room-name">Office</span>
 </span>
 <svg class="map-dock" viewBox="-1 -1 2 2" aria-hidden="true" style="--x: 0.02717391304347826; --y: 0.4838709677419355; --across: 0.03804347826086957;">
@@ -350,6 +371,64 @@ path.limit-cross.gap { stroke: var(--rr-map-no-carpet-sign); stroke-width: 3.5; 
 </svg>
 </div>
 </div>
+</div>
+<div class="map-legend" role="group" aria-label="No-go zones and walls">
+<span class="legend-rows">
+<span>
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+<circle class="limit-disc no_go" cx="8" cy="8" r="7.25" stroke-width="1.5">
+</circle>
+<path class="limit-mark" d="M4.5 6.75H11.5V9.25H4.5Z">
+</path>
+</svg>
+No-go zones: 2
+</span>
+<span>
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+<circle class="limit-disc no_mop" cx="8" cy="8" r="7.25" stroke-width="1.5">
+</circle>
+<path class="limit-mark" transform="translate(1.7 1.7) scale(.525)" d="M20.84 22.73L16.29 18.18C15.2 19.3 13.69 20 12 20C8.69 20 6 17.31 6 14C6 12.67 6.67 11.03 7.55 9.44L1.11 3L2.39 1.73L22.11 21.46L20.84 22.73M18 14C18 10 12 3.25 12 3.25S10.84 4.55 9.55 6.35L17.95 14.75C18 14.5 18 14.25 18 14Z">
+</path>
+</svg>
+No-mop zones: 1
+</span>
+<span>
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+<g class="limit walls">
+<path class="limit-edge" d="M2 8H14M2 4V12M14 4V12" stroke-width="5">
+</path>
+<path class="limit-line" d="M2 8H14M2 4V12M14 4V12" stroke-width="3">
+</path>
+</g>
+</svg>
+Virtual walls: 1
+</span>
+<span>
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+<circle class="limit-disc no_carpet" cx="8" cy="8" r="7.25" stroke-width="1.5">
+</circle>
+<path class="limit-mark" transform="translate(1.7 1.7) scale(.525)" d="M4 2L6 2L6 5L8.67 5L8.67 2L10.67 2L10.67 5L13.33 5L13.33 2L15.33 2L15.33 5L18 5L18 2L20 2L20 22L18 22L18 19L15.33 19L15.33 22L13.33 22L13.33 19L10.67 19L10.67 22L8.67 22L8.67 19L6 19L6 22L4 22ZM6 7L6 17L18 17L18 7ZM12 8.2L16 12L12 15.8L8 12Z">
+</path>
+<path class="limit-cross gap" d="M3.5 3.5L12.5 12.5">
+</path>
+<path class="limit-cross line" d="M3.5 3.5L12.5 12.5">
+</path>
+</svg>
+No-carpet zones: 1
+</span>
+<span>
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+<g class="limit thresholds" transform="translate(8 8) rotate(0)">
+<rect class="limit-sill" x="-7" y="-5" width="14" height="10" rx="2" stroke-width="1.5">
+</rect>
+<path class="limit-rungs" d="M-3.5 -3v6M3.5 -3v6" stroke-width="1.6">
+</path>
+</g>
+</svg>
+Thresholds: 1
+</span>
+</span>
+<p class="control-note map-note">From the last reading of the map. You can change them in the Roborock app.</p>
 </div>
 </div>
 </div>
@@ -455,6 +534,12 @@ path.limit-cross.gap { stroke: var(--rr-map-no-carpet-sign); stroke-width: 3.5; 
 </div>
 <div class="map-over">
 <svg class="map-limits" viewBox="0 0 736 496" preserveAspectRatio="none" aria-hidden="true" style="--x: 0; --y: 0; --w: 1; --h: 1;">
+<g class="limit thresholds" transform="translate(172 212) rotate(0)">
+<rect class="limit-sill" x="-16" y="-12.85" width="32" height="25.7" rx="5.14" stroke-width="3.854748603351955">
+</rect>
+<path class="limit-rungs" d="M-8 -7.71v15.42M8 -7.71v15.42" stroke-width="4.111731843575419">
+</path>
+</g>
 <g class="limit no_carpet">
 <path class="limit-edge" d="M504 404L584 404L584 472L504 472Z" stroke-width="12.849162011173183">
 </path>
@@ -520,14 +605,18 @@ path.limit-cross.gap { stroke: var(--rr-map-no-carpet-sign); stroke-width: 3.5; 
 <path d="M2 7H22V10H20L21 19H18.5L17.94 14H6.06L5.5 19H3L4 10H2V7M17.5 10H6.5L6.29 12H17.71L17.5 10Z">
 </path>
 </svg>
+<svg class="map-spot map-furniture-icon" data-kind="43" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.152174; --y: 0.395161;">
+<path d="M21,17H3V5H21M21,3H3A2,2 0 0,0 1,5V17A2,2 0 0,0 3,19H8V21H16V19H21A2,2 0 0,0 23,17V5A2,2 0 0,0 21,3Z">
+</path>
+</svg>
 <svg class="map-spot map-furniture-icon" data-kind="51" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.953804; --y: 0.290323;">
 <path d="M4 4V19C4 20.1 4.9 21 6 21V22H8V21H11.5V2H6C4.9 2 4 2.9 4 4M8 10H10V13H8V10M18 2H12.5V21H16V22H18V21C19.1 21 20 20.1 20 19V4C20 2.9 19.1 2 18 2M16 13H14V10H16V13Z">
 </path>
 </svg>
-<span class="map-spot map-room read" data-room="16" style="--x: 0.144; --y: 0.754; --name-width: 92px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-2);">
+<span class="map-spot map-room read" data-room="16" style="--x: 0.144; --y: 0.754; --name-width: 90px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-2);">
 <span class="map-room-name">Kitchen</span>
 </span>
-<span class="map-spot map-room read" data-room="17" style="--x: 0.231; --y: 0.2218; --name-width: 114px; --name-height: 24px; --spot-dy: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-4);">
+<span class="map-spot map-room read" data-room="17" style="--x: 0.231; --y: 0.2218; --name-width: 114px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-4);">
 <span class="map-room-name">Living room</span>
 </span>
 <span class="map-spot map-room read" data-room="18" style="--x: 0.4973; --y: 0.4798; --name-width: 114px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-0);">
@@ -536,13 +625,13 @@ path.limit-cross.gap { stroke: var(--rr-map-no-carpet-sign); stroke-width: 3.5; 
 <span class="map-spot map-room read" data-room="19" style="--x: 0.7201; --y: 0.2218; --name-width: 114px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-3);">
 <span class="map-room-name">Bedroom</span>
 </span>
-<span class="map-spot map-room read" data-room="20" style="--x: 0.606; --y: 0.754; --name-width: 64px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-2);">
+<span class="map-spot map-room read" data-room="20" style="--x: 0.606; --y: 0.754; --name-width: 62px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-2);">
 <span class="map-room-name">Bathroom</span>
 </span>
-<span class="map-spot map-room read" data-room="21" style="--x: 0.3995; --y: 0.754; --name-width: 46px; --name-height: 36px; --spot-dy: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
+<span class="map-spot map-room read" data-room="21" style="--x: 0.3995; --y: 0.878347; --name-width: 48px; --name-height: 36px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
 <span class="map-room-name long">Dining room</span>
 </span>
-<span class="map-spot map-room read" data-room="22" style="--x: 0.8342; --y: 0.754; --name-width: 63px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
+<span class="map-spot map-room read" data-room="22" style="--x: 0.8342; --y: 0.754; --name-width: 61px; --name-height: 24px; --name: var(--rr-map-name); --under: var(--rr-map-floor-1);">
 <span class="map-room-name">Office</span>
 </span>
 <svg class="map-dock" viewBox="-1 -1 2 2" aria-hidden="true" style="--x: 0.02717391304347826; --y: 0.4838709677419355; --across: 0.03804347826086957;">
@@ -620,6 +709,64 @@ path.limit-cross.gap { stroke: var(--rr-map-no-carpet-sign); stroke-width: 3.5; 
 </svg>
 </div>
 </div>
+</div>
+<div class="map-legend" role="group" aria-label="No-go zones and walls">
+<span class="legend-rows">
+<span>
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+<circle class="limit-disc no_go" cx="8" cy="8" r="7.25" stroke-width="1.5">
+</circle>
+<path class="limit-mark" d="M4.5 6.75H11.5V9.25H4.5Z">
+</path>
+</svg>
+No-go zones: 2
+</span>
+<span>
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+<circle class="limit-disc no_mop" cx="8" cy="8" r="7.25" stroke-width="1.5">
+</circle>
+<path class="limit-mark" transform="translate(1.7 1.7) scale(.525)" d="M20.84 22.73L16.29 18.18C15.2 19.3 13.69 20 12 20C8.69 20 6 17.31 6 14C6 12.67 6.67 11.03 7.55 9.44L1.11 3L2.39 1.73L22.11 21.46L20.84 22.73M18 14C18 10 12 3.25 12 3.25S10.84 4.55 9.55 6.35L17.95 14.75C18 14.5 18 14.25 18 14Z">
+</path>
+</svg>
+No-mop zones: 1
+</span>
+<span>
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+<g class="limit walls">
+<path class="limit-edge" d="M2 8H14M2 4V12M14 4V12" stroke-width="5">
+</path>
+<path class="limit-line" d="M2 8H14M2 4V12M14 4V12" stroke-width="3">
+</path>
+</g>
+</svg>
+Virtual walls: 1
+</span>
+<span>
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+<circle class="limit-disc no_carpet" cx="8" cy="8" r="7.25" stroke-width="1.5">
+</circle>
+<path class="limit-mark" transform="translate(1.7 1.7) scale(.525)" d="M4 2L6 2L6 5L8.67 5L8.67 2L10.67 2L10.67 5L13.33 5L13.33 2L15.33 2L15.33 5L18 5L18 2L20 2L20 22L18 22L18 19L15.33 19L15.33 22L13.33 22L13.33 19L10.67 19L10.67 22L8.67 22L8.67 19L6 19L6 22L4 22ZM6 7L6 17L18 17L18 7ZM12 8.2L16 12L12 15.8L8 12Z">
+</path>
+<path class="limit-cross gap" d="M3.5 3.5L12.5 12.5">
+</path>
+<path class="limit-cross line" d="M3.5 3.5L12.5 12.5">
+</path>
+</svg>
+No-carpet zones: 1
+</span>
+<span>
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+<g class="limit thresholds" transform="translate(8 8) rotate(0)">
+<rect class="limit-sill" x="-7" y="-5" width="14" height="10" rx="2" stroke-width="1.5">
+</rect>
+<path class="limit-rungs" d="M-3.5 -3v6M3.5 -3v6" stroke-width="1.6">
+</path>
+</g>
+</svg>
+Thresholds: 1
+</span>
+</span>
+<p class="control-note map-note">From the last reading of the map. You can change them in the Roborock app.</p>
 </div>
 </div>
 </div>
