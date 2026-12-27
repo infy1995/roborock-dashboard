@@ -374,7 +374,18 @@ function Frame({
   };
   useZoomGestures(view, current, set, store, fixed, room, !!onTap, onGesture);
   // Where the last press began, and whether it ever strayed (also one that came back).
-  const pressed = useRef<{ x: number; y: number; strayed: boolean } | null>(null);
+  const pressed = useRef<{ x: number; y: number; strayed: boolean; early: boolean } | null>(null);
+  // A tap means what is on the screen. While the map moves that is what `latest` holds back, with the
+  // handlers of then, which may be of other rooms than those of now: no tap counts, nor one that
+  // was pressed then (`early`; a key, whose click has no `detail`, was not). The buttons of the zoom and the layers are not of the map.
+  const onClickCapture = (event: MouseEvent) => {
+    const early = event.detail > 0 && !!pressed.current?.early;
+    if ((moving.current || early) && !(event.target as Element).closest('.map-controls, .map-layers')) {
+      console.debug('roborock-dashboard-card: the map moves; a tap is ignored');
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
   const onClick = (event: MouseEvent) => {
     const map = surface();
     // What is drawn on the map takes its own taps, a pin first; nothing before
@@ -503,7 +514,7 @@ function Frame({
           }
           {...keyboard}
           onPointerDown={(event) => {
-            pressed.current = { x: event.clientX, y: event.clientY, strayed: false };
+            pressed.current = { x: event.clientX, y: event.clientY, strayed: false, early: moving.current };
           }}
           onPointerMove={(event) => {
             const from = pressed.current;
@@ -511,6 +522,7 @@ function Frame({
               from.strayed = true;
             }
           }}
+          onClickCapture={onClickCapture}
           onClick={onClick}
         >
           {shown || drawn ? (

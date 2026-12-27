@@ -117,6 +117,8 @@ const show = async (props: Parameters<typeof Probe>[0]) => {
 const tab = (area: string) => target.querySelector<HTMLButtonElement>(`.clean-tab[data-area="${area}"]`)!;
 const room = (id: number) => target.querySelector<HTMLButtonElement>(`.map-room[data-room="${id}"]`)!;
 const click = (element: HTMLElement) => act(() => element.click());
+/** Another version of the rooms of the same map. */
+const RENEWED = ready({ ...example, version: 'v2' });
 const said = () => vi.mocked(console.debug).mock.calls.map((call: unknown[]) => call.join(' '));
 
 beforeEach(() => {
@@ -182,6 +184,18 @@ describe('What to clean', () => {
     // The drawn zones stay for whoever goes back to them.
     expect(choice.zones).toEqual([ROOM_ZONE]);
     expect(said()).toContain('roborock-dashboard-card: what to clean: rooms, %s chosen at once 2');
+  });
+
+  it('takes no room and no zone that was chosen on the rooms of before', async () => {
+    await show({ rooms: ready() });
+    const { toggle, select, setZones } = choice;
+    await show({ rooms: RENEWED });
+    await act(() => toggle(1));
+    await act(() => setZones([ROOM_ZONE]));
+    await act(() => select([1]));
+    expect([choice.area, choice.chosen, choice.zones]).toEqual(['whole', [], []]);
+    await act(() => choice.toggle(1));
+    expect(choice.chosen).toEqual([1]);
   });
 
   it('moves between the two with the arrow keys, and not to one that cannot be chosen', async () => {

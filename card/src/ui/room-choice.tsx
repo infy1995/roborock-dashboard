@@ -129,32 +129,31 @@ export function useRoomChoice(
       return { ...old, area };
     });
   };
+  /** Whether the rooms of this drawing are still those of now: what the map held back during a gesture may be of older ones. */
+  const holds = () => key !== null && key === latest.current;
   const toggle = (id: number) => {
-    const on = latest.current;
-    if (on === null) {
+    if (!holds()) {
       return;
     }
     setHeld((old) => {
-      const was = old.on === on ? old.chosen : [];
+      const was = old.on === key ? old.chosen : [];
       const next = was.includes(id) ? was.filter((one) => one !== id) : [...was, id];
       console.debug('roborock-dashboard-card: rooms: %s chosen', next.length);
-      return { ...old, chosen: next, zones: old.on === on ? old.zones : NO_ZONES, on };
+      return { ...old, chosen: next, zones: old.on === key ? old.zones : NO_ZONES, on: key };
     });
   };
   const select = (ids: readonly number[]) => {
-    const on = latest.current;
-    if (on === null) {
+    if (!holds()) {
       return;
     }
     console.debug('roborock-dashboard-card: what to clean: rooms, %s chosen at once', ids.length);
-    setHeld((old) => ({ area: 'rooms', chosen: [...ids], zones: old.on === on ? old.zones : NO_ZONES, on }));
+    setHeld((old) => ({ area: 'rooms', chosen: [...ids], zones: old.on === key ? old.zones : NO_ZONES, on: key }));
   };
   const setZones = (next: readonly Zone[]) => {
-    const on = latest.current;
-    if (on === null) {
+    if (!holds()) {
       return;
     }
-    setHeld((old) => ({ ...old, chosen: old.on === on ? old.chosen : [], zones: next.length > 0 ? next : NO_ZONES, on }));
+    setHeld((old) => ({ ...old, chosen: old.on === key ? old.chosen : [], zones: next.length > 0 ? next : NO_ZONES, on: key }));
   };
   const clear = (version: string) => {
     setHeld((old) => {

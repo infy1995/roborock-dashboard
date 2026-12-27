@@ -27,6 +27,8 @@ let failed: Set<string>;
 let places: OverlayPlace[];
 let taps: [number, number][];
 let hidden: number;
+/** Which overlay the button on the map was of, as it was pressed. */
+let pressed: string[];
 
 beforeEach(() => {
   localStorage.clear();
@@ -37,6 +39,7 @@ beforeEach(() => {
   places = [];
   taps = [];
   hidden = 0;
+  pressed = [];
   vi.spyOn(console, 'debug').mockImplementation(() => {});
   // The view is 200 x 100.
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 100));
@@ -70,7 +73,12 @@ const frame = ({ drawn = null, picture = PICTURE, over = 'one', entity = 'image.
     fixed={false}
     overlay={(place) => {
       places.push(place);
-      return <i class="over">{over}</i>;
+      return (
+        <>
+          <i class="over">{over}</i>
+          <button class="map-room" onClick={() => void pressed.push(over)} />
+        </>
+      );
     }}
     onHidden={() => (hidden += 1)}
     onTap={(x, y) => void taps.push([x, y])}
@@ -213,6 +221,55 @@ describe('a drawing that comes while the map moves', () => {
     await end();
     expect([...look(root), floors]).toEqual(['three', 'three', ['one', 'three']]);
     expect(places.at(-1)).toMatchObject({ natural: { width: 1200 }, scale, settled: scale });
+  });
+
+  describe('takes no tap', () => {
+    const tap = async (root: ParentNode, detail = 1) => {
+      for (const target of [find(root, '.map-room')!, find(root, '.map-view')!]) {
+        await fire(target, new MouseEvent('click', { bubbles: true, clientX: 100, clientY: 50, detail }));
+      }
+    };
+    const wheel = (root: ParentNode) => fire(find(root, '.map-view')!, new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100, ctrlKey: true }));
+    const rest = () => act(() => void vi.advanceTimersByTime(WHEEL_REST + 1));
+    beforeEach(() => void vi.useFakeTimers());
+
+    it('until what it would mean is on the screen, also of a tool of the map, but the buttons of the zoom work', async () => {
+      const tool = vi.fn();
+      const zoomed = () => zoom.places.get('image.map')!.scale;
+      const tools = <button class="tool" onClick={tool} />;
+      zoom.places.set('image.map', { scale: 2, x: 0.5, y: 0.5 });
+      const root = await mount(frame({ drawn: drawing('one'), tools }));
+      await wheel(root);
+      await mount(frame({ drawn: drawing('two'), over: 'two', tools }), root);
+      await tap(root);
+      // Nor by the keyboard.
+      await tap(root, 0);
+      await act(() => find(root, '.tool')!.click());
+      expect([pressed, taps, tool.mock.calls]).toEqual([[], [], []]);
+      const before = zoomed();
+      await act(() => find(root, '.map-controls button')!.click());
+      expect(zoomed()).toBeGreaterThan(before);
+      await rest();
+      await tap(root);
+      await act(() => find(root, '.tool')!.click());
+      expect([pressed, taps.length, tool.mock.calls.length]).toEqual([['two'], 1, 1]);
+    });
+
+    it('that began on the map of before, but the next one', async () => {
+      const root = await started();
+      await wheel(root);
+      await mount(frame({ drawn: drawing('two'), over: 'two' }), root);
+      await pointer(find(root, '.map-room')!, 'pointerdown', 100);
+      await rest();
+      await fire(find(root, '.map-room')!, new MouseEvent('click', { bubbles: true, detail: 1 }));
+      expect(pressed).toEqual([]);
+      // A key has no press of its own.
+      await tap(root, 0);
+      expect(pressed).toEqual(['two']);
+      await pointer(find(root, '.map-room')!, 'pointerdown', 100);
+      await tap(root);
+      expect(pressed).toEqual(['two', 'two']);
+    });
   });
 
   it('is there at once for another map, whose frame no finger is on', async () => {
