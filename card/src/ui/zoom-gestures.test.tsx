@@ -130,6 +130,20 @@ describe('map zoom with the wheel', () => {
     expectZoomedAtTopLeft(Math.exp(0.25));
   });
 
+  it('leaves out a border under the view, where the legend of a past map stands', async () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(125);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    vi.mocked(Element.prototype.getBoundingClientRect).mockReturnValue(new DOMRect(0, 0, 200, 125));
+    const root = await shown();
+    // The lower left corner of the map, not of the border.
+    await wheel(image(root), { ctrlKey: true, deltaY: -100, clientX: 0, clientY: 100 });
+    const scale = Math.exp(0.25);
+    const place = zoom();
+    expect(place.scale).toBeCloseTo(scale);
+    expect(place.x).toBeCloseTo(0.5 / scale);
+    expect(place.y).toBeCloseTo(1 - 0.5 / scale);
+  });
+
   it('follows a pinch of a touchpad, which turns the wheel only a little', async () => {
     const root = await shown();
     await wheel(image(root), { ctrlKey: true, deltaY: -5 });

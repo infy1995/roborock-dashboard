@@ -155,11 +155,13 @@ export function useZoomGestures(
     const area = () => {
       const box = element.getBoundingClientRect();
       const { room } = latest.current;
+      // A border under the view, where a legend stands (a past map), is no part of it.
+      const inside = box.height * (element.offsetHeight ? element.clientHeight / element.offsetHeight : 1);
       const width = box.width / room.x;
-      const height = box.height / room.y;
+      const height = inside / room.y;
       return {
         left: box.left + (box.width - width) / 2,
-        top: box.top + (box.height - height) / 2,
+        top: box.top + (inside - height) / 2,
         width,
         height,
       };
