@@ -57,6 +57,8 @@ export default defineConfig(({ command }) => ({
         'src/ui/map-drawing.tsx': CRITICAL,
         'src/ui/map-moving.tsx': CRITICAL,
         'src/ui/furniture.tsx': CRITICAL,
+        'src/ui/dirty-places.tsx': CRITICAL,
+        'src/ui/map-legend.tsx': CRITICAL,
         // What turns the payloads into what the card shows.
         'src/format/**': CRITICAL,
         'src/card/config.ts': CRITICAL,

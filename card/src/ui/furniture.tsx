@@ -71,12 +71,14 @@ interface Around {
   pin: number;
   /** What the names of the rooms take, in fractions of the picture. */
   names: readonly Area[];
+  /** What the icons of the dirty places take, in fractions of the picture; no icon of a piece lies under one. */
+  dirty?: readonly Area[];
 }
 
-const touch = (one: Area, other: Area) => one.x0 < other.x1 && one.x1 > other.x0 && one.y0 < other.y1 && one.y1 > other.y0;
+export const touch = (one: Area, other: Area) => one.x0 < other.x1 && one.x1 > other.x0 && one.y0 < other.y1 && one.y1 > other.y0;
 
-/** What an icon takes on a map `width` by `height` pixels large, in these pixels. */
-function iconArea(payload: Drawing['payload'], { x, y }: Piece, width: number, height: number, size: number): Area {
+/** What an icon in the middle of something takes on a map `width` by `height` pixels large, in these pixels. */
+export function iconArea(payload: Drawing['payload'], { x, y }: { x: number; y: number }, width: number, height: number, size: number): Area {
   const [middleX, middleY] = [(x / payload.width) * width, (y / payload.height) * height];
   return { x0: middleX - size / 2, y0: middleY - size / 2, x1: middleX + size / 2, y1: middleY + size / 2 };
 }
@@ -96,17 +98,21 @@ export function wideIcons({ payload }: Drawing, width: number, height: number, p
 /**
  * The pieces with an icon, where the map is shown `width` by `height` pixels large: those at
  * least as large as it both ways, and of those that are so one way only the ones whose icon
- * touches no name, no pin and no other icon.
+ * touches no name, no pin and no other icon. None whose icon would touch that of a dirty place.
  */
-export function shownIcons({ payload }: Drawing, width: number, height: number, { pins, pin, names }: Around): Piece[] {
+export function shownIcons({ payload }: Drawing, width: number, height: number, { pins, pin, names, dirty = [] }: Around): Piece[] {
   const size = iconSize(pin);
   const cell = width / payload.width;
   const iconOf = (piece: Piece) => iconArea(payload, piece, width, height, size);
-  const known = piecesOf(payload).filter(({ kind, sides }) => kind in FURNITURE_GLYPHS && sides[1] * cell >= size);
+  const inPixels = ({ x0, y0, x1, y1 }: Area): Area => ({ x0: x0 * width, y0: y0 * height, x1: x1 * width, y1: y1 * height });
+  const spots = dirty.map(inPixels);
+  const known = piecesOf(payload).filter(
+    (piece) => piece.kind in FURNITURE_GLYPHS && piece.sides[1] * cell >= size && !spots.some((spot) => touch(iconOf(piece), spot)),
+  );
   const isWide = ({ sides }: Piece) => sides[0] * cell >= size;
   const shown = known.filter(isWide);
   const taken = [
-    ...names.map(({ x0, y0, x1, y1 }) => ({ x0: x0 * width, y0: y0 * height, x1: x1 * width, y1: y1 * height })),
+    ...names.map(inPixels),
     ...pins.map(({ x, y }) => ({ x0: x * width - pin / 2, y0: y * height - pin * PIN_RATIO, x1: x * width + pin / 2, y1: y * height })),
     ...shown.map(iconOf),
   ];

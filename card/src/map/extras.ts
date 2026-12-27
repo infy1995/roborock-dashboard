@@ -1,14 +1,22 @@
 // What the vacuum tells of the things in the rooms, as shapes in cells of the grid: the
-// carpets as one path and the furniture; and any area told by its corners.
+// carpets as one path, the furniture and the dirty places; and any area told by its corners.
 import { cellOf, type Drawing } from '../data/map-drawing';
-import type { MapDrawingPayload } from '../data/types';
+import type { DirtyPlace, MapDrawingPayload } from '../data/types';
 import { ringsAround, smoothPath, type Point } from './outline';
 
 /** How round the corners of a piece of furniture are, in cells. */
 const PIECE_RADIUS = 2;
+/** The same of a dirty place. */
+const DIRTY_RADIUS = 3;
 
 /** The corners of an area in cells. */
 const cornersOf = (payload: MapDrawingPayload, points: readonly (readonly number[])[]): Point[] => points.map(([x, y]) => cellOf(payload, x, y));
+
+/** The middle of an area by its corners. */
+const middleOf = (corners: readonly Point[]) => {
+  const [x, y] = [0, 1].map((axis) => corners.reduce((sum, corner) => sum + corner[axis], 0) / corners.length);
+  return { x, y };
+};
 
 /** An area as a path with sharp corners. */
 export const areaPath = (payload: MapDrawingPayload, points: readonly (readonly number[])[]): string => smoothPath(cornersOf(payload, points), true, 0);
@@ -61,9 +69,26 @@ export interface Piece {
 export function piecesOf(payload: MapDrawingPayload): Piece[] {
   return (payload.furniture ?? []).map(({ kind, points }) => {
     const corners = cornersOf(payload, points);
-    const middle = (axis: 0 | 1) => corners.reduce((sum, corner) => sum + corner[axis], 0) / corners.length;
     const side = (from: number) => Math.hypot(corners[from + 1][0] - corners[from][0], corners[from + 1][1] - corners[from][1]);
     const [one, other] = [side(0), side(1)];
-    return { kind, path: smoothPath(corners, true, PIECE_RADIUS), x: middle(0), y: middle(1), sides: [Math.min(one, other), Math.max(one, other)] };
+    return { kind, path: smoothPath(corners, true, PIECE_RADIUS), ...middleOf(corners), sides: [Math.min(one, other), Math.max(one, other)] };
+  });
+}
+
+/** A dirty place on the map, in cells. */
+export interface DirtySpot {
+  kind: DirtyPlace['kind'];
+  /** Its shape, at its own angle. */
+  path: string;
+  /** Its middle. */
+  x: number;
+  y: number;
+}
+
+/** The dirty places of a map, in the order of the vacuum; none of a map that is held (the vacuum is on patrol). */
+export function dirtyOf(payload: MapDrawingPayload): DirtySpot[] {
+  return (payload.held ? [] : (payload.dirty ?? [])).map(({ kind, points }) => {
+    const corners = cornersOf(payload, points);
+    return { kind, path: smoothPath(corners, true, DIRTY_RADIUS), ...middleOf(corners) };
   });
 }

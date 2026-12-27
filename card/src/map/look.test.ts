@@ -1,6 +1,8 @@
 import { MAP_DRAWING_STYLES } from '../styles/map-drawing';
 import { STYLES } from '../styles/styles';
+import { contrast, hexOf, mixed, tokensOf } from '../testing/colours';
 import { drawingOf, rows } from '../testing/maps';
+import { AGE_COLOURS, NO_AGE_COLOURS } from '../ui/room-choice';
 import { HUES, huesOf, inksOf } from './look';
 import { HOME, outlineOf, type Outline } from './outline';
 
@@ -90,23 +92,8 @@ describe('the colours of the rooms', () => {
 });
 
 describe('the contrast of the names', () => {
-  /** The map's colours of a theme, as the card's styles have them. */
-  const tokens = (from: string) => {
-    const block = STYLES.slice(STYLES.indexOf(from), STYLES.indexOf('\n}', STYLES.indexOf(from)));
-    return new Map([...block.matchAll(/--rr-map-([\w-]+): (#[0-9a-f]{6}|\d+%);/g)].map(([, name, colour]) => [name, colour]));
-  };
-  const light = (colour: string) =>
-    [1, 3, 5]
-      .map((at) => parseInt(colour.slice(at, at + 2), 16) / 255)
-      .map((part) => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4))
-      .reduce((sum, part, at) => sum + part * [0.2126, 0.7152, 0.0722][at], 0);
-  const contrast = (one: string, other: string) => {
-    const [dark, bright] = [light(one), light(other)].sort((a, b) => a - b);
-    return (bright + 0.05) / (dark + 0.05);
-  };
-
   it.each([['light', ':host {'], ['dark', ':host([dark]) {']])('is enough on the colour of every floor of a %s card, which their halo has', (_, from) => {
-    const colours = tokens(from);
+    const colours = tokensOf(from);
     const colourOf = (ink: string) => colours.get(ink.match(/^var\(--rr-map-([\w-]+)\)$/)![1])!;
     const inks = Array.from({ length: HUES }, (_one, hue) => inksOf(hue, false));
     expect(new Set(inks.map(({ floor }) => colourOf(floor))).size).toBe(HUES);
@@ -117,7 +104,7 @@ describe('the contrast of the names', () => {
   });
 
   it.each([['light', ':host {'], ['dark', ':host([dark]) {']])('is enough where the vacuum mopped in a %s card, also in a grey room, and the halo has the colour of that floor', (_, from) => {
-    const colours = tokens(from);
+    const colours = tokensOf(from);
     const wet = parseInt(colours.get('wet')!, 10) / 100;
     // The trail itself is white as strong as that: over a floor it gives the colour that is mixed.
     expect(STYLES.match(/--rr-map-mop: ([^;]*);/g)).toEqual(['--rr-map-mop: rgba(255, 255, 255, var(--rr-map-wet));']);
@@ -126,8 +113,7 @@ describe('the contrast of the names', () => {
       const { floor, under, name } = inksOf(hue, off, true);
       expect([floor, under]).toEqual([inksOf(hue, off).floor, `color-mix(in srgb, #fff var(--rr-map-wet), ${floor})`]);
       const [dry, ink] = [floor, name].map((one) => colours.get(one.match(/--rr-map-([\w-]+)/)![1])!);
-      const mixed = [1, 3, 5].map((at) => Math.round(255 * wet + parseInt(dry.slice(at, at + 2), 16) * (1 - wet)).toString(16).padStart(2, '0'));
-      expect(contrast(ink, `#${mixed.join('')}`), `${floor} mopped`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(ink, mixed('#ffffff', dry, wet)), `${floor} mopped`).toBeGreaterThanOrEqual(4.5);
       expect(inksOf(hue, off).under).toBe(floor);
     }
   });
@@ -151,5 +137,22 @@ describe('the contrast of the names', () => {
     const page = document.createElement('div');
     page.innerHTML = ['<svg class="map-drawing"></svg>', '<img>'].map((map) => `<div class="map-view">${map}<i class="map-room ${state}"></i></div>`).join('');
     expect([...page.querySelectorAll('.map-room')].map((one) => one.matches(halo.name))).toEqual([true, false]);
+  });
+});
+
+describe('the walls with When cleaned', () => {
+  it('stand out from each of its colours and from the card in both themes, by the line or by its rim', () => {
+    const [line, rim] = ['aged-wall', 'aged-rim'].map((name) => tokensOf(':host {').get(name)!);
+    // Of the same colours in the dark theme.
+    expect(tokensOf(':host([dark]) {').has('aged-wall') || tokensOf(':host([dark]) {').has('aged-rim')).toBe(false);
+    expect(contrast(line, rim)).toBeGreaterThanOrEqual(3);
+    for (const ground of [...AGE_COLOURS.map(hexOf), ...NO_AGE_COLOURS.map(hexOf), '#1c1c1c', '#ffffff']) {
+      expect(Math.max(contrast(line, ground), contrast(rim, ground)), ground).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('have the rim on both sides, as wide on each as a thin line', () => {
+    expect(MAP_DRAWING_STYLES).toMatch(/\.map-rimmed :is\(\.map-open, \.map-wall\)\.rim \{\s*--rim: 3px;/);
+    expect(MAP_DRAWING_STYLES).toMatch(/:is\(\.narrow, \.split\) \.map-rimmed \.rim:is\(\.map-open, \.map-wall\) \{\s*--rim: 2\.4px;/);
   });
 });

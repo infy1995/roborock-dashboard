@@ -756,6 +756,8 @@ integration holds, so it changes when that integration reads a new one:
 - **Rooms** each have a colour that, as far as possible, their neighbours do not have, and keep it. Where the vacuum knows what a
   floor is made of, it has planks or tiles. Darker spots are where the vacuum saw something stand.
 - **Carpets** are hatched, and **furniture** is a grey shape, with an icon where there is room for it.
+- **Dirty places** are soft brown areas with a brown icon in the middle: dots for dry dirt, a drop for wet. Under the map
+  stands how many there are of each. The card shows those that the vacuum tells with its map; when it tells them is up to the vacuum. A tap on one is a tap on the room.
 - **The way** of the vacuum is there during a clean, not between cleans: a faint line where it cleaned, dots where
   it only drove, and a lighter floor where it mopped.
 - **The zones** of a zone clean are dashed, and a pin marks the place that you sent the vacuum to, while that job runs.
@@ -866,9 +868,10 @@ it under Settings > Devices & services > Roborock; see [Troubleshooting](trouble
 
 The button in the upper right corner of the map opens a menu with a switch for each layer:
 
-- **Room names** and **Obstacles** are on until you hide them. While something is hidden, the button
-  says so ("Hidden: obstacles"). In Rooms and while you edit the cleaning order the names stay on the
-  map whatever the switch says, as they are the buttons there. Hidden names are also gone from the map that a phone
+- **Room names**, **Obstacles**, **Furniture**, **Floors and carpets** and **Dirty places** are on until you hide them. While something is hidden, the button
+  says so ("Hidden: obstacles"). The last three are there only when the map has some of it. Without the floors and
+  carpets a room has its plain colour. In Rooms and while you edit the cleaning order the names stay on the
+  map whatever the switch says, as they are the buttons there. What is hidden is also gone from the map that a phone
   opens full screen to draw zones or an area. What you hide is kept in the browser, for each vacuum, so
   each device has its own.
 - **When cleaned** is off each time the page is loaded. It colours each room by the days since it
@@ -881,8 +884,9 @@ The button in the upper right corner of the map opens a menu with a switch for e
   Statistics still tells the last day that is known, while the map says no data. No data never means
   "long ago". In a low room the name and the words stand on one line ("Hallway · today"), or the words alone. On a narrow
   map a name, and on a very narrow one the words, can be cut off; zoom in on the map to read them in full.
-- **No-go zones and walls** is off until you turn it on, and is then kept in the browser like the first
-  two. It draws the no-go zones (red, with a no-entry sign), the no-mop zones (violet and dashed, with a
+  The furniture, the floors and the carpets are not drawn meanwhile; the dirty places are.
+- **No-go zones and walls** is off until you turn it on, and is then kept in the browser like those
+  above. It draws the no-go zones (red, with a no-entry sign), the no-mop zones (violet and dashed, with a
   crossed drop) and the virtual walls (a red line with a bar at each end). A zone that is small on the
   screen has no sign. One that reaches past the map is drawn on beside it, as far as the frame goes; zoom out or
   move the map to see the rest. Under the map stands how many there are of each; "no data" means that the
@@ -893,7 +897,7 @@ The button in the upper right corner of the map opens a menu with a switch for e
   clean, takes longer. During a clean, it shows with the next map that Home Assistant reads. The switch is there only when the map
   has any, or did not tell one of the kinds; without it, there are none or the map told nothing of them. Where the
   map tells them, the layer also shows the zones in which the vacuum treats a carpet as a plain floor (dotted, with a
-  crossed rug) and thresholds (a ladder in the doorway); they are not counted under the map.
+  crossed rug) and thresholds (a ladder in the doorway), each counted under the map where there are some.
 
 While When cleaned is on, the button under the map **Select those not cleaned for 7 days** chooses
 Rooms and exactly those rooms; nothing is sent until you tap Clean. It is there only when there are such
@@ -1196,7 +1200,7 @@ zooms it, as on "Now"; elsewhere the wheel scrolls the page and Ctrl with the
 wheel zooms. On a phone it is at most half the window high.
 
 The map of a clean or patrol that the integration kept with version 0.22.0 or later is drawn by the card, as the [map](#map) of "Now": the home as the
-vacuum knew it then, the names of its rooms, its carpets and furniture, the whole way, the zones of a zone clean, and the vacuum
+vacuum knew it then, the names of its rooms, its carpets and furniture, the dirty places, the whole way, the zones of a zone clean, and the vacuum
 where it was at the end. After a clean of rooms the other rooms are grey. An older one stays the picture that was
 kept, and so does a map that is rotated in the Roborock app or cannot be drawn.
 

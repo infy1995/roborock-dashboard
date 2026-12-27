@@ -104,10 +104,10 @@ A vacuum on its dock has the bolt beside its battery. A room skipped has the ico
 
 ## The drawn map
 
-`now-map-{rest,choose,clean,zones,target,limits-drawn,no-rooms,aged}-{phone,wide}` are the approved boards of the map that the card
+`now-map-{rest,choose,clean,zones,target,limits-drawn,no-rooms,aged,dirty,menu}-{phone,wide}` are the approved boards of the map that the card
 draws itself in place of core's picture, on Now and Schedule, and `history-map-*` in History. Every other board with a map still draws it as before 0.22.0 (the picture, which the card shows only where it has no drawing);
 for the map itself these ones count.
-Each has the map alone, without its buttons, in the dark theme and below it in the light one, as its colours are of its own in both. They are
+Each has the map alone, without its buttons (but `menu`), and with the legend of what it shows, in the dark theme and below it in the light one, as its colours are of its own in both. They are
 made of the demo page `card/demo/map.html` (its HTML with the styles in use), which draws the made-up house with the card's own components:
 
 - **Floors** in five colours, none beside itself while one is free; straight walls, a line of the card's colour in an open
@@ -122,11 +122,15 @@ made of the demo page `card/demo/map.html` (its HTML with the styles in use), wh
   mopped. On a phone all lines are thinner.
 - **The robot** lies over everything, at least 19 px large on a phone and 24 px elsewhere, with a halo during a clean; the dock is a green plate behind it.
 - **The zones of a clean** (`zones`) are dashed as those that the user draws, while it runs; a pin in the primary colour (`target`) shows the place that the robot is on its way to.
-- **A zone without carpets**, where the robot treats a carpet as a plain floor (`limits-drawn`), is dotted and of no colour, with a crossed rug. Still to be seen by the owner.
+- **A zone without carpets**, where the robot treats a carpet as a plain floor (`limits-drawn`), is dotted and of no colour, with a crossed rug. Still to be seen by the owner. A threshold is a ladder in its doorway. The legend counts both.
+- **Dirty places** (`dirty`, accepted by the owner on 2026-12-27) are soft brown areas with a brown disc in the middle, dots for dry and a drop for wet, and
+  the legend under the map says how many. The disc is darker than on the accepted picture (#693d16, not #7a4a1e), so that it or its ring has 3:1 on every floor.
+- **The menu of the layers** (`menu`, its rows accepted on 2026-12-27) with all its switches; Furniture, Floors and carpets and Dirty places are each there only when the map has some.
 - **A past clean in History** (`history-map-{phone,wide}`, not yet seen by the owner; `map.html?state=history`, with the zoom buttons) has the
-  same map, as the vacuum knew it then: its names and pins, the whole way, faint, and the vacuum at rest where the clean ended. There is no
+  same map, as the vacuum knew it then: its names and pins, the dirty places, the whole way, faint, and the vacuum at rest where the clean ended. There is no
   ring and nothing to tap but the pins. A patrol has no pins. Every other board with an open clean still draws the picture, which cleans and patrols from before 0.22.0 keep.
-- **When cleaned** (`aged`) fills the rooms with the colours of its steps, hatched for no data, without the spots, the patterns, the carpets and the furniture. Its pins are left out here.
+- **When cleaned** (`aged`) fills the rooms with the colours of its steps, hatched for no data, without the spots, the patterns, the carpets and the furniture. The walls are near-black with a white edge
+  on both sides in both themes, and so is the thinner line of an open door (accepted by the owner on 2026-12-27). Its pins are left out here.
 - The names are today's, dark on the floors, with a halo of 3 px in the colour of the floor under them, the lighter one where the vacuum mopped (not with When cleaned); on a phone the two lines of a low hallway, and a name wider than its room, reach over the walls as today.
 
 ## The group Maintenance
@@ -514,8 +518,8 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol, the hin
   says why, and opens nothing.
 - `now-map-layers-phone`, `now-map-layers-wide`: one button of 44 px in the upper right
   corner of the map, 8 px from its edges as the zoom pill, opens a menu of three switches:
-  Room names, Obstacles and When cleaned. The card has a fourth, No-go zones and walls, only on a map
-  that has any, which these boards do not draw. With something hidden the button says it
+  Room names, Obstacles and When cleaned. The card has more, each only on a map
+  that has some of it, which these boards do not draw: `now-map-menu-*` has them all. With something hidden the button says it
   ("Hidden: obstacles") and is tinted, also with the menu closed. In Rooms and Order the
   names are there whatever the switch says, as they are the buttons, and the button does
   not name them. The hint of Rooms wraps beside the button, down to 150 px; where a long
@@ -544,7 +548,7 @@ to the dock (`now-patrol-*`), the recorded patrols, the map of a patrol, the hin
 - Recorded patrols and the map of a patrol (`history-patrols-wide`, `history-patrols-wide-photos`,
   `history-patrols-wide-no-map`, `history-patrols-phone`): see Patrols below.
 - `now-map-limits-phone`, `now-map-limits-wide`, `now-map-limits-cleaned-wide`: the layer "No-go zones and
-  walls", the fourth switch of the menu, off at first, and only there when the map has any
+  walls", the last switch of the menu, off at first, and only there when the map has any
   (`now-map-layers-*` draw a map without them). On, it tints the button; it is never named in "Hidden: …".
   The shape says the same as the colour: a no-go zone has a full red outline and the no-entry sign, a
   no-mop zone a dashed violet outline and a crossed drop, a virtual wall is a thick red line with a bar
@@ -936,8 +940,8 @@ guard.
 | [now-room-suggestion-states-wide](now-room-suggestion-states-wide.html) | Now, the states of the suggestion for the rooms | 1440 wide | none for the guard (a made board of states); compared by hand with `room-settings` and `room-advice-basic`; the changed settings and saving on made states | now |
 | [now-room-reset-wide](now-room-reset-wide.html) | Now, deleting the room settings | 1440 wide | none for the guard (a made board of states); compared by hand with `room-settings`, panel: Room settings, Delete the room settings, and with `room-settings-admins`; only the mode changed on a made answer | now |
 | [now-room-reset-phone](now-room-reset-phone.html) | Now, deleting the room settings on a phone | 1800 wide (five screens of 390×844) | none for the guard (a made board of states); compared by hand with `room-settings`, card: How to clean, Room settings, Delete the room settings, and with `room-settings-admins`; only the mode changed on a made answer | now |
-| [now-map-layers-wide](now-map-layers-wide.html) | Now, the layers of the map | 1440×900 | `when-cleaned`, panel view, with the menu open; on a map with zones or walls the card has a fourth row, No-go zones and walls, which the board does not draw | now |
-| [now-map-layers-phone](now-map-layers-phone.html) | Now, the layers of the map on a phone | 1800 wide (four screens of 390×844) | `when-cleaned`, card view, with the menu open; on a map with zones or walls the card has a fourth row, No-go zones and walls, which the board does not draw | now |
+| [now-map-layers-wide](now-map-layers-wide.html) | Now, the layers of the map | 1440×900 | `when-cleaned`, panel view, with the menu open; the card has more rows on a map that has more, see `now-map-menu-*` | now |
+| [now-map-layers-phone](now-map-layers-phone.html) | Now, the layers of the map on a phone | 1800 wide (four screens of 390×844) | `when-cleaned`, card view, with the menu open; the card has more rows on a map that has more, see `now-map-menu-*` | now |
 | [now-map-limits-wide](now-map-limits-wide.html) | Now, the no-go zones and the walls | 1440×900 | `when-cleaned`, panel view, with No-go zones and walls on | now |
 | [now-map-limits-cleaned-wide](now-map-limits-cleaned-wide.html) | Now, the zones and the walls with When cleaned | 1440×900 | `when-cleaned`, panel view, with No-go zones and walls and When cleaned on | now |
 | [now-map-limits-phone](now-map-limits-phone.html) | Now, the no-go zones and the walls on a phone | 1330 wide (three screens of 390×844) | `when-cleaned`, card view, with No-go zones and walls on: the menu open, closed, and with When cleaned | now |
@@ -957,6 +961,10 @@ guard.
 | [now-map-no-rooms-phone](now-map-no-rooms-phone.html) | The drawn map on a phone: a map without rooms yet | 390 wide (two themes) | none for the guard (`map.html?state=no-rooms`) | redesign |
 | [now-map-aged-wide](now-map-aged-wide.html) | The drawn map: When cleaned | 792 wide (two themes) | none for the guard (`map.html?state=aged`) | redesign |
 | [now-map-aged-phone](now-map-aged-phone.html) | The drawn map on a phone: When cleaned | 390 wide (two themes) | none for the guard (`map.html?state=aged`) | redesign |
+| [now-map-dirty-wide](now-map-dirty-wide.html) | The drawn map: a clean that found two dirty places | 792 wide (two themes) | none for the guard (`map.html?state=dirty`) | redesign |
+| [now-map-dirty-phone](now-map-dirty-phone.html) | The drawn map on a phone: a clean that found two dirty places | 390 wide (two themes) | none for the guard (`map.html?state=dirty`) | redesign |
+| [now-map-menu-wide](now-map-menu-wide.html) | The drawn map: the menu of its layers | 792 wide (two themes) | none for the guard (`map.html?state=menu`) | redesign |
+| [now-map-menu-phone](now-map-menu-phone.html) | The drawn map on a phone: the menu of its layers | 390 wide (two themes) | none for the guard (`map.html?state=menu`) | redesign |
 | [history-map-wide](history-map-wide.html) | The drawn map of a past clean | 792 wide (two themes) | none for the guard (`map.html?state=history`) | redesign |
 | [history-map-phone](history-map-phone.html) | The drawn map of a past clean on a phone | 390 wide (two themes) | none for the guard (`map.html?state=history`) | redesign |
 | [now-when-cleaned-wide](now-when-cleaned-wide.html) | Now, when each room was cleaned | 1440×900 | `when-cleaned`, panel view, with When cleaned on | now |

@@ -6,7 +6,7 @@ import { nextModel, pathsOf, type MapModel } from '../map/model';
 import { HOME, nextOutline, outlineOf, type Outline } from '../map/outline';
 import { MAP_DRAWING_STYLES } from '../styles/map-drawing';
 import { drawingOf, rows } from '../testing/maps';
-import { MapFloor, type ShownAge } from './map-drawing';
+import { EVERYTHING, hasFloors, MapFloor, PLAN, type PlanLayers, type ShownAge } from './map-drawing';
 import { MapRobot, MapRoute } from './map-moving';
 import { AGE_COLOURS, NO_AGE_COLOURS } from './room-choice';
 
@@ -33,17 +33,18 @@ interface Look {
   shown?: ReadonlySet<number> | null;
   ring?: ReadonlySet<number>;
   aged?: ReadonlyMap<number, ShownAge> | null;
+  layers?: PlanLayers;
 }
 /** The model drawn last, as the card keeps it. */
 let model: MapModel | null;
 const floor = (
   drawing: Drawing,
-  { outline = outlineOf(drawing), hues, shown = null, ring = NO_RING, aged = null }: Look = {},
+  { outline = outlineOf(drawing), hues, shown = null, ring = NO_RING, aged = null, layers }: Look = {},
 ) => {
   model = nextModel(model, drawing);
   model = { ...model, outline, paths: pathsOf(outline), hues: hues ?? huesOf(outline, new Map([[1, 9], [2, 8]]), new Map()) };
   return (
-    <MapFloor model={model} shown={shown} ring={ring} aged={aged} label="Map: Home">
+    <MapFloor model={model} shown={shown} ring={ring} aged={aged} layers={layers} label="Map: Home">
       <MapRoute model={model} />
     </MapFloor>
   );
@@ -56,6 +57,7 @@ const THINGS = {
   floors: { 1: { kind: 'wood', angle: 0 }, 2: { kind: 'tile', angle: 0 } } as const,
   carpets: { areas: [box(2, 2, 10, 8)], cells: null, cells_known: false },
   furniture: [{ kind: 45, points: box(18, 2, 26, 8) }],
+  dirty: [{ kind: 'dry' as const, points: box(3, 12, 9, 18) }],
 };
 const colours = () => [...page.querySelectorAll<SVGElement>('.map-floor')].map((one) => [Number(one.dataset.room), one.style.getPropertyValue('--floor')]);
 
@@ -70,10 +72,10 @@ describe('the floors', () => {
 
   it('lie under their patterns, the carpets and what stands on them, the way under the furniture and the walls, and the ring on top', () => {
     const route = { points: [[10100, 5900], [10900, 5900], [10900, 5500]] as const, flags: [0, 1, 8] };
-    draw(floor(drawingOf(MAP, THINGS, route), { ring: new Set([1]) }));
+    draw(floor(drawingOf(MAP, THINGS, route), { ring: new Set([1]), layers: EVERYTHING }));
     const all = [...page.querySelectorAll('path')].filter((one) => !one.closest('defs, clipPath'));
     expect(all.map((one) => one.getAttribute('class'))).toEqual([
-      'map-floor', 'map-floor', 'map-pattern', 'map-pattern', 'map-carpet', 'map-marks', 'map-mop', 'map-way', 'map-drive', 'map-piece', 'map-open', 'map-wall', 'map-ring',
+      'map-floor', 'map-floor', 'map-pattern', 'map-pattern', 'map-carpet', 'map-marks', 'map-mop', 'map-way', 'map-drive', 'map-piece', 'map-dirty', 'map-open', 'map-wall', 'map-ring',
     ]);
     // One row of what stands there is one box.
     expect(find('.map-marks').getAttribute('d')).toBe('M21 20h3v1h-3zM21 21h3v1h-3zM21 22h3v1h-3z');
@@ -127,6 +129,37 @@ describe('the floors', () => {
     expect(find('.map-marks')).toBeNull();
     draw(floor(drawingOf(MAP), { aged: new Map<number, ShownAge>([[1, 'none'], [2, 0]]) }));
     expect(colours()).toEqual([[1, `url(#${id})`], [2, `rgb(${AGE_COLOURS[0].join(', ')})`]]);
+  });
+
+  it('are without the layers that are off, a room then in its plain colour', () => {
+    const drawing = drawingOf(MAP, THINGS);
+    const parts = (layers?: Partial<PlanLayers>) => {
+      draw(floor(drawing, { layers: layers && { ...EVERYTHING, ...layers } }));
+      return ['.map-pattern', '.map-carpet', '.map-piece', '.map-dirty', '.map-marks', 'pattern'].map((one) => page.querySelector(one) !== null);
+    };
+    expect(parts({})).toEqual([true, true, true, true, true, true]);
+    const plain = colours();
+    expect(parts({ floors: false })).toEqual([false, false, true, true, true, false]);
+    expect(colours()).toEqual(plain);
+    expect(parts({ furniture: false })).toEqual([true, true, false, true, true, true]);
+    expect(parts({ dirty: false })).toEqual([true, true, true, false, true, true]);
+    // The plan alone, without the dirty places, unless they are asked for.
+    expect([parts(), PLAN.dirty]).toEqual([[true, true, true, false, true, true], false]);
+  });
+
+  it('are known where a room of the map has one, or a carpet lies there', () => {
+    const known = (more: object) => hasFloors(nextModel(null, drawingOf(MAP, more)));
+    expect([known({}), known({ floors: { 9: THINGS.floors[1] } }), known({ floors: { 2: THINGS.floors[2] } }), known({ carpets: THINGS.carpets })]).toEqual([false, false, true, true]);
+  });
+
+  it('have dark walls and lines with a light rim under each with When cleaned, and no other time', () => {
+    const lines = () => [...page.querySelectorAll('.map-open, .map-wall')].map((one) => [one.getAttribute('class'), one.getAttribute('d')]);
+    draw(floor(drawingOf(MAP)));
+    const [[, open], [, wall]] = lines();
+    expect([lines().length, find('.map-rimmed')]).toEqual([2, null]);
+    draw(floor(drawingOf(MAP), { aged: new Map<number, ShownAge>([[1, 2]]) }));
+    expect(lines()).toEqual([['map-open rim', open], ['map-open', open], ['map-wall rim', wall], ['map-wall', wall]]);
+    expect(find('.map-rimmed').contains(find('.map-wall'))).toBe(true);
   });
 
   it('have the ring of a room inside that room', () => {
@@ -204,7 +237,7 @@ describe('a new drawing', () => {
   it('with another floor, carpet or piece of furniture draws them again, and with the same ones it does not', () => {
     const outline = outlineOf(drawingOf(MAP));
     const cells = MAP.map((row, y) => row.replace(/./g, y < 9 ? 'x' : '.'));
-    const next = (more: object, marked: string[] | null = null) => draw(home(drawingOf(MAP, { ...THINGS, ...more }, null, marked), { outline }));
+    const next = (more: object, marked: string[] | null = null, layers = EVERYTHING) => draw(home(drawingOf(MAP, { ...THINGS, ...more }, null, marked), { outline, layers }));
     next({});
     // Another answer: `decodeDrawing` keeps the objects that are equal.
     next({ version: 'd2' });
@@ -226,6 +259,18 @@ describe('a new drawing', () => {
     next({});
     expect(now()).toEqual([patterns, carpet, pieces]);
     expect(drawn['map-wall']).toBe(9);
+    next({ dirty: [] });
+    expect(page.querySelector('.map-dirty')).toBeNull();
+    next({});
+    expect(page.querySelectorAll('.map-dirty')).toHaveLength(1);
+    // The same drawing with other layers.
+    for (const layer of ['furniture', 'floors', 'dirty'] as const) {
+      next({}, null, { ...EVERYTHING, [layer]: false });
+      expect(page.querySelectorAll({ furniture: '.map-piece', floors: '.map-pattern', dirty: '.map-dirty' }[layer]), layer).toHaveLength(0);
+      next({});
+    }
+    next({}, null, { ...EVERYTHING });
+    expect(drawn['map-wall']).toBe(17);
   });
 
   it('with other rooms chosen, another ring or other days draws them again', () => {
@@ -287,7 +332,7 @@ describe('a new drawing', () => {
 describe('the lines', () => {
   it('keep their width at every size and zoom by the stylesheet, without a new drawing', () => {
     const rules = [...MAP_DRAWING_STYLES.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, name, body]) => ({ name, body }));
-    for (const line of ['.map-floor', '.map-open', '.map-wall', '.map-ring', '.map-way']) {
+    for (const line of ['.map-floor', '.map-open', '.map-wall', '.map-dirty', '.map-ring', '.map-way']) {
       const rule = rules.find(({ name, body }) => name.includes(line) && body.includes('vector-effect'))!;
       expect(rule.body, line).toContain('vector-effect: non-scaling-stroke');
       expect(rule.body, line).toMatch(/stroke-width: calc\(.*var\(--unzoom, 1\)\)/);

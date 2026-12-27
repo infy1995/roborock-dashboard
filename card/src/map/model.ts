@@ -4,7 +4,7 @@
 import { cellOf, KIND, type Drawing } from '../data/map-drawing';
 import type { DrawingLimits } from '../data/types';
 import type { Area } from '../ui/map-picture';
-import { carpetPath, piecesOf, type Piece } from './extras';
+import { carpetPath, dirtyOf, piecesOf, type DirtySpot, type Piece } from './extras';
 import { huesOf } from './look';
 import { boxOf, nextOutline, smoothPath, type Outline, type Ring } from './outline';
 import { routeOf, type Route } from './route';
@@ -28,6 +28,7 @@ export interface MapModel {
   /** All carpets, in cells. */
   carpet: string;
   pieces: readonly Piece[];
+  dirty: readonly DirtySpot[];
   way: Route;
   /** The zones, walls and thresholds in fractions of the grid, as the live payload has them; null where they are not known. */
   limits: DrawingLimits | null;
@@ -99,6 +100,7 @@ export function nextModel(old: MapModel | null, drawing: Drawing): MapModel {
     box: placed && before!.kinds === drawing.kinds ? placed.box : boxOf(drawing.kinds, payload.width, payload.height),
     carpet: placed && was!.carpets === payload.carpets && before!.carpetCells === drawing.carpetCells ? placed.carpet : carpetPath(drawing),
     pieces: placed && was!.furniture === payload.furniture ? placed.pieces : piecesOf(payload),
+    dirty: placed && was!.dirty === payload.dirty && was!.held === payload.held ? placed.dirty : dirtyOf(payload),
     way: placed && before!.route === drawing.route && before!.flags === drawing.flags ? placed.way : routeOf(drawing),
     limits: placed && was!.limits === payload.limits ? placed.limits : limitsOf(drawing),
   };

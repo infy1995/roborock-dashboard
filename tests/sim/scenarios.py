@@ -49,6 +49,7 @@ from tests.sim.house import (
     BEDROOM,
     CELL_MM,
     DINING_ROOM,
+    DIRTY,
     HALLWAY,
     HOUSE,
     KITCHEN,
@@ -467,7 +468,7 @@ async def _delete_photo(script: Script, photo_id: str) -> None:
 
 
 async def _obstacles(script: Script, freezer: FrozenDateTimeFactory) -> None:
-    """A clean under way, the house's obstacles on its map.
+    """A clean under way, the house's obstacles on its map, and two dirty places.
 
     The pet waste's photo was deleted, so that the pin asks the robot for it.
     """
@@ -475,6 +476,7 @@ async def _obstacles(script: Script, freezer: FrozenDateTimeFactory) -> None:
     await _delete_photo(script, PET_WASTE)
     await _at(script, freezer, INSTANT - timedelta(minutes=25))
     await script.start([LIVING_ROOM], DAILY)
+    script.vacuum.map_state.dirty = DIRTY
     await script.enter(LIVING_ROOM)
     await _at(script, freezer, INSTANT)
 

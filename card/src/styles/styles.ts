@@ -98,6 +98,11 @@ export const STYLES = `
   --rr-map-piece: rgba(128, 128, 128, 0.22);
   --rr-map-piece-edge: rgba(128, 128, 128, 0.85);
   --rr-map-icon-edge: rgba(0, 0, 0, 0.55);
+  --rr-map-dirty: rgba(138, 90, 43, 0.32);
+  --rr-map-dirty-edge: #8a5a2b;
+  --rr-map-dirty-sign: #693d16;
+  --rr-map-aged-wall: #0b0b0b;
+  --rr-map-aged-rim: #ffffff;
   --rr-map-dock: #43a047;
   --rr-map-bumper: #0277bd;
   --rr-map-halo: rgba(3, 169, 244, 0.35);
@@ -1344,7 +1349,7 @@ dt {
 path.limit-mark {
   fill: #fff;
 }
-/* Their legend under the map. */
+/* The legends under the map (ui/map-legend.tsx): of the zones and walls, and of the dirty places. */
 .map-legend {
   display: flex;
   flex: none;
@@ -1353,17 +1358,17 @@ path.limit-mark {
   font-size: 12px;
   line-height: 16px;
 }
-.limits-kinds {
+.legend-rows {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
 }
-.limits-kinds > span {
+.legend-rows > span {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-.limits-kinds svg {
+.legend-rows svg {
   flex: none;
 }
 /* Under the map with When cleaned: what its colours mean, and the button that selects. */
@@ -2270,6 +2275,9 @@ dialog > .viewer {
   --map-max-height: min(28rem, 50dvh);
 }
 .past-map-note {
+  margin-top: 8px;
+}
+.past-map > .map-legend {
   margin-top: 8px;
 }
 .past-map-note:first-child {

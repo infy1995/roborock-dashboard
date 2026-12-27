@@ -1,5 +1,5 @@
 // The styles of the map that the card draws (ui/map-drawing.tsx, ui/map-moving.tsx,
-// ui/furniture.tsx) and of what lies on it, on the tokens `--rr-map-*` of styles.ts, which
+// ui/furniture.tsx, ui/dirty-places.tsx) and of what lies on it, on the tokens `--rr-map-*` of styles.ts, which
 // takes them in. None of them changes a map that is core's picture.
 
 import { MOP_WIDTH } from '../map/route';
@@ -16,7 +16,7 @@ const HALO = [...around(3, 16), ...around(2, 12), ...around(1, 8)].join(', ');
 export const MAP_DRAWING_STYLES = `
 /* Its colours carry the meaning, so forced colours leave them, and the names that lie on
    them too: those are chosen for the colours under them. */
-.map-drawing, .map-robot, .map-dock, .map-task, .map-target, .map-furniture-icon, .map-view:has(.map-drawing) .map-room {
+.map-drawing, .map-robot, .map-dock, .map-task, .map-target, .map-furniture-icon, .map-dirty-icon, .map-view:has(.map-drawing) .map-room {
   forced-color-adjust: none;
 }
 /* A name has the colours of inksOf (map/look.ts) as --name and --under: its halo is the
@@ -85,15 +85,33 @@ export const MAP_DRAWING_STYLES = `
   stroke: var(--rr-map-piece-edge);
   stroke-width: 0.6;
 }
-.map-drawing .map-open {
-  stroke: var(--rr-map-open);
+/* A dirty place: its area lies in the rooms and grows with the map, its edge does not. */
+.map-drawing .map-dirty {
+  fill: var(--rr-map-dirty);
+  stroke: var(--rr-map-dirty-edge);
   stroke-width: calc(1.5px * var(--unzoom, 1));
   vector-effect: non-scaling-stroke;
 }
+.map-drawing .map-open {
+  --line: 1.5px;
+  stroke: var(--rr-map-open);
+}
 .map-drawing .map-wall {
+  --line: 3px;
   stroke: var(--rr-map-wall);
-  stroke-width: calc(3px * var(--unzoom, 1));
+}
+.map-drawing :is(.map-open, .map-wall) {
+  stroke-width: calc((var(--line) + var(--rim, 0px)) * var(--unzoom, 1));
   vector-effect: non-scaling-stroke;
+}
+/* With When cleaned, in both themes: dark with a light rim on both sides, a line of its own
+   under each, as its colours go from nearly black to nearly white. */
+.map-rimmed :is(.map-open, .map-wall) {
+  stroke: var(--rr-map-aged-wall);
+}
+.map-rimmed :is(.map-open, .map-wall).rim {
+  --rim: 3px;
+  stroke: var(--rr-map-aged-rim);
 }
 /* Half of it is cut off by the shape of its room. */
 .map-drawing .map-ring {
@@ -120,10 +138,13 @@ export const MAP_DRAWING_STYLES = `
   stroke-dasharray: calc(1px * var(--unzoom, 1)) calc(3.2 * var(--way) * var(--unzoom, 1));
 }
 :is(.narrow, .split) .map-drawing .map-open {
-  stroke-width: calc(1.2px * var(--unzoom, 1));
+  --line: 1.2px;
 }
 :is(.narrow, .split) .map-drawing .map-wall {
-  stroke-width: calc(2.1px * var(--unzoom, 1));
+  --line: 2.1px;
+}
+:is(.narrow, .split) .map-rimmed .rim:is(.map-open, .map-wall) {
+  --rim: 2.4px;
 }
 :is(.narrow, .split) .map-drawing .map-ring {
   stroke-width: calc(4px * var(--unzoom, 1));
@@ -147,8 +168,8 @@ export const MAP_DRAWING_STYLES = `
   stroke-dasharray: calc(9px * var(--unzoom, 1)) calc(6px * var(--unzoom, 1));
   vector-effect: non-scaling-stroke;
 }
-/* The icon of a piece of furniture and the pin of a target: a tap goes through them. */
-.map-spot:is(.map-furniture-icon, .map-target) {
+/* The icons of the furniture and of the dirty places and the pin of a target: a tap goes through them. */
+.map-spot:is(.map-furniture-icon, .map-dirty-icon, .map-target) {
   overflow: visible;
   pointer-events: none;
 }
@@ -158,6 +179,15 @@ export const MAP_DRAWING_STYLES = `
   stroke-width: 1.4;
   stroke-linejoin: round;
   paint-order: stroke;
+}
+/* On the map and in the legend: brown and white, so that one of them stands out on any floor. */
+.dirty-disc {
+  fill: var(--rr-map-dirty-sign);
+  stroke: #fff;
+  stroke-width: 2;
+}
+.dirty-glyph {
+  fill: #fff;
 }
 /* Its tip is the spot, as that of a pin. */
 .map-spot.map-target {

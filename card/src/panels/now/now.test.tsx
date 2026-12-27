@@ -1303,10 +1303,63 @@ describe('the controls in Now', () => {
         const none = { no_go: [], no_mop: [], walls: [], thresholds: [], no_carpet: [] };
         const on = { mapView: mapViewOf({ limits: true }) };
         const root = await draw(modelOf({ limits: { ...none, no_go: [corners] } }), on, { ...live, map_limits: null });
-        expect(has(root, '.limit.no_go', '.limits-kinds')).toEqual([true, true]);
+        expect(has(root, '.limit.no_go', '.legend-rows')).toEqual([true, true]);
         const sills = await draw(modelOf({ limits: { ...none, thresholds: [corners] } }), on);
-        expect(has(sills, '.limit.thresholds', '.limits-kinds')).toEqual([true, false]);
+        expect([has(sills, '.limit.thresholds'), texts(sills, '.legend-rows > span')]).toEqual([[true], ['Thresholds: 1']]);
         expect(has(await draw(modelOf({ limits: null }), on, { ...live, map_limits: { no_go: [corners], no_mop: [], walls: [] } as never }), '.limit')).toEqual([false]);
+      });
+
+      describe('and what stands and lies in its rooms', () => {
+        const things = {
+          floors: { 1: { kind: 'wood', angle: 0 } } as never,
+          furniture: [{ kind: 45, points: corners }],
+          dirty: [{ kind: 'dry' as const, points: corners }, { kind: 'wet' as const, points: corners.map(([x, y]) => [x + 1000, y]) }],
+        };
+        const rows = async (root: ParentNode) => {
+          await act(() => root.querySelector<HTMLElement>('.map-layers-button')!.click());
+          return texts(root, '.map-layers [role="switch"]');
+        };
+        const usual = ['Room names', 'Obstacles'];
+        const rest = ['When cleaned'];
+        const parts = ['.map-piece', '.map-pattern', '.map-dirty', '.zone-stage > [aria-label="Dirty places"]'] as const;
+        const of = (view: Partial<MapView> = {}) => ({ mapView: mapViewOf(view) });
+
+        it('has a switch for each only where the drawing has some of it', async () => {
+          expect(await rows(await draw(modelOf(things), whole(modelOf(things))))).toEqual([...usual, 'Furniture', 'Floors and carpets', 'Dirty places', ...rest]);
+          const plain = modelOf({ floors: { 9: { kind: 'wood', angle: 0 } } as never, furniture: [], dirty: null });
+          expect(await rows(await draw(plain, { ...whole(plain), ...of({ furniture: false, floors: false, dirty: false }) }))).toEqual([...usual, ...rest]);
+          expect(document.querySelector('.map-layers-button.changed')).toBeNull();
+          const rug = modelOf({ carpets: { areas: [corners], cells: null, cells_known: false } });
+          expect(await rows(await draw(rug, whole(rug)))).toEqual([...usual, 'Floors and carpets', ...rest]);
+        });
+
+        it('goes with its switch, which says that it is hidden', async () => {
+          const model = modelOf(things);
+          const show = async (view: Partial<MapView>) => {
+            const root = await draw(model, { ...whole(model), ...of(view) });
+            return [has(root, ...parts), root.querySelector('.map-layers-button')!.getAttribute('aria-label')];
+          };
+          expect(await show({})).toEqual([[true, true, true, true], 'Map layers']);
+          expect(await show({ furniture: false })).toEqual([[false, true, true, true], 'Map layers. Hidden: furniture']);
+          expect(await show({ floors: false })).toEqual([[true, false, true, true], 'Map layers. Hidden: floors and carpets']);
+          expect(await show({ dirty: false })).toEqual([[true, true, false, false], 'Map layers. Hidden: dirty places']);
+          const root = await draw(model, { ...whole(model), ...of() });
+          expect(texts(root, '.legend-rows > span')).toEqual(['Dry dirt: 1', 'Wet dirt: 1']);
+          expect(lines()).toContain('roborock-dashboard-card: dirty places of the map: %s 1 dry, 1 wet');
+        });
+
+        it('keeps the dirty places with When cleaned, which has no furniture and no floors', async () => {
+          const model = modelOf(things);
+          const statistics = { readable: true, today: '2026-12-27', maps: [] } as never;
+          const root = await draw(model, { ...whole(model), ...of({ cleaned: true }), useStatistics: () => ready(statistics) });
+          expect(has(root, ...parts)).toEqual([false, false, true, true]);
+        });
+
+        it('shows no dirty place on patrol', async () => {
+          const model = modelOf({ ...things, held: true });
+          const root = await draw(model, { ...whole(model), ...of() }, { ...live, state: 'patrol' });
+          expect(has(root, 'svg.map-drawing', '.map-dirty', '.map-legend')).toEqual([true, false, false]);
+        });
       });
 
       it('draws the pins of the drawing over the names and the robot over them, also one without a photo', async () => {
@@ -1504,7 +1557,7 @@ describe('the controls in Now', () => {
         const at = over.findIndex((one) => one.matches('.map-limits'));
         expect(over.findIndex((one) => one.querySelector('.map-rooms-dim'))).toBeLessThan(at);
         expect(over.findIndex((one) => one.matches('.map-room'))).toBeGreaterThan(at);
-        expect(texts(root, '.limits-kinds > span')).toEqual(['No-go zones: 1', 'No-mop zones: 1', 'Virtual walls: 1']);
+        expect(texts(root, '.legend-rows > span')).toEqual(['No-go zones: 1', 'No-mop zones: 1', 'Virtual walls: 1']);
 
         // The same under names that only read, and in the editor of the order.
         const editor = withControls('docked', null, inRooms());
@@ -1525,7 +1578,7 @@ describe('the controls in Now', () => {
         // A kind that is not known is said, also when the map has none of the others.
         document.body.replaceChildren();
         const partly = await withLimits({ limits: true }, { map_limits: { no_go: [], no_mop: null, walls: [] } });
-        expect(texts(partly, '.limits-kinds > span')).toEqual(['No-mop zones: no data']);
+        expect(texts(partly, '.legend-rows > span')).toEqual(['No-mop zones: no data']);
         await open(partly);
         expect(rows(partly)).toContain('No-go zones and walls');
         expect(lines()).toContain('roborock-dashboard-card: no-go zones and walls of the map: %s 0 no-go, no-mop not known, 0 walls');

@@ -106,3 +106,41 @@ test('a press on a name that begins while the wheel moves the map chooses nothin
   await name.click();
   await expect(chosen(card)).toHaveCount(1);
 });
+
+for (const [where, width] of [['a phone', 390], ['a wide card', 1280]] as const) {
+  test(`the icon of a dirty place stays in the middle of its area and clear of the names on ${where}`, { tag: width === 390 ? '@phone' : '@desktop' }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const card = await openDemo(page, { state: 'obstacles', view: width > 1000 ? 'panel' : 'card' });
+    await loadedMap(card);
+    /** The areas and icons in the order of the vacuum, and the names, in pixels of the screen. */
+    const boxes = () =>
+      card.evaluate((host) => {
+        const of = (what: string) =>
+          [...host.shadowRoot!.querySelectorAll(what)].map((one) => {
+            const { x, y, width: wide, height: high } = one.getBoundingClientRect();
+            return { x, y, wide, high };
+          });
+        return { areas: of('.map-dirty'), icons: of('.map-dirty-icon'), names: of('.map-room-name') };
+      });
+    const check = async () => {
+      const { areas, icons, names } = await boxes();
+      expect([areas.length, icons.length, names.length]).toEqual([2, 2, 7]);
+      icons.forEach((icon, index) => {
+        const area = areas[index];
+        expect(Math.abs(icon.x + icon.wide / 2 - area.x - area.wide / 2)).toBeLessThan(1);
+        expect(Math.abs(icon.y + icon.high / 2 - area.y - area.high / 2)).toBeLessThan(1);
+        for (const name of names) {
+          const apart = name.x >= icon.x + icon.wide || icon.x >= name.x + name.wide || name.y >= icon.y + icon.high || icon.y >= name.y + name.high;
+          expect(apart, 'a name lies on an icon').toBe(true);
+        }
+      });
+      return { area: areas[0].wide, icon: icons[0].wide };
+    };
+    const before = await check();
+    await card.getByRole('button', { name: 'Zoom in', exact: true }).click();
+    await swapped(page);
+    const after = await check();
+    expect(after.area).toBeGreaterThan(before.area * 1.2);
+    expect(Math.abs(after.icon - before.icon)).toBeLessThan(0.5);
+  });
+}

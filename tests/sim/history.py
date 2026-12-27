@@ -29,6 +29,7 @@ from tests.sim.house import (
     BATHROOM,
     BEDROOM,
     DINING_ROOM,
+    DIRTY,
     HALLWAY,
     HOUSE,
     KITCHEN,
@@ -126,7 +127,7 @@ WEEK: dict[int, tuple[Plan, ...]] = {
     ),
 }
 # Only once: the clean of four days ago is stopped by an error in its last room,
-# and yesterday's full clean saw the house's obstacles.
+# and yesterday's full clean saw the house's obstacles and found two dirty places.
 STUCK_DAY = 4
 OBSTACLES_DAY = 1
 
@@ -213,7 +214,9 @@ class PastClean(CleanSteps):
         self._events: list[dict[str, Any]] = []
         self._status = SimpleNamespace(state=CHARGING, battery=100)
         self._map = MapState(
-            robot=self.house.dock.position, obstacles=None if obstacles else ()
+            robot=self.house.dock.position,
+            obstacles=None if obstacles else (),
+            dirty=DIRTY if obstacles else (),
         )
         self.avoid_count = len(self.house.obstacles) if obstacles else 0
         self.record: dict[str, Any] = {}

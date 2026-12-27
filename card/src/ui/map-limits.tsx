@@ -5,10 +5,11 @@
 // crossed drop, a thick line with a bar at each end. Never hatched, which means "no data".
 // On the map that the card draws also where a carpet is not treated as one: a dotted line
 // and a crossed rug, and the thresholds: a ladder in its doorway. The live payload does not have
-// those, and the legend no words yet.
+// those, so over a picture nothing is said of them.
 import type { DrawingLimits, MapLimits } from '../data/types';
 import type { Translate } from '../i18n';
 import { ICONS } from './icons';
+import { MapLegend, SIGN } from './map-legend';
 import type { Area, OverlayPlace } from './map-picture';
 
 type LimitKind = keyof MapLimits;
@@ -18,8 +19,9 @@ export type DrawnLimits = MapLimits & Partial<Pick<DrawingLimits, 'thresholds' |
 const KINDS: readonly LimitKind[] = ['no_go', 'no_mop', 'walls'];
 /** The harmless one lies under the others. */
 const DRAWN_KINDS = ['no_carpet', ...KINDS] as const;
-/** The size of a sign, and the least width of a zone that has one, in pixels of the screen. */
-const SIGN = 16;
+/** Those of the legend, in its order. */
+const LEGEND = [...KINDS, 'no_carpet', 'thresholds'] as const;
+/** The least width of a zone that has a sign, in pixels of the screen. */
 const SIGN_FROM = 24;
 /** How far the bar at an end of a wall reaches to each side, in pixels. */
 const BAR = 6;
@@ -30,15 +32,14 @@ const DASHES = { no_mop: [6, 5], no_carpet: [0, 5] };
 /** A threshold, in pixels: how high it is at least, how far its rungs are apart, and its lines. */
 const SILL = { high: 10, step: 7, edge: 1.5, rung: 1.6 };
 
-/** Whether there is anything to say of a kind: some of it, or that it is not known. */
-const isTold = (limits: MapLimits, kind: LimitKind) => limits[kind]?.length !== 0;
+const isDrawnOnly = (kind: (typeof LEGEND)[number]): kind is 'no_carpet' | 'thresholds' => kind === 'no_carpet' || kind === 'thresholds';
 
-/** Whether the legend has anything to say of them: some kind, or that one is not known while another is. */
-export const inLegend = (limits: DrawnLimits): boolean => KINDS.some((kind) => limits[kind]) && KINDS.some((kind) => isTold(limits, kind));
+/** Whether there is anything to say of a kind: some of it, or that it is not known, which is not said of what only a drawing tells. */
+const isTold = (limits: DrawnLimits, kind: (typeof LEGEND)[number]) => (isDrawnOnly(kind) ? !!limits[kind]?.length : limits[kind]?.length !== 0);
 
 /** Whether the map has any zone or wall, or some kind of them is not known while another is; on a drawing also a threshold or a zone without carpets. */
 export const hasLimits = <L extends DrawnLimits>(limits: L | null | undefined): limits is L =>
-  !!limits && (inLegend(limits) || !!limits.thresholds?.length || !!limits.no_carpet?.length);
+  !!limits && LEGEND.some((kind) => limits[kind]) && LEGEND.some((kind) => isTold(limits, kind));
 
 /** The kinds in the log. */
 const LOGGED: Record<LimitKind, string> = { no_go: 'no-go', no_mop: 'no-mop', walls: 'walls' };
@@ -54,7 +55,10 @@ export const limitsSaid = (limits: DrawnLimits | null | undefined): string =>
     : 'not known';
 
 /** The sign of a kind in a box of 16 by 16, on the map and in the legend; the legend shows a wall by a short one. */
-function Sign({ kind }: { kind: (typeof DRAWN_KINDS)[number] }) {
+function Sign({ kind }: { kind: (typeof LEGEND)[number] }) {
+  if (kind === 'thresholds') {
+    return <Sill corners={[[1, 3], [15, 3], [15, 13], [1, 13]]} px={1} />;
+  }
   if (kind === 'walls') {
     const wall = 'M2 8H14M2 4V12M14 4V12';
     return (
@@ -220,20 +224,17 @@ export function LimitsLayer({ limits, place }: { limits: DrawnLimits; place: Ove
 }
 
 /** Under the map: how many there are of each kind that the map has, which kind is not known, and where they are from. */
-export function LimitsLegend({ limits, t }: { limits: MapLimits; t: Translate }) {
+export function LimitsLegend({ limits, t }: { limits: DrawnLimits; t: Translate }) {
   return (
-    <div class="map-legend" role="group" aria-label={t('map.layer_limits')}>
-      <span class="limits-kinds">
-        {KINDS.filter((kind) => isTold(limits, kind)).map((kind) => (
-          <span key={kind}>
-            <svg width={SIGN} height={SIGN} viewBox="0 0 16 16" aria-hidden="true">
-              <Sign kind={kind} />
-            </svg>
-            {t(`limits.${kind}`, { count: limits[kind]?.length ?? t('statistics.no_data') })}
-          </span>
-        ))}
-      </span>
-      <p class="control-note map-note">{t('limits.note')}</p>
-    </div>
+    <MapLegend
+      label={t('map.layer_limits')}
+      rows={LEGEND.filter((kind) => isTold(limits, kind)).map((kind) => ({
+        key: kind,
+        box: SIGN,
+        sign: <Sign kind={kind} />,
+        text: t(`limits.${kind}`, { count: limits[kind]?.length ?? t('statistics.no_data') }),
+      }))}
+      note={t('limits.note')}
+    />
   );
 }

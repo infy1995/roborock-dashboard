@@ -18,11 +18,14 @@ changes bump the minor version.
   for maps that the integration reads from this version on, also of an older clean that had none yet: those it
   kept before stay pictures. The files of the maps, also in
   the backups of Home Assistant, are a little larger for it.
+- **Dirty places on the map**, dry and wet, on Now and on the map of a past clean, where the vacuum tells them.
+- **Three more switches in the map layers** on Now: furniture, floors and carpets, and dirty places. All are on until you hide them.
+- With No-go zones and walls on, the no-carpet zones and the thresholds are counted under the map too.
 
 ### Changed
 
 - **The map looks different.** The rooms have other colours, and rooms you did not choose are grey. The way of the
-  vacuum shows only during a clean, no longer after it.
+  vacuum shows only during a clean, no longer after it. With When cleaned on, the walls are dark lines with a light edge.
 - **The map options of the Roborock integration no longer change the map of the card.** What only they add, as
   the planned path or ignored obstacles, is not on it. They still change the image entity of that integration.
 - The map on Now is no longer a picture, so the browser cannot save it as one. Use the image entity of the

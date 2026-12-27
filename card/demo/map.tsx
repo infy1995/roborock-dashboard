@@ -19,7 +19,10 @@ import { roomAtRobot } from '../src/map/places';
 import { PastMap } from '../src/panels/history/past-map';
 import { STYLES } from '../src/styles/styles';
 import { clearAreas, robotMin, UnderNames } from '../src/ui/drawn-map';
-import { MapFloor, type ShownAge } from '../src/ui/map-drawing';
+import { DirtyLegend } from '../src/ui/dirty-places';
+import { EVERYTHING, MapFloor, PLAN, type ShownAge } from '../src/ui/map-drawing';
+import { MapLayers } from '../src/ui/map-layers';
+import { LimitsLegend } from '../src/ui/map-limits';
 import { MapDock, MapRobot, MapRoute } from '../src/ui/map-moving';
 import type { Area, OverlayPlace } from '../src/ui/map-picture';
 import { ObstaclePins, pinWidth, shownPins } from '../src/ui/obstacles';
@@ -27,7 +30,7 @@ import { RoomLayer, type RoomChoice } from '../src/ui/room-choice';
 import { INSET } from '../src/ui/zoom';
 import { loadScenario } from './scenarios';
 
-const STATES = ['rest', 'choose', 'clean', 'zones', 'target', 'limits', 'no-rooms', 'aged', 'history'] as const;
+const STATES = ['rest', 'choose', 'clean', 'zones', 'target', 'limits', 'no-rooms', 'aged', 'dirty', 'menu', 'history'] as const;
 type State = (typeof STATES)[number];
 type Theme = 'dark' | 'light';
 
@@ -51,11 +54,19 @@ const NARROW = 480;
 const DAYS = [9, 3, 5, null, 0, 7];
 
 const t = createTranslator('en');
+/** The menu of the layers, as on a map that has all of them. */
+const rows = (['names', 'obstacles', 'furniture', 'floors', 'dirty', 'cleaned', 'limits'] as const).map((key) => ({
+  key,
+  label: t(`map.layer_${key}`),
+  on: key !== 'cleaned' && key !== 'limits',
+  set: () => {},
+}));
 const scenario = loadScenario('obstacles', new Date());
 const frame = scenario.frame(0);
 const live = frame.event({ type: 'roborock_dashboard/subscribe_live', entity_id: scenario.vacuum }) as LivePayload;
 const payload = frame.reply({ type: 'roborock_dashboard/map_drawing', entity_id: scenario.vacuum }) as MapDrawingPayload;
-const house = (await decodeDrawing(payload))!;
+/** The house without the dirty places, which only the state of them shows. */
+const house = (await decodeDrawing({ ...payload, dirty: null }))!;
 const outline = outlineOf(house);
 const cells = cellsOf(house.grid!);
 const bySize = [...cells.keys()].sort((one, other) => cells.get(other)! - cells.get(one)!);
@@ -147,22 +158,27 @@ const withoutRooms = (drawing: Drawing): Drawing => ({
   grid: null,
 });
 
-/** With a zone without carpets, which the made-up house has not. */
-function withNoCarpet(drawing: Drawing): Drawing {
+/** With a zone without carpets and a threshold in the first door, which the made-up house has not. */
+function withNoCarpet(drawing: Drawing, plan: Outline): Drawing {
   const { payload } = drawing;
-  return { ...drawing, payload: { ...payload, limits: payload.limits && { ...payload.limits, no_carpet: [zoneOf(payload, 126, 101, 146, 118)] } } };
+  const [x, y] = doorsOf(plan)[0];
+  const more = { no_carpet: [zoneOf(payload, 126, 101, 146, 118)], thresholds: [zoneOf(payload, x - 4, y - 1.5, x + 4, y + 1.5)] };
+  return { ...drawing, payload: { ...payload, limits: payload.limits && { ...payload.limits, ...more } } };
 }
 
 /** The robot on its dock, with no way to draw. */
 const atRest = (drawing: Drawing): Drawing => ({ ...drawing, route: null, flags: null, payload: { ...drawing.payload, robot: drawing.payload.dock } });
 
 function Home({ state, width, surface }: { state: State; width: number; surface: HTMLElement }) {
-  const cleaning = state === 'clean' || state === 'zones';
-  const moving = { clean: cleanOf, zones: zonesOf, target: sentOf, limits: (drawing: Drawing) => withNoCarpet(atRest(drawing)) }[state as string];
-  const drawing = state === 'no-rooms' ? withoutRooms(house) : moving ? moving(house, outline) : atRest(house);
+  const isDirty = state === 'dirty' || state === 'menu';
+  const layers = isDirty ? EVERYTHING : PLAN;
+  const cleaning = state === 'clean' || state === 'zones' || state === 'dirty';
+  const moving = { clean: cleanOf, dirty: cleanOf, zones: zonesOf, target: sentOf, limits: (drawing: Drawing, plan: Outline) => withNoCarpet(atRest(drawing), plan) }[state as string];
+  const plain = state === 'no-rooms' ? withoutRooms(house) : moving ? moving(house, outline) : atRest(house);
+  const drawing = isDirty ? { ...plain, payload: { ...plain.payload, dirty: payload.dirty } } : plain;
   const model = nextModel(null, drawing);
-  const some = state === 'choose' || state === 'clean' ? new Set(chosen) : null;
-  const here = state === 'clean' ? roomAtRobot(drawing) : null;
+  const some = state === 'choose' || state === 'clean' || state === 'dirty' ? new Set(chosen) : null;
+  const here = state === 'clean' || state === 'dirty' ? roomAtRobot(drawing) : null;
   const ring = new Set(state === 'choose' ? chosen : here === null ? [] : [here]);
   const ages = state === 'aged' ? new Map(bySize.map((room, index): [number, RoomAge | null] => {
     const days = DAYS[index % DAYS.length];
@@ -189,7 +205,7 @@ function Home({ state, width, surface }: { state: State; width: number; surface:
     frame: surface,
   };
   const choice = { grid: drawing.grid, names: live.rooms, chosen: state === 'choose' ? chosen : [], toggle: () => {} } as unknown as RoomChoice;
-  const obstacles = state === 'choose' || state === 'aged' ? null : live.obstacles;
+  const obstacles = ['choose', 'aged', 'menu'].includes(state) ? null : live.obstacles;
   const limits = state === 'limits' ? model.limits : null;
   const { pins } = shownPins(obstacles, place, false);
   const pin = pinWidth(place.whole);
@@ -198,7 +214,7 @@ function Home({ state, width, surface }: { state: State; width: number; surface:
       <div class="map-view" style={{ '--map-w': String(boxWidth), '--map-h': String(boxHeight), '--map-max-height': 'none', '--img-width': part(across, boxWidth), '--img-height': part(down, boxHeight), '--img-left': part(-box.x0, boxWidth), '--img-top': part(-box.y0, boxHeight) }}>
         <div class="map-zoom">
           <div class="map-clip">
-            <MapFloor model={model} shown={some} ring={ring} aged={aged} label={t('map.alt', { name: 'Downstairs' })}>
+            <MapFloor model={model} shown={some} ring={ring} aged={aged} layers={layers} label={t('map.alt', { name: 'Downstairs' })}>
               <MapRoute model={model} />
             </MapFloor>
           </div>
@@ -213,8 +229,8 @@ function Home({ state, width, surface }: { state: State; width: number; surface:
               today={ages ? '2026-12-27' : ''}
               pins={pins}
               pin={pin}
-              drawn={{ model, shown: some, route: true, clear: clearAreas(model, place, pin, { icons: !ages, zones: !!limits }) }}
-              under={(names: Area[]) => <UnderNames model={model} limits={limits} place={place} names={names} pins={pins} pin={pin} icons={!ages} />}
+              drawn={{ model, shown: some, route: true, clear: clearAreas(model, place, pin, { ...layers, furniture: !ages, zones: !!limits }) }}
+              under={(names: Area[]) => <UnderNames model={model} limits={limits} place={place} names={names} pins={pins} pin={pin} layers={{ ...layers, furniture: !ages }} />}
               t={t}
             />
             <MapDock drawing={drawing} />
@@ -222,7 +238,14 @@ function Home({ state, width, surface }: { state: State; width: number; surface:
             <MapRobot drawing={drawing} cleaning={cleaning} min={robotMin(width < NARROW)} />
           </div>
         </div>
+        {state === 'menu' && (
+          <div class="map-head">
+            <MapLayers items={rows} hidden={[]} t={t} />
+          </div>
+        )}
       </div>
+      {limits && <LimitsLegend limits={limits} t={t} />}
+      {state === 'dirty' && <DirtyLegend spots={model.dirty} t={t} />}
     </div>
   );
 }
@@ -269,8 +292,13 @@ function mount(shown: Theme): void {
   const surface = document.createElement('div');
   surface.className = width < NARROW ? 'surface narrow' : 'surface';
   surface.style.width = `${width + 32}px`;
+  if (state === 'menu') {
+    // Room for the open menu, which is higher than a small map.
+    surface.style.minHeight = '470px';
+  }
   host.attachShadow({ mode: 'open' }).append(styles, surface);
   render(state === 'history' ? <Past /> : <Home state={state} width={width} surface={surface} />, surface);
+  surface.querySelector<HTMLElement>('.map-layers-button')?.click();
 }
 for (const shown of ['dark', 'light'] as const) {
   if (theme === shown || theme === 'both') {
