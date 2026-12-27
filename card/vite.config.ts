@@ -51,6 +51,8 @@ export default defineConfig(({ command }) => ({
         // The websocket commands, the hooks that hold the card's state, and what
         // is checked and derived from the payloads.
         'src/data/**': CRITICAL,
+        // The shapes, colours and places of the drawn map: gaps, a room of another's colour, a wrong room.
+        'src/map/**': CRITICAL,
         // What turns the payloads into what the card shows.
         'src/format/**': CRITICAL,
         'src/card/config.ts': CRITICAL,
