@@ -83,6 +83,10 @@ describe('the way', () => {
     // The points stay the same object where only the map grew.
     draw(<svg><MapRoute drawing={{ ...short, payload: { ...short.payload, left: 190 } }} cleaning={false} /></svg>);
     expect(paths()).toEqual([['map-way', 'M10 0L20 0']]);
+    // At the top it grows by rows alone: `top` is that of the lowest one.
+    const { height } = short.payload;
+    draw(<svg><MapRoute drawing={{ ...short, payload: { ...short.payload, left: 190, height: height + 3 } }} cleaning={false} /></svg>);
+    expect(paths()).toEqual([['map-way', 'M10 3L20 3']]);
   });
 });
 

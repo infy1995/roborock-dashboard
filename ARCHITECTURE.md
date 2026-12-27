@@ -1604,11 +1604,11 @@ tried again with the next update. When core has no bytes of the current map, the
 that map is kept for a patrol.
 
 The card's part of it is built, but only the demo page `card/demo/map.html` uses it: the card still shows core's
-picture and does not ask `map_drawing`. `useMapDrawing` (`card/src/data/map-drawing.ts`) asks when the live payload names another version, three times
-in all as `map_rooms` is asked, and unpacks an answer once (`decodeDrawing`): cells, route and rooms that did not change stay the same
+picture and does not ask `map_drawing`. `useMapDrawing` (`card/src/data/map-drawing.ts`) asks when the live payload names another version, one request at a time (what is named by the time of an answer is asked after it) and three times
+in all for one version as `map_rooms` is asked, and unpacks an answer once (`decodeDrawing`): cells, route and rooms that did not change stay the same
 objects. It keeps the last drawing of each vacuum for as long as the card lives. `card/src/map/outline.ts` makes the shapes: ragged edges
-smoothed, small islands and holes dropped, the borders between areas traced once each, so that neighbours share every point, made
-straight, and cut into walls (where the laser saw one) and open lines. `nextOutline` keeps the shapes of the whole map while no room
+smoothed, small islands and holes given to the room beside them (never the last part of a room), the borders between areas traced once each, so that neighbours share every point, made
+straight (level and upright only where no point moves by more than two cells for it, so a house that stands slanted stays slanted), and cut into walls (where the laser saw one) and open lines. `nextOutline` keeps the shapes of the whole map while no room
 changed by 1% of its cells, so the walls do not shimmer during a clean; they are kept in cells of the robot's frame, so on a grid that grew they
 stay the same and are only moved along (`shiftOf`), while the part of the grid that is shown is worked out of each drawing (`boxOf`). `card/src/map/look.ts` gives
 the rooms their colours, never one of a neighbour while another is free and rather not that of a room at the corner,

@@ -46,10 +46,14 @@ const OWN = 2;
 const SPECK = 60;
 /** How far a line may leave the cells. */
 const TOLERANCE = 1.7;
+/** The same beside a room of less than `SPECK` cells, which would lose its shape. */
+const FINE = 0.5;
 /** A line longer than `LONG` that leaves the level or the upright by no more than `SLANT` of it, or `STEP` cells, becomes it. */
 const LONG = 4;
 const STEP = 2;
 const SLANT = 0.09;
+/** No point goes farther than this for it: lines that hang together over a house that stands slanted stay slanted. */
+const MOVE = 2;
 /** A wall between rooms: within `REACH` cells of the line, over gaps to `GAP`, at least `WALL` long. */
 const REACH = 3;
 const GAP = 4;
@@ -86,9 +90,9 @@ class Votes {
     }
     this.counts[value] += times;
   }
-  /** The winner, or `favoured` where that has as many; everything is forgotten. */
+  /** The winner, or `favoured` where that has as many, 0 without a vote; everything is forgotten. */
   take(favoured = -1): number {
-    let best = this.met[0];
+    let best = this.met[0] ?? 0;
     for (const value of this.met) {
       if (this.counts[value] > this.counts[best]) {
         best = value;
@@ -130,10 +134,9 @@ function smoothed(cells: Uint8Array, width: number, height: number): Uint8Array 
   return out;
 }
 
-/** Gives small islands and holes to what lies around them most. */
-function withoutSpecks(cells: Uint8Array, width: number): void {
+/** Goes over the parts of the areas, each cell once: `parts` holds the cells of one, `beside` is called for each side of a cell where another area lies. */
+function forParts(cells: Uint8Array, width: number, beside: (cell: number) => void, done: (part: Int32Array, size: number, own: number) => void): void {
   const seen = new Uint8Array(cells.length);
-  const votes = new Votes();
   const part = new Int32Array(cells.length);
   for (let start = 0; start < cells.length; start += 1) {
     if (seen[start]) {
@@ -141,7 +144,6 @@ function withoutSpecks(cells: Uint8Array, width: number): void {
     }
     const own = cells[start];
     let size = 1;
-    let border = 0;
     part[0] = start;
     seen[start] = 1;
     for (let next = 0; next < size; next += 1) {
@@ -151,8 +153,7 @@ function withoutSpecks(cells: Uint8Array, width: number): void {
           continue;
         }
         if (cells[to] !== own) {
-          votes.add(cells[to]);
-          border += 1;
+          beside(cells[to]);
         } else if (!seen[to]) {
           seen[to] = 1;
           part[size] = to;
@@ -160,15 +161,32 @@ function withoutSpecks(cells: Uint8Array, width: number): void {
         }
       }
     }
-    if (border > 0) {
-      const most = votes.take();
-      if (size < SPECK) {
-        for (let next = 0; next < size; next += 1) {
-          cells[part[next]] = most;
-        }
+    done(part, size, own);
+  }
+}
+
+/**
+ * Gives small islands and holes to the room that lies around them most, to the outside only
+ * where no room does. The largest part of a room stays, however small it is: its name and
+ * its tap stay too.
+ */
+function withoutSpecks(cells: Uint8Array, width: number): void {
+  /** By room, the size of its largest part and a cell of it. */
+  const largest = new Map<number, { size: number; at: number }>();
+  forParts(cells, width, () => {}, (part, size, own) => {
+    if (own !== 0 && size > (largest.get(own)?.size ?? 0)) {
+      largest.set(own, { size, at: part[0] });
+    }
+  });
+  const votes = new Votes();
+  forParts(cells, width, (cell) => cell !== 0 && votes.add(cell), (part, size, own) => {
+    const most = votes.take();
+    if (size < SPECK && !part.subarray(0, size).includes(largest.get(own)?.at ?? -1)) {
+      for (let next = 0; next < size; next += 1) {
+        cells[part[next]] = most;
       }
     }
-  }
+  });
 }
 
 /** A line between two areas: from one place where three meet to the next, or around one area. */
@@ -256,9 +274,9 @@ function offLine(from: Point, to: Point, point: Point): number {
 }
 
 /** The points of a line that it cannot do without (Douglas and Peucker). */
-function simplified(points: Point[]): Point[] {
+function simplified(points: Point[], tolerance: number): Point[] {
   const keep = (from: number, to: number): Point[] => {
-    let [worst, at] = [TOLERANCE, -1];
+    let [worst, at] = [tolerance, -1];
     for (let index = from + 1; index < to; index += 1) {
       const off = offLine(points[from], points[to], points[index]);
       if (off > worst) {
@@ -289,7 +307,7 @@ function tidied(points: Point[], loop: boolean, tolerance: number): Point[] {
   return out;
 }
 
-/** Makes what is almost level or upright so: all the lines that hang together at once, so that rooms keep touching. */
+/** Makes what is almost level or upright so: all the lines that hang together at once, or none of them, so that rooms keep touching. */
 function squared(borders: Border[]): void {
   /** For x and for y: the group of a point, and how much line lies at it. */
   const axes = [0, 1].map(() => ({ parent: new Map<number, number>(), weight: new Map<number, number>() }));
@@ -320,17 +338,24 @@ function squared(borders: Border[]): void {
       }
     }
   }
-  /** The middle of each group, by what lies at its points. */
+  /** The middle of each group, by what lies at its points, and where it reaches from and to. */
   const middles = axes.map(({ parent, weight }, axis) => {
-    const sums = new Map<number, [number, number]>();
+    const groups = new Map<number, { sum: number; weight: number; from: number; to: number }>();
     for (const [id, amount] of weight) {
-      const sum = sums.get(find(parent, id)) ?? [0, 0];
       const place = axis === 0 ? id % 65536 : Math.floor(id / 65536);
-      sums.set(find(parent, id), [sum[0] + place * amount, sum[1] + amount]);
+      const group = groups.get(find(parent, id)) ?? { sum: 0, weight: 0, from: place, to: place };
+      group.sum += place * amount;
+      group.weight += amount;
+      [group.from, group.to] = [Math.min(group.from, place), Math.max(group.to, place)];
+      groups.set(find(parent, id), group);
     }
     return (point: Point) => {
-      const sum = weight.has(idOf(point)) ? sums.get(find(parent, idOf(point)))! : null;
-      return sum ? sum[0] / sum[1] : point[axis];
+      if (!weight.has(idOf(point))) {
+        return point[axis];
+      }
+      const group = groups.get(find(parent, idOf(point)))!;
+      const middle = group.sum / group.weight;
+      return Math.max(middle - group.from, group.to - middle) <= MOVE ? middle : point[axis];
     };
   });
   for (const border of borders) {
@@ -482,6 +507,23 @@ function marksOf(seen: Uint8Array, cells: Uint8Array, width: number): number[] {
   return marks;
 }
 
+/** The cells without their raggedness, with every room that they had. */
+function cleaned(told: Uint8Array, width: number, height: number): Uint8Array {
+  let cells = told;
+  for (let round = 0; round < ROUNDS; round += 1) {
+    cells = smoothed(cells, width, height);
+  }
+  // A room of a few cells has no majority anywhere.
+  const left = new Set(cells);
+  told.forEach((room, at) => {
+    if (!left.has(room)) {
+      cells[at] = room;
+    }
+  });
+  withoutSpecks(cells, width);
+  return cells;
+}
+
 /** The outlines of a drawing. */
 export function outlineOf(d: Drawing): Outline {
   const { left, top, width, height } = d.payload;
@@ -513,13 +555,13 @@ export function outlineOf(d: Drawing): Outline {
       }
     }
   }
-  for (let round = 0; round < ROUNDS; round += 1) {
-    cells = smoothed(cells, wide, high);
-  }
-  withoutSpecks(cells, wide);
+  cells = cleaned(cells, wide, high);
+  const sizes = new Uint32Array(HOME_CELL + 1);
+  cells.forEach((room) => (sizes[room] += 1));
   const borders = bordersOf(cells, wide, high);
   for (const border of borders) {
-    border.points = tidied(simplified(border.points), border.loop, TOLERANCE);
+    const tolerance = border.sides.some((room) => sizes[room] < SPECK) ? FINE : TOLERANCE;
+    border.points = tidied(simplified(border.points, tolerance), border.loop, tolerance);
   }
   squared(borders);
   const isSeen = (x: number, y: number) => seen[y * wide + x] === 1;

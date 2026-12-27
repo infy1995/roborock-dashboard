@@ -6,8 +6,9 @@
 export const ROBOT_MIN = { narrow: 19, wide: 24 } as const;
 
 export const MAP_DRAWING_STYLES = `
-/* Its colours carry the meaning, so forced colours leave them. */
-.map-drawing, .map-robot, .map-dock {
+/* Its colours carry the meaning, so forced colours leave them, and the names that lie on
+   them too: those are chosen for the colours under them. */
+.map-drawing, .map-robot, .map-dock, .map-view:has(.map-drawing) .map-room {
   forced-color-adjust: none;
 }
 /* The colour of a room is on its shape, as --floor: its outline has it too, so that no

@@ -49,7 +49,7 @@ describe('the drawing of an answer', () => {
   });
 
   it('goes back and far along the route', async () => {
-    const points = [[25_500, 0], [25_499, 70_000], [3, 1], [3, 1]] as const;
+    const points = [[25_500, 0], [25_499, 70_000], [300_000_000, 0], [3, 1], [3, 1]] as const;
     const drawing = (await decodeDrawing(payloadOf(PLAN, { route: { points: packedRoute(points), flags: null } })))!;
     expect([...drawing.route!]).toEqual(points.flat());
   });
@@ -63,6 +63,9 @@ describe('the drawing of an answer', () => {
     ['a cut text', { cells: payloadOf(PLAN).cells.slice(0, 12) }],
     ['a step cut in the middle', route(packed([2, 2, 130]))],
     ['a step without its other half', route(packed([2, 2, 2]))],
+    ['a step that never ends', route(packed([...new Array<number>(6).fill(128), 0, 2]))],
+    ['a step out of all bounds', route(packed([254, 255, 255, 255, 31, 2]))],
+    ['points that go out of all bounds', route(packed([254, 255, 255, 255, 15, 2, 2, 2]))],
     ['a flag too few', route(packed([2, 2, 2, 2]), packed([1]))],
   ])('is none with %s', async (_, more) => {
     expect(await decodeDrawing({ ...payloadOf(PLAN), ...more })).toBeNull();
@@ -343,6 +346,65 @@ describe('useMapDrawing', () => {
     expect(ws.calls).toHaveLength(1);
   });
 
+  it.each([['nothing', null], ['something else', {}]])('says damaged for an answer that is %s', async (_, data) => {
+    await show({ named: v('d1') });
+    await answer(0, data);
+    expect(seen).toEqual({ status: 'none', reason: 'damaged' });
+    await show({ named: v('d1'), live: {} });
+    expect(ws.calls).toHaveLength(1);
+  });
+
+  it('asks one at a time, and after it once for what is named by then', async () => {
+    for (let version = 1; version <= 30; version += 1) {
+      await show({ named: v(`d${version}`) });
+    }
+    expect(ws.calls).toHaveLength(1);
+    await answer(0, plan('d1'));
+    expect([seen.status, last(), ws.calls.length]).toEqual(['waiting', 'd1', 2]);
+    await answer(1, plan('d30'));
+    expect([seen.status, last(), ws.calls.length]).toEqual(['ready', 'd30', 2]);
+  });
+
+  it('asks no more after an answer that is what is named by then, nor while it is off or gone', async () => {
+    await show({ named: v('d1') });
+    await show({ named: v('d2') });
+    await answer(0, plan('d2'));
+    expect([seen.status, last(), ws.calls.length]).toEqual(['ready', 'd2', 1]);
+    await show({ named: v('d3') });
+    await show({ named: v('d4'), on: false });
+    await answer(1, plan('d3'));
+    expect([seen.status, last(), ws.calls.length]).toEqual(['off', 'd3', 2]);
+    await show({ named: v('d4') });
+    expect(ws.calls).toHaveLength(3);
+    await show({ named: v('d5') });
+    await act(() => render(null, target));
+    await answer(2, plan('d4'));
+    expect(ws.calls).toHaveLength(3);
+  });
+
+  it('goes on after a refusal for a version that is not named any more', async () => {
+    await show({ named: v('d1') });
+    await show({ named: v('d2') });
+    await refuse(0, { code: 'unauthorized' });
+    expect([seen.status, ws.calls.length]).toEqual(['waiting', 2]);
+    await answer(1, plan('d2'));
+    expect([seen.status, last()]).toEqual(['ready', 'd2']);
+  });
+
+  it('does not wait on the next connection for what the last one was asked, whose answer counts as of then', async () => {
+    await show({ named: v('d1') });
+    await show({ named: v('d1'), epoch: 1 });
+    expect(ws.calls).toHaveLength(2);
+    await answer(0, plan('d1'));
+    expect([seen.status, last(), ws.calls.length]).toEqual(['waiting', 'd1', 2]);
+    expect(mapRoomsOf(seen, 'r1')).toEqual({ status: 'loading' });
+    // The one of this connection is still to come: no other goes before it.
+    await show({ named: v('d2'), epoch: 1 });
+    expect(ws.calls).toHaveLength(2);
+    await answer(1, plan('d2'));
+    expect([seen.status, last(), ws.calls.length]).toEqual(['ready', 'd2', 2]);
+  });
+
   it('waits on a lost connection, and asks on the next one', async () => {
     await show({ named: v('d1') });
     await answer(0, plan('d1'));
@@ -368,24 +430,16 @@ describe('useMapDrawing', () => {
   });
 
   it('uses an answer for an older version until a newer one came, then drops it', async () => {
+    // Of earlier connections, as there is one at a time on each.
     await show({ named: v('d1') });
-    await show({ named: v('d2') });
-    await show({ named: v('d3') });
+    await show({ named: v('d2'), epoch: 1 });
+    await show({ named: v('d3'), epoch: 2 });
     await answer(0, plan('d1'));
     expect([seen.status, last()]).toEqual(['waiting', 'd1']);
     await answer(2, plan('d3'));
     await answer(1, plan('d2'));
     expect([seen.status, last()]).toEqual(['ready', 'd3']);
     expect(said()).toContain('roborock-dashboard-card: the drawing of the map: an older one came late; dropped');
-  });
-
-  it('shows the named version also where only the answer to an older question brought it', async () => {
-    await show({ named: null });
-    await show({ named: v('d1') });
-    await refuse(1, { code: 'unauthorized' });
-    expect(seen).toEqual({ status: 'none', reason: 'unauthorized' });
-    await answer(0, plan('d1'));
-    expect([seen.status, last()]).toEqual(['ready', 'd1']);
   });
 
   it('takes no word of none for an older version', async () => {
@@ -488,7 +542,7 @@ describe('useMapDrawing', () => {
 
   it('unpacks nothing twice when an answer comes while the one before it is unpacked', async () => {
     await show({ named: v('d1') });
-    await show({ named: v('d2') });
+    await show({ named: v('d2'), epoch: 1 });
     const unpacking = vi.spyOn(globalThis, 'DecompressionStream');
     await act(async () => {
       ws.calls[0].resolve(plan('d1'));

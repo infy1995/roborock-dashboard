@@ -53,11 +53,17 @@ async function unpack(packed: string): Promise<Uint8Array> {
   return new Uint8Array(await new Response(stream.readable).arrayBuffer());
 }
 
+const isInt32 = (value: number) => (value | 0) === value;
+
 /** The points of a route out of its steps; throws where they do not add up to points. */
 function pointsOf(bytes: Uint8Array): Int32Array {
   const steps: number[] = [];
   let [value, shift] = [0, 0];
   for (const byte of bytes) {
+    // A step has five bytes at most.
+    if (shift > 28) {
+      throw new Error('step');
+    }
     value += (byte & 0x7f) * 2 ** shift;
     if (byte & 0x80) {
       shift += 7;
@@ -71,11 +77,13 @@ function pointsOf(bytes: Uint8Array): Int32Array {
     throw new Error('steps');
   }
   // Each is a step from the point before; x and y take turns.
-  const points = Int32Array.from(steps);
-  for (let at = 2; at < points.length; at += 1) {
-    points[at] += points[at - 2];
+  for (let at = 2; at < steps.length; at += 1) {
+    steps[at] += steps[at - 2];
   }
-  return points;
+  if (!steps.every(isInt32)) {
+    throw new Error('bounds');
+  }
+  return Int32Array.from(steps);
 }
 
 /** The rooms of a drawing as `map_rooms` gives them: the same cells, names and frame. */
@@ -175,11 +183,13 @@ interface Entry {
   /** The number of the newest request, and of the newest one that brought a map. */
   asked: number;
   arrived: number;
+  /** The request without an answer yet: on one connection there is one at a time. */
+  flying: { number: number; epoch: number } | null;
   /** The answers are unpacked one after another, each knowing what the one before it brought. */
   work: Promise<void>;
 }
 
-const newEntry = (): Entry => ({ last: null, epoch: 0, adrift: null, ask: null, asked: 0, arrived: 0, work: Promise.resolve() });
+const newEntry = (): Entry => ({ last: null, epoch: 0, adrift: null, ask: null, asked: 0, arrived: 0, flying: null, work: Promise.resolve() });
 
 /** Whether the browser can unpack an answer. */
 const canUnpack = () => typeof DecompressionStream === 'function';
@@ -189,8 +199,9 @@ const say = (text: string, ...more: unknown[]) => console.debug(`roborock-dashbo
 /**
  * The drawing of the current map of a vacuum. `named` is `map_drawing` of the live
  * payload: undefined in an older integration, null where it has no drawing to give. Asked
- * once for each version, vacuum and connection (`epoch`) while `on`; without a version it
- * is asked too, as the answer says why there is none.
+ * once for each version, vacuum and connection (`epoch`) while `on`, one at a time: what is
+ * named by the time of an answer is asked after it. Without a version it is asked too, as
+ * the answer says why there is none.
  *
  * The last drawing stays (`waiting`) until an answer, not a missing one, says that there
  * is none; that of another map or vacuum never shows. As the integration comes up again
@@ -224,6 +235,7 @@ export function useMapDrawing(
     const { hass: with_, live: sentWith, epoch: over } = latest.current;
     const number = (held.asked += 1);
     ask.sent += 1;
+    held.flying = { number, epoch: over };
     ask.live = sentWith;
     /** An answer without a map; what an older question got is not looked at any more. */
     const nothing = (reason: string, again: boolean) => {
@@ -255,12 +267,12 @@ export function useMapDrawing(
       .callWS<MapDrawingAnswer>({ type: MAP_DRAWING, entity_id: entityId })
       .then(
         (answer) => {
-          if (answer.code === 'ok') {
+          if (answer?.code === 'ok') {
             held.arrived = Math.max(held.arrived, number);
             held.work = held.work.then(() => unpackIt(answer));
             return held.work;
           }
-          return nothing(answer.reason, named !== null);
+          return answer?.code === 'none' ? nothing(answer.reason, named !== null) : nothing('damaged', false);
         },
         (error: unknown) => {
           const code = failed(MAP_DRAWING, error);
@@ -270,21 +282,27 @@ export function useMapDrawing(
           }
         },
       )
-      .then(() => setDrawn((count) => count + 1));
+      .then(() => {
+        if (held.flying?.number === number) {
+          held.flying = null;
+        }
+        setDrawn((count) => count + 1);
+      });
   };
 
   const known = held.epoch === epoch && !!named && held.last?.payload.version === named.version;
+  const busy = held.flying?.epoch === epoch;
   // Also as another drawing comes: a late one of an older version may take the place of the named one.
   useEffect(() => {
     if (known && held.ask?.key !== key) {
       // What was answered to an older question does not count once this one is over.
       held.ask = null;
     }
-    if (asking && !known && held.ask?.key !== key) {
+    if (asking && !known && !busy && held.ask?.key !== key) {
       held.ask = { key, sent: 0, answered: 0, live: null, result: null };
       send(held.ask);
     }
-  }, [asking, known, held, key]);
+  }, [asking, known, busy, held, key]);
   const ask = held.ask?.key === key ? held.ask : null;
   const told = ask?.result ?? null;
   const again = asking && !!ask && ask.sent === ask.answered && ask.sent < MAX_ASKS && told !== null && told !== 'ok' && told.again;
@@ -308,7 +326,7 @@ export function useMapDrawing(
     last = held.adrift;
   }
   // Without a map the fallback keeps its rooms in every tab too.
-  if (!known && told && told !== 'ok' && !(told.again && last && ask!.answered < MAX_ASKS)) {
+  if (told && told !== 'ok' && !(told.again && last && ask!.answered < MAX_ASKS)) {
     return { status: 'none', reason: told.reason };
   }
   if (!on) {

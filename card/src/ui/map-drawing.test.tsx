@@ -201,6 +201,11 @@ describe('the lines', () => {
     }
     // The trail is as wide as the mop on the floor.
     expect(rules.find(({ name }) => name.includes('.map-mop'))!.body).not.toContain('vector-effect');
-    expect(MAP_DRAWING_STYLES).toContain('forced-color-adjust: none');
+  });
+  it('and the names over them keep their colours where colours are forced; names over a picture do not', () => {
+    const [, names] = MAP_DRAWING_STYLES.match(/([^{}]*)\{\s*forced-color-adjust: none;/)!;
+    page.innerHTML = '<div class="map-view"><svg class="map-drawing"/><i class="map-room"></i></div><div class="map-view"><img><i class="map-room"></i></div>';
+    const left = names.replace(/\/\*[^]*?\*\//, '').trim();
+    expect([...page.querySelectorAll('.map-drawing, .map-room')].map((one) => one.matches(left))).toEqual([true, true, false]);
   });
 });
