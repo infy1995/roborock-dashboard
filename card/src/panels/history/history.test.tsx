@@ -7,7 +7,9 @@ import { PANELS, type DashboardData, type HistoryView, type Nav } from '../../ca
 import { newCardMemory, Shell } from '../../card/shell';
 import { type Loadable, type PastMapView, usePastMap, useRecord } from '../../data/hooks';
 import type { Part, VacuumFacts } from '../../data/facts';
+import type { Hass } from '../../data/hass';
 import { PhotoChanges } from '../../data/photo-changes';
+import { RECORD_DRAWING } from '../../data/record-drawing';
 import type {
   HistoryPayload,
   LivePayload,
@@ -46,6 +48,11 @@ const full = record as unknown as RecordPayload;
 const ready = <T,>(data: T) => ({ status: 'ready' as const, data });
 const page = (records: RecordSummary[], more: Partial<HistoryPayload> = {}) =>
   ready<HistoryPayload>({ records, total: records.length, complete: true, ...more });
+
+/** What Home Assistant answers, but that no kept map can be drawn: which record asks for that is not counted. */
+const apartFromDrawings = (callWS: Hass['callWS']) =>
+  ((message: { type: string }) =>
+    message.type === RECORD_DRAWING ? Promise.resolve({ code: 'none', reason: 'no_data' }) : callWS(message)) as Hass['callWS'];
 
 /** A record that began at a time of the browser's time zone. */
 function at(record_id: number, ...time: [number, number, number, number, number]): RecordSummary {
@@ -87,6 +94,7 @@ function element(
           past?.status === 'ready'
             ? { kind: 'ready', map: past }
             : { kind: 'fallback', reason: 'missing' },
+        useRecordDrawing: () => ({ status: 'none' }),
         pastMapShape: {},
         pastMapZoom: { places: new Map(), volatile: true },
         entityId: VACUUM,
@@ -885,7 +893,7 @@ describe('history in the card', () => {
     const callWS = vi.fn(() => Promise.resolve(full));
     const hass = fakeHass({
       connection: fake.connection,
-      callWS: callWS as unknown as ReturnType<typeof fakeHass>['callWS'],
+      callWS: apartFromDrawings(callWS as unknown as ReturnType<typeof fakeHass>['callWS']),
     });
     const root = await mount(
       <Shell
@@ -1053,7 +1061,7 @@ describe('history in columns', () => {
     const callWS = vi.fn((message: { type: string }) => Promise.resolve(answer(message)));
     const hass = fakeHass({
       connection: fake.connection,
-      callWS: callWS as unknown as ReturnType<typeof fakeHass>['callWS'],
+      callWS: apartFromDrawings(callWS as unknown as ReturnType<typeof fakeHass>['callWS']),
     });
     const root = await mount(
       <Shell

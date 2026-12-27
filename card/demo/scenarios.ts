@@ -170,6 +170,8 @@ export interface RecordedFrame {
   pictureUrl(entityId: string): string;
   /** The answer of a command; throws its code (`{ code }`) for a refused one, an error for one the recording lacks. */
   reply(request: object): unknown;
+  /** The drawing of a kept map (`record_drawing`); null for a record that the recording has none of. */
+  drawingOf(request: object): unknown;
   /** The first message of a subscription; throws for one the recording lacks. */
   event(request: object): unknown;
 }
@@ -295,6 +297,10 @@ export function loadScenario(name: RecordedScenario, now: Date): RecordedScenari
           throw { code: refused };
         }
         return moved(result);
+      },
+      drawingOf(request) {
+        const wanted = keyOf(request);
+        return upTo.flatMap((one) => one.replies ?? []).find((one) => keyOf(one.request) === wanted)?.result ?? null;
       },
       event(request) {
         const payload = moved(

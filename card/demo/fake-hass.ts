@@ -18,6 +18,7 @@ import {
 import { CONTROL, REFRESH } from '../src/data/controls';
 import { DEVICE_SECTIONS, DEVICE_SETTINGS } from '../src/data/device-settings';
 import { MAP_DRAWING } from '../src/data/map-drawing';
+import { RECORD_DRAWING } from '../src/data/record-drawing';
 import { MAP_ROOMS } from '../src/data/map-rooms';
 import { CLEAN_ORDER } from '../src/data/order';
 import { ROOM_ADVICE } from '../src/data/room-advice';
@@ -1773,6 +1774,13 @@ export function createFakeHass(scenario: Scenario, report: (text: string) => voi
             report(`answered ${type}`);
             const { map, version } = recordedRooms();
             return { code: 'ok', map, map_rooms_version: version, segments: storedOrder } as T;
+          }
+          if (type === RECORD_DRAWING) {
+            // The recordings hold the drawings of the newest cleans and patrols only: the
+            // older ones, and those of the made states, are from before their files held a plan.
+            const drawing = recorded && !isPicture(scenario) && frame().drawingOf(message);
+            report(`answered ${type} ${record_id}`);
+            return (drawing || { code: 'none', reason: 'no_data' }) as T;
           }
           if (recorded) {
             const answered = fromRecording(() => frame().reply(message)) as T;

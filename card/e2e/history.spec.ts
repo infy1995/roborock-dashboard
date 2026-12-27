@@ -3,7 +3,7 @@
 // columns. What they say in each state is pinned by the unit tests of History.
 import type { Page } from '@playwright/test';
 import type { RoborockDashboardCard } from '../src/card/element';
-import { expect, expectColour, expectWarningInk, openDemo, openTab, setNarrow, setWidth, shot, sticking, test } from './card';
+import { expect, expectColour, expectWarningInk, loadedMap, openDemo, openTab, setNarrow, setWidth, shot, sticking, test } from './card';
 
 // The demo dates its cleans from now: with the date fixed, so are the days.
 const NOON = new Date('2026-06-15T12:00:00Z');
@@ -146,8 +146,8 @@ for (const [width, height] of [
     await card.getByRole('radio', { name: 'Patrols', exact: true }).click();
     await card.locator('.record').first().click();
     const map = card.getByRole('img', { name: 'Map: this patrol', exact: true });
-    // It has its size once its picture is there.
-    await expect.poll(() => map.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    // It has its size once it is drawn.
+    await loadedMap(card.locator('.past-map'));
     const before = await map.boundingBox();
     await card.getByRole('button', { name: 'Show photos (2)', exact: true }).click();
     const strip = card.locator('.patrol-photos .viewer-strip');

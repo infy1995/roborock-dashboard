@@ -46,7 +46,7 @@ import { MapNote, NoMapLine } from '../../ui/no-map-line';
 import { ErrorNotice, Notice } from '../../ui/notice';
 import { fitMap, PanelLayout } from '../../ui/panel-layout';
 import { Question } from '../../ui/question';
-import { RoomLayer, tapRoom, type RoomChoice } from '../../ui/room-choice';
+import { OWN_CHOICE, RoomLayer, tapRoom, type RoomChoice } from '../../ui/room-choice';
 import { sayOnChange } from '../../ui/said';
 import { Section } from '../../ui/section';
 import { useVisible } from '../../ui/visible';
@@ -58,12 +58,9 @@ import { List } from './list';
 const ofOtherMap = ({ map, rooms }: ScheduleEntry, grid: RoomGrid | null): boolean =>
   !!rooms?.length && map !== null && grid !== null && grid.payload.map !== map;
 
-/** A choice of rooms of its own, so that what Clean cleans stays as the user chose it; without a frame there are no zones. */
-const nothing = () => {};
 /** No room has a ring, and no pin is there: the same each time. */
 const NO_ROOMS: ReadonlySet<number> = new Set();
 const NO_PINS: readonly { x: number; y: number }[] = [];
-const NO_ZONES = { zones: [], frame: null, select: nothing, setZones: nothing, clear: nothing };
 
 /** The rooms of a draft as the choice that the map and the tabs of What share, apart from what Clean cleans. */
 function choiceOf(
@@ -74,7 +71,7 @@ function choiceOf(
   onChange: DraftChange,
 ): RoomChoice {
   return {
-    ...NO_ZONES,
+    ...OWN_CHOICE,
     area: draft.whole ? 'whole' : 'rooms',
     grid,
     chosen: draftRooms(draft, grid),
@@ -473,9 +470,7 @@ function Stage({ data, live, entry, choice: own, picks, locked, phone, fixed, t 
   if (phone && !own && (noMap || chosen.length === 0)) {
     return null;
   }
-  const choice: RoomChoice = own ?? {
-    ...NO_ZONES, area: 'rooms', grid, chosen, names, choose: nothing, toggle: nothing,
-  };
+  const choice: RoomChoice = own ?? { ...OWN_CHOICE, grid, chosen, names };
   const marked = !bare && chosen.length > 0 ? new Set(chosen) : null;
   const drawn = drawnPicture(data.mapDrawing, { shown: marked, ring: marked ?? NO_ROOMS, aged: null, route: false }, t);
   return (

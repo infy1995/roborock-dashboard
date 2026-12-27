@@ -14,6 +14,7 @@ import { rememberLast, useCleaningRead } from '../data/settings';
 import { daysSinceClean, isPatrol, recharging, vacuumFacts } from '../data/facts';
 import { isTemporary, mapPicture, mapSkipReason, type Hass } from '../data/hass';
 import { useHistory, useLive, usePastMap, usePhotos, useRecord } from '../data/hooks';
+import { useRecordDrawing } from '../data/record-drawing';
 import { useLocate, type Locate } from '../data/locate';
 import { mapRoomsOf, useMapDrawing } from '../data/map-drawing';
 import { useMapRooms, type MapRoomsState } from '../data/map-rooms';
@@ -582,6 +583,7 @@ export function Shell(props: {
       return useRecord(hass, entityId, recordId, pushed, ask);
     },
     usePastMap: (recordId, past, ask) => usePastMap(hass, entityId, recordId, past, ask),
+    useRecordDrawing: (recordId, wanted) => useRecordDrawing(hass, entityId, recordId, wanted, epoch),
     useDeviceSettings: (group, visible) => {
       const unasked = ready?.device_settings?.[group]?.rows.some((row) => row.status === 'unasked');
       return useDeviceSettings(hass, entityId, group, visible, epoch, unasked, ready);
