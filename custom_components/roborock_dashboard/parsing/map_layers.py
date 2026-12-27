@@ -49,15 +49,14 @@ def _without_names(block: MapBlock) -> bytes:
 
     Only the dirty places with a photo (block 45) have such names among what is kept:
     the last 16 bytes of each record, here zeros. ``b""``, so no block at all, when its
-    records are not of the size that we know, its header counts others or has more than
-    that count: a name could then stand anywhere.
+    records are not of the size that we know, or its header has no count, another one or
+    more than the count: a name could then stand anywhere.
     """
     if block.type != BlockType.DIRTY_PHOTOS:
         return block.header + block.payload
     count, odd = divmod(len(block.payload), DIRTY_NAMED_SIZE)
-    # The type and the lengths, as in every block, and the count of a list.
-    known = len(block.header) <= _COUNTED_HEADER_SIZE
-    if odd or not known or block.count not in (None, count):
+    # Records of another size can be as long together: only the count tells them apart.
+    if odd or len(block.header) != _COUNTED_HEADER_SIZE or block.count != count:
         return b""
     unnamed = bytes(DIRTY_NAMED_SIZE - DIRTY_SIZE)
     return block.header + b"".join(
