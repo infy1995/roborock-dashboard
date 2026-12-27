@@ -1097,6 +1097,25 @@ describe('asideNames', () => {
     expect(Math.abs(a.x - b.x) * 400).toBeGreaterThanOrEqual(65);
   });
 
+  it('takes one that pokes over a wall for no wider than its room', () => {
+    // The wall is 28 px left of its middle, and the name reaches 30 px.
+    const inRoom = (_: number, x: number) => x > 0.43;
+    const [{ x, y }] = put(column, { inRoom, cells: { width: 400, height: 300 } });
+    expect([x > 0.6, y]).toEqual([true, 0.5]);
+  });
+
+  it('keeps the air that two names on a line need', () => {
+    // The nearest place on the left ends 1 px beside the other name, that on the right is free.
+    const other = { id: 2, x: 0.5 - (48 + 62) / 400, y: 0.5, name: 'Bedroom' };
+    expect(put(column, {}, [one[0], other])[0].x).toBeGreaterThan(0.5);
+  });
+
+  it('moves a name wider than its room up or down, also where a step aside would do', () => {
+    const clear = [{ x0: 0.42, x1: 0.43, y0: 0.2, y1: 0.8 }];
+    const [{ x, y }] = put([], { clear, inRoom: (_: number, across: number) => Math.abs(across - 0.5) < 0.05, cells: { width: 80, height: 60 } });
+    expect([x, y !== 0.5]).toEqual([0.5, true]);
+  });
+
   it('moves a name wider than its room up or down only', () => {
     // Above the lowest pin there is a gap, further than the steps of clearOfPins go.
     const pins = [0.4, 0.55, 0.7].map((y) => ({ x: 0.5, y }));
@@ -1703,6 +1722,18 @@ describe('the names on a map that the card draws', () => {
     expect(spotOf(draw(modelOf(), { pins: beside(53.5), at: at({ frame }) })[0])).toEqual([0.25, 0.5, 0]);
     act(() => render(null, root));
     expect(spotOf(draw(modelOf(), { pins: beside(61) })[0])).not.toEqual([0.25, 0.5, 0]);
+  });
+
+  it('leaves a name of two lines where one line would not fit at the free place', () => {
+    // Room 1 is wide above and 65 px below; its neighbour on the line makes the name take two lines.
+    const house = [...Array(20).fill('a'.repeat(40) + '##' + 'b'.repeat(38)), ...Array(20).fill('a'.repeat(13) + '#'.repeat(67))];
+    const model = nextModel(null, drawingOf(house, { labels: [{ id: 1, x: 0.375, y: 0.25 }, { id: 2, x: 0.5375, y: 0.25 }] }));
+    const phone = document.createElement('div');
+    phone.className = 'narrow';
+    const size = { width: 400, height: 200 };
+    const look = (clear: Area[]) => draw(model, { clear, names: { 1: 'Living room', 2: 'Bedroom' }, at: at({ shown: size, whole: size, frame: phone }) })[0];
+    expect(look([]).querySelector('.long')).not.toBeNull();
+    expect(spotOf(look([{ x0: 0, y0: 0, x1: 0.5, y1: 0.5 }]))).toEqual([0.375, 0.25, 0]);
   });
 
   it('cuts no name for one that goes to the side', () => {

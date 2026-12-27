@@ -62,7 +62,7 @@ const LEAST = 12;
 /** The size of the glyph in a pin, as a part of the width of the pin (ui/obstacles.tsx). */
 const IN_PIN = 18 / 32;
 
-/** How large an icon is on the screen, by the width of a pin: as the glyph in a pin. */
+/** How large an icon is on the screen, by the width of a pin: as the glyph in one that is drawn as wide, so not smaller on a phone. */
 export const iconSize = (pin: number): number => Math.max(LEAST, pin * IN_PIN);
 
 /** What an icon keeps clear of. */

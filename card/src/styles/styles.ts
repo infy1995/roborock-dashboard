@@ -962,7 +962,7 @@ dt {
    and as large at any zoom: it undoes the zoom of its layer around its tip. Its
    drawing counts in units of a pin 32 px wide, so that the outline, the glyph and
    the count grow with it. Filled with the colour of its kind in every theme, with
-   a white outline and glyph; several in one are in the primary colour and
+   a white outline and glyph; several in one are slate and
    counted. */
 /* A spot of the picture on the layer over it, a pin or a room's name
    (spotStyle of ui/map-picture.tsx): --x and --y are fractions of the picture,

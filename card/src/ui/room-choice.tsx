@@ -1089,8 +1089,8 @@ const AIR = 4;
 
 /**
  * On a map that the card draws: the names that no step up or down clears (`clearOfPins`), each at the nearest free
- * place of its room, also to the side; those without one stay where they are. One wider than its room stands over
- * the walls beside it already: it goes down or up only, with its middle in the room.
+ * place of its room, also to the side; those without one stay where they are. One that has no
+ * place whole in its room, as it is wider, stands over the walls beside it already: it goes down or up only, with its middle in the room.
  */
 export function asideNames<Label extends { id: number; x: number; y: number }>(
   labels: readonly Label[],
@@ -1123,21 +1123,20 @@ export function asideNames<Label extends { id: number; x: number; y: number }>(
     const [far, high] = [ASIDE.across * nameHeight, ASIDE.down * nameHeight];
     const near = ({ x0, y0, x1, y1 }: Area) => x0 * width < own.x1 + far && x1 * width > own.x0 - far && y0 * height < own.y1 + high && y1 * height > own.y0 - high;
     const { covered: hidden } = aroundNames(pins, widths, { ...clearing, clear: clearing.clear?.filter(near) });
-    for (const { dx, dy } of ways) {
-      if (isWide && dx !== 0) {
-        continue;
-      }
+    // One that pokes over a wall looks for a place whole in its room first.
+    const tries = [...ways.map((way) => ({ ...way, wide: false })), ...(isWide ? ways.filter(({ dx }) => dx === 0).map((way) => ({ ...way, wide: true })) : [])];
+    for (const { dx, dy, wide } of tries) {
       const spot = { x: one.x + dx / width, y: one.y + dy / height };
       const box = boxOf({ ...one, ...spot }, 0, true);
       const airy = { ...box, x0: box.x0 - AIR, x1: box.x1 + AIR };
-      if (!hidden(box) && !boxes.some((other, at) => at !== index && meet(airy, other)) && fits(box, isWide)) {
+      if (!hidden(box) && !boxes.some((other, at) => at !== index && meet(airy, other)) && fits(box, wide)) {
         spots.set(one.id, spot);
         boxes[index] = box;
         return;
       }
     }
   });
-  return spots.size === 0 ? labels : labels.map((one) => ({ ...one, ...spots.get(one.id) }));
+  return spots.size === 0 ? labels : labels.map((one) => (spots.has(one.id) ? { ...one, ...spots.get(one.id) } : one));
 }
 
 /** The names that stand in their rooms whole, clear of the pins, of the buttons and of each other. */
@@ -1338,9 +1337,12 @@ export function RoomLayer({
     : own;
   const widthsOf = (taking: ReturnType<typeof boxesOf>) => new Map([...taking].map(([id, box]) => [id, box.width]));
   const standing = boxesOf(stood);
-  const labels = drawn && place.shown ? asideNames(stood, placed(stood, standing), pins, widthsOf(standing), clearing) : stood;
+  const aside = drawn && place.shown ? asideNames(stood, placed(stood, standing), pins, widthsOf(standing), clearing) : stood;
+  const asideBoxes = aside === stood ? standing : boxesOf(aside);
+  // Its place was judged with the box that it had: one of two lines, which its neighbour made it take, may be wider away from it.
+  const labels = aside.every((one, at) => one === stood[at] || asideBoxes.get(one.id)!.needs <= standing.get(one.id)!.needs) ? aside : stood;
   const shown = new Map(labels.map((one) => [one.id, one]));
-  const boxes = labels === stood ? standing : boxesOf(labels);
+  const boxes = labels === stood ? standing : asideBoxes;
   const words = new Map(
     all.flatMap(({ id, words: said }) => {
       const age = ages?.get(id) ?? null;

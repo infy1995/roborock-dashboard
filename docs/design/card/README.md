@@ -115,7 +115,7 @@ made of the demo page `card/demo/map.html` (its HTML with the styles in use), wh
   door, and darker spots where the laser saw something stand. A map without rooms has one colour.
 - **What the floors are made of**: planks along the room or across it, or tiles, also in a room that is grey; a floor that the vacuum does not know is plain.
 - **Carpets** are hatched, inside the walls only, all of them as one shape. **Furniture** is a grey shape at its own angle, over the way of the robot,
-  with an icon as large as the glyph in a pin at every zoom, where the piece is as large as it, or where a narrower one has room for it beside the names, the pins and the
+  with an icon as large as the glyph in a pin (on a phone, where the pins are smaller, a little larger) at every zoom, where the piece is as large as it, or where a narrower one has room for it beside the names, the pins and the
   other icons. The icon is dark and flat, and light on a grey room in the dark theme. A piece of an unknown kind has no icon.
 - **Chosen rooms** (`choose`) keep their colour and have a ring inside their walls; the others are grey. In a clean
   (`clean`) the rooms of the clean keep it, and the ring is of the room of the robot.

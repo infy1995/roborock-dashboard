@@ -26,10 +26,13 @@ const DOCK_DOING: Record<string, 'empty' | 'wash' | null> = {
 };
 /** Finer states of no clean that core may still call cleaning. */
 const NOT_A_CLEAN = new Set(['updating', 'mapping', 'remote_control_active', 'manual_mode', 'patrol', 'going_to_target']);
-/** The robot states in which it does not move: at rest, stopped, or at the dock's work. */
+/**
+ * The robot states in which it does not move: at rest, stopped, or at the dock's work, but for
+ * the wash of the mop's cloth, in whose state it may still be driving back.
+ */
 const STANDS = new Set([
-  'charging', 'charging_complete', 'charging_problem', 'charger_disconnected', 'device_offline', 'idle', 'paused', 'error', 'shutting_down',
-  'locked', 'updating', 'emptying_the_bin', 'washing_the_mop', 'washing_the_mop_2', 'attaching_the_mop', 'detaching_the_mop',
+  'charging', 'charging_complete', 'charging_problem', 'charger_disconnected', 'device_offline', 'idle', 'paused', 'error', 'shutting_down', 'locked',
+  'updating', 'air_drying_stopping', ...Object.keys(DOCK_DOING).filter((state) => state !== 'back_to_dock_washing_duster'),
 ]);
 
 /** Whether the robot surely stands: not while its state is not known. */

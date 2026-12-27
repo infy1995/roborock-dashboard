@@ -41,7 +41,7 @@ export function MapRoute({ model: { drawing, way } }: { model: MapModel }) {
 
 /**
  * What the job of the robot is for: the zones of the clean, dashed as those that the user
- * draws, and a pin, as wide as those of the obstacles (`pin`, in pixels), on the place that
+ * draws, and a pin, as wide as the buttons of those of the obstacles (`pin`, in pixels), so on a phone larger than these, on the place that
  * it was sent to, blue with a white eye. The map tells them only while that job runs.
  */
 export function MapTask({ drawing: { payload }, pin }: { drawing: Drawing; pin: number }) {

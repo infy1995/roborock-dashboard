@@ -93,6 +93,11 @@ describe('the drawn map of a clean', () => {
       return root.querySelector('.map-room[data-room="1"]')!.getAttribute('style');
     };
     expect(await first(mm(10, 15))).not.toBe(await first(mm(30, 10)));
+    // The icons of a room that was not cleaned are light.
+    const bed = [mm(3, 27), mm(9, 27), mm(9, 21), mm(3, 21)].map(({ x, y }) => [x, y]);
+    const off = async (task_rooms: number[]) =>
+      [...(await show(drawing({ furniture: [{ kind: 45, points: bed }], task_rooms, pins: [] }), { obstacles: null })).root.querySelectorAll('.map-furniture-icon')].map((one) => one.classList.contains('off'));
+    expect([await off([1]), await off([2])]).toEqual([[false], [true]]);
   });
 
   it('has its pins one row lower than on the picture, and opens the photo that it opens there', async () => {
