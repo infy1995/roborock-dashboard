@@ -4,14 +4,17 @@ import { HUES, huesOf } from './look';
 import { HOME, outlineOf, type Outline } from './outline';
 
 /** Rooms by their size, and which of them are neighbours. */
-const home = (sizes: Record<number, number>, pairs: readonly (readonly [number, number])[]) => {
+const home = (sizes: Record<number, number>, pairs: readonly (readonly [number, number])[], atCorners: typeof pairs = []) => {
   const rooms: Outline['rooms'] = new Map(Object.keys(sizes).map((room) => [Number(room), []]));
-  const near: Outline['near'] = new Map([...rooms.keys()].map((room) => [room, new Set()]));
-  pairs.forEach(([one, other]) => {
-    near.get(one)!.add(other);
-    near.get(other)!.add(one);
-  });
-  return { outline: { rooms, near }, cells: new Map(Object.entries(sizes).map(([room, size]) => [Number(room), size])), pairs };
+  const sets = (of: typeof pairs): Outline['near'] => {
+    const all: Outline['near'] = new Map([...rooms.keys()].map((room) => [room, new Set()]));
+    of.forEach(([one, other]) => {
+      all.get(one)!.add(other);
+      all.get(other)!.add(one);
+    });
+    return all;
+  };
+  return { outline: { rooms, near: sets(pairs), corners: sets(atCorners) }, cells: new Map(Object.entries(sizes).map(([room, size]) => [Number(room), size])), pairs };
 };
 const NONE = new Map<number, number>();
 
@@ -38,6 +41,22 @@ describe('the colours of the rooms', () => {
     // Also where that one is the most frequent elsewhere.
     const rooms = home({ 1: 9, 2: 9, 3: 9, 4: 9, 5: 9, 6: 9, 7: 9, 8: 9, 9: 9, 10: 9, 12: 9, 11: 5 }, [1, 2, 3, 4, 5, 6, 7, 8, 9].map((room) => [room, 11]));
     expect(huesOf(rooms.outline, rooms.cells, new Map([[12, 0], ...[0, 1, 1, 2, 2, 3, 3, 4, 4, 0].map((hue, room): [number, number] => [room + 1, hue])])).get(11)).toBe(0);
+  });
+
+  it('are four for four rooms around one point', () => {
+    // The four others, each alone, have every colour but the first one.
+    const alone = ['e', 'f', 'g', 'h'].flatMap((room) => rows(['.'.repeat(26), 4], [room.repeat(26), 10]));
+    const picture = [...rows([`${'a'.repeat(12)}##${'b'.repeat(12)}`, 12], ['#'.repeat(26), 2], [`${'c'.repeat(12)}##${'d'.repeat(12)}`, 12]), ...alone];
+    const hues = huesOf(outlineOf(drawingOf(picture)), new Map(), new Map([[5, 1], [6, 2], [7, 3], [8, 4]]));
+    expect(new Set([1, 2, 3, 4].map((room) => hues.get(room))).size).toBe(4);
+  });
+
+  it('are rather that of a room at the corner than that of a neighbour, and a room keeps its own there', () => {
+    const { outline, cells } = home({ 1: 9, 2: 8, 3: 7, 4: 6, 5: 5, 6: 4 }, [[1, 6], [2, 6], [3, 6], [4, 6]], [[5, 6]]);
+    const old = new Map([[1, 0], [2, 1], [3, 2], [4, 3], [5, 4]]);
+    expect(huesOf(outline, cells, old).get(6)).toBe(4);
+    const two = home({ 1: 9, 2: 8 }, [], [[1, 2]]);
+    expect(huesOf(two.outline, two.cells, new Map([[1, 3], [2, 3]]))).toEqual(new Map([[1, 3], [2, 3]]));
   });
 
   it('stay with a room as the map changes, also when the sizes trade places', () => {

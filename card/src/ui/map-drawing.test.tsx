@@ -27,12 +27,16 @@ afterEach(() => {
 
 interface Look {
   outline?: ReturnType<typeof outlineOf>;
+  hues?: ReadonlyMap<number, number>;
   shown?: ReadonlySet<number> | null;
   ring?: ReadonlySet<number>;
   aged?: ReadonlyMap<number, ShownAge> | null;
 }
-const floor = (drawing: Drawing, { outline = outlineOf(drawing), shown = null, ring = NO_RING, aged = null }: Look = {}) => (
-  <MapFloor drawing={drawing} outline={outline} hues={huesOf(outline, new Map([[1, 9], [2, 8]]), new Map())} shown={shown} ring={ring} aged={aged} label="Map: Home">
+const floor = (
+  drawing: Drawing,
+  { outline = outlineOf(drawing), hues = huesOf(outline, new Map([[1, 9], [2, 8]]), new Map()), shown = null, ring = NO_RING, aged = null }: Look = {},
+) => (
+  <MapFloor drawing={drawing} outline={outline} hues={hues} shown={shown} ring={ring} aged={aged} label="Map: Home">
     <MapRoute drawing={drawing} cleaning />
   </MapFloor>
 );
@@ -160,6 +164,15 @@ describe('a new drawing', () => {
     // Other shapes in the same place, as after a change of a room.
     draw(home(drawing, { outline: { ...outline, walls: [[[1, 1], [9, 1]]] }, aged: new Map([[1, 1]]) }));
     expect(find('.map-wall').getAttribute('d')).toBe('M1 1L9 1');
+  });
+
+  it('with other colours of the same shapes draws them again, and with the same ones it does not', () => {
+    const drawing = map(10200, []);
+    const outline = outlineOf(drawing);
+    const hues = [[0, 1], [0, 1], [2, 1]].map(([one, other]) => new Map([[1, one], [2, other]]));
+    hues.forEach((of) => draw(home(drawing, { outline, hues: of })));
+    expect(colours()).toEqual([[1, 'var(--rr-map-floor-2)'], [2, 'var(--rr-map-floor-1)']]);
+    expect(drawn['map-wall']).toBe(2);
   });
 
   it('on a grid that grew puts the same shapes where they were', () => {

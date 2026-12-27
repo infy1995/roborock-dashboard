@@ -65,6 +65,23 @@ describe('two rooms with a door', () => {
     expect([between(1), between(2), between(6)]).toEqual([1, 1, 0]);
   });
 
+  it('share the far side of a wall of two cells, straight, also where it is ragged', () => {
+    const first = (picture: string[]) => corners(outlineOf(drawingOf(picture)).rooms.get(1)![0]);
+    const wall = (between: string) => line(['a', 24], [between, 1], ['b', 24]);
+    expect(first(rows([wall('##'), 40]))).toEqual(square(0, 0, 26, 40));
+    // The robot told the near cell of the wall as outside for a part of it, longer than a small hole.
+    expect(first(rows([wall('##'), 10], [wall('.#'), 40], [wall('##'), 10]))).toEqual(square(0, 0, 26, 60));
+  });
+
+  it('meet at a corner only, where at most one cell lies between them', () => {
+    const { near, corners: met } = outlineOf(drawingOf(rows([line(['a', 12], ['#', 2], ['b', 12]), 12], [line(['#', 26]), 2], [line(['c', 12], ['#', 2], ['d', 12]), 12])));
+    expect(near.get(1)).toEqual(new Set([2, 3]));
+    expect(met).toEqual(new Map([[1, new Set([4])], [2, new Set([3])], [3, new Set([2])], [4, new Set([1])]]));
+    const apart = (gap: number) =>
+      outlineOf(drawingOf(rows([line(['a', 12], ['.', 12 + gap]), 12], [line(['.', 24 + gap]), gap], [line(['.', 12 + gap], ['b', 12]), 12]))).corners.get(1)!.size;
+    expect([apart(0), apart(1), apart(2)]).toEqual([1, 1, 0]);
+  });
+
   it('have one wall over a gap of up to four cells', () => {
     // The places along the line are a cell apart: three open cells leave four of them between two walls.
     const inner = (gap: number) =>
@@ -150,7 +167,7 @@ describe('the outline of a room', () => {
   it('is none on an empty grid', () => {
     const outline = outlineOf(drawingOf(rows(['.....', 5])));
     expect([outline.rooms.size, outline.open.length, outline.walls.length, outline.marks.length]).toEqual([0, 0, 0, 0]);
-    expect(outline.box).toEqual({ x0: 0, y0: 0, x1: 5, y1: 5 });
+    expect(boxOf(new Uint8Array(25), 5, 5)).toEqual({ x0: 0, y0: 0, x1: 5, y1: 5 });
   });
 
   it('is there for each of four rooms that meet in one place, and for one that lies in another', () => {
@@ -179,6 +196,11 @@ describe('what stands in a room', () => {
     expect(room([0, 1, 2, 3, 4, 5].map((at): [number, number] => [8 + at, 8 + at]))).toHaveLength(6);
   });
 
+  it('is there also where it fills nearly a whole hall', () => {
+    const picture = rows([line(['a', 410]), 5], [line(['a', 5], ['A', 400], ['a', 5]), 400], [line(['a', 410]), 5]);
+    expect(outlineOf(drawingOf(picture)).marks).toHaveLength(160_000);
+  });
+
   it('is not what stands by its wall', () => {
     expect(room(block(0, 6, 4, 8))).toEqual([]);
     expect(room(block(4, 6, 1, 8))).toHaveLength(8);
@@ -198,7 +220,6 @@ describe('the place of the map on its grid', () => {
     const map = (width: number) => drawingOf(rows([line(['.', 150]), 20], [line(['.', 20], [':', width], ['.', 130 - width]), 40], [line(['.', 150]), 20]));
     expect(boxOf(map(100).kinds, 150, 80)).toEqual({ x0: 18, y0: 18, x1: 122, y1: 62 });
     expect(boxOf(map(90).kinds, 150, 80)).toEqual({ x0: 18.25, y0: 18.25, x1: 111.75, y1: 61.75 });
-    expect(outlineOf(map(100)).box).toEqual({ x0: 18, y0: 18, x1: 122, y1: 62 });
   });
 });
 
@@ -250,6 +271,17 @@ describe('the outline of the next drawing', () => {
     const beside = drawingOf(room(0).map((row) => `..${row}`), { left: 198 });
     expect(nextOutline(first, beside)).toBe(first);
     expect(shiftOf(first, beside.payload)).toEqual([2, 0]);
+  });
+
+  it('knows nothing of the place of the map on the grid, which is of each drawing', () => {
+    const first = drawingOf([...rows(['.'.repeat(40), 5]), ...room(0)]);
+    const grown = drawingOf([...rows(['.'.repeat(40), 15]), ...room(0)]);
+    const outline = outlineOf(first);
+    expect(nextOutline(outline, grown)).toBe(outline);
+    expect(outline).not.toHaveProperty('box');
+    // 2 % of 40 cells are 3 px of the picture.
+    const box = ({ kinds, payload }: Drawing) => boxOf(kinds, payload.width, payload.height);
+    expect([box(first), box(grown)]).toEqual([{ x0: 0, y0: 4.25, x1: 40, y1: 35 }, { x0: 0, y0: 14.25, x1: 40, y1: 45 }]);
   });
 
   it('is a new one when the room moved in the frame of the robot, or lost its cells with the grid', () => {

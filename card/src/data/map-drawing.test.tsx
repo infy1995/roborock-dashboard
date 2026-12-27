@@ -243,6 +243,18 @@ describe('useMapDrawing', () => {
     expect(ws.calls).toHaveLength(2);
   });
 
+  it('asks again when the live payload names none once more, and does not take the answer of before', async () => {
+    await show({ named: v('d1') });
+    await answer(0, plan('d1'));
+    await show({ named: null });
+    await answer(1, none('no_map'));
+    await show({ named: v('d1') });
+    await show({ named: null });
+    expect([seen.status, last(), ws.calls.length]).toEqual(['waiting', 'd1', 3]);
+    await answer(2, none('rotated'));
+    expect(seen).toEqual({ status: 'none', reason: 'rotated' });
+  });
+
   it.each(['rotated', 'no_grid', 'unreadable', 'no_map'])('says %s at once, until the live payload names something else', async (reason) => {
     await show({ named: null });
     expect(ws.calls).toHaveLength(1);
@@ -261,6 +273,15 @@ describe('useMapDrawing', () => {
     await show({ named: null });
     await answer(0, plan('d1'));
     expect([seen.status, last()]).toEqual(['ready', 'd1']);
+  });
+
+  it('asks again when the live payload names none after a map that came without a name', async () => {
+    await show({ named: null });
+    await answer(0, plan('d1'));
+    await show({ named: v('d1') });
+    expect([seen.status, ws.calls.length]).toEqual(['ready', 1]);
+    await show({ named: null });
+    expect([seen.status, last(), ws.calls.length]).toEqual(['waiting', 'd1', 2]);
   });
 
   // As the integration comes up after a reload, with the version of before it still named.
@@ -358,6 +379,15 @@ describe('useMapDrawing', () => {
     expect(said()).toContain('roborock-dashboard-card: the drawing of the map: an older one came late; dropped');
   });
 
+  it('shows the named version also where only the answer to an older question brought it', async () => {
+    await show({ named: null });
+    await show({ named: v('d1') });
+    await refuse(1, { code: 'unauthorized' });
+    expect(seen).toEqual({ status: 'none', reason: 'unauthorized' });
+    await answer(0, plan('d1'));
+    expect([seen.status, last()]).toEqual(['ready', 'd1']);
+  });
+
   it('takes no word of none for an older version', async () => {
     await show({ named: null });
     await show({ named: v('d2') });
@@ -429,6 +459,20 @@ describe('useMapDrawing', () => {
     await answer(0, none('rotated'));
     await show({ named: null, on: false });
     expect(seen).toEqual({ status: 'none', reason: 'rotated' });
+  });
+
+  it('says so while it is off also where it still holds a drawing, but not once that one is named again', async () => {
+    await show({ named: v('d1') });
+    await answer(0, plan('d1'));
+    await show({ named: null });
+    // Not before the answer.
+    await show({ named: null, on: false });
+    expect([seen.status, last()]).toEqual(['off', 'd1']);
+    await answer(1, none('rotated'));
+    expect(seen).toEqual({ status: 'none', reason: 'rotated' });
+    expect(mapRoomsOf(seen, 'r1')).toBeNull();
+    await show({ named: v('d1'), on: false });
+    expect([seen.status, last()]).toEqual(['off', 'd1']);
   });
 
   it('gives the same rooms while the route grows, and none of a version that is not the live one', async () => {

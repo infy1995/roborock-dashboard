@@ -4,6 +4,7 @@
 // the grid (x to the right, y down). The components of ui/map-drawing.tsx draw them.
 import { KIND, type Drawing } from '../data/map-drawing';
 import type { Area } from '../ui/map-picture';
+import { MARGIN } from './margin';
 
 export type Point = readonly [number, number];
 /** A closed line. A point given twice, where three areas meet, keeps its corner: else a gap would show there. */
@@ -28,7 +29,8 @@ export interface Outline {
   marks: number[];
   /** The neighbours of each room. */
   near: Map<number, Set<number>>;
-  box: Area;
+  /** The rooms that each one only meets at a corner, or nearly. */
+  corners: Map<number, Set<number>>;
   /** The rooms by cell that it was made of. */
   of: { cells: Uint8Array; left: number; top: number; width: number; height: number };
 }
@@ -59,8 +61,9 @@ const CLUSTER = 6;
 const RADIUS = 1.6;
 /** From this part of its cells on a changed room gets a new outline. */
 const CHANGED = 0.01;
-/** The margin around the map and the size of a cell on core's picture, as ui/map-shape.ts has them. */
-const MARGIN = 0.02;
+/** Rooms so many cells apart to the side and up or down meet at a corner. */
+const CORNER = 2;
+/** The size of a cell on core's picture. */
 const PICTURE_CELL = 4;
 
 /** The room of each cell; on a map without rooms all that is inside is one. */
@@ -428,6 +431,27 @@ function depthsOf(cells: Uint8Array, width: number): Uint16Array {
   return depths;
 }
 
+/** The rooms that come close to each other without a line that they share. */
+function cornersOf(cells: Uint8Array, width: number, near: Outline['near']): Outline['corners'] {
+  const corners: Outline['corners'] = new Map([...near.keys()].map((room) => [room, new Set()]));
+  const steps: number[] = [];
+  for (let down = 1; down <= CORNER; down += 1) {
+    for (let across = 1; across <= CORNER; across += 1) {
+      steps.push(down * width - across, down * width + across);
+    }
+  }
+  cells.forEach((cell, at) => {
+    for (const step of cell === 0 ? [] : steps) {
+      const other = cells[at + step];
+      if (other && other !== cell && !near.get(roomOf(cell))!.has(roomOf(other))) {
+        corners.get(roomOf(cell))!.add(roomOf(other));
+        corners.get(roomOf(other))!.add(roomOf(cell));
+      }
+    }
+  });
+  return corners;
+}
+
 /** What the laser saw deep in a room, without single cells. */
 function marksOf(seen: Uint8Array, cells: Uint8Array, width: number): number[] {
   const depths = depthsOf(cells, width);
@@ -449,7 +473,10 @@ function marksOf(seen: Uint8Array, cells: Uint8Array, width: number): number[] {
       }
     }
     if (cluster.length >= CLUSTER) {
-      marks.push(...cluster);
+      // Not spread: a large one has more cells than a call takes arguments.
+      for (const at of cluster) {
+        marks.push(at);
+      }
     }
   });
   return marks;
@@ -530,7 +557,7 @@ export function outlineOf(d: Drawing): Outline {
     walls: walls.map(back),
     marks: marksOf(seen, cells, wide).map((at) => (Math.floor(at / wide) - PAD) * width + (at % wide) - PAD),
     near,
-    box: boxOf(d.kinds, width, height),
+    corners: cornersOf(cells, wide, near),
     of: { cells: told, left, top, width, height },
   };
 }
@@ -615,7 +642,8 @@ export function smoothPath(points: Point[], closed: boolean, radius = RADIUS): s
 /**
  * The part of the grid that holds the map: every cell that is not outside, with the margin
  * that core's picture gets (`mapShape` of ui/map-shape.ts), so that a drawing and a
- * picture of one map have the same place.
+ * picture of one map have the same place. Of each drawing: an outline that stays may be of
+ * a smaller grid.
  */
 export function boxOf(kinds: Uint8Array, width: number, height: number): Area {
   let [x0, y0, x1, y1] = [width, height, 0, 0];

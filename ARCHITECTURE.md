@@ -1609,8 +1609,10 @@ in all as `map_rooms` is asked, and unpacks an answer once (`decodeDrawing`): ce
 objects. It keeps the last drawing of each vacuum for as long as the card lives. `card/src/map/outline.ts` makes the shapes: ragged edges
 smoothed, small islands and holes dropped, the borders between areas traced once each, so that neighbours share every point, made
 straight, and cut into walls (where the laser saw one) and open lines. `nextOutline` keeps the shapes of the whole map while no room
-changed by 1% of its cells, so the walls do not shimmer during a clean; they are kept in cells of the robot's frame, so a grid that grew moves nothing. `look.ts` gives
-the rooms their colours, `route.ts` the paths of the way and `places.ts` the room of the robot and of a tap beside a room, and what names keep
+changed by 1% of its cells, so the walls do not shimmer during a clean; they are kept in cells of the robot's frame, so on a grid that grew they
+stay the same and are only moved along (`shiftOf`), while the part of the grid that is shown is worked out of each drawing (`boxOf`). `look.ts` gives
+the rooms their colours, never one of a neighbour while another is free and rather not that of a room at the corner,
+`route.ts` the paths of the way and `places.ts` the room of the robot and of a tap beside a room, and what names keep
 clear of. `MapFloor` (`card/src/ui/map-drawing.tsx`) draws the floors and lines only when one of them changes; `MapRoute`, `MapDock` and
 `MapRobot` (`card/src/ui/map-moving.tsx`) draw what moves. The styles are `card/src/styles/map-drawing.ts`, apart from those of the card until it uses them;
 the colours are tokens (`--rr-map-*`).

@@ -276,6 +276,10 @@ export function useMapDrawing(
   const known = held.epoch === epoch && !!named && held.last?.payload.version === named.version;
   // Also as another drawing comes: a late one of an older version may take the place of the named one.
   useEffect(() => {
+    if (known && held.ask?.key !== key) {
+      // What was answered to an older question does not count once this one is over.
+      held.ask = null;
+    }
     if (asking && !known && held.ask?.key !== key) {
       held.ask = { key, sent: 0, answered: 0, live: null, result: null };
       send(held.ask);
@@ -303,16 +307,16 @@ export function useMapDrawing(
     held.adrift ??= { ...held.last!, grid: null };
     last = held.adrift;
   }
+  // Without a map the fallback keeps its rooms in every tab too.
+  if (!known && told && told !== 'ok' && !(told.again && last && ask!.answered < MAX_ASKS)) {
+    return { status: 'none', reason: told.reason };
+  }
   if (!on) {
-    // Without a map the fallback keeps its rooms in every tab too.
     const result = held.ask?.result;
     return !last && result && result !== 'ok' ? { status: 'none', reason: result.reason } : { status: 'off', last };
   }
   if (known || told === 'ok') {
     return { status: 'ready', drawing: held.last! };
-  }
-  if (told && !(told.again && last && ask!.answered < MAX_ASKS)) {
-    return { status: 'none', reason: told.reason };
   }
   return { status: 'waiting', last };
 }

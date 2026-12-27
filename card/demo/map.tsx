@@ -8,7 +8,7 @@ import type { LivePayload, MapDrawingPayload, MapLimits } from '../src/data/type
 import { ageStep, type RoomAge } from '../src/format/room-age';
 import { createTranslator } from '../src/i18n';
 import { huesOf } from '../src/map/look';
-import { outlineOf, type Outline } from '../src/map/outline';
+import { boxOf, outlineOf, type Outline } from '../src/map/outline';
 import { roomAtRobot } from '../src/map/places';
 import { MAP_DRAWING_STYLES, ROBOT_MIN } from '../src/styles/map-drawing';
 import { STYLES } from '../src/styles/styles';
@@ -136,8 +136,8 @@ function Home({ state, width, surface }: { state: State; width: number; surface:
     return [room, days === null ? null : { days, never: false }];
   })) : null;
   const aged = ages && new Map([...ages].map(([room, age]): [number, ShownAge] => [room, age ? ageStep(age.days) : 'none']));
-  const { box } = shapes;
   const { width: across, height: down } = drawing.payload;
+  const box = boxOf(drawing.kinds, across, down);
   const [boxWidth, boxHeight] = [box.x1 - box.x0, box.y1 - box.y0];
   const whole = { width: width * INSET, height: (width * INSET * boxHeight) / boxWidth };
   const part = (from: number, of: number) => `${(from / of) * 100}%`;
