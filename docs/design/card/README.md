@@ -104,20 +104,26 @@ A vacuum on its dock has the bolt beside its battery. A room skipped has the ico
 
 ## The drawn map
 
-`now-map-{rest,choose,clean,limits-drawn,no-rooms,aged}-{phone,wide}` are the approved target of the map that the card
+`now-map-{rest,choose,clean,zones,target,limits-drawn,no-rooms,aged}-{phone,wide}` are the approved target of the map that the card
 draws itself in place of core's picture; the card does not show it yet, and the other boards of Now still draw the picture.
 Each has the map alone, without its buttons, in the dark theme and below it in the light one, as its colours are of its own in both. They are
 made of the demo page `card/demo/map.html` (its HTML with the styles in use), which draws the made-up house with the card's own components:
 
 - **Floors** in five colours, none beside itself while one is free; straight walls, a line of the card's colour in an open
   door, and darker spots where the laser saw something stand. A map without rooms has one colour.
+- **What the floors are made of**: planks along the room or across it, or tiles, also in a room that is grey; a floor that the vacuum does not know is plain.
+- **Carpets** are hatched, inside the walls only, all of them as one shape. **Furniture** is a grey shape at its own angle, over the way of the robot,
+  with an icon as large as the glyph in a pin at every zoom, where the piece is as large as it, or where a narrower one has room for it beside the names, the pins and the
+  other icons. A piece of an unknown kind has no icon.
 - **Chosen rooms** (`choose`) keep their colour and have a ring inside their walls; the others are grey. In a clean
   (`clean`) the rooms of the clean keep it, and the ring is of the room of the robot.
-- **The way** of a clean: faint where the robot cleaned, dotted where it only drove, bright for the last 3 m, and lighter floor where it
+- **The way** of a clean: faint where the robot cleaned, dotted where it only drove, and lighter floor where it
   mopped. On a phone all lines are thinner.
 - **The robot** lies over everything, at least 19 px large on a phone and 24 px elsewhere, with a halo during a clean; the dock is a green plate behind it.
-- **When cleaned** (`aged`) fills the rooms with the colours of its steps, hatched for no data, without the spots. Its pins are left out here.
-- The names are today's, dark on the floors; on a phone the two lines of a low hallway, and a name wider than its room, reach over the walls as today.
+- **The zones of a clean** (`zones`) are dashed as those that the user draws, while it runs; a pin in the primary colour (`target`) shows the place that the robot is on its way to.
+- **A zone without carpets**, where the robot treats a carpet as a plain floor (`limits-drawn`), is dotted and of no colour, with a crossed rug. Still to be seen by the owner.
+- **When cleaned** (`aged`) fills the rooms with the colours of its steps, hatched for no data, without the spots, the patterns, the carpets and the furniture. Its pins are left out here.
+- The names are today's, dark on the floors, with a halo of 3 px in the colour of the floor; on a phone the two lines of a low hallway, and a name wider than its room, reach over the walls as today.
 
 ## The group Maintenance
 
@@ -936,6 +942,10 @@ guard.
 | [now-map-choose-phone](now-map-choose-phone.html) | The drawn map on a phone: two rooms chosen, with their numbers | 390 wide (two themes) | none for the guard (`map.html?state=choose`) | redesign |
 | [now-map-clean-wide](now-map-clean-wide.html) | The drawn map: a clean of two rooms, the second half done | 792 wide (two themes) | none for the guard (`map.html?state=clean`) | redesign |
 | [now-map-clean-phone](now-map-clean-phone.html) | The drawn map on a phone: a clean of two rooms, the second half done | 390 wide (two themes) | none for the guard (`map.html?state=clean`) | redesign |
+| [now-map-zones-wide](now-map-zones-wide.html) | The drawn map: a clean of two zones | 792 wide (two themes) | none for the guard (`map.html?state=zones`) | redesign |
+| [now-map-zones-phone](now-map-zones-phone.html) | The drawn map on a phone: a clean of two zones | 390 wide (two themes) | none for the guard (`map.html?state=zones`) | redesign |
+| [now-map-target-wide](now-map-target-wide.html) | The drawn map: on the way to a place | 792 wide (two themes) | none for the guard (`map.html?state=target`) | redesign |
+| [now-map-target-phone](now-map-target-phone.html) | The drawn map on a phone: on the way to a place | 390 wide (two themes) | none for the guard (`map.html?state=target`) | redesign |
 | [now-map-limits-drawn-wide](now-map-limits-drawn-wide.html) | The drawn map: the zones and the walls | 792 wide (two themes) | none for the guard (`map.html?state=limits`) | redesign |
 | [now-map-limits-drawn-phone](now-map-limits-drawn-phone.html) | The drawn map on a phone: the zones and the walls | 390 wide (two themes) | none for the guard (`map.html?state=limits`) | redesign |
 | [now-map-no-rooms-wide](now-map-no-rooms-wide.html) | The drawn map: a map without rooms yet | 792 wide (two themes) | none for the guard (`map.html?state=no-rooms`) | redesign |

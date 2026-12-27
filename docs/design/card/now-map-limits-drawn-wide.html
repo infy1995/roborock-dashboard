@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>The drawn map in a wide card: the no-go zones and the walls</title>
+<title>The drawn map in a wide card: the zones and the walls</title>
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 body{margin:0;background:#111111}
 .board{width:792px;display:grid;gap:16px}
-.card { display: block; --rr-primary-ink: color-mix(in srgb, var(--primary-color) 55%, var(--primary-text-color)); --rr-map-floor-0: #b9d6ee; --rr-map-floor-1: #f0dc9f; --rr-map-floor-2: #f3c6b6; --rr-map-floor-3: #aedfd5; --rr-map-floor-4: #d8cbec; --rr-map-wall: #56636b; --rr-map-open: #ffffff; --rr-map-name: #16191b; --rr-map-no-go: #d32f2f; --rr-map-no-mop: #7b3fd0; --rr-map-dock: #43a047; --rr-map-bumper: #0277bd; }
-.card[dark] { --rr-primary-ink: var(--primary-color); --rr-map-floor-0: #6f9ccb; --rr-map-floor-1: #b39359; --rr-map-floor-2: #c78479; --rr-map-floor-3: #56aa9a; --rr-map-floor-4: #a48bc3; --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; --rr-map-name: #0f1418; --rr-map-no-go: #ff5a52; --rr-map-no-mop: #b388ff; }
+.card { display: block; --rr-primary-ink: color-mix(in srgb, var(--primary-color) 55%, var(--primary-text-color)); --rr-map-floor-0: #b9d6ee; --rr-map-floor-1: #f0dc9f; --rr-map-floor-2: #f3c6b6; --rr-map-floor-3: #aedfd5; --rr-map-floor-4: #d8cbec; --rr-map-wall: #56636b; --rr-map-open: #ffffff; --rr-map-name: #16191b; --rr-map-no-go: #d32f2f; --rr-map-no-mop: #7b3fd0; --rr-map-no-carpet: #455a64; --rr-map-no-carpet-sign: #546e7a; --rr-map-lines: rgba(0, 0, 0, 0.14); --rr-map-carpet: rgba(0, 0, 0, 0.28); --rr-map-carpet-edge: rgba(0, 0, 0, 0.35); --rr-map-piece: rgba(128, 128, 128, 0.22); --rr-map-piece-edge: rgba(128, 128, 128, 0.85); --rr-map-icon-edge: rgba(0, 0, 0, 0.55); --rr-map-dock: #43a047; --rr-map-bumper: #0277bd; }
+.card[dark] { --rr-primary-ink: var(--primary-color); --rr-map-floor-0: #6f9ccb; --rr-map-floor-1: #b39359; --rr-map-floor-2: #c78479; --rr-map-floor-3: #56aa9a; --rr-map-floor-4: #a48bc3; --rr-map-wall: #eef2f4; --rr-map-open: #1c1c1c; --rr-map-name: #0f1418; --rr-map-no-go: #ff5a52; --rr-map-no-mop: #b388ff; --rr-map-no-carpet: #cfd8dc; }
 button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; background: none; color: var(--rr-primary-ink); font: inherit; cursor: pointer; }
 .map-frame { margin-top: 16px; }
 .map-view { position: relative; border-radius: 8px; container-type: size; width: 100%; aspect-ratio: var(--map-w, 4) / var(--map-h, 3); max-height: var(--map-max-height, 28rem); min-height: calc(60px); user-select: none; touch-action: pan-x pan-y; }
@@ -41,11 +41,25 @@ button { margin: 0px; padding: 8px 0px; min-height: 40px; border: 0px; backgroun
 .limit-disc { fill: rgb(229, 57, 53); stroke: rgb(255, 255, 255); }
 .limit-disc.no_mop { fill: rgb(142, 78, 224); }
 path.limit-mark { fill: rgb(255, 255, 255); }
-.map-drawing, .map-robot, .map-dock { forced-color-adjust: none; }
+.map-drawing, .map-robot, .map-dock, .map-task, .map-target, .map-furniture-icon, .map-view:has(.map-drawing) .map-room { forced-color-adjust: none; }
+.map-view:has(.map-drawing) .map-room { color: var(--name, var(--rr-map-name)); text-shadow: none; -webkit-text-stroke: 6px var(--under, transparent); stroke-linejoin: round; paint-order: stroke; }
+.map-view:has(.map-drawing) .map-room-name { margin: -3px; padding: 3px; }
 .map-drawing path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .map-drawing .map-floor { fill: var(--floor); fill-rule: evenodd; stroke: var(--floor-edge, var(--floor)); stroke-width: calc(0.8px * var(--unzoom, 1)); vector-effect: non-scaling-stroke; }
+.map-drawing .map-pattern { fill: var(--pattern); fill-rule: evenodd; }
+.map-drawing :is(.map-planks, .map-tiles) { stroke: var(--rr-map-lines); stroke-width: 0.26; }
+.map-drawing .map-tiles { stroke-width: 0.18; }
+.map-drawing .map-hatch { stroke: var(--rr-map-carpet); stroke-width: 0.45; }
+.map-drawing .map-carpet { fill: var(--pattern); fill-rule: evenodd; stroke: var(--rr-map-carpet-edge); stroke-width: 0.5; }
+.map-drawing .map-piece { fill: var(--rr-map-piece); stroke: var(--rr-map-piece-edge); stroke-width: 0.6; }
 .map-drawing .map-open { stroke: var(--rr-map-open); stroke-width: calc(1.5px * var(--unzoom, 1)); vector-effect: non-scaling-stroke; }
 .map-drawing .map-wall { stroke: var(--rr-map-wall); stroke-width: calc(3px * var(--unzoom, 1)); vector-effect: non-scaling-stroke; }
+.map-spot:is(.map-furniture-icon, .map-target) { overflow: visible; pointer-events: none; }
+.map-furniture-icon path { fill: rgb(255, 255, 255); stroke: var(--rr-map-icon-edge); stroke-width: 1.4; stroke-linejoin: round; paint-order: stroke; }
+.limit.no_carpet > .limit-line { fill: var(--rr-map-piece); stroke: var(--rr-map-no-carpet); }
+.limit-disc.no_carpet { fill: var(--rr-map-no-carpet-sign); }
+path.limit-cross { stroke: rgb(255, 255, 255); stroke-width: 1.25; }
+path.limit-cross.gap { stroke: var(--rr-map-no-carpet-sign); stroke-width: 3.5; }
 .map-robot, .map-dock { position: absolute; left: calc(var(--img-left, 0%) + var(--img-width, 100%) * var(--x)); top: calc(var(--img-top, 0%) + var(--img-height, 100%) * var(--y)); width: max(calc(var(--least) * var(--unzoom, 1)), calc(var(--img-width, 100%) * var(--across))); aspect-ratio: 1 / 1; transform: translate(-50%, -50%); overflow: visible; pointer-events: none; }
 .map-dock { --least: 24px; }
 :is(.map-robot, .map-dock) :is(circle, rect) { vector-effect: non-scaling-stroke; }
@@ -56,7 +70,6 @@ path.limit-mark { fill: rgb(255, 255, 255); }
 .map-robot .robot-turret { fill: none; stroke: rgb(91, 102, 109); stroke-width: 0.13; vector-effect: none; }
 .surface { box-sizing: border-box; padding: 16px; border-radius: 12px; background: var(--card-background-color); color: var(--primary-text-color); font-family: Roboto, system-ui, sans-serif; }
 .surface .map-frame { margin: 0px; }
-.map-room { color: var(--name); text-shadow: none; -webkit-text-stroke: 3.5px var(--under); paint-order: stroke; }
 .limit > .limit-edge { stroke: var(--rr-map-open); stroke-opacity: 1; }
 .limit > .limit-line { stroke: var(--rr-map-no-go); }
 .limit.no_mop > .limit-line { stroke: var(--rr-map-no-mop); }
@@ -80,7 +93,6 @@ path.limit-mark { fill: rgb(255, 255, 255); }
 <div class="map-clip">
 <svg class="map map-drawing" viewBox="0 0 184 124" preserveAspectRatio="none" role="img" aria-label="Map: Downstairs">
 <g aria-hidden="true">
-<g transform="translate(0 0)">
 <defs>
 <clipPath id="dark-P0-0-home">
 <path d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" clip-rule="evenodd" transform="translate(0 0)">
@@ -98,7 +110,24 @@ path.limit-mark { fill: rgb(255, 255, 255); }
 <path d="M127 121L179.4 121Q181 121 181 119.4L181 67L181 67L127 67L127 67L127 121Z" clip-rule="evenodd" transform="translate(0 0)">
 </path>
 </clipPath>
+<pattern id="dark-P0-0-planks" width="24" height="10" patternUnits="userSpaceOnUse">
+<path class="map-planks" d="M0 2.5H24M0 7.5H24M6 2.5V7.5M18 7.5V10M18 0V2.5">
+</path>
+</pattern>
+<pattern id="dark-P0-0-planks-up" width="24" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(90)">
+<path class="map-planks" d="M0 2.5H24M0 7.5H24M6 2.5V7.5M18 7.5V10M18 0V2.5">
+</path>
+</pattern>
+<pattern id="dark-P0-0-tiles" width="12" height="12" patternUnits="userSpaceOnUse">
+<path class="map-tiles" d="M0 6H12M6 0V12">
+</path>
+</pattern>
+<pattern id="dark-P0-0-carpet" width="2" height="2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<path class="map-hatch" d="M1 0V2">
+</path>
+</pattern>
 </defs>
+<g transform="translate(0 0)">
 <path class="map-floor" data-room="17" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" style="--floor: var(--rr-map-floor-4);">
 </path>
 <path class="map-floor" data-room="19" d="M84 53L181 53L181 53L181 4.6Q181 3 179.4 3L84 3L84 3L84 53Z" style="--floor: var(--rr-map-floor-3);">
@@ -113,7 +142,37 @@ path.limit-mark { fill: rgb(255, 255, 255); }
 </path>
 <path class="map-floor" data-room="22" d="M127 121L179.4 121Q181 121 181 119.4L181 67L181 67L127 67L127 67L127 121Z" style="--floor: var(--rr-map-floor-1);">
 </path>
+<path class="map-pattern" data-room="17" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" style="--pattern: url(#dark-P0-0-planks);">
+</path>
+<path class="map-pattern" data-room="19" d="M84 53L181 53L181 53L181 4.6Q181 3 179.4 3L84 3L84 3L84 53Z" style="--pattern: url(#dark-P0-0-planks);">
+</path>
+<path class="map-pattern" data-room="16" d="M52 121L52 67L52 67L3 67L3 67L3 119.4Q3 121 4.6 121L52 121Z" style="--pattern: url(#dark-P0-0-tiles);">
+</path>
+<path class="map-pattern" data-room="21" d="M52 121L97 121L97 121L97 67L97 67L52 67L52 67L52 121Z" style="--pattern: url(#dark-P0-0-planks-up);">
+</path>
+<path class="map-pattern" data-room="20" d="M97 121L127 121L127 121L127 67L127 67L97 67L97 67L97 121Z" style="--pattern: url(#dark-P0-0-tiles);">
+</path>
 </g>
+<g clip-path="url(#dark-P0-0-home)">
+<path class="map-carpet" d="M137.57 90.31Q136 90 135.65 91.56L132.35 106.44Q132 108 133.57 108.31L150.43 111.69Q152 112 152.35 110.44L155.65 95.56Q156 94 154.43 93.69ZM15.6 20Q14 20 14 21.6L14 40.4Q14 42 15.6 42L44.4 42Q46 42 46 40.4L46 21.6Q46 20 44.4 20Z" style="--pattern: url(#dark-P0-0-carpet);">
+</path>
+</g>
+<path class="map-piece" data-kind="46" d="M12 14Q12 16 14 16L40 16Q42 16 42 14L42 5Q42 3 40 3L14 3Q12 3 12 5Z">
+</path>
+<path class="map-piece" data-kind="43" d="M16 49Q16 51 18 51L38 51Q40 51 40 49L40 49Q40 47 38 47L18 47Q16 47 16 49Z">
+</path>
+<path class="map-piece" data-kind="45" d="M90 24Q90 26 92 26L112 26Q114 26 114 24L114 5Q114 3 112 3L92 3Q90 3 90 5Z">
+</path>
+<path class="map-piece" data-kind="51" d="M170 46Q170 48 172 48L179 48Q181 48 181 46L181 26Q181 24 179 24L172 24Q170 24 170 26Z">
+</path>
+<path class="map-piece" data-kind="47" d="M66 86Q66 88 68 88L82 88Q84 88 84 86L84 78Q84 76 82 76L68 76Q66 76 66 78Z">
+</path>
+<path class="map-piece" data-kind="44" d="M98 78Q98 80 100 80L106 80Q108 80 108 78L108 69Q108 67 106 67L100 67Q98 67 98 69Z">
+</path>
+<path class="map-piece" data-kind="63" d="M159.26 82.14Q160 84 161.86 83.26L168.14 80.74Q170 80 169.26 78.14L166.74 71.86Q166 70 164.14 70.74L157.86 73.26Q156 74 156.74 75.86Z">
+</path>
+<path class="map-piece" data-kind="68" d="M6 72Q6 74 8 74L8 74Q10 74 10 72L10 72Q10 70 8 70L8 70Q6 70 6 72Z">
+</path>
 <g transform="translate(0 0)">
 <path class="map-open" d="M39 53L47 53M128 53L136 53M23 67L31 67M70 67L78 67M107 67L115 67M150 67L158 67">
 </path>
@@ -125,6 +184,22 @@ path.limit-mark { fill: rgb(255, 255, 255); }
 </div>
 <div class="map-over">
 <svg class="map-limits" viewBox="0 0 736 496" preserveAspectRatio="none" aria-hidden="true" style="--x: 0; --y: 0; --w: 1; --h: 1;">
+<g class="limit no_carpet">
+<path class="limit-edge" d="M504 404L584 404L584 472L504 472Z" stroke-width="6.052631578947368">
+</path>
+<path class="limit-line" d="M504 404L584 404L584 472L504 472Z" stroke-width="3.026315789473684" stroke-dasharray="0 6.052631578947368">
+</path>
+<g class="limit-sign" transform="translate(534.32 428.32) scale(1.2105263157894737)">
+<circle class="limit-disc no_carpet" cx="8" cy="8" r="7.25" stroke-width="1.5">
+</circle>
+<path class="limit-mark" transform="translate(1.7 1.7) scale(.525)" d="M4 2L6 2L6 5L8.67 5L8.67 2L10.67 2L10.67 5L13.33 5L13.33 2L15.33 2L15.33 5L18 5L18 2L20 2L20 22L18 22L18 19L15.33 19L15.33 22L13.33 22L13.33 19L10.67 19L10.67 22L8.67 22L8.67 19L6 19L6 22L4 22ZM6 7L6 17L18 17L18 7ZM12 8.2L16 12L12 15.8L8 12Z">
+</path>
+<path class="limit-cross gap" d="M3.5 3.5L12.5 12.5">
+</path>
+<path class="limit-cross line" d="M3.5 3.5L12.5 12.5">
+</path>
+</g>
+</g>
 <g class="limit no_go">
 <path class="limit-edge" d="M592 92L672 92L672 16L592 16Z" stroke-width="6.052631578947368">
 </path>
@@ -161,6 +236,34 @@ path.limit-mark { fill: rgb(255, 255, 255); }
 <path class="limit-line" d="M212 440L380 424M211.31 432.77L212.69 447.23M379.31 416.77L380.69 431.23" stroke-width="4.842105263157895">
 </path>
 </g>
+</svg>
+<svg class="map-spot map-furniture-icon" data-kind="46" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.146739; --y: 0.076613;">
+<path d="M12.5 7C12.5 5.89 13.39 5 14.5 5H18C19.1 5 20 5.9 20 7V9.16C18.84 9.57 18 10.67 18 11.97V14H12.5V7M6 11.96V14H11.5V7C11.5 5.89 10.61 5 9.5 5H6C4.9 5 4 5.9 4 7V9.15C5.16 9.56 6 10.67 6 11.96M20.66 10.03C19.68 10.19 19 11.12 19 12.12V15H5V12C5 10.9 4.11 10 3 10S1 10.9 1 12V17C1 18.1 1.9 19 3 19V21H5V19H19V21H21V19C22.1 19 23 18.1 23 17V12C23 10.79 21.91 9.82 20.66 10.03Z">
+</path>
+</svg>
+<svg class="map-spot map-furniture-icon" data-kind="45" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.554348; --y: 0.116935;">
+<path d="M19,7H11V14H3V5H1V20H3V17H21V20H23V11A4,4 0 0,0 19,7M7,13A3,3 0 0,0 10,10A3,3 0 0,0 7,7A3,3 0 0,0 4,10A3,3 0 0,0 7,13Z">
+</path>
+</svg>
+<svg class="map-spot map-furniture-icon" data-kind="51" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.953804; --y: 0.290323;">
+<path d="M4 4V19C4 20.1 4.9 21 6 21V22H8V21H11.5V2H6C4.9 2 4 2.9 4 4M8 10H10V13H8V10M18 2H12.5V21H16V22H18V21C19.1 21 20 20.1 20 19V4C20 2.9 19.1 2 18 2M16 13H14V10H16V13Z">
+</path>
+</svg>
+<svg class="map-spot map-furniture-icon" data-kind="47" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.407609; --y: 0.66129;">
+<path d="M2 7H22V10H20L21 19H18.5L17.94 14H6.06L5.5 19H3L4 10H2V7M17.5 10H6.5L6.29 12H17.71L17.5 10Z">
+</path>
+</svg>
+<svg class="map-spot map-furniture-icon" data-kind="44" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.559783; --y: 0.592742;">
+<path d="M9,22H17V19.5C19.41,17.87 21,15.12 21,12V4A2,2 0 0,0 19,2H15C13.89,2 13,2.9 13,4V12H3C3,15.09 5,18 9,19.5V22M5.29,14H18.71C18.14,15.91 16.77,17.5 15,18.33V20H11V18.33C9,18 5.86,15.91 5.29,14M15,4H19V12H15V4M16,5V8H18V5H16Z">
+</path>
+</svg>
+<svg class="map-spot map-furniture-icon" data-kind="63" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.88587; --y: 0.620968;">
+<path d="M4,18V21H7V18H17V21H20V15H4V18M19,10H22V13H19V10M2,10H5V13H2V10M17,13H7V5A2,2 0 0,1 9,3H15A2,2 0 0,1 17,5V13Z">
+</path>
+</svg>
+<svg class="map-spot map-furniture-icon" data-kind="43" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.152174; --y: 0.395161;">
+<path d="M21,17H3V5H21M21,3H3A2,2 0 0,0 1,5V17A2,2 0 0,0 3,19H8V21H16V19H21A2,2 0 0,0 23,17V5A2,2 0 0,0 21,3Z">
+</path>
 </svg>
 <span class="map-spot map-room read" data-room="16" style="--x: 0.144; --y: 0.754; --name-width: 243px; --name-height: 28px; --spot-dy: 56px;">
 <span class="map-room-name">Kitchen</span>
@@ -270,7 +373,6 @@ path.limit-mark { fill: rgb(255, 255, 255); }
 <div class="map-clip">
 <svg class="map map-drawing" viewBox="0 0 184 124" preserveAspectRatio="none" role="img" aria-label="Map: Downstairs">
 <g aria-hidden="true">
-<g transform="translate(0 0)">
 <defs>
 <clipPath id="light-P0-0-home">
 <path d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" clip-rule="evenodd" transform="translate(0 0)">
@@ -288,7 +390,24 @@ path.limit-mark { fill: rgb(255, 255, 255); }
 <path d="M127 121L179.4 121Q181 121 181 119.4L181 67L181 67L127 67L127 67L127 121Z" clip-rule="evenodd" transform="translate(0 0)">
 </path>
 </clipPath>
+<pattern id="light-P0-0-planks" width="24" height="10" patternUnits="userSpaceOnUse">
+<path class="map-planks" d="M0 2.5H24M0 7.5H24M6 2.5V7.5M18 7.5V10M18 0V2.5">
+</path>
+</pattern>
+<pattern id="light-P0-0-planks-up" width="24" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(90)">
+<path class="map-planks" d="M0 2.5H24M0 7.5H24M6 2.5V7.5M18 7.5V10M18 0V2.5">
+</path>
+</pattern>
+<pattern id="light-P0-0-tiles" width="12" height="12" patternUnits="userSpaceOnUse">
+<path class="map-tiles" d="M0 6H12M6 0V12">
+</path>
+</pattern>
+<pattern id="light-P0-0-carpet" width="2" height="2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<path class="map-hatch" d="M1 0V2">
+</path>
+</pattern>
 </defs>
+<g transform="translate(0 0)">
 <path class="map-floor" data-room="17" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" style="--floor: var(--rr-map-floor-4);">
 </path>
 <path class="map-floor" data-room="19" d="M84 53L181 53L181 53L181 4.6Q181 3 179.4 3L84 3L84 3L84 53Z" style="--floor: var(--rr-map-floor-3);">
@@ -303,7 +422,37 @@ path.limit-mark { fill: rgb(255, 255, 255); }
 </path>
 <path class="map-floor" data-room="22" d="M127 121L179.4 121Q181 121 181 119.4L181 67L181 67L127 67L127 67L127 121Z" style="--floor: var(--rr-map-floor-1);">
 </path>
+<path class="map-pattern" data-room="17" d="M3 53L84 53L84 53L84 3L84 3L4.6 3Q3 3 3 4.6L3 53Z" style="--pattern: url(#light-P0-0-planks);">
+</path>
+<path class="map-pattern" data-room="19" d="M84 53L181 53L181 53L181 4.6Q181 3 179.4 3L84 3L84 3L84 53Z" style="--pattern: url(#light-P0-0-planks);">
+</path>
+<path class="map-pattern" data-room="16" d="M52 121L52 67L52 67L3 67L3 67L3 119.4Q3 121 4.6 121L52 121Z" style="--pattern: url(#light-P0-0-tiles);">
+</path>
+<path class="map-pattern" data-room="21" d="M52 121L97 121L97 121L97 67L97 67L52 67L52 67L52 121Z" style="--pattern: url(#light-P0-0-planks-up);">
+</path>
+<path class="map-pattern" data-room="20" d="M97 121L127 121L127 121L127 67L127 67L97 67L97 67L97 121Z" style="--pattern: url(#light-P0-0-tiles);">
+</path>
 </g>
+<g clip-path="url(#light-P0-0-home)">
+<path class="map-carpet" d="M137.57 90.31Q136 90 135.65 91.56L132.35 106.44Q132 108 133.57 108.31L150.43 111.69Q152 112 152.35 110.44L155.65 95.56Q156 94 154.43 93.69ZM15.6 20Q14 20 14 21.6L14 40.4Q14 42 15.6 42L44.4 42Q46 42 46 40.4L46 21.6Q46 20 44.4 20Z" style="--pattern: url(#light-P0-0-carpet);">
+</path>
+</g>
+<path class="map-piece" data-kind="46" d="M12 14Q12 16 14 16L40 16Q42 16 42 14L42 5Q42 3 40 3L14 3Q12 3 12 5Z">
+</path>
+<path class="map-piece" data-kind="43" d="M16 49Q16 51 18 51L38 51Q40 51 40 49L40 49Q40 47 38 47L18 47Q16 47 16 49Z">
+</path>
+<path class="map-piece" data-kind="45" d="M90 24Q90 26 92 26L112 26Q114 26 114 24L114 5Q114 3 112 3L92 3Q90 3 90 5Z">
+</path>
+<path class="map-piece" data-kind="51" d="M170 46Q170 48 172 48L179 48Q181 48 181 46L181 26Q181 24 179 24L172 24Q170 24 170 26Z">
+</path>
+<path class="map-piece" data-kind="47" d="M66 86Q66 88 68 88L82 88Q84 88 84 86L84 78Q84 76 82 76L68 76Q66 76 66 78Z">
+</path>
+<path class="map-piece" data-kind="44" d="M98 78Q98 80 100 80L106 80Q108 80 108 78L108 69Q108 67 106 67L100 67Q98 67 98 69Z">
+</path>
+<path class="map-piece" data-kind="63" d="M159.26 82.14Q160 84 161.86 83.26L168.14 80.74Q170 80 169.26 78.14L166.74 71.86Q166 70 164.14 70.74L157.86 73.26Q156 74 156.74 75.86Z">
+</path>
+<path class="map-piece" data-kind="68" d="M6 72Q6 74 8 74L8 74Q10 74 10 72L10 72Q10 70 8 70L8 70Q6 70 6 72Z">
+</path>
 <g transform="translate(0 0)">
 <path class="map-open" d="M39 53L47 53M128 53L136 53M23 67L31 67M70 67L78 67M107 67L115 67M150 67L158 67">
 </path>
@@ -315,6 +464,22 @@ path.limit-mark { fill: rgb(255, 255, 255); }
 </div>
 <div class="map-over">
 <svg class="map-limits" viewBox="0 0 736 496" preserveAspectRatio="none" aria-hidden="true" style="--x: 0; --y: 0; --w: 1; --h: 1;">
+<g class="limit no_carpet">
+<path class="limit-edge" d="M504 404L584 404L584 472L504 472Z" stroke-width="6.052631578947368">
+</path>
+<path class="limit-line" d="M504 404L584 404L584 472L504 472Z" stroke-width="3.026315789473684" stroke-dasharray="0 6.052631578947368">
+</path>
+<g class="limit-sign" transform="translate(534.32 428.32) scale(1.2105263157894737)">
+<circle class="limit-disc no_carpet" cx="8" cy="8" r="7.25" stroke-width="1.5">
+</circle>
+<path class="limit-mark" transform="translate(1.7 1.7) scale(.525)" d="M4 2L6 2L6 5L8.67 5L8.67 2L10.67 2L10.67 5L13.33 5L13.33 2L15.33 2L15.33 5L18 5L18 2L20 2L20 22L18 22L18 19L15.33 19L15.33 22L13.33 22L13.33 19L10.67 19L10.67 22L8.67 22L8.67 19L6 19L6 22L4 22ZM6 7L6 17L18 17L18 7ZM12 8.2L16 12L12 15.8L8 12Z">
+</path>
+<path class="limit-cross gap" d="M3.5 3.5L12.5 12.5">
+</path>
+<path class="limit-cross line" d="M3.5 3.5L12.5 12.5">
+</path>
+</g>
+</g>
 <g class="limit no_go">
 <path class="limit-edge" d="M592 92L672 92L672 16L592 16Z" stroke-width="6.052631578947368">
 </path>
@@ -351,6 +516,34 @@ path.limit-mark { fill: rgb(255, 255, 255); }
 <path class="limit-line" d="M212 440L380 424M211.31 432.77L212.69 447.23M379.31 416.77L380.69 431.23" stroke-width="4.842105263157895">
 </path>
 </g>
+</svg>
+<svg class="map-spot map-furniture-icon" data-kind="46" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.146739; --y: 0.076613;">
+<path d="M12.5 7C12.5 5.89 13.39 5 14.5 5H18C19.1 5 20 5.9 20 7V9.16C18.84 9.57 18 10.67 18 11.97V14H12.5V7M6 11.96V14H11.5V7C11.5 5.89 10.61 5 9.5 5H6C4.9 5 4 5.9 4 7V9.15C5.16 9.56 6 10.67 6 11.96M20.66 10.03C19.68 10.19 19 11.12 19 12.12V15H5V12C5 10.9 4.11 10 3 10S1 10.9 1 12V17C1 18.1 1.9 19 3 19V21H5V19H19V21H21V19C22.1 19 23 18.1 23 17V12C23 10.79 21.91 9.82 20.66 10.03Z">
+</path>
+</svg>
+<svg class="map-spot map-furniture-icon" data-kind="45" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.554348; --y: 0.116935;">
+<path d="M19,7H11V14H3V5H1V20H3V17H21V20H23V11A4,4 0 0,0 19,7M7,13A3,3 0 0,0 10,10A3,3 0 0,0 7,7A3,3 0 0,0 4,10A3,3 0 0,0 7,13Z">
+</path>
+</svg>
+<svg class="map-spot map-furniture-icon" data-kind="51" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.953804; --y: 0.290323;">
+<path d="M4 4V19C4 20.1 4.9 21 6 21V22H8V21H11.5V2H6C4.9 2 4 2.9 4 4M8 10H10V13H8V10M18 2H12.5V21H16V22H18V21C19.1 21 20 20.1 20 19V4C20 2.9 19.1 2 18 2M16 13H14V10H16V13Z">
+</path>
+</svg>
+<svg class="map-spot map-furniture-icon" data-kind="47" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.407609; --y: 0.66129;">
+<path d="M2 7H22V10H20L21 19H18.5L17.94 14H6.06L5.5 19H3L4 10H2V7M17.5 10H6.5L6.29 12H17.71L17.5 10Z">
+</path>
+</svg>
+<svg class="map-spot map-furniture-icon" data-kind="44" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.559783; --y: 0.592742;">
+<path d="M9,22H17V19.5C19.41,17.87 21,15.12 21,12V4A2,2 0 0,0 19,2H15C13.89,2 13,2.9 13,4V12H3C3,15.09 5,18 9,19.5V22M5.29,14H18.71C18.14,15.91 16.77,17.5 15,18.33V20H11V18.33C9,18 5.86,15.91 5.29,14M15,4H19V12H15V4M16,5V8H18V5H16Z">
+</path>
+</svg>
+<svg class="map-spot map-furniture-icon" data-kind="63" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.88587; --y: 0.620968;">
+<path d="M4,18V21H7V18H17V21H20V15H4V18M19,10H22V13H19V10M2,10H5V13H2V10M17,13H7V5A2,2 0 0,1 9,3H15A2,2 0 0,1 17,5V13Z">
+</path>
+</svg>
+<svg class="map-spot map-furniture-icon" data-kind="43" width="21.375" height="21.375" viewBox="0 0 24 24" aria-hidden="true" style="--x: 0.152174; --y: 0.395161;">
+<path d="M21,17H3V5H21M21,3H3A2,2 0 0,0 1,5V17A2,2 0 0,0 3,19H8V21H16V19H21A2,2 0 0,0 23,17V5A2,2 0 0,0 21,3Z">
+</path>
 </svg>
 <span class="map-spot map-room read" data-room="16" style="--x: 0.144; --y: 0.754; --name-width: 243px; --name-height: 28px; --spot-dy: 56px;">
 <span class="map-room-name">Kitchen</span>
