@@ -48,6 +48,8 @@ describe('the colours of the rooms', () => {
     expect(huesOf(home([26, 17, 16]), NONE)).toEqual(new Map([[16, 0], [17, 1], [26, 2]]));
     // Also before a higher id that prefers the next one: without that, 26 would take it.
     expect(huesOf(home([16, 26, 27]), NONE)).toEqual(new Map([[16, 0], [27, 1], [26, 2]]));
+    // The next free one counted on from the one it prefers, not from the first.
+    expect(huesOf(home([18, 28]), NONE)).toEqual(new Map([[18, 2], [28, 3]]));
   });
 
   it('are never those of a neighbour with fourteen rooms', () => {
@@ -140,6 +142,51 @@ describe('the contrast of the names', () => {
     const page = document.createElement('div');
     page.innerHTML = ['<svg class="map-drawing"></svg>', '<img>'].map((map) => `<div class="map-view">${map}<i class="map-room ${state}"></i></div>`).join('');
     expect([...page.querySelectorAll('.map-room')].map((one) => one.matches(halo.name))).toEqual([true, false]);
+  });
+});
+
+describe('the contrast of the marks', () => {
+  /** A token that may be see-through, laid over a ground. */
+  const over = (blocks: readonly string[], name: string, ground: string) => {
+    const set = blocks.flatMap((from) => {
+      const block = STYLES.slice(STYLES.indexOf(from), STYLES.indexOf('\n}', STYLES.indexOf(from)));
+      return [...block.matchAll(new RegExp(`--rr-map-${name}: ([^;]+);`, 'g'))].map(([, value]) => value);
+    });
+    const value = set.at(-1)!;
+    if (value === 'transparent') {
+      return ground;
+    }
+    const see = value.match(/^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/);
+    return see ? mixed(hexOf(see.slice(1, 4).map(Number)), ground, Number(see[4])) : value;
+  };
+  const strength = (line: string) => Number(MAP_DRAWING_STYLES.match(new RegExp(`\\.map-drawing \\.map-${line} \\{\\s*stroke-opacity: ([\\d.]+);`))![1]);
+
+  it.each(LOOKS)('keeps the furniture, the way and the drives of a %s card apart from what is under them', (name, blocks) => {
+    const colours = paletteOf(blocks);
+    const floors = range(0, HUES - 1).map((hue) => colours.get(`floor-${hue}`)!);
+    // A grey room and the card around the rooms.
+    const grey = [colours.get('off')!, name.endsWith('dark') ? '#1c1c1c' : '#ffffff'];
+    for (const [ink, grounds] of [['icon', floors], ['off-name', grey]] as const) {
+      for (const ground of grounds) {
+        for (const under of [ground, over(blocks, 'piece', ground)]) {
+          expect(contrast(colours.get(ink)!, under), `${ink} on ${under}`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+    grey.forEach((ground) => expect(contrast(over(blocks, 'piece-edge', ground), ground), `edge on ${ground}`).toBeGreaterThanOrEqual(3));
+    // The way is faint and the drives are clear: not as strong as a text, and no weaker than this.
+    const line = (kind: string, ground: string) => mixed(colours.get('route')!, ground, strength(kind));
+    for (const floor of floors) {
+      expect(contrast(line('way', floor), floor), `way on ${floor}`).toBeGreaterThanOrEqual(1.8);
+      expect(contrast(line('drive', floor), floor), `drive on ${floor}`).toBeGreaterThanOrEqual(3);
+    }
+    // On grey the dots stand on their band in the dark theme, and on the ground in the light one.
+    grey.forEach((ground) => expect(contrast(line('drive', ground), over(blocks, 'route-edge', ground)), `drive on ${ground}`).toBeGreaterThanOrEqual(3));
+  });
+
+  it('has the ink of a grey room for the icons there', () => {
+    expect(MAP_DRAWING_STYLES).toMatch(/\.map-furniture-icon path \{\s*fill: var\(--rr-map-icon\);/);
+    expect(MAP_DRAWING_STYLES).toMatch(/\.map-furniture-icon\.off path \{\s*fill: var\(--rr-map-off-name\);/);
   });
 });
 

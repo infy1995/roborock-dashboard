@@ -966,8 +966,8 @@ guard.
 | [now-map-dirty-phone](now-map-dirty-phone.html) | The drawn map on a phone: a clean that found two dirty places | 390 wide (two themes) | none for the guard (`map.html?state=dirty`) | redesign |
 | [now-map-menu-wide](now-map-menu-wide.html) | The drawn map: the menu of its layers | 792 wide (two themes) | none for the guard (`map.html?state=menu`) | redesign |
 | [now-map-menu-phone](now-map-menu-phone.html) | The drawn map on a phone: the menu of its layers | 390 wide (two themes) | none for the guard (`map.html?state=menu`) | redesign |
-| [now-map-vivid-wide](now-map-vivid-wide.html) | The drawn map: the vivid colours of the rooms | 792 wide (two themes) | none for the guard (`map.html?state=rest`, the card with `room_colors: vivid`) | redesign |
-| [now-map-vivid-phone](now-map-vivid-phone.html) | The drawn map on a phone: the vivid colours of the rooms | 390 wide (two themes) | none for the guard (`map.html?state=rest`, the card with `room_colors: vivid`) | redesign |
+| [now-map-vivid-wide](now-map-vivid-wide.html) | The drawn map: the vivid colours of the rooms | 792 wide (two themes) | none for the guard (`map.html?state=rest&colors=vivid`, the card with `room_colors: vivid`) | redesign |
+| [now-map-vivid-phone](now-map-vivid-phone.html) | The drawn map on a phone: the vivid colours of the rooms | 390 wide (two themes) | none for the guard (`map.html?state=rest&colors=vivid`, the card with `room_colors: vivid`) | redesign |
 | [history-map-wide](history-map-wide.html) | The drawn map of a past clean | 792 wide (two themes) | none for the guard (`map.html?state=history`) | redesign |
 | [history-map-phone](history-map-phone.html) | The drawn map of a past clean on a phone | 390 wide (two themes) | none for the guard (`map.html?state=history`) | redesign |
 | [history-map-not-loaded-wide](history-map-not-loaded-wide.html) | The map of a past clean that is not shown: the line and its button | 792 wide (two themes) | none for the guard (the third state is the demo's `past-map-pending`) | redesign |

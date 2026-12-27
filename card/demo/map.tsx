@@ -286,6 +286,7 @@ function mount(shown: Theme): void {
   host.toggleAttribute('dark', shown === 'dark');
   host.setAttribute('style', THEMES[shown]);
   host.dataset.theme = shown;
+  host.toggleAttribute('vivid', query.get('colors') === 'vivid');
   document.body.append(host);
   const styles = document.createElement('style');
   styles.textContent = STYLES + LAYERS;

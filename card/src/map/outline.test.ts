@@ -332,4 +332,11 @@ describe('the room of a painted place', () => {
     const at = (x: number, y: number) => paintedRoom(outline, grid, x + 5, y + 3);
     expect([at(8, 10), at(20, 10), at(1, 10), at(8, 1)]).toEqual([1, 2, null, null]);
   });
+
+  it('is the inner one in a room that another one encloses', () => {
+    const drawing = drawingOf(rows(['a'.repeat(30), 10], ['a'.repeat(9) + 'b'.repeat(12) + 'a'.repeat(9), 10], ['a'.repeat(30), 10]));
+    const outline = outlineOf(drawing);
+    const at = (x: number, y: number) => paintedRoom(outline, drawing.payload, x, y);
+    expect([at(4, 15), at(15, 15)]).toEqual([1, 2]);
+  });
 });

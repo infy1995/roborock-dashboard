@@ -146,9 +146,10 @@ export function FurnitureIcons({ drawing, outline, place, rooms = null, ...aroun
   }
   const { width, height } = drawing.payload;
   const size = iconSize(around.pin);
-  // Light ink in a grey room and outside every room, by the painted shapes: a past map has no
-  // grid of rooms, and a connection that is lost takes it away. Never on a map without rooms.
-  const isLight = (x: number, y: number) => {
+  // The ink of a grey room's name (light in the dark theme) in a grey room and outside every
+  // room, by the painted shapes: a past map has no grid of rooms, and a connection that is lost
+  // takes it away. Never on a map without rooms.
+  const isOff = (x: number, y: number) => {
     if (outline.rooms.has(HOME)) {
       return false;
     }
@@ -161,7 +162,7 @@ export function FurnitureIcons({ drawing, outline, place, rooms = null, ...aroun
   return (
     <>
       {last.current.map(({ kind, x, y }, index) => (
-        <svg key={index} class={`map-spot map-furniture-icon${isLight(x, y) ? ' off' : ''}`} data-kind={kind} style={spotStyle(x / width, y / height)} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+        <svg key={index} class={`map-spot map-furniture-icon${isOff(x, y) ? ' off' : ''}`} data-kind={kind} style={spotStyle(x / width, y / height)} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
           <path d={FURNITURE_GLYPHS[kind]} />
         </svg>
       ))}

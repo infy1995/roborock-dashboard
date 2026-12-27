@@ -96,34 +96,34 @@ describe('the icons', () => {
     expect(MAP_DRAWING_STYLES).toMatch(/\.map-spot:is\(\.map-furniture-icon, \.map-dirty-icon, \.map-target\) \{[^}]*pointer-events: none;/);
   });
 
-  /** Whether the icon of a bed there is light. */
-  const isLight = (drawing: Drawing, rooms: ReadonlySet<number> | null = null) => {
+  /** Whether the icon of a bed there has the ink of a grey room's name. */
+  const isOff = (drawing: Drawing, rooms: ReadonlySet<number> | null = null) => {
     act(() => render(icons(drawing, { shown: { width: 400, height: 200 }, scale: 1, settled: 1 } as OverlayPlace, rooms), page));
     return page.querySelector('.map-furniture-icon')!.classList.contains('off');
   };
 
-  it('are light in a room that is grey, and only there', () => {
+  it("have the ink of a grey room's name in a room that is grey, and only there", () => {
     const drawing = home(piece(BED, 25, 10, 10, 10));
-    expect([isLight(drawing), isLight(drawing, new Set([1])), isLight(drawing, new Set([2]))]).toEqual([false, false, true]);
+    expect([isOff(drawing), isOff(drawing, new Set([1])), isOff(drawing, new Set([2]))]).toEqual([false, false, true]);
   });
 
-  it('are light outside every room, and not on a hole that the outline fills', () => {
+  it('have it outside every room, and not on a hole that the outline fills', () => {
     // Room 1 on the left half, with a small hole in it; the right half is outside.
     const half = rows(['a'.repeat(50) + '.'.repeat(50), 8], ['a'.repeat(20) + '.'.repeat(10) + 'a'.repeat(20) + '.'.repeat(50), 4], ['a'.repeat(50) + '.'.repeat(50), 38]);
     const bed = (x: number) => drawingOf(half, { furniture: [piece(BED, x, 10, 10, 10)] });
-    expect([isLight(bed(25)), isLight(bed(75))]).toEqual([false, true]);
+    expect([isOff(bed(25)), isOff(bed(75))]).toEqual([false, true]);
   });
 
-  it('are light also without a grid of rooms, as in History and while the connection is lost', () => {
+  it('have it also without a grid of rooms, as in History and while the connection is lost', () => {
     const half = rows(['a'.repeat(50) + '.'.repeat(50), 50]);
     const bed = (x: number) => ({ ...drawingOf(half, { furniture: [piece(BED, x, 10, 10, 10)] }), grid: null });
-    expect([isLight(bed(75)), isLight(bed(25), new Set([2])), isLight(bed(25), new Set([1]))]).toEqual([true, true, false]);
+    expect([isOff(bed(75)), isOff(bed(25), new Set([2])), isOff(bed(25), new Set([1]))]).toEqual([true, true, false]);
   });
 
-  it('are never light on a map without rooms', () => {
+  it('never have it on a map without rooms', () => {
     const half = rows(['_'.repeat(50) + '.'.repeat(50), 50]);
     const bed = (x: number) => drawingOf(half, { map_rooms_version: null, furniture: [piece(BED, x, 10, 10, 10)] });
-    expect([isLight(bed(25)), isLight(bed(75))]).toEqual([false, false]);
+    expect([isOff(bed(25)), isOff(bed(75))]).toEqual([false, false]);
   });
 
   it('are judged by the size at this zoom, and are none before the map is measured', () => {
