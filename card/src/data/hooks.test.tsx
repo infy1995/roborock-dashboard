@@ -1372,6 +1372,47 @@ describe('usePastMap', () => {
     expect(hook.last()).toEqual({ kind: 'ready', map: link('/old') });
   });
 
+  it.each<[string, PastMapPayload, string]>([
+    ['unavailable', unavailable, 'unavailable'],
+    ['saving off', savingOff, 'saving_off'],
+    ['of a status not known', { status: 'archived' } as unknown as PastMapPayload, 'missing'],
+  ])('shows that there is no map as a tap after a failed picture is answered %s', async (_name, answer, reason) => {
+    silenceDebug();
+    const hook = asking();
+    await hook.show(link('/old'));
+    hook.failed.add('/old');
+    await hook.tap();
+    await settle(() => hook.calls[0].resolve(answer));
+    expect(hook.last()).toEqual({ kind: 'fallback', reason });
+    // The same link read again stays failed; a link that has not failed wins.
+    await hook.show(link('/old'));
+    expect(hook.last()).toEqual({ kind: 'fallback', reason });
+    await hook.show(link('/new'));
+    expect(hook.last()).toEqual({ kind: 'ready', map: link('/new') });
+  });
+
+  it('keeps an answer of no map from before the record held one out of its failed picture', async () => {
+    silenceDebug();
+    const hook = asking();
+    await hook.show(pending);
+    await settle(() => hook.calls[0].resolve(unavailable));
+    await hook.show(link('/old'));
+    hook.failed.add('/old');
+    await hook.show(link('/old'));
+    expect(hook.last()).toEqual({ kind: 'ready', map: link('/old') });
+  });
+
+  it('leaves a failed link failed as the answer of a tap comes for a connection that is gone', async () => {
+    silenceDebug();
+    const hook = asking();
+    await hook.show(link('/old'));
+    hook.failed.add('/old');
+    await hook.tap();
+    await hook.show(link('/old'), true, ID, hook.hass(fakeConnection().connection));
+    await settle(() => hook.calls[0].resolve(link('/old')));
+    expect(hook.failed.has('/old')).toBe(true);
+  });
+
   it('lets a record that holds no map win over an answer with one', async () => {
     silenceDebug();
     const hook = asking();

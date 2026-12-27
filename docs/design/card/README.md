@@ -967,8 +967,8 @@ guard.
 | [now-map-menu-phone](now-map-menu-phone.html) | The drawn map on a phone: the menu of its layers | 390 wide (two themes) | none for the guard (`map.html?state=menu`) | redesign |
 | [history-map-wide](history-map-wide.html) | The drawn map of a past clean | 792 wide (two themes) | none for the guard (`map.html?state=history`) | redesign |
 | [history-map-phone](history-map-phone.html) | The drawn map of a past clean on a phone | 390 wide (two themes) | none for the guard (`map.html?state=history`) | redesign |
-| [history-map-not-loaded-wide](history-map-not-loaded-wide.html) | The map of a past clean that is not shown: the line and its button | 792 wide (two themes) | none for the guard (no demo state for them) | redesign |
-| [history-map-not-loaded-phone](history-map-not-loaded-phone.html) | The same on a phone | 390 wide (two themes) | none for the guard (no demo state for them) | redesign |
+| [history-map-not-loaded-wide](history-map-not-loaded-wide.html) | The map of a past clean that is not shown: the line and its button | 792 wide (two themes) | none for the guard (the third state is the demo's `past-map-pending`) | redesign |
+| [history-map-not-loaded-phone](history-map-not-loaded-phone.html) | The same on a phone | 390 wide (two themes) | none for the guard (the third state is the demo's `past-map-pending`) | redesign |
 | [now-when-cleaned-wide](now-when-cleaned-wide.html) | Now, when each room was cleaned | 1440×900 | `when-cleaned`, panel view, with When cleaned on | now |
 | [now-when-cleaned-phone](now-when-cleaned-phone.html) | Now, when each room was cleaned, on a phone | 1330 wide (three screens of 390×844) | `when-cleaned`, card view, with When cleaned on | now |
 | [now-patrol-states-wide](now-patrol-states-wide.html) | Now, on patrol, driven by hand and on the way to the dock | 1440 wide | `patrol`, card view, 1400 px wide | redesign |

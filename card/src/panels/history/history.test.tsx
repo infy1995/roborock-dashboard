@@ -772,7 +772,7 @@ describe('history details: timeline', () => {
     expect(texts(root, 'h3')).toEqual(['Timeline']);
     expect(said(root)).toEqual([english]);
     expect(root.querySelector('.timeline')).toBeNull();
-    expect(root.querySelector('[role]')).toBeNull();
+    expect(root.querySelector('[role]:not(.past-map-said)')).toBeNull();
     const other = await show(changes, opened, 'pl');
     expect(texts(other.root, 'h3')).toEqual(['Przebieg']);
     expect(said(other.root)).toEqual([polish]);
@@ -981,7 +981,7 @@ describe('history in the card', () => {
     await send(some(3));
     expect(callWS).toHaveBeenCalledTimes(2);
     expect(washes()).toBe('1');
-    expect(root.querySelector('[role]')).toBeNull();
+    expect(root.querySelector('[role]:not(.past-map-said)')).toBeNull();
     await settle(() => answer({ ...full, wash_count: 2 }));
     expect(washes()).toBe('2');
     expect(document.activeElement).toBe(way);
@@ -989,7 +989,7 @@ describe('history in the card', () => {
     await send(some(3));
     expect(callWS).toHaveBeenCalledTimes(3);
     expect(washes()).toBe('2');
-    expect(root.querySelector('[role]')).toBeNull();
+    expect(root.querySelector('[role]:not(.past-map-said)')).toBeNull();
     expect(document.activeElement).toBe(way);
     expect(debug).toHaveBeenCalledWith(
       'roborock-dashboard-card: %s failed: %s',
@@ -1925,6 +1925,25 @@ describe('history map', () => {
     expect(ask(polish)!.textContent).toBe('Wczytuję mapę…');
   });
 
+  it('tells a screen reader of a failed opening and of each failed tap, in a region that was there', async () => {
+    const { root, sent } = await live({ status: 'pending' });
+    const region = root.querySelector('.past-map > .past-map-said')!;
+    expect(region.getAttribute('role')).toBe('status');
+    expect(region.textContent).toBe('');
+    await settle(() => sent[0].reject({ code: 'busy' }));
+    expect(root.querySelector('.past-map > .past-map-said')).toBe(region);
+    expect(region.textContent).toBe('The map of this clean could not be loaded now.');
+    // The same words again are put anew, which a region tells.
+    const words = () => region.querySelector('.no-map span span')!;
+    const first = words();
+    await settle(() => ask(root)!.click());
+    expect(words()).toBe(first);
+    await settle(() => sent[1].reject({ code: 'busy' }));
+    expect(words()).not.toBe(first);
+    expect(words().textContent).toBe('The map of this clean could not be loaded now.');
+    expect(root.querySelectorAll('[role="status"] .no-map')).toHaveLength(1);
+  });
+
   it('draws no button in the card editor', async () => {
     const root = await showMap(unavailable({ kind: 'fallback', reason: 'busy' }), { preview: true });
     expect(line(root)).toBe('The map of this clean could not be loaded now.');
@@ -2008,7 +2027,7 @@ describe('history map', () => {
     const root = await showMap({ usePastMap: () => pastMapOf({ kind: 'loading' }) });
     expect(image(root)).toBeNull();
     expect(root.querySelector('.past-map .map-frame .map-placeholder')).not.toBeNull();
-    expect(texts(root, '.past-map [role="status"]')).toEqual(['Loading…']);
+    expect(texts(root, '.past-map [role="status"]')).toEqual(['', 'Loading…']);
     expect(note(root)).toBe('Loading…');
     expect(ask(root)).toBeNull();
   });

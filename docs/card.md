@@ -1215,7 +1215,7 @@ past clean.
 
 The clean that just ended can get its map while the dock still empties or
 washes: the integration has to have read that the clean's task ended. Opened
-earlier, the clean gets no map then; open it again.
+earlier, the clean gets no map then; tap **Try again**.
 
 With the option "Keep maps of past cleans" on, the integration reads and keeps
 the maps of the cleans of the history that the robot still lists in the

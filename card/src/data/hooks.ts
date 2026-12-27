@@ -453,8 +453,8 @@ interface Known {
 /**
  * The map of a clean that was read, as `past` (its `past_map`): what the record
  * holds is what is shown, and a record read later with a ready map always wins,
- * but for a link that did not load (`failedPictures`) while an answer has one that
- * did not fail. With `ask`, which the user's opening of the clean allows, the
+ * but for a link that did not load (`failedPictures`): then an answer with one that
+ * did not fail is shown, or one to a tap that says there is no map. With `ask`, which the user's opening of the clean allows, the
  * integration is asked for the map with `record_map` only if the record as first
  * seen said `pending`, and once for each connection, vacuum and record for as long
  * as the caller lives: not when a later read of the record turns to pending, not
@@ -546,6 +546,14 @@ export function usePastMap(
     answer && 'status' in answer && answer.status === 'ready' && !failedPictures.has(answer.url)
   ) {
     view = { kind: 'ready', map: answer };
+  } else if (
+    // A tap after a picture that did not load, answered that there is no map.
+    past?.status === 'ready' &&
+    failedPictures.has(past.url) &&
+    mine.answeredAt?.status === 'ready' &&
+    answer && saysNone(answered(answer))
+  ) {
+    view = answered(answer);
   } else if (past?.status !== 'pending') {
     view = fromPayload(past);
   } else if (answer) {

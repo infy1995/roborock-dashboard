@@ -114,32 +114,52 @@ function nothingBecause(reason: PastMapFallback, patrol: boolean, t: Translate):
   }
 }
 
-/** The line in place of the map and, where a tap can help, the button that asks again. */
-function NoPastMap({ reason, patrol, shown, preview, t }: {
+/**
+ * The line that says why there is no map, in a live region that stays in the page, so
+ * that a screen reader is told of a failed opening or tap. The words are put anew as a
+ * tap is answered: the same ones again would not be told.
+ */
+function SaidNoMap({ reason, patrol, asking, t }: { reason: PastMapFallback | null; patrol: boolean; asking: boolean; t: Translate }) {
+  const was = useRef(asking);
+  const answers = useRef(0);
+  if (was.current && !asking) {
+    answers.current += 1;
+  }
+  was.current = asking;
+  return (
+    <div class="past-map-said" role="status">
+      {reason && (
+        <NoMapLine>
+          <span key={answers.current}>{nothingBecause(reason, patrol, t)}</span>
+        </NoMapLine>
+      )}
+    </div>
+  );
+}
+
+/** Under that line, where a tap can help, the button that asks again. */
+function AskPastMap({ reason, shown, preview, t }: {
   reason: PastMapFallback;
-  patrol: boolean;
   shown: PastMapShown;
   preview: boolean;
   t: Translate;
 }) {
   const label = shown.asking ? t('details.map_loading') : reason === 'not_asked' ? t('details.map_load') : t('history.try_again');
+  // A tap may ask the vacuum: not in the editor of the card, as the pins.
+  if (!ASKABLE.has(reason) || preview) {
+    return null;
+  }
+  // It gives the focus to the map that came, else to the line or the heading.
   return (
-    <>
-      <NoMapLine>{nothingBecause(reason, patrol, t)}</NoMapLine>
-      {/* A tap may ask the vacuum: not in the editor of the card, as the pins. */}
-      {ASKABLE.has(reason) && !preview && (
-        // It gives the focus to the map that came, else to the line or the heading.
-        <AskPill
-          class="past-map-ask"
-          icon="readAgain"
-          label={label}
-          waiting={shown.asking}
-          targets={(root) => [held(root, '.past-map .map-view'), held(root, '.past-map .no-map'), held(root, '.clean-head')]}
-          said={(next) => ['roborock-dashboard-card: the map of a past clean: the focused button went; the focus goes to %s', next ? next.className.split(' ')[0] : 'nothing']}
-          onPress={shown.load}
-        />
-      )}
-    </>
+    <AskPill
+      class="past-map-ask"
+      icon="readAgain"
+      label={label}
+      waiting={shown.asking}
+      targets={(root) => [held(root, '.past-map .map-view'), held(root, '.past-map .no-map'), held(root, '.clean-head')]}
+      said={(next) => ['roborock-dashboard-card: the map of a past clean: the focused button went; the focus goes to %s', next ? next.className.split(' ')[0] : 'nothing']}
+      onPress={shown.load}
+    />
   );
 }
 
@@ -236,7 +256,7 @@ export function PastMap({
   });
   let body;
   if (view.kind === 'fallback') {
-    body = <NoPastMap reason={view.reason} patrol={patrol} shown={shown} preview={!!preview} t={t} />;
+    body = <AskPastMap reason={view.reason} shown={shown} preview={!!preview} t={t} />;
   } else {
     // One element for the kept map and for the room that holds its place, so that
     // the map comes into the frame that was there.
@@ -297,6 +317,7 @@ export function PastMap({
   // the stylesheet and `sceneLine` of ui/panel-layout read).
   return (
     <div class={shown.framed ? 'past-map' : 'past-map no-frame'} ref={block}>
+      <SaidNoMap reason={view.kind === 'fallback' ? view.reason : null} patrol={patrol} asking={shown.asking} t={t} />
       {body}
       {obstacleView}
     </div>
