@@ -1,5 +1,5 @@
-// The styles of the map that the card draws (ui/map-drawing.tsx, ui/map-moving.tsx), on
-// the tokens `--rr-map-*` of styles.ts. Apart from it as long as only the demo's page of
+// The styles of the map that the card draws (ui/map-drawing.tsx, ui/map-moving.tsx,
+// ui/furniture.tsx) and of the names on it, on the tokens `--rr-map-*` of styles.ts. Apart from it as long as only the demo's page of
 // the map uses them.
 
 /** The least size of the robot on a phone and elsewhere, in pixels. */
@@ -8,8 +8,26 @@ export const ROBOT_MIN = { narrow: 19, wide: 24 } as const;
 export const MAP_DRAWING_STYLES = `
 /* Its colours carry the meaning, so forced colours leave them, and the names that lie on
    them too: those are chosen for the colours under them. */
-.map-drawing, .map-robot, .map-dock, .map-view:has(.map-drawing) .map-room {
+.map-drawing, .map-robot, .map-dock, .map-task, .map-target, .map-furniture-icon, .map-view:has(.map-drawing) .map-room {
   forced-color-adjust: none;
+}
+/* A name has the colours of inksOf (map/look.ts) as --name and --under: its halo is the
+   colour of its floor, opaque and 3 px wide, so that no plank, carpet or piece of furniture
+   touches a letter. */
+.map-view:has(.map-drawing) .map-room {
+  color: var(--name, var(--rr-map-name));
+  text-shadow: none;
+  -webkit-text-stroke: 6px var(--under, transparent);
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+}
+/* The name cuts what is too long for it, but not its halo. */
+.map-view:has(.map-drawing) .map-room-name {
+  margin: -3px;
+  padding: 3px;
+}
+.map-view:has(.map-drawing) .map-room-check {
+  -webkit-text-stroke: 0;
 }
 /* The colour of a room is on its shape, as --floor: its outline has it too, so that no
    gap shows between two rooms. The lines keep their width at every size and zoom. */
@@ -27,6 +45,34 @@ export const MAP_DRAWING_STYLES = `
 }
 .map-drawing .map-marks {
   fill: var(--rr-map-marks);
+}
+/* What the floors are made of, the carpets and the furniture: as things in the rooms their
+   lines are in cells and grow with the map. */
+.map-drawing .map-pattern {
+  fill: var(--pattern);
+  fill-rule: evenodd;
+}
+.map-drawing :is(.map-planks, .map-tiles) {
+  stroke: var(--rr-map-lines);
+  stroke-width: 0.26;
+}
+.map-drawing .map-tiles {
+  stroke-width: 0.18;
+}
+.map-drawing .map-hatch {
+  stroke: var(--rr-map-carpet);
+  stroke-width: 0.45;
+}
+.map-drawing .map-carpet {
+  fill: var(--pattern);
+  fill-rule: evenodd;
+  stroke: var(--rr-map-carpet-edge);
+  stroke-width: 0.5;
+}
+.map-drawing .map-piece {
+  fill: var(--rr-map-piece);
+  stroke: var(--rr-map-piece-edge);
+  stroke-width: 0.6;
 }
 .map-drawing .map-open {
   stroke: var(--rr-map-open);
@@ -49,7 +95,7 @@ export const MAP_DRAWING_STYLES = `
   stroke: var(--rr-map-mop);
   stroke-width: 6.4;
 }
-.map-drawing :is(.map-way, .map-drive, .map-tail) {
+.map-drawing :is(.map-way, .map-drive) {
   --way: 1.2px;
   stroke: var(--rr-map-route);
   stroke-width: calc(var(--way) * var(--unzoom, 1));
@@ -62,9 +108,6 @@ export const MAP_DRAWING_STYLES = `
   stroke-opacity: 0.45;
   stroke-dasharray: calc(1px * var(--unzoom, 1)) calc(3.2 * var(--way) * var(--unzoom, 1));
 }
-.map-drawing .map-tail {
-  stroke-width: calc((var(--way) + 1.2px) * var(--unzoom, 1));
-}
 :is(.narrow, .split) .map-drawing .map-open {
   stroke-width: calc(1.2px * var(--unzoom, 1));
 }
@@ -74,8 +117,64 @@ export const MAP_DRAWING_STYLES = `
 :is(.narrow, .split) .map-drawing .map-ring {
   stroke-width: calc(4px * var(--unzoom, 1));
 }
-:is(.narrow, .split) .map-drawing :is(.map-way, .map-drive, .map-tail) {
+:is(.narrow, .split) .map-drawing :is(.map-way, .map-drive) {
   --way: 0.9px;
+}
+/* The zones of a clean, as those that the user draws (.map-zone). */
+.map-task {
+  position: absolute;
+  left: var(--img-left, 0%);
+  top: var(--img-top, 0%);
+  width: var(--img-width, 100%);
+  height: var(--img-height, 100%);
+  pointer-events: none;
+}
+.map-task path {
+  fill: color-mix(in srgb, var(--primary-color) 22%, transparent);
+  stroke: var(--primary-color);
+  stroke-width: calc(3px * var(--unzoom, 1));
+  stroke-dasharray: calc(9px * var(--unzoom, 1)) calc(6px * var(--unzoom, 1));
+  vector-effect: non-scaling-stroke;
+}
+/* The icon of a piece of furniture and the pin of a target: a tap goes through them. */
+.map-spot:is(.map-furniture-icon, .map-target) {
+  overflow: visible;
+  pointer-events: none;
+}
+.map-furniture-icon path {
+  fill: #fff;
+  stroke: var(--rr-map-icon-edge);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+/* Its tip is the spot, as that of a pin. */
+.map-spot.map-target {
+  --spot-y: 100%;
+  width: var(--pin);
+}
+.map-target path {
+  fill: var(--primary-color);
+  stroke: #fff;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+/* Where a carpet is not treated as one (ui/map-limits.tsx): of no colour, as nothing is forbidden there. */
+.limit.no_carpet > .limit-line {
+  fill: var(--rr-map-piece);
+  stroke: var(--rr-map-no-carpet);
+}
+.limit-disc.no_carpet {
+  fill: var(--rr-map-no-carpet-sign);
+}
+path.limit-cross {
+  stroke: #fff;
+  stroke-width: 1.25;
+}
+path.limit-cross.gap {
+  stroke: var(--rr-map-no-carpet-sign);
+  stroke-width: 3.5;
 }
 /* The robot and the dock: as large as they are (--across, of the width of the picture),
    but on the screen never under --least. They lie in .map-over, and a place is that of

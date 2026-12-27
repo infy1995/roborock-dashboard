@@ -3,14 +3,20 @@
 // Shown only: nothing here can be changed or sent, and a tap goes through to the map. The
 // shape says the same as the colour: a full line and the no-entry sign, a dashed line and a
 // crossed drop, a thick line with a bar at each end. Never hatched, which means "no data".
+// On the map that the card draws also where a carpet is not treated as one: a dotted line
+// and a crossed rug. The live payload does not have those, and the legend no words yet.
 import type { MapLimits } from '../data/types';
 import type { Translate } from '../i18n';
 import { ICONS } from './icons';
 import type { Area, OverlayPlace } from './map-picture';
 
 type LimitKind = keyof MapLimits;
+/** The kinds on the map: with those that only the drawing of the map tells. */
+type DrawnLimits = MapLimits & { no_carpet?: number[][][] | null };
 
 const KINDS: readonly LimitKind[] = ['no_go', 'no_mop', 'walls'];
+/** The harmless one lies under the others. */
+const DRAWN_KINDS = ['no_carpet', ...KINDS] as const;
 /** The size of a sign, and the least width of a zone that has one, in pixels of the screen. */
 const SIGN = 16;
 const SIGN_FROM = 24;
@@ -19,7 +25,7 @@ const BAR = 6;
 /** The lines, in pixels: the dark edge under each, for light and dark rooms, and the line. */
 const ZONE_LINE = { edge: 5, line: 2.5 };
 const WALL_LINE = { edge: 7, line: 4 };
-const DASH = [6, 5];
+const DASHES = { no_mop: [6, 5], no_carpet: [0, 5] };
 
 /** Whether there is anything to say of a kind: some of it, or that it is not known. */
 const isTold = (limits: MapLimits, kind: LimitKind) => limits[kind]?.length !== 0;
@@ -38,7 +44,7 @@ export const limitsSaid = (limits: MapLimits | null | undefined): string =>
     : 'not known';
 
 /** The sign of a kind in a box of 16 by 16, on the map and in the legend; the legend shows a wall by a short one. */
-function Sign({ kind }: { kind: LimitKind }) {
+function Sign({ kind }: { kind: keyof DrawnLimits }) {
   if (kind === 'walls') {
     const wall = 'M2 8H14M2 4V12M14 4V12';
     return (
@@ -54,8 +60,10 @@ function Sign({ kind }: { kind: LimitKind }) {
       {kind === 'no_go' ? (
         <path class="limit-mark" d="M4.5 6.75H11.5V9.25H4.5Z" />
       ) : (
-        <path class="limit-mark" transform="translate(1.7 1.7) scale(.525)" d={ICONS.noMop} />
+        <path class="limit-mark" transform="translate(1.7 1.7) scale(.525)" d={kind === 'no_mop' ? ICONS.noMop : ICONS.carpets} />
       )}
+      {/* The stroke through the rug, and a gap around it in the colour of the disc. */}
+      {kind === 'no_carpet' && ['gap', 'line'].map((part) => <path key={part} class={`limit-cross ${part}`} d="M3.5 3.5L12.5 12.5" />)}
     </>
   );
 }
@@ -125,7 +133,7 @@ export function signAt(corners: readonly Corner[], view: Area, half: number): Co
  * signs are as large at every size and zoom of the map; a zone narrower than 24 px has no
  * sign. The legend says to a screen reader what is there.
  */
-export function LimitsLayer({ limits, place }: { limits: MapLimits; place: OverlayPlace }) {
+export function LimitsLayer({ limits, place }: { limits: DrawnLimits; place: OverlayPlace }) {
   const { width, height } = place.natural;
   /** A pixel of the screen, in pixels of the picture. */
   const px = width / ((place.shown ?? place.natural).width * place.scale);
@@ -140,7 +148,7 @@ export function LimitsLayer({ limits, place }: { limits: MapLimits; place: Overl
       preserveAspectRatio="none"
       aria-hidden="true"
     >
-      {KINDS.flatMap((kind) =>
+      {DRAWN_KINDS.flatMap((kind) =>
         (limits[kind] ?? []).map((shape, index) => {
           const corners = shape.map(([x, y]): Corner => [x * width, y * height]);
           const wall = kind === 'walls';
@@ -154,7 +162,7 @@ export function LimitsLayer({ limits, place }: { limits: MapLimits; place: Overl
                 class="limit-line"
                 d={path}
                 stroke-width={lines.line * px}
-                stroke-dasharray={kind === 'no_mop' ? DASH.map((part) => part * px).join(' ') : undefined}
+                stroke-dasharray={kind === 'no_mop' || kind === 'no_carpet' ? DASHES[kind].map((part) => part * px).join(' ') : undefined}
               />
               {!wall && narrowest(corners) >= SIGN_FROM * px - 1e-6 && (
                 <g class="limit-sign" transform={`translate(${at([signX - (SIGN / 2) * px, signY - (SIGN / 2) * px])}) scale(${px})`}>

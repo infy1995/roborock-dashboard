@@ -26,15 +26,8 @@ describe('the way of the robot', () => {
     expect(route([[0, 0], [1.5, 0], [1.5, 2]])).toMatchObject({ full: 'M0 0L1.5 0L1.5 2', dots: '', mop: '' });
   });
 
-  it('has the last 3 m apart, from the robot back', () => {
-    // 60 cells are 3 m: 20 up, 30 along, and 10 of the 40 before.
-    expect(route([[0, 0], [10, 0], [50, 0], [50, 10], [80, 10], [80, 30]].map(([x, y]) => [x, y] as const)).tail).toBe('M80 30L80 10L50 10L50 0');
-    expect(route([[0, 0], [90, 0]]).tail).toBe('M90 0L30 0');
-    expect(route([[0, 0], [30, 0], [30, 5]]).tail).toBe('M30 5L30 0L0 0');
-  });
-
   it('is nothing for one point, or without a route', () => {
-    const none = { full: '', dots: '', mop: '', tail: '' };
+    const none = { full: '', dots: '', mop: '' };
     expect(route([[4, 4]], [1])).toEqual(none);
     expect(routeOf(drawingOf(MAP))).toEqual(none);
   });

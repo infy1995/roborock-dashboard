@@ -1,0 +1,124 @@
+// The icons of the furniture on the map that the card draws. The pieces themselves lie in the
+// drawing (ui/map-drawing.tsx); their icons are a layer over it, as the pins are: as large on
+// the screen at every zoom, upright on a piece that is turned. Told to no screen reader, and
+// a tap goes through.
+import {
+  mdiBathtub,
+  mdiBed,
+  mdiDresser,
+  mdiDumbbell,
+  mdiFan,
+  mdiSeat,
+  mdiSofa,
+  mdiTableFurniture,
+  mdiTelevision,
+  mdiToilet,
+  mdiWardrobe,
+} from '@mdi/js';
+import type { Drawing } from '../data/map-drawing';
+import { piecesOf, type Piece } from '../map/extras';
+import { GLYPHS } from './kinds';
+import { spotStyle, type Area, type OverlayPlace } from './map-picture';
+import { PIN_RATIO } from './obstacles';
+
+const PETS = GLYPHS.pet;
+
+/** The glyph by the vacuum's number of a piece; what is also an obstacle (a plant, a scale) has the one of its pin. */
+export const FURNITURE_GLYPHS: Readonly<Record<number, string>> = {
+  43: mdiTelevision,
+  44: mdiToilet,
+  45: mdiBed,
+  46: mdiSofa,
+  47: mdiTableFurniture,
+  48: mdiTableFurniture,
+  49: mdiWardrobe,
+  50: mdiDresser,
+  51: mdiWardrobe,
+  52: PETS,
+  53: PETS,
+  54: PETS,
+  55: PETS,
+  56: PETS,
+  57: GLYPHS.floor_mirror,
+  58: PETS,
+  59: PETS,
+  61: mdiBathtub,
+  62: mdiWardrobe,
+  63: mdiSeat,
+  64: mdiSeat,
+  65: mdiSeat,
+  66: mdiSeat,
+  67: mdiTableFurniture,
+  68: GLYPHS.green_plant,
+  69: GLYPHS.scale,
+  72: mdiDumbbell,
+  73: mdiFan,
+};
+
+/** The least size of an icon, in pixels. */
+const LEAST = 12;
+/** The size of the glyph in a pin, as a part of the width of the pin (ui/obstacles.tsx). */
+const IN_PIN = 18 / 32;
+
+/** How large an icon is on the screen, by the width of a pin: as the glyph in a pin. */
+export const iconSize = (pin: number): number => Math.max(LEAST, pin * IN_PIN);
+
+/** What an icon keeps clear of. */
+interface Around {
+  /** Where the pins of the obstacles are drawn: their tips, and how wide they are in pixels. */
+  pins: readonly { x: number; y: number }[];
+  pin: number;
+  /** What the names of the rooms take, in fractions of the picture. */
+  names: readonly Area[];
+}
+
+const touch = (one: Area, other: Area) => one.x0 < other.x1 && one.x1 > other.x0 && one.y0 < other.y1 && one.y1 > other.y0;
+
+/**
+ * The pieces with an icon, where the map is shown `width` by `height` pixels large: those at
+ * least as large as it both ways, and of those that are so one way only the ones whose icon
+ * touches no name, no pin and no other icon.
+ */
+export function shownIcons({ payload }: Drawing, width: number, height: number, { pins, pin, names }: Around): Piece[] {
+  const size = iconSize(pin);
+  const cell = width / payload.width;
+  const iconOf = ({ x, y }: Piece): Area => {
+    const [middleX, middleY] = [x * cell, (y / payload.height) * height];
+    return { x0: middleX - size / 2, y0: middleY - size / 2, x1: middleX + size / 2, y1: middleY + size / 2 };
+  };
+  const known = piecesOf(payload).filter(({ kind, sides }) => kind in FURNITURE_GLYPHS && sides[1] * cell >= size);
+  const isWide = ({ sides }: Piece) => sides[0] * cell >= size;
+  const shown = known.filter(isWide);
+  const taken = [
+    ...names.map(({ x0, y0, x1, y1 }) => ({ x0: x0 * width, y0: y0 * height, x1: x1 * width, y1: y1 * height })),
+    ...pins.map(({ x, y }) => ({ x0: x * width - pin / 2, y0: y * height - pin * PIN_RATIO, x1: x * width + pin / 2, y1: y * height })),
+    ...shown.map(iconOf),
+  ];
+  for (const piece of known) {
+    const icon = iconOf(piece);
+    if (!isWide(piece) && !taken.some((other) => touch(icon, other))) {
+      shown.push(piece);
+      taken.push(icon);
+    }
+  }
+  return shown;
+}
+
+/** The icons over the map; none before it is measured. */
+export function FurnitureIcons({ drawing, place, ...around }: { drawing: Drawing; place: OverlayPlace } & Around) {
+  const { shown, scale } = place;
+  if (!shown) {
+    return null;
+  }
+  const { width, height } = drawing.payload;
+  const size = iconSize(around.pin);
+  return (
+    <>
+      {shownIcons(drawing, shown.width * scale, shown.height * scale, around).map(({ kind, x, y }, index) => (
+        <svg key={index} class="map-spot map-furniture-icon" data-kind={kind} style={spotStyle(x / width, y / height)} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+          <path d={FURNITURE_GLYPHS[kind]} />
+        </svg>
+      ))}
+    </>
+  );
+}

@@ -1,6 +1,7 @@
+import { MAP_DRAWING_STYLES } from '../styles/map-drawing';
 import { STYLES } from '../styles/styles';
 import { drawingOf, rows } from '../testing/maps';
-import { HUES, huesOf } from './look';
+import { HUES, huesOf, inksOf } from './look';
 import { HOME, outlineOf, type Outline } from './outline';
 
 /** Rooms by their size, and which of them are neighbours. */
@@ -104,10 +105,26 @@ describe('the contrast of the names', () => {
     return (bright + 0.05) / (dark + 0.05);
   };
 
-  it.each([['light', ':host {'], ['dark', ':host([dark]) {']])('is enough on every floor of a %s card', (_, from) => {
+  it.each([['light', ':host {'], ['dark', ':host([dark]) {']])('is enough on the colour of every floor of a %s card, which their halo has', (_, from) => {
     const colours = tokens(from);
-    const floors = Array.from({ length: HUES }, (_one, hue) => colours.get(`floor-${hue}`)!);
-    floors.forEach((floor) => expect(contrast(colours.get('name')!, floor), floor).toBeGreaterThanOrEqual(4.5));
-    expect(contrast(colours.get('off-name')!, colours.get('off')!)).toBeGreaterThanOrEqual(6);
+    const colourOf = (ink: string) => colours.get(ink.match(/^var\(--rr-map-([\w-]+)\)$/)![1])!;
+    const inks = Array.from({ length: HUES }, (_one, hue) => inksOf(hue, false));
+    expect(new Set(inks.map(({ floor }) => colourOf(floor))).size).toBe(HUES);
+    inks.forEach(({ floor, name }) => expect(contrast(colourOf(name), colourOf(floor)), floor).toBeGreaterThanOrEqual(4.5));
+    const off = inksOf(3, true);
+    expect(off).toEqual(inksOf(0, true));
+    expect(contrast(colourOf(off.name), colourOf(off.floor))).toBeGreaterThanOrEqual(6);
+  });
+
+  it.each(['read', 'read dim', '', 'chosen', 'dim', 'aged'])('keeps lines off the letters: a name "%s" has a halo over a drawn map, and none over a picture', (state) => {
+    const rules = [...MAP_DRAWING_STYLES.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, name, body]) => ({ name: name.trim(), body }));
+    const [halo, ...more] = rules.filter(({ body }) => body.includes('var(--under'));
+    expect(more).toEqual([]);
+    // 3 px around each letter: half of the line lies under it.
+    expect(halo.body).toContain('-webkit-text-stroke: 6px var(--under');
+    expect(halo.body).toContain('paint-order: stroke fill;');
+    const page = document.createElement('div');
+    page.innerHTML = ['<svg class="map-drawing"></svg>', '<img>'].map((map) => `<div class="map-view">${map}<i class="map-room ${state}"></i></div>`).join('');
+    expect([...page.querySelectorAll('.map-room')].map((one) => one.matches(halo.name))).toEqual([true, false]);
   });
 });

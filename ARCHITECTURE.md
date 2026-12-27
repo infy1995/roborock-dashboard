@@ -1612,10 +1612,11 @@ smoothed, small islands and holes given to the room beside them (never the last 
 straight (level and upright only where no point moves by more than two cells for it, so a house that stands slanted stays slanted), and cut into walls (where the laser saw one) and open lines. `nextOutline` keeps the shapes of the whole map while no room
 changed by 1% of its cells, so the walls do not shimmer during a clean; they are kept in cells of the robot's frame, so on a grid that grew they
 stay the same and are only moved along (`shiftOf`), while the part of the grid that is shown is worked out of each drawing (`boxOf`). `card/src/map/look.ts` gives
-the rooms their colours, never one of a neighbour while another is free and rather not that of a room at the corner,
+the rooms their colours, never one of a neighbour while another is free and rather not that of a room at the corner, and a name the colours of its floor (`inksOf`),
+`card/src/map/extras.ts` the carpets, all areas and cells as one shape, and the furniture,
 `card/src/map/route.ts` the paths of the way and `card/src/map/places.ts` the room of the robot and of a tap beside a room, and what names keep
-clear of. `MapFloor` (`card/src/ui/map-drawing.tsx`) draws the floors and lines only when one of them changes; `MapRoute`, `MapDock` and
-`MapRobot` (`card/src/ui/map-moving.tsx`) draw what moves. The styles are `card/src/styles/map-drawing.ts`, apart from those of the card until it uses them;
+clear of. `MapFloor` (`card/src/ui/map-drawing.tsx`) draws the floors with their patterns, the carpets, the furniture and the lines only when one of them changes; `MapRoute`, `MapTask` (the zones of a clean or the target of a drive), `MapDock` and
+`MapRobot` (`card/src/ui/map-moving.tsx`) draw what moves, and `FurnitureIcons` (`card/src/ui/furniture.tsx`) is a layer over the map, as the icons keep their size on the screen. The styles are `card/src/styles/map-drawing.ts`, apart from those of the card until it uses them;
 the colours are tokens (`--rr-map-*`).
 
 While the dock cleans its tray or drains the robot's tank, core says that the robot

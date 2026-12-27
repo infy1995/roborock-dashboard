@@ -630,6 +630,20 @@ export function outlineOf(d: Drawing): Outline {
   };
 }
 
+/** The closed lines around the marked cells of a grid, as far off them as those of the rooms; that of a hole goes the other way. */
+export function ringsAround(marked: Uint8Array, width: number, height: number): Ring[] {
+  const wide = width + 2;
+  const cells = new Uint8Array(wide * (height + 2));
+  marked.forEach((mark, at) => {
+    cells[(Math.floor(at / width) + 1) * wide + (at % width) + 1] = mark;
+  });
+  const borders = bordersOf(cells, wide, height + 2);
+  for (const border of borders) {
+    border.points = tidied(simplified(border.points, TOLERANCE), border.loop, TOLERANCE);
+  }
+  return ringsOf(1, borders).map((ring) => ring.map(([x, y]): Point => [x - 1, y - 1]));
+}
+
 /**
  * How far an outline lies from the top left corner of another grid, in cells: it stays
  * where it is in the robot's frame when only the grid grew.

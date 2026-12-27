@@ -3,7 +3,7 @@ import { act } from 'preact/test-utils';
 import { MAP_DRAWING_STYLES } from '../styles/map-drawing';
 import { drawingOf, rows } from '../testing/maps';
 import { MapHome } from './map-drawing';
-import { MapDock, MapRobot, MapRoute } from './map-moving';
+import { MapDock, MapRobot, MapRoute, MapTask } from './map-moving';
 
 /** 100 x 50 cells; their top left corner is x 10000 mm, y 7500 mm. */
 const MAP = rows(['a'.repeat(100), 50]);
@@ -66,34 +66,59 @@ describe('the way', () => {
   const route = { points: [[10000, 7500], [10500, 7500], [11000, 7500], [11500, 7500]] as const, flags: [0, 1, 0, 8] };
   const paths = () => [...page.querySelectorAll('path')].map((one) => [one.getAttribute('class'), one.getAttribute('d')]);
 
-  it('has the trail of the mop on the floors only, and its last part during a clean', () => {
-    const drawing = drawingOf(MAP, {}, route);
-    draw(<MapHome.Provider value="home"><svg><MapRoute drawing={drawing} cleaning /></svg></MapHome.Provider>);
-    expect(paths()).toEqual([['map-mop', 'M0 0L10 0'], ['map-way', 'M0 0L10 0L20 0'], ['map-drive', 'M20 0L30 0'], ['map-tail', 'M30 0L20 0L10 0L0 0']]);
+  it('has the trail of the mop on the floors only', () => {
+    draw(<MapHome.Provider value="home"><svg><MapRoute drawing={drawingOf(MAP, {}, route)} /></svg></MapHome.Provider>);
+    expect(paths()).toEqual([['map-mop', 'M0 0L10 0'], ['map-way', 'M0 0L10 0L20 0'], ['map-drive', 'M20 0L30 0']]);
     expect(find('.map-mop').parentElement!.getAttribute('clip-path')).toBe('url(#home)');
-    draw(<svg><MapRoute drawing={drawing} cleaning={false} /></svg>);
-    expect(paths().map(([name]) => name)).toEqual(['map-mop', 'map-way', 'map-drive']);
   });
 
   it('is drawn again for another route, and for another grid', () => {
-    draw(<svg><MapRoute drawing={drawingOf(MAP, {}, { points: route.points })} cleaning={false} /></svg>);
+    draw(<svg><MapRoute drawing={drawingOf(MAP, {}, { points: route.points })} /></svg>);
     const short = drawingOf(MAP, {}, { points: route.points.slice(0, 2) });
-    draw(<svg><MapRoute drawing={short} cleaning={false} /></svg>);
+    draw(<svg><MapRoute drawing={short} /></svg>);
     expect(paths()).toEqual([['map-way', 'M0 0L10 0']]);
     // The points stay the same object where only the map grew.
-    draw(<svg><MapRoute drawing={{ ...short, payload: { ...short.payload, left: 190 } }} cleaning={false} /></svg>);
+    draw(<svg><MapRoute drawing={{ ...short, payload: { ...short.payload, left: 190 } }} /></svg>);
     expect(paths()).toEqual([['map-way', 'M10 0L20 0']]);
     // At the top it grows by rows alone: `top` is that of the lowest one.
     const { height } = short.payload;
-    draw(<svg><MapRoute drawing={{ ...short, payload: { ...short.payload, left: 190, height: height + 3 } }} cleaning={false} /></svg>);
+    draw(<svg><MapRoute drawing={{ ...short, payload: { ...short.payload, left: 190, height: height + 3 } }} /></svg>);
     expect(paths()).toEqual([['map-way', 'M10 3L20 3']]);
+  });
+});
+
+describe('the job', () => {
+  const ZONE = [[10500, 7000], [11500, 7000], [11500, 6000], [10500, 6000]];
+  const TURNED = [[12000, 7000], [12500, 7500], [13000, 7000], [12500, 6500]];
+
+  it('has its zones as they were drawn, a turned one turned, for no screen reader', () => {
+    draw(<MapTask drawing={drawingOf(MAP, { task_zones: [ZONE, TURNED] })} pin={32} />);
+    const map = find('.map-task');
+    expect(['viewBox', 'preserveAspectRatio', 'aria-hidden'].map((name) => map.getAttribute(name))).toEqual(['0 0 100 50', 'none', 'true']);
+    expect([...map.children].map((one) => one.getAttribute('d'))).toEqual(['M10 10L30 10L30 30L10 30Z', 'M40 10L50 0L60 10L50 20Z']);
+    expect(find('.map-target')).toBeNull();
+    // Dashed as the zones that the user draws, as wide at every size and zoom.
+    const rule = MAP_DRAWING_STYLES.match(/\.map-task path \{([^}]*)\}/)![1];
+    for (const part of ['vector-effect: non-scaling-stroke;', 'stroke-dasharray: calc(', 'stroke-width: calc(3px * var(--unzoom, 1));']) {
+      expect(rule).toContain(part);
+    }
+  });
+
+  it('has a pin with its tip on the place that the robot was sent to', () => {
+    draw(<MapTask drawing={drawingOf(MAP, { target: [11250, 6500] })} pin={40} />);
+    const pin = find('.map-target');
+    expect(pin.classList.contains('map-spot')).toBe(true);
+    expect(style(pin, '--x', '--y', '--pin')).toEqual(['0.25', '0.4', '40px']);
+    expect(pin.getAttribute('aria-hidden')).toBe('true');
+    expect(MAP_DRAWING_STYLES).toMatch(/\.map-spot\.map-target \{[^}]*--spot-y: 100%;/);
+    expect(find('.map-task')).toBeNull();
   });
 });
 
 describe('a map without them', () => {
   it('draws nothing where there is none, nor on a map that is held', () => {
-    for (const drawing of [drawingOf(MAP), drawingOf(MAP, { held: true, robot: POSE, dock: POSE }, { points: [[10000, 7500], [11000, 7500]] })]) {
-      draw(<><svg class="in"><MapRoute drawing={drawing} cleaning /></svg><MapDock drawing={drawing} /><MapRobot drawing={drawing} cleaning min={24} /></>);
+    for (const drawing of [drawingOf(MAP), drawingOf(MAP, { task_zones: [] }), drawingOf(MAP, { held: true, robot: POSE, dock: POSE, target: [11250, 6500], task_zones: [[[10500, 7000], [11500, 7000], [11500, 6000]]] }, { points: [[10000, 7500], [11000, 7500]] })]) {
+      draw(<><svg class="in"><MapRoute drawing={drawing} /></svg><MapTask drawing={drawing} pin={32} /><MapDock drawing={drawing} /><MapRobot drawing={drawing} cleaning min={24} /></>);
       expect(page.innerHTML).toBe('<svg class="in"></svg>');
     }
   });

@@ -37,11 +37,18 @@ const floor = (
   { outline = outlineOf(drawing), hues = huesOf(outline, new Map([[1, 9], [2, 8]]), new Map()), shown = null, ring = NO_RING, aged = null }: Look = {},
 ) => (
   <MapFloor drawing={drawing} outline={outline} hues={hues} shown={shown} ring={ring} aged={aged} label="Map: Home">
-    <MapRoute drawing={drawing} cleaning />
+    <MapRoute drawing={drawing} />
   </MapFloor>
 );
 const draw = (what: ComponentChildren) => act(() => render(what, page));
 const find = (selector: string) => page.querySelector<SVGElement>(selector)!;
+/** The corners of a box in mm: their place on `MAP` in cells. */
+const box = (x0: number, y0: number, x1: number, y1: number) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => [10000 + 50 * x, 6500 - 50 * y]);
+const THINGS = {
+  floors: { 1: { kind: 'wood', angle: 0 }, 2: { kind: 'tile', angle: 0 } } as const,
+  carpets: { areas: [box(2, 2, 10, 8)], cells: null, cells_known: false },
+  furniture: [{ kind: 45, points: box(18, 2, 26, 8) }],
+};
 const colours = () => [...page.querySelectorAll<SVGElement>('.map-floor')].map((one) => [Number(one.dataset.room), one.style.getPropertyValue('--floor')]);
 
 describe('the floors', () => {
@@ -53,12 +60,12 @@ describe('the floors', () => {
     expect([...map.children].map((one) => one.getAttribute('aria-hidden'))).toEqual(['true']);
   });
 
-  it('lie under what stands on them, the way under the lines and the walls, and the ring on top', () => {
+  it('lie under their patterns, the carpets and what stands on them, the way under the furniture and the walls, and the ring on top', () => {
     const route = { points: [[10100, 5900], [10900, 5900], [10900, 5500]] as const, flags: [0, 1, 8] };
-    draw(floor(drawingOf(MAP, {}, route), { ring: new Set([1]) }));
+    draw(floor(drawingOf(MAP, THINGS, route), { ring: new Set([1]) }));
     const all = [...page.querySelectorAll('path')].filter((one) => !one.closest('defs, clipPath'));
     expect(all.map((one) => one.getAttribute('class'))).toEqual([
-      'map-floor', 'map-floor', 'map-marks', 'map-mop', 'map-way', 'map-drive', 'map-tail', 'map-open', 'map-wall', 'map-ring',
+      'map-floor', 'map-floor', 'map-pattern', 'map-pattern', 'map-carpet', 'map-marks', 'map-mop', 'map-way', 'map-drive', 'map-piece', 'map-open', 'map-wall', 'map-ring',
     ]);
     // One row of what stands there is one box.
     expect(find('.map-marks').getAttribute('d')).toBe('M21 20h3v1h-3zM21 21h3v1h-3zM21 22h3v1h-3z');
@@ -71,8 +78,40 @@ describe('the floors', () => {
     expect(colours()).toEqual([[1, 'var(--rr-map-off)'], [2, 'var(--rr-map-floor-1)']]);
   });
 
+  it('have the pattern of what they are made of, in the shape of the room, also of one that is not shown', () => {
+    const patterns = () => [...page.querySelectorAll<SVGElement>('.map-pattern')].map((one) => [one.dataset.room, one.style.getPropertyValue('--pattern').slice(5, -1)] as const);
+    const turnOf = (id: string) => page.querySelector(`pattern[id="${id}"]`)!.getAttribute('patternTransform');
+    draw(floor(drawingOf(MAP, THINGS), { shown: new Set([2]) }));
+    const [[one, planks], [two, tiles]] = patterns();
+    expect([one, two]).toEqual(['1', '2']);
+    expect([planks, tiles].map((id) => id.replace(/.*-/, ''))).toEqual(['planks', 'tiles']);
+    expect(turnOf(planks)).toBeNull();
+    expect(find('.map-pattern').getAttribute('d')).toBe(find('.map-floor').getAttribute('d'));
+    // Along y the same planks turned. A room without a known floor is plain, and so is one that is not on the map.
+    draw(floor(drawingOf(MAP, { floors: { 2: { kind: 'wood', angle: 90 }, 9: { kind: 'tile', angle: 0 } } })));
+    const [[room, upright], ...more] = patterns();
+    expect([room, more, turnOf(upright)]).toEqual(['2', [], 'rotate(90)']);
+    // No pattern that nothing has.
+    expect(page.querySelectorAll('pattern')).toHaveLength(1);
+    draw(floor(drawingOf(MAP)));
+    expect(page.querySelectorAll('pattern')).toHaveLength(0);
+  });
+
+  it('have the carpets inside the home only, and the furniture whole', () => {
+    draw(floor(drawingOf(MAP, THINGS)));
+    const carpet = find('.map-carpet');
+    const clip = carpet.parentElement!.getAttribute('clip-path')!.slice(5, -1);
+    expect(page.querySelectorAll(`[id="${clip}"] path`)).toHaveLength(2);
+    expect(page.querySelector(`pattern[id="${carpet.style.getPropertyValue('--pattern').slice(5, -1)}"]`)).not.toBeNull();
+    expect(carpet.getAttribute('d')).toContain('Q10 2 ');
+    const piece = find('.map-piece');
+    expect([piece.dataset.kind, piece.closest('[clip-path]')]).toEqual(['45', null]);
+    expect(piece.getAttribute('d')).toContain('Q26 8 ');
+  });
+
   it('have the colours of the days instead, hatched where that is not known, without what stands on them', () => {
-    draw(floor(drawingOf(MAP), { shown: new Set([2]), aged: new Map<number, ShownAge>([[1, 2]]) }));
+    draw(floor(drawingOf(MAP, THINGS), { shown: new Set([2]), aged: new Map<number, ShownAge>([[1, 2]]) }));
+    expect(page.querySelectorAll('.map-pattern, .map-carpet, .map-piece')).toHaveLength(0);
     const id = find('pattern').id;
     expect(colours()).toEqual([[1, `rgb(${AGE_COLOURS[2].join(', ')})`], [2, `url(#${id})`]]);
     expect(find('[data-room="2"]').style.getPropertyValue('--floor-edge')).toBe(`rgb(${NO_AGE_COLOURS[0].join(', ')})`);
@@ -106,10 +145,10 @@ describe('the floors', () => {
 
   it('have no name in common with those of another map on the page', () => {
     const one = floor(drawingOf(MAP), { ring: new Set([1, 2]), aged: new Map() });
-    draw([one, floor(drawingOf(MAP), { ring: new Set([1, 2]), aged: new Map() })]);
+    draw([one, floor(drawingOf(MAP), { ring: new Set([1, 2]), aged: new Map() }), floor(drawingOf(MAP, THINGS)), floor(drawingOf(MAP, THINGS))]);
     const ids = [...page.querySelectorAll('[id]')].map(({ id }) => id);
-    expect(ids).toHaveLength(8);
-    expect(new Set(ids).size).toBe(8);
+    expect(ids).toHaveLength(16);
+    expect(new Set(ids).size).toBe(16);
   });
 });
 
@@ -154,6 +193,25 @@ describe('a new drawing', () => {
     expect(find('.map-way').getAttribute('d')).toBe('M2 12L18 12');
   });
 
+  it('with another floor, carpet or piece of furniture draws them again, and with the same ones it does not', () => {
+    const outline = outlineOf(drawingOf(MAP));
+    const cells = MAP.map((row, y) => row.replace(/./g, y < 9 ? 'x' : '.'));
+    const next = (more: object, marked: string[] | null = null) => draw(home(drawingOf(MAP, { ...THINGS, ...more }, null, marked), { outline }));
+    next({});
+    // Another answer: `decodeDrawing` keeps the objects that are equal.
+    next({ version: 'd2' });
+    expect(drawn['map-wall']).toBe(1);
+    next({ floors: { 1: { kind: 'tile', angle: 0 } } });
+    expect(page.querySelectorAll('.map-pattern')).toHaveLength(1);
+    next({ carpets: { ...THINGS.carpets, areas: [box(2, 2, 6, 6)] } });
+    expect(find('.map-carpet').getAttribute('d')).toContain('Q6 6 ');
+    next({}, cells);
+    expect(find('.map-carpet').getAttribute('d')).toContain('Q30 9 ');
+    next({ furniture: [] });
+    expect(find('.map-piece')).toBeNull();
+    expect(drawn['map-wall']).toBe(5);
+  });
+
   it('with other rooms chosen, another ring or other days draws them again', () => {
     const drawing = map(10200, []);
     const outline = outlineOf(drawing);
@@ -176,15 +234,17 @@ describe('a new drawing', () => {
   });
 
   it('on a grid that grew puts the same shapes where they were', () => {
-    const first = drawingOf(MAP);
+    const first = drawingOf(MAP, THINGS);
     const outline = outlineOf(first);
     draw(floor(first, { outline }));
     const path = find('.map-floor').getAttribute('d');
-    const grown = drawingOf([...rows(['.'.repeat(30), 3]), ...MAP]);
+    const grown = drawingOf([...rows(['.'.repeat(30), 3]), ...MAP], THINGS);
     draw(floor(grown, { outline: nextOutline(outline, grown) }));
     expect(find('.map-floor').getAttribute('d')).toBe(path);
     expect(find('.map-floor').parentElement!.getAttribute('transform')).toBe('translate(0 3)');
     expect(find('.map-wall').parentElement!.getAttribute('transform')).toBe('translate(0 3)');
+    // What the robot tells in mm goes with it.
+    expect([find('.map-carpet'), find('.map-piece')].map((one) => one.getAttribute('d')!.match(/Q\S+ \S+/)![0])).toEqual(['Q2 5', 'Q18 5']);
     // The floors that cut the trail of the mop too.
     expect(find('clipPath path').getAttribute('transform')).toBe('translate(0 3)');
     expect(find('svg').getAttribute('viewBox')).toBe('0 0 30 33');

@@ -1,9 +1,16 @@
-// Which of the five colours of the floors each room of a drawn map has. The colours
-// themselves are the tokens `--rr-map-*` of styles/styles.ts.
+// Which of the five colours of the floors each room of a drawn map has, and what its name
+// has with it. The colours themselves are the tokens `--rr-map-*` of styles/styles.ts.
 import type { Outline } from './outline';
 
 /** How many colours there are for the floors: `--rr-map-floor-0` and on. */
 export const HUES = 5;
+
+/**
+ * The colours of a room: of its floor, which the halo of its name has too (`--under` of
+ * styles/map-drawing.ts), and of the name. `off` is a room that is not chosen.
+ */
+export const inksOf = (hue: number, off: boolean): { floor: string; name: string } =>
+  off ? { floor: 'var(--rr-map-off)', name: 'var(--rr-map-off-name)' } : { floor: `var(--rr-map-floor-${hue})`, name: 'var(--rr-map-name)' };
 
 /**
  * The colour of each room, 0 to 4: never that of a neighbour while one is free, else the
