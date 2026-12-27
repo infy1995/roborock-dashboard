@@ -359,7 +359,7 @@ def map_rooms(
     key = (map_flag, grid, frozenset(removed))
     found = _BUILT.pop(key, None)
     if found is None:
-        found = _build_rooms(grid, map_flag, removed)
+        found = build_map_rooms(grid, map_flag, removed)
         while len(_BUILT) >= _KEPT:
             del _BUILT[next(iter(_BUILT))]
     # Newest last: the one used least recently goes first.
@@ -378,8 +378,13 @@ def without_cells(grid: MapGrid, removed: AbstractSet[int]) -> MapGrid:
     return replace(grid, cells=bytes(kept))
 
 
-def _build_rooms(grid: MapGrid, map_flag: int, removed: AbstractSet[int]) -> MapRooms:
-    """Work out the rooms of a grid; see ``map_rooms``."""
+def build_map_rooms(
+    grid: MapGrid, map_flag: int, removed: AbstractSet[int]
+) -> MapRooms:
+    """Work out the rooms of a grid; see ``map_rooms``.
+
+    It keeps nothing, so it may run in a thread.
+    """
     grid = without_cells(grid, removed)
     labels = _labels(grid)
     frame = frame_of(grid)

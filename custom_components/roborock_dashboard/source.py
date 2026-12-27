@@ -502,8 +502,8 @@ class CleanDataSource(Protocol):
         a rotated map. ``layers`` is the layer file cut from the same answer
         before the picture is read (``cut_layers``), ``None`` with the error's
         type in ``layers_error`` when the cut failed, which never fails the
-        picture. With ``patrol`` the picture is drawn without what is of
-        earlier cleans (``without_clean_marks``), no layers are cut, and a file
+        picture. With ``patrol`` the picture is drawn, and the layers are cut,
+        without what is of earlier cleans (``without_clean_marks``), and a file
         that is cut off is ``unparseable`` too.
         """
         ...
@@ -1198,7 +1198,7 @@ def _patrol_photo_error(err: RoborockException) -> Exception:
     return RoborockException(f"a patrol photo request failed: {kind}")
 
 
-def _cut(raw: bytes) -> tuple[bytes | None, str | None]:
+def _cut(raw: bytes, *, patrol: bool = False) -> tuple[bytes | None, str | None]:
     """Return the layers of a past map's bytes, or ``None`` and why not.
 
     Any failure of the cut is caught: it never fails the picture. Why: the
@@ -1206,7 +1206,7 @@ def _cut(raw: bytes) -> tuple[bytes | None, str | None]:
     error's type.
     """
     try:
-        return cut_layers(raw), None
+        return cut_layers(raw, patrol=patrol), None
     except Exception as err:
         # Only a fixed word or the type: another message may hold what the
         # robot sent.
@@ -1564,7 +1564,7 @@ class RawCommandSource:
     async def record_map(self, begin: int, *, patrol: bool = False) -> PastMap:
         raw = await self._record_map_bytes(begin)
         # Before the picture: a failure of either leaves the other as it is.
-        layers, layers_error = (None, None) if patrol else _cut(raw)
+        layers, layers_error = _cut(raw, patrol=patrol)
         points = read_patrol_points(raw) if patrol else ()
         try:
             if patrol:

@@ -29,7 +29,7 @@ interface DetailsProps extends PanelProps {
 }
 
 export function Details(props: DetailsProps) {
-  const { data, t, language, fixed, preview, recordId, ask, scroll } = props;
+  const { data, form, t, language, fixed, preview, recordId, ask, scroll } = props;
   const record = data.useRecord(recordId, ask);
   // Only the read that opening the clean caused may make the integration ask the robot
   // for its map: not a record that came from a read for a push, as after a first read
@@ -59,6 +59,7 @@ export function Details(props: DetailsProps) {
             data={data}
             ask={opening.current === true}
             fixed={!!fixed}
+            phone={form === 'narrow' || form === 'split'}
             preview={preview}
             t={t}
             language={language}

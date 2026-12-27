@@ -88,6 +88,7 @@ function element(
         mapZoom: { places: new Map() },
         mapView: mapViewOf(),
         usePastMap: () => ({ kind: 'fallback', reason: 'missing' }),
+        useRecordDrawing: () => ({ status: 'none' }),
         pastMapShape: {},
         pastMapZoom: { places: new Map(), volatile: true },
         entityId: 'vacuum.robot',

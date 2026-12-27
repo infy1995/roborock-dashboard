@@ -89,6 +89,13 @@ interface Held {
 /** No zone: one array, so that what draws them sees no change. */
 const NO_ZONES: readonly Zone[] = [];
 
+const nothing = () => {};
+/** A choice of rooms apart from what Clean cleans, of none and to look at: what a panel has of its own goes over it. */
+export const OWN_CHOICE: Omit<RoomChoice, 'grid' | 'names'> = {
+  area: 'rooms', chosen: [], zones: NO_ZONES, frame: null,
+  choose: nothing, toggle: nothing, select: nothing, setZones: nothing, clear: nothing,
+};
+
 /** What a grid is told apart by: the map and the version of its rooms. */
 const keyOf = (grid: RoomGrid) => `${grid.payload.map} ${grid.payload.version}`;
 

@@ -1,15 +1,22 @@
 // The demo page of the map that the card draws itself (map.html): the drawing with the
 // robot, the dock and today's layers over it, on the made-up house of the recordings. The
-// boards now-map-* of docs/design/card/ are made of this page. Not part of the card bundle.
+// boards now-map-* and history-map-* of docs/design/card/ are made of this page. Not part of the card bundle.
 import { render } from 'preact';
 import { CELL_MM, cellOf, decodeDrawing, KIND, type Drawing } from '../src/data/map-drawing';
 import { cellsOf } from '../src/data/map-rooms';
-import type { LivePayload, MapDrawingPayload } from '../src/data/types';
+import { useRef } from 'preact/hooks';
+import type { DashboardData } from '../src/card/panels';
+import { newCardMemory } from '../src/card/shell';
+import type { Hass } from '../src/data/hass';
+import { PhotoChanges } from '../src/data/photo-changes';
+import { useRecordDrawing } from '../src/data/record-drawing';
+import type { HistoryPayload, LivePayload, MapDrawingPayload, PastMapPayload, RecordPayload } from '../src/data/types';
 import { ageStep, type RoomAge } from '../src/format/room-age';
 import { createTranslator } from '../src/i18n';
 import { nextModel } from '../src/map/model';
 import { outlineOf, type Outline } from '../src/map/outline';
 import { roomAtRobot } from '../src/map/places';
+import { PastMap } from '../src/panels/history/past-map';
 import { STYLES } from '../src/styles/styles';
 import { clearAreas, robotMin, UnderNames } from '../src/ui/drawn-map';
 import { MapFloor, type ShownAge } from '../src/ui/map-drawing';
@@ -20,7 +27,7 @@ import { RoomLayer, type RoomChoice } from '../src/ui/room-choice';
 import { INSET } from '../src/ui/zoom';
 import { loadScenario } from './scenarios';
 
-const STATES = ['rest', 'choose', 'clean', 'zones', 'target', 'limits', 'no-rooms', 'aged'] as const;
+const STATES = ['rest', 'choose', 'clean', 'zones', 'target', 'limits', 'no-rooms', 'aged', 'history'] as const;
 type State = (typeof STATES)[number];
 type Theme = 'dark' | 'light';
 
@@ -33,6 +40,8 @@ const THEMES: Record<Theme, string> = {
 const LAYERS = `
 .surface { box-sizing: border-box; padding: 16px; border-radius: 12px; background: var(--card-background-color); color: var(--primary-text-color); font-family: Roboto, system-ui, sans-serif; }
 .surface .map-frame { margin: 0; }
+/* As high as the map is, whatever the window. */
+.surface .map-frame, .surface .map-view { --map-max-height: 40rem !important; }
 `;
 
 /** Below this width the card has its phone form, with smaller names, pins and robot. */
@@ -218,6 +227,31 @@ function Home({ state, width, surface }: { state: State; width: number; surface:
   );
 }
 
+/** The kept map of a past clean of the recordings, as History shows it. */
+const past = loadScenario('past-map', new Date());
+const kept = past.frame(0);
+/** The clean with obstacles on its map. */
+const KEPT = 1;
+
+function Past() {
+  const { records } = kept.event({ type: 'roborock_dashboard/subscribe_history', entity_id: past.vacuum, limit: 10 }) as HistoryPayload;
+  const memory = useRef(newCardMemory());
+  const changes = useRef(new PhotoChanges());
+  const { record_id } = records[KEPT];
+  const callWS = (message: object) => Promise.resolve(kept.drawingOf(message));
+  const data = {
+    entityId: past.vacuum,
+    live: { status: 'loading' },
+    ...memory.current,
+    photoChanges: changes.current,
+    usePhotos: () => ({ status: 'loading' }),
+    usePastMap: (_id: number, map: PastMapPayload) => ({ kind: 'ready', map }),
+    useRecordDrawing: (id: number, wanted: boolean) => useRecordDrawing({ callWS } as unknown as Hass, past.vacuum, id, wanted, 1, memory.current.drawnRecords),
+  } as unknown as DashboardData;
+  const record = kept.reply({ type: 'roborock_dashboard/record', entity_id: past.vacuum, record_id }) as RecordPayload;
+  return <PastMap record={record} data={data} ask={false} fixed={false} phone={width < NARROW} t={t} language="en" />;
+}
+
 const query = new URLSearchParams(location.search);
 const state = STATES.find((one) => one === query.get('state')) ?? 'rest';
 const theme = query.get('theme') ?? 'dark';
@@ -236,7 +270,7 @@ function mount(shown: Theme): void {
   surface.className = width < NARROW ? 'surface narrow' : 'surface';
   surface.style.width = `${width + 32}px`;
   host.attachShadow({ mode: 'open' }).append(styles, surface);
-  render(<Home state={state} width={width} surface={surface} />, surface);
+  render(state === 'history' ? <Past /> : <Home state={state} width={width} surface={surface} />, surface);
 }
 for (const shown of ['dark', 'light'] as const) {
   if (theme === shown || theme === 'both') {

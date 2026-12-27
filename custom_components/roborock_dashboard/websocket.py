@@ -110,6 +110,7 @@ COMMAND_SUBSCRIBE_HISTORY = "roborock_dashboard/subscribe_history"
 COMMAND_SUBSCRIBE_STATISTICS = "roborock_dashboard/subscribe_statistics"
 COMMAND_RECORD = "roborock_dashboard/record"
 COMMAND_RECORD_MAP = "roborock_dashboard/record_map"
+COMMAND_RECORD_DRAWING = "roborock_dashboard/record_drawing"
 COMMAND_CONTROL = "roborock_dashboard/control"
 COMMAND_READ_CLEANING = "roborock_dashboard/read_cleaning"
 COMMAND_CLEAN_ORDER = "roborock_dashboard/clean_order"
@@ -563,6 +564,18 @@ def map_drawing_payload(view: MapView) -> dict[str, Any]:
         "task_zones": _shapes_payload(view.task_zones),
         "target": None if target is None else [target.x, target.y],
     }
+
+
+def record_drawing_payload(view: MapView) -> dict[str, Any]:
+    """Return the kept map of a record for the card to draw, or why there is none.
+
+    As ``map_drawing_payload``, but of no map of now: nothing of it can be chosen, so it
+    names neither the map nor the version of its rooms.
+    """
+    payload = map_drawing_payload(view)
+    if payload["code"] == "ok":
+        payload |= {"map": None, "map_rooms_version": None}
+    return payload
 
 
 def cleaning_payload(cleaning: CleaningSettings | None) -> dict[str, Any] | None:
@@ -1288,6 +1301,39 @@ async def ws_record_map(
     connection.send_result(msg["id"], past_map_payload(manager, record_id, links))
 
 
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): COMMAND_RECORD_DRAWING,
+        probatio.Required("entity_id"): cv.entity_id,
+        probatio.Required("record_id"): int,
+    }
+)
+@websocket_api.async_response
+async def ws_record_drawing(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the kept map of a past clean or patrol for the card to draw.
+
+    Read-only, out of what is kept beside its picture: the robot is never asked.
+    """
+    manager = require_manager(hass, connection, msg, ERR_UNAVAILABLE)
+    if manager is None:
+        return
+    record_id = msg["record_id"]
+    if manager.history.get(record_id) is None:
+        _LOGGER.debug(
+            "record_drawing of %s refused: record not in the history", msg["entity_id"]
+        )
+        connection.send_error(
+            msg["id"], websocket_api.ERR_NOT_FOUND, "Record not found"
+        )
+        return
+    view = await manager.async_record_drawing(record_id)
+    connection.send_result(msg["id"], record_drawing_payload(view))
+
+
 def _fraction(value: object) -> float:
     """A fraction of the map's picture, 0 to 1; a boolean or a text is none."""
     if (
@@ -1937,6 +1983,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_subscribe_statistics)
     websocket_api.async_register_command(hass, ws_record)
     websocket_api.async_register_command(hass, ws_record_map)
+    websocket_api.async_register_command(hass, ws_record_drawing)
     websocket_api.async_register_command(hass, ws_control)
     websocket_api.async_register_command(hass, ws_read_cleaning)
     websocket_api.async_register_command(hass, ws_clean_order)

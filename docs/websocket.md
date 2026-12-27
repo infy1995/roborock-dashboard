@@ -47,6 +47,7 @@ that the read cannot switch the maps.
 | [`roborock_dashboard/subscribe_statistics`](#roborock_dashboardsubscribe_statistics) | The figures of the cleans: weeks, months, rooms, obstacles and errors, on every change. |
 | [`roborock_dashboard/record`](#roborock_dashboardrecord) | One finished clean, in full. |
 | [`roborock_dashboard/record_map`](#roborock_dashboardrecord_map) | Where the map of a finished clean stands, and the link to it. |
+| [`roborock_dashboard/record_drawing`](#roborock_dashboardrecord_drawing) | The kept map of a past clean or patrol for a client that draws it itself. |
 | [`roborock_dashboard/photos`](#roborock_dashboardphotos) | The saved obstacle photos, once. |
 | [`roborock_dashboard/subscribe_photos`](#roborock_dashboardsubscribe_photos) | The saved obstacle photos, on every change. |
 | [`roborock_dashboard/photo_update`](#roborock_dashboardphoto_update) | Nothing; it stars or unstars a photo (adds it to favorites or removes it). |
@@ -738,6 +739,44 @@ is waited for.
 The message of a `busy` error is `No map of this clean now: <reason>`, with a
 reason of the [`Past map`](troubleshooting.md#log-messages-to-look-for) log
 lines.
+
+## `roborock_dashboard/record_drawing`
+
+```json
+{"id": 30, "type": "roborock_dashboard/record_drawing", "entity_id": "vacuum.my_vacuum", "record_id": 1700000000}
+```
+
+The kept map of a past clean or patrol for a client that draws it itself, beside the picture of
+[`record_map`](#roborock_dashboardrecord_map). Read-only, for every signed-in user, out of the files of Home
+Assistant: the robot is never asked. It exists for a record whose `past_map` is `ready` and whose map was kept by
+version 0.22.0 or later. A drawing never changes, so a client asks for it once; `no_data` may still turn into one.
+
+The answer is that of [`map_drawing`](#roborock_dashboardmap_drawing), but for these:
+
+| Field | Here |
+| --- | --- |
+| `map`, `map_rooms_version` | null: nothing on this map can be sent to the robot. |
+| `held` | false. |
+| `robot` | Where the robot was as the map was read, mostly its dock. |
+| `route` | The whole way of the clean or patrol. |
+| `pins` | Those of the kept map, with the keys of `obstacles`; empty for a patrol. |
+| `task_rooms` | The rooms of a clean of rooms, else null. |
+| `task_zones` | The zones of a clean of zones, else null. |
+| `target` | null. |
+| `dirty` | Null for a patrol. |
+
+Without a drawing the answer is `{"code": "none", "reason": "no_data"}`, and the client shows the picture:
+
+| `reason` | When |
+| --- | --- |
+| `no_data` | No picture is kept, or no file with the whole plan: the map is from before 0.22.0, or its layers were not kept. |
+| `rotated` | The map was rotated in the Roborock app. |
+| `unreadable` | The file holds no usable grid, or reading it failed. |
+
+| Error | When |
+| --- | --- |
+| `not_found` ("Record not found") | The history does not hold this record. |
+| `unavailable` | The vacuum is not loaded or `entity_id` matches none ("Vacuum not found"). |
 
 ## `roborock_dashboard/photos`
 

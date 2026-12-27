@@ -1421,7 +1421,7 @@ async def test_record_map_cuts_the_layers_of_the_same_answer() -> None:
 
 
 async def test_record_map_without_any_layer_block_cuts_to_no_data() -> None:
-    api, _ = make_map_api(answer=map_file(block(9, b"zone")), parsed=_past_content())
+    api, _ = make_map_api(answer=map_file(block(7, b"goal")), parsed=_past_content())
 
     found = await RawCommandSource(api).record_map(1)
 
@@ -1433,7 +1433,7 @@ async def test_a_cut_that_fails_never_fails_the_picture(
 ) -> None:
     caplog.set_level(logging.DEBUG, logger="custom_components.roborock_dashboard")
 
-    def broken(data: bytes) -> bytes:
+    def broken(data: bytes, *, patrol: bool) -> bytes:
         raise RuntimeError("SECRET-PAYLOAD")
 
     monkeypatch.setattr(source_module, "cut_layers", broken)
@@ -1516,8 +1516,8 @@ async def test_the_map_of_a_patrol_is_drawn_without_the_marks_of_cleans(
     assert (await drawn(raw + mark, patrol=False)).png != plain.png
     patrol = await drawn(raw + mark, patrol=True)
     assert patrol.png == plain.png
-    # Its layers are not even cut.
-    assert (patrol.layers, patrol.layers_error) == (None, None)
+    # Nor does its file have them.
+    assert patrol.layers == cut_layers(raw, patrol=True)
     assert plain.layers
 
 

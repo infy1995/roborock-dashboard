@@ -125,12 +125,15 @@ def _scan(folder: Path) -> tuple[set[int], int]:
     return found, len(damaged) - len(stayed)
 
 
-def _read(path: Path) -> MapFile | None:
+def _unpack_file(path: Path) -> bytes | None:
     try:
-        content = path.read_bytes()
+        return _unpack(path.read_bytes())
     except OSError:
         return None
-    data = _unpack(content)
+
+
+def _read(path: Path) -> MapFile | None:
+    data = _unpack_file(path)
     return None if data is None else read_layers(data)
 
 
@@ -227,6 +230,17 @@ class LayerStore:
             return None
         return await self._hass.async_add_executor_job(
             _read, self._folder / _file_name(record_id)
+        )
+
+    async def async_read_bytes(self, record_id: int) -> bytes | None:
+        """Return the layer file of a record that has one, ``b""`` without data.
+
+        ``None`` for one that cannot be read, or a record without a file.
+        """
+        if not self.has(record_id):
+            return None
+        return await self._hass.async_add_executor_job(
+            _unpack_file, self._folder / _file_name(record_id)
         )
 
     async def async_prune(self, keep: set[int]) -> int:

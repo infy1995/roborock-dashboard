@@ -1,3 +1,4 @@
+import commands from '../../../../tests/fixtures/websocket/commands.json';
 import history from '../../../../tests/fixtures/websocket/history.json';
 import liveIdle from '../../../../tests/fixtures/websocket/live_idle.json';
 import record from '../../../../tests/fixtures/websocket/record.json';
@@ -7,7 +8,9 @@ import { PANELS, type DashboardData, type HistoryView, type Nav } from '../../ca
 import { newCardMemory, Shell } from '../../card/shell';
 import { type Loadable, type PastMapView, usePastMap, useRecord } from '../../data/hooks';
 import type { Part, VacuumFacts } from '../../data/facts';
+import type { Hass } from '../../data/hass';
 import { PhotoChanges } from '../../data/photo-changes';
+import { RECORD_DRAWING } from '../../data/record-drawing';
 import type {
   HistoryPayload,
   LivePayload,
@@ -43,9 +46,18 @@ const [completed, interrupted, empty] = fixture.records;
 // Through `unknown`: the values of the steps in a JSON file get a type each.
 const full = record as unknown as RecordPayload;
 
+/** A kept map that can be drawn, and what a record says of it. */
+const DRAWN = commands.answers.record_drawing.examples.zones;
+const DRAWN_MAP = { ...full.past_map, obstacles: { width: DRAWN.width * 4, height: DRAWN.height * 4, items: [] } } as PastMapPayload;
+
 const ready = <T,>(data: T) => ({ status: 'ready' as const, data });
 const page = (records: RecordSummary[], more: Partial<HistoryPayload> = {}) =>
   ready<HistoryPayload>({ records, total: records.length, complete: true, ...more });
+
+/** What Home Assistant answers, but that no kept map can be drawn: which record asks for that is not counted. */
+const apartFromDrawings = (callWS: Hass['callWS']) =>
+  ((message: { type: string }) =>
+    message.type === RECORD_DRAWING ? Promise.resolve({ code: 'none', reason: 'no_data' }) : callWS(message)) as Hass['callWS'];
 
 /** A record that began at a time of the browser's time zone. */
 function at(record_id: number, ...time: [number, number, number, number, number]): RecordSummary {
@@ -87,6 +99,7 @@ function element(
           past?.status === 'ready'
             ? { kind: 'ready', map: past }
             : { kind: 'fallback', reason: 'missing' },
+        useRecordDrawing: () => ({ status: 'none' }),
         pastMapShape: {},
         pastMapZoom: { places: new Map(), volatile: true },
         entityId: VACUUM,
@@ -885,7 +898,7 @@ describe('history in the card', () => {
     const callWS = vi.fn(() => Promise.resolve(full));
     const hass = fakeHass({
       connection: fake.connection,
-      callWS: callWS as unknown as ReturnType<typeof fakeHass>['callWS'],
+      callWS: apartFromDrawings(callWS as unknown as ReturnType<typeof fakeHass>['callWS']),
     });
     const root = await mount(
       <Shell
@@ -1046,14 +1059,14 @@ describe('history in columns', () => {
   const newer = at(1_800_000_000, 2026, 11, 5, 17, 0);
 
   /** The history tab of a card of this width, before its list arrived. */
-  async function wide(width: number, answer: (message: { type: string }) => unknown = () => full) {
+  async function wide(width: number, answer: (message: { type: string }) => unknown = () => full, drawings = false) {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
     const resize = stubWidth(width);
     const fake = fakeConnection();
     const callWS = vi.fn((message: { type: string }) => Promise.resolve(answer(message)));
     const hass = fakeHass({
       connection: fake.connection,
-      callWS: callWS as unknown as ReturnType<typeof fakeHass>['callWS'],
+      callWS: drawings ? (callWS as unknown as Hass['callWS']) : apartFromDrawings(callWS as unknown as Hass['callWS']),
     });
     const root = await mount(
       <Shell
@@ -1128,6 +1141,47 @@ describe('history in columns', () => {
     expect(current(root)).toEqual([empty.record_id]);
     expect(document.activeElement).toBe(rows(root)[2]);
     expect(messages()).toStrictEqual([stored(completed), asked(empty)]);
+  });
+
+  it('draws the map of a clean opened again at once, without another question', async () => {
+    const asks: number[] = [];
+    let none = true;
+    const { root, send } = await wide(800, (message) => {
+      const { type, record_id } = message as { type: string; record_id: number };
+      if (type !== RECORD_DRAWING) {
+        return { ...full, record_id, past_map: DRAWN_MAP };
+      }
+      asks.push(record_id);
+      return record_id === empty.record_id && none ? { code: 'none', reason: 'no_data' } : DRAWN;
+    }, true);
+    await send();
+    const open = (row: number) => settle(() => rows(root)[row].click());
+    const map = () => root.querySelector('.past-map .map-clip > .map')?.tagName;
+    const shows = (tag: string) => vi.waitFor(async () => {
+      await settle();
+      expect(map()).toBe(tag);
+    });
+    // The first clean of the list, the second one, and the first twice more.
+    await open(0);
+    await shows('svg');
+    await open(1);
+    await shows('svg');
+    asks.length = 0;
+    for (const row of [0, 1, 0]) {
+      act(() => rows(root)[row].click());
+      await settle();
+      expect(map()).toBe('svg');
+    }
+    expect(asks).toEqual([]);
+    // That there is none is asked again with each opening: its file may have come.
+    await open(2);
+    await shows('IMG');
+    expect(asks).toEqual([empty.record_id]);
+    await open(0);
+    none = false;
+    await open(2);
+    await shows('svg');
+    expect(asks).toEqual([empty.record_id, empty.record_id]);
   });
 
   it('keeps the preselection when a newer clean arrives', async () => {

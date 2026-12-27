@@ -534,7 +534,11 @@ What the card does today, in every panel:
 - **Missing picture:** an empty frame keeps the room of a map that comes back by
   itself; a photo that cannot be loaded says so in its frame.
 - **The map of a past clean (History):** in Stage, the map as it was
-  kept, with the pins of the obstacles the robot saw. Its zoom is kept in memory
+  kept, with the pins of the obstacles the robot saw. It is drawn as that of Now (the boards `history-map-*`), with its names, the dock, the
+  whole way, faint, and the robot at rest, but without a ring, the bright end of the way, the layers and any tap on a room; after a
+  clean of rooms the others are grey, and a clean of zones has its zones. A record from before 0.22.0, and one that cannot be drawn,
+  has its kept picture. While it is not known which of the two, the frame is kept empty, so that nothing below moves; only at the first map of a page may it move a little on a phone, as its shape is not known yet. One drawn before
+  on the same page is there at once. Its zoom is kept in memory
   only, apart from the zoom of "Now", for as long as the page is open: a clean
   opened again in the same session returns as it was zoomed, and a reload
   forgets it. The fallback below is the map of "Now" and shares its remembered,
@@ -548,7 +552,7 @@ What the card does today, in every panel:
   says why: "Keeping the maps of past cleans is switched off." or "No map of this
   clean is kept." The card asks for the map only once for each clean it is
   opened, never for the newest clean it shows by itself and never after a push of
-  the history. The map of a patrol is asked for and shown the same way, the picture alone, with
+  the history. The map of a patrol is asked for and shown the same way, without pins, with
   "The recorded route of a patrol may be incomplete." in 12px under the map's frame. Without one there is never
   a map of today, as the patrol cleaned nothing on it, only the line: "No map of this patrol is kept." or that
   keeping is switched off.
@@ -1247,7 +1251,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   beside its buttons and note; while the vacuum is unavailable the section holds
   its note only, no rows, whatever settings are still held, and no read; with
   no state of the vacuum, nothing.
-- **The drawn map** (the boards `now-map-*`; `ui/map-drawing.tsx`, `ui/map-moving.tsx`) of Now and Schedule. From below: the floors
+- **The drawn map** (the boards `now-map-*`; `ui/map-drawing.tsx`, `ui/map-moving.tsx`) of Now, Schedule and History. From below: the floors
   with their patterns, the carpets, the way, the furniture and the walls, the zones and walls of the layer, the icons of the
   furniture, the names, drawn zones, the dock, the pins and, over everything, the robot. The robot, the dock and the icons take no tap: it is of the room under them.
   Core's picture is only the fallback, shown when there is surely no drawing: never while one is on its way, when

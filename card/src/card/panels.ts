@@ -6,6 +6,7 @@ import type { Controls } from '../data/controls';
 import type { DeviceReads, SettingsGroup } from '../data/device-settings';
 import type { VacuumFacts } from '../data/facts';
 import type { Loadable, PastMapView } from '../data/hooks';
+import type { RecordDrawing } from '../data/record-drawing';
 import type { RoomGrid } from '../data/map-rooms';
 import type { MapView } from '../data/map-view';
 import type { PhotoChanges } from '../data/photo-changes';
@@ -114,6 +115,11 @@ export interface DashboardData {
    * it (once), which may make it ask the robot.
    */
   usePastMap(recordId: number, past: PastMapPayload | undefined, ask: boolean): PastMapView;
+  /**
+   * A hook: call it as one. The kept map of a record as the card draws it, asked once
+   * while `wanted`, which says that a map of it is kept; the robot is never asked.
+   */
+  useRecordDrawing(recordId: number, wanted: boolean): RecordDrawing;
   /** The controls; null (or missing) where the card option `controls: false` hides them. */
   controls?: PanelControls | null;
   /** The vacuum the card shows, which what is kept by clean is kept under. */

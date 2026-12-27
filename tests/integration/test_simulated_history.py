@@ -351,12 +351,12 @@ async def test_the_maps_of_patrols_are_read_after_those_of_the_cleans(
         past = await ask_map(client, simulated, record_id)
         assert (past["status"], past["obstacles"]) == ("ready", None)
         await script.settle()
-    # Each once, and no layers of them later.
+    # Each once: their layers came with the maps.
     for _ in range(3):
         await script.wait(30)
     assert params("get_clean_record_map", "start_time") == [clean, first, last]
     layers = script.manager().layers
-    assert [layers.has(i) for i in (first, clean, last)] == [False, True, False]
+    assert [layers.has(i) for i in (first, clean, last)] == [True, True, True]
 
 
 async def test_past_maps_of_the_home(

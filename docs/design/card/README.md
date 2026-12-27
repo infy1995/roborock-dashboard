@@ -105,7 +105,7 @@ A vacuum on its dock has the bolt beside its battery. A room skipped has the ico
 ## The drawn map
 
 `now-map-{rest,choose,clean,zones,target,limits-drawn,no-rooms,aged}-{phone,wide}` are the approved boards of the map that the card
-draws itself in place of core's picture, on Now and Schedule. Every other board with a map still draws it as before 0.22.0 (the picture, which the card shows only where it has no drawing);
+draws itself in place of core's picture, on Now and Schedule, and `history-map-*` in History. Every other board with a map still draws it as before 0.22.0 (the picture, which the card shows only where it has no drawing);
 for the map itself these ones count.
 Each has the map alone, without its buttons, in the dark theme and below it in the light one, as its colours are of its own in both. They are
 made of the demo page `card/demo/map.html` (its HTML with the styles in use), which draws the made-up house with the card's own components:
@@ -123,6 +123,9 @@ made of the demo page `card/demo/map.html` (its HTML with the styles in use), wh
 - **The robot** lies over everything, at least 19 px large on a phone and 24 px elsewhere, with a halo during a clean; the dock is a green plate behind it.
 - **The zones of a clean** (`zones`) are dashed as those that the user draws, while it runs; a pin in the primary colour (`target`) shows the place that the robot is on its way to.
 - **A zone without carpets**, where the robot treats a carpet as a plain floor (`limits-drawn`), is dotted and of no colour, with a crossed rug. Still to be seen by the owner.
+- **A past clean in History** (`history-map-{phone,wide}`, not yet seen by the owner; `map.html?state=history`, with the zoom buttons) has the
+  same map, as the vacuum knew it then: its names and pins, the whole way, faint, and the vacuum at rest where the clean ended. There is no
+  ring and nothing to tap but the pins. A patrol has no pins. Every other board with an open clean still draws the picture, which cleans and patrols from before 0.22.0 keep.
 - **When cleaned** (`aged`) fills the rooms with the colours of its steps, hatched for no data, without the spots, the patterns, the carpets and the furniture. Its pins are left out here.
 - The names are today's, dark on the floors, with a halo of 3 px in the colour of the floor under them, the lighter one where the vacuum mopped (not with When cleaned); on a phone the two lines of a low hallway, and a name wider than its room, reach over the walls as today.
 
@@ -954,6 +957,8 @@ guard.
 | [now-map-no-rooms-phone](now-map-no-rooms-phone.html) | The drawn map on a phone: a map without rooms yet | 390 wide (two themes) | none for the guard (`map.html?state=no-rooms`) | redesign |
 | [now-map-aged-wide](now-map-aged-wide.html) | The drawn map: When cleaned | 792 wide (two themes) | none for the guard (`map.html?state=aged`) | redesign |
 | [now-map-aged-phone](now-map-aged-phone.html) | The drawn map on a phone: When cleaned | 390 wide (two themes) | none for the guard (`map.html?state=aged`) | redesign |
+| [history-map-wide](history-map-wide.html) | The drawn map of a past clean | 792 wide (two themes) | none for the guard (`map.html?state=history`) | redesign |
+| [history-map-phone](history-map-phone.html) | The drawn map of a past clean on a phone | 390 wide (two themes) | none for the guard (`map.html?state=history`) | redesign |
 | [now-when-cleaned-wide](now-when-cleaned-wide.html) | Now, when each room was cleaned | 1440×900 | `when-cleaned`, panel view, with When cleaned on | now |
 | [now-when-cleaned-phone](now-when-cleaned-phone.html) | Now, when each room was cleaned, on a phone | 1330 wide (three screens of 390×844) | `when-cleaned`, card view, with When cleaned on | now |
 | [now-patrol-states-wide](now-patrol-states-wide.html) | Now, on patrol, driven by hand and on the way to the dock | 1440 wide | `patrol`, card view, 1400 px wide | redesign |

@@ -1,4 +1,7 @@
-"""What the answer of ``map_drawing`` is made of, all of one core update."""
+"""What the answers of ``map_drawing`` and ``record_drawing`` are made of.
+
+That of the current map is all of one core update, that of a record all of its file.
+"""
 
 from __future__ import annotations
 
@@ -9,11 +12,26 @@ from functools import cached_property
 from typing import Literal
 
 from .live import DrawnMap
-from .parsing import MapDrawing, MapObstacle, MapObstacles, MapPoint, MapRooms
+from .parsing import (
+    BlockType,
+    MapDrawing,
+    MapFile,
+    MapObstacle,
+    MapObstacles,
+    MapPoint,
+    MapRooms,
+    build_map_rooms,
+    grid_of,
+    read_layers_drawing,
+    split_map_file,
+)
 
 # Why there is no drawing of the map: a rotated one, no current map or none of its
 # bytes, a file without a grid, or one that cannot be read.
 type MapDrawingReason = Literal["rotated", "no_map", "no_grid", "unreadable"]
+# And none of the map of a record: nothing kept that could be drawn, a rotated map, or a
+# file that cannot be read.
+type RecordDrawingReason = Literal["no_data", "rotated", "unreadable"]
 
 # A clean of zones, and the way to a place that the robot was sent to.
 type MapJob = Literal["zones", "target"]
@@ -25,7 +43,7 @@ _VERSION_BYTES = 8
 class MapDrawingNone:
     """That there is no drawing of the map, and why."""
 
-    reason: MapDrawingReason
+    reason: MapDrawingReason | RecordDrawingReason
     # The type of an error of ours, for the log.
     error: str | None = None
 
@@ -97,3 +115,53 @@ class MapView:
         if isinstance(self.drawing, MapDrawingNone) or self.version is None:
             return None
         return DrawnMap(self.version, self.drawing.map)
+
+
+@dataclass(frozen=True)
+class RecordOf:
+    """What the history and the kept picture say of a record, for its drawing."""
+
+    # The flag of its map; the answer does not tell it.
+    flag: int
+    is_patrol: bool
+    # Whether its clean was of zones or of rooms: else the map may still have those of
+    # an earlier one.
+    of_zones: bool
+    of_rooms: bool
+    pins: tuple[MapObstacle, ...] = field(repr=False)
+
+
+def record_view(data: bytes, record: RecordOf) -> MapView:
+    """Return the view of a record's map out of its layer file.
+
+    Without the robot's place the file of a clean is from before 0.22.0, which kept no
+    plan; a patrol had no file then. Works out all of the answer, so it belongs in a
+    thread; it never raises.
+    """
+    if not data:
+        return MapView(MapDrawingNone("no_data"))
+    try:
+        layers = split_map_file(data)
+        if not record.is_patrol and layers.find(BlockType.ROBOT) is None:
+            return MapView(MapDrawingNone("no_data"))
+        return _view_of_layers(layers, record)
+    except Exception as err:
+        # Only the type: a message could hold what is in the file.
+        return MapView(MapDrawingNone("unreadable", type(err).__name__))
+
+
+def _view_of_layers(layers: MapFile, record: RecordOf) -> MapView:
+    drawing = read_layers_drawing(layers, record.flag)
+    # Packed here: it takes the longest.
+    _ = drawing.packed
+    grid, removed = grid_of(layers)
+    rooms = build_map_rooms(grid, record.flag, removed)
+    there = {label.id for label in rooms.labels}
+    task_rooms = tuple(sorted((drawing.task_rooms or frozenset()) & there))
+    return MapView(
+        drawing,
+        rooms=rooms,
+        pins=record.pins,
+        task_rooms=(task_rooms or None) if record.of_rooms else None,
+        task_zones=drawing.task_zones if record.of_zones else None,
+    )

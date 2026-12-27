@@ -802,3 +802,8 @@ export interface MapDrawingPayload {
 
 /** The answer of `map_drawing`; `none` where there is nothing to draw. */
 export type MapDrawingAnswer = MapDrawingPayload | { code: 'none'; reason: string };
+
+/** The kept map of a clean or patrol (`record_drawing`): as that of now, but nothing of it can be chosen. */
+export type RecordDrawingPayload = Omit<MapDrawingPayload, 'map' | 'map_rooms_version'> & { map: null; map_rooms_version: null };
+
+export type RecordDrawingAnswer = RecordDrawingPayload | { code: 'none'; reason: string };

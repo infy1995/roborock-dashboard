@@ -1,24 +1,34 @@
 """The layers of a past clean's map: some blocks of its map file, kept as they came.
 
 A layer file is a map file of its own: a new 20-byte header and only the blocks
-of ``LAYER_BLOCKS``, byte for byte, in file order. It holds the route of a clean,
-where it mopped and its dirt rectangles beside the picture kept of it, never an
-obstacle or a photo.
+of ``LAYER_BLOCKS``, in file order and byte for byte, but for the names of photos
+(``_without_names``). It holds the route of a clean or patrol, the plan as it was then,
+where a clean mopped and its dirt rectangles beside the picture kept of it, never an
+obstacle or a photo. A file from before 0.22.0 has only the blocks 1, 2, 3, 6, 11, 17,
+18 and 42, so it cannot be drawn; what a reader does not know it leaves alone.
 
 Nothing here logs or echoes the bytes of a map.
 """
 
 from typing import Final
 
-from .map_blocks import BlockType
-from .map_file import MapFile, MapFileParseError, split_map_file
+from .map_blocks import DIRTY_NAMED_SIZE, DIRTY_SIZE, BlockType
+from .map_file import MapBlock, MapFile, MapFileParseError, split_map_file
 
 # The charger, the grid, the path, the clean zones, the selected rooms, the
-# carpet and mopped flags, the mop path flags and the dirt rectangles.
-LAYER_BLOCKS: Final = frozenset({1, 2, 3, 6, 11, 17, 18, 42})
+# carpet and mopped flags, the mop path flags and the dirt rectangles. And of the plan:
+# the robot, the no-go zones, the walls, the no-mop zones, the zones without a carpet,
+# the drawn carpets, the floors, the furniture, the thresholds, the planks, the turned
+# clean zones, the areas of the carpets, and the dirty places with a photo.
+LAYER_BLOCKS: Final = frozenset(
+    {1, 2, 3, 6, 11, 17, 18, 42} | {8, 9, 10, 12, 19, 22, 24, 25, 28, 32, 36, 39, 45}
+)
 # What the robot sends in the map of a patrol too, but of the cleans before it: the
-# clean zones, the four kinds of obstacles and the mop path flags.
-CLEAN_MARKS: Final = frozenset({6, 13, 14, 15, 16, 18})
+# clean zones of both kinds, the four kinds of obstacles, the mop path flags and the
+# dirty places of both kinds.
+CLEAN_MARKS: Final = frozenset({6, 13, 14, 15, 16, 18, 36, 42, 45})
+# And the selected rooms, which core's picture does not show.
+_NOT_OF_A_PATROL = CLEAN_MARKS | {BlockType.SELECTED_ROOMS}
 # The version of what a layer file holds; it is part of the file's name.
 LAYERS_VERSION: Final = 1
 
@@ -26,14 +36,41 @@ _MAGIC = b"rr"
 # The fixed file header: magic, header length, body length, major, minor,
 # index and sequence.
 _HEADER_SIZE = 20
+# The header of a block that is a list: its fixed 8 bytes and the count.
+_COUNTED_HEADER_SIZE = 12
 # The bit of a carpet flag (block 17) that marks the mopped cells of the robot's map,
 # not dirt. And the flag values without it (deleted to see whether any other is left).
 _MOPPED_BIT = 0x04
 _WITHOUT_MOPPED = bytes(value for value in range(256) if not value & _MOPPED_BIT)
 
 
-def cut_layers(data: bytes) -> bytes:
+def _without_names(block: MapBlock) -> bytes:
+    """Return the bytes of a block, without the names of photos.
+
+    Only the dirty places with a photo (block 45) have such names among what is kept:
+    the last 16 bytes of each record, here zeros. ``b""``, so no block at all, when its
+    records are not of the size that we know, or its header has no count, another one or
+    more than the count: a name could then stand anywhere.
+    """
+    if block.type != BlockType.DIRTY_PHOTOS:
+        return block.header + block.payload
+    count, odd = divmod(len(block.payload), DIRTY_NAMED_SIZE)
+    # Records of another size can be as long together: only the count tells them apart.
+    if odd or len(block.header) != _COUNTED_HEADER_SIZE or block.count != count:
+        return b""
+    unnamed = bytes(DIRTY_NAMED_SIZE - DIRTY_SIZE)
+    return block.header + b"".join(
+        block.payload[start : start + DIRTY_SIZE] + unnamed
+        for start in range(0, len(block.payload), DIRTY_NAMED_SIZE)
+    )
+
+
+def cut_layers(data: bytes, *, patrol: bool = False) -> bytes:
     """Return the layer file of a map file's bytes.
+
+    That of a ``patrol`` has nothing of the cleans before it: no ``CLEAN_MARKS`` and no
+    selected rooms. (The mopped flags stay in block 17, beside the cells that are
+    removed from the map; see ``has_mopped``.)
 
     ``b""`` when none of the blocks is there (checked, no data). Raises
     ``MapFileParseError`` for an unreadable file, and ``MapFileParseError
@@ -44,10 +81,9 @@ def cut_layers(data: bytes) -> bytes:
     source = split_map_file(data)
     if source.truncated:
         raise MapFileParseError("truncated")
+    wanted = LAYER_BLOCKS - _NOT_OF_A_PATROL if patrol else LAYER_BLOCKS
     body = b"".join(
-        block.header + block.payload
-        for block in source.blocks
-        if block.type in LAYER_BLOCKS
+        _without_names(block) for block in source.blocks if block.type in wanted
     )
     if not body:
         return b""

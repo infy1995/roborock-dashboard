@@ -213,7 +213,7 @@ interface Entry {
 const newEntry = (): Entry => ({ last: null, refused: null, epoch: 0, adrift: null, ask: null, asked: 0, arrived: 0, flying: null, work: Promise.resolve() });
 
 /** Whether the browser can unpack an answer, and style the names on the drawing, whose rules need `:has()`. */
-const canDraw = () => typeof DecompressionStream === 'function' && (globalThis.CSS?.supports?.('selector(:has(*))') ?? true);
+export const canDraw = () => typeof DecompressionStream === 'function' && (globalThis.CSS?.supports?.('selector(:has(*))') ?? true);
 
 const say = (text: string, ...more: unknown[]) => console.debug(`roborock-dashboard-card: the drawing of the map: ${text}`, ...more);
 
