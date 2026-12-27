@@ -121,9 +121,14 @@ describe('the job', () => {
 
 describe('a map without them', () => {
   it('draws nothing where there is none, nor on a map that is held', () => {
-    for (const drawing of [drawingOf(MAP), drawingOf(MAP, { task_zones: [] }), drawingOf(MAP, { held: true, robot: POSE, dock: POSE, target: [11250, 6500], task_zones: [[[10500, 7000], [11500, 7000], [11500, 6000]]] }, { points: [[10000, 7500], [11000, 7500]] })]) {
+    for (const drawing of [drawingOf(MAP), drawingOf(MAP, { task_zones: [] }), drawingOf(MAP, { held: true, robot: POSE, target: [11250, 6500], task_zones: [[[10500, 7000], [11500, 7000], [11500, 6000]]] }, { points: [[10000, 7500], [11000, 7500]] })]) {
       draw(<><svg class="in"><MapRoute model={nextModel(null, drawing)} /></svg><MapTask drawing={drawing} pin={32} /><MapDock drawing={drawing} /><MapRobot drawing={drawing} cleaning min={24} /></>);
       expect(page.innerHTML).toBe('<svg class="in"></svg>');
     }
+  });
+
+  it('has the dock also on one that is held, as that does not move', () => {
+    draw(<MapDock drawing={drawingOf(MAP, { held: true, dock: POSE })} />);
+    expect(find('.map-dock')).not.toBeNull();
   });
 });

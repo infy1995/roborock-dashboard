@@ -9,6 +9,8 @@ import { PhotoChanges } from '../../data/photo-changes';
 import type { ScheduleCall, ScheduleControls } from '../../data/schedules';
 import type { LivePayload, RoomModeSettings, ScheduleEntry, SchedulesPayload } from '../../data/types';
 import { createTranslator } from '../../i18n';
+import { nextModel, type MapModel } from '../../map/model';
+import { drawingOf, rows as plan } from '../../testing/maps';
 import { mount, noFacts, noSchedules, texts, VACUUM } from '../../testing/fake-hass';
 import { HOUSE, houseGrid } from '../../testing/zones';
 import type { Form } from '../../ui/form';
@@ -39,6 +41,8 @@ interface Given {
   schedules?: Partial<SchedulesPayload>;
   offer?: ScheduleMemory['offer'];
   grid?: RoomGrid | null;
+  /** The map that the card draws, in the place of the picture. */
+  model?: MapModel;
   form?: Form;
   language?: string;
   /** False without the controls of the card. */
@@ -70,7 +74,7 @@ async function show(first: Given = {}) {
     });
   });
   const element = () => {
-    const { entries = [ROOMS, WHOLE], schedules, grid = GRID, form = 'wide', language = 'en', controls = true } = given;
+    const { entries = [ROOMS, WHOLE], schedules, grid = GRID, model = null, form = 'wide', language = 'en', controls = true } = given;
     return (
       <ScheduleTab
         data={
@@ -85,6 +89,7 @@ async function show(first: Given = {}) {
             mapPicture: () => PICTURE,
             mapRooms: { grid, names: NAMES },
             controls: null,
+            ...(model && { mapDrawing: { model, fallback: false, name: 'Home' } }),
             ...kept,
             schedule: memory,
             scheduleControls: controls ? { sending, notice, send, forget } : null,
@@ -358,6 +363,19 @@ describe('the form of a new clean', () => {
     expect(root.querySelector('.schedule-what')!.textContent).toContain('The rooms of the map are not known yet.');
     await again({ grid: gridWith('v2') });
     expect(line(root)).toBe('The map changed. Choose the rooms again.');
+  });
+
+  it('takes a tap on the wall beside a room of a drawn map for that room', async () => {
+    // Room 1, 10 cells of wall, room 2: 10 px for a cell.
+    const model = nextModel(null, drawingOf(plan(['a'.repeat(15) + '#'.repeat(10) + 'b'.repeat(15), 20]), { labels: [{ id: 1, x: 0.18, y: 0.5 }, { id: 2, x: 0.8, y: 0.5 }] }));
+    const { root } = await show({ open: WHOLE.id, model, grid: model.drawing.grid });
+    await press(place(root, 'Rooms'));
+    const svg = root.querySelector('svg.map')!;
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 200));
+    for (const clientX of [170, 200]) {
+      await act(() => void svg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX, clientY: 100 })));
+    }
+    expect([...root.querySelectorAll('.map-room')].map((one) => one.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
   });
 
   it('asks for no room of a clean while the map is not known, and has its rooms once it is', async () => {

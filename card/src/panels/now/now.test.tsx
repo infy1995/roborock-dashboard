@@ -1281,10 +1281,20 @@ describe('the controls in Now', () => {
       it('with When cleaned paints the floors by the days, with no way and no furniture', async () => {
         const model = modelOf({ target: [10500, 5500], furniture: [{ kind: 45, points: [[10100, 5900], [10700, 5900], [10700, 5300], [10100, 5300]] }] });
         const statistics = { readable: true, today: '2026-12-27', maps: [] } as never;
+        // An icon stands only on a map with a size: every element is 400 x 300.
+        vi.stubGlobal('ResizeObserver', class {
+          observe() {}
+          disconnect() {}
+        });
+        vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400);
+        vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300);
+        const plain = await draw(model, whole(model));
+        expect(has(plain, '.map-way', '.map-furniture-icon')).toEqual([true, true]);
         const root = await draw(model, { ...whole(model), mapView: mapViewOf({ cleaned: true }), useStatistics: () => ready(statistics) });
+        vi.unstubAllGlobals();
         expect(has(root, '.map-rooms-age', '.map-way', '.map-furniture-icon')).toEqual([false, false, false]);
         const colour = root.querySelector('.map-floor')!.getAttribute('style');
-        expect(colour).not.toBe((await draw(model, whole(model))).querySelector('.map-floor')!.getAttribute('style'));
+        expect(colour).not.toBe(plain.querySelector('.map-floor')!.getAttribute('style'));
         expect(root.querySelector('.map-room')!.classList.contains('aged')).toBe(true);
       });
 
@@ -1307,13 +1317,13 @@ describe('the controls in Now', () => {
         ]);
       });
 
-      it('on patrol shows the plan alone and says of when it is', async () => {
+      it('on patrol shows the plan and the dock alone, and says of when it is', async () => {
         const model = modelOf({ held: true, map_rooms_version: null, target: [10500, 5500], pins: [{ key: 'one', x: 0.6, y: 0.5 }] });
         const now = { ...live, state: 'patrol', map_before_patrol: false, map_rooms_version: null };
         for (const state of ['patrol', 'charging']) {
           const root = await draw(model, { ...withControls('docked', null, inRooms({ grid: null })), mapView: mapViewOf({ limits: true }) }, { ...now, state });
-          expect(has(root, 'svg.map-drawing', '.map-room', '.map-robot', '.map-dock', '.map-way', '.map-target', '.map-layers')).toEqual([true, false, false, false, false, false, false]);
-          expect(root.querySelector('.map-over')!.children).toHaveLength(0);
+          expect(has(root, 'svg.map-drawing', '.map-room', '.map-robot', '.map-dock', '.map-way', '.map-target', '.map-layers')).toEqual([true, false, false, true, false, false, false]);
+          expect(root.querySelector('.map-over')!.children).toHaveLength(1);
           expect(root.querySelector('.zone-stage .map-note')).not.toBeNull();
         }
         // Not of a picture that is not there.
@@ -1331,6 +1341,16 @@ describe('the controls in Now', () => {
         expect(new Set(ids).size).toBe(ids.length);
         await act(() => render(element(given(model, { ...withControls('docked', null, rooms), mapView: mapViewOf({ names: false }) }), {}, 'en', { form: 'narrow' }), root));
         expect(root.querySelector('dialog.zones-dialog .map-room')).toBeNull();
+      });
+
+      it('greys and rings no room in the full screen of an added area, which may lie in any of them', async () => {
+        const model = modelOf();
+        const base = withControls('cleaning', null, roomsOn(model, { area: 'whole', frame: model.drawing.payload.frame }));
+        const data = { controls: { ...base.controls!, area: { ...base.controls!.area, drawing: true, ready: true } } } as Partial<DashboardData>;
+        const root = await draw(model, data, { ...live, active: true, state: 'segment_cleaning', task_rooms: [1] }, 'narrow');
+        const [under, over] = [root.querySelector('.zone-stage')!, root.querySelector('dialog svg.map-drawing')!];
+        expect([grey(under), ringed(under)]).toEqual([[2], 1]);
+        expect([over.querySelectorAll('.map-floor').length, grey(over), ringed(over)]).toEqual([2, [], 0]);
       });
 
       it('takes an area only on the grid that it is placed by', async () => {

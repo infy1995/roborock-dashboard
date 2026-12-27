@@ -506,7 +506,7 @@ function Stage({ data, live, entry, choice: own, picks, locked, phone, fixed, t 
               ) : (
                 under([])
               )}
-              {on && <MapDock drawing={on.drawing} />}
+              {model && <MapDock drawing={model.drawing} />}
               {on && <MapRobot drawing={on.drawing} cleaning={false} min={robotMin(phone)} />}
             </>
           );

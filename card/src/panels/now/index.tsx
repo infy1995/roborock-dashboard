@@ -416,7 +416,7 @@ function NowZones(
           under([])
         )}
         {areaHere ? areaHere.layer : zoneLayer(!phone)}
-        {on && <MapDock drawing={on.drawing} />}
+        {model && <MapDock drawing={model.drawing} />}
         {overlay(place, pinless)}
         {robot}
       </>

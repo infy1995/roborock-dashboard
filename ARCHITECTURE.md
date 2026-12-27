@@ -1606,8 +1606,11 @@ tried again with the next update. When core has no bytes of the current map, the
 that map is kept for a patrol.
 
 Now, Schedule and the full screens of the zones and of an added area show that drawing; core's picture stands there only as the
-fallback, when there is surely no drawing (`mapOnPage` of `card/src/ui/drawn-map.tsx`: `none`, or a live payload without
-`map_drawing`), and never while one is on its way: the frame is kept then, or the last drawing of the vacuum stays. History always has pictures.
+fallback, when there is surely nothing to draw, and never while one is on its way: the frame is kept then, or the last drawing of the vacuum stays. History always has pictures.
+That is so for three reasons (`mapOnPage` of `card/src/ui/drawn-map.tsx`): the answer says that there is none (`none`), which then
+stays through the versions named later, each asked for once too, until one brings a drawing or the connection changes; the live
+payload has no `map_drawing`, as of an older integration; or a drawing came but cannot be worked out (`modelOf` of `card/src/map/model.ts` catches what `nextModel` throws). That last one
+is tried again with the next version, but after a second version that failed the picture stays until the page is loaded again.
 The shell asks while the card can be seen and either the controls want the rooms (whatever the tab) or Now or Schedule is open; the rooms then
 come out of the same answer (`mapRoomsOf`), and `map_rooms` is asked only where there is no drawing. `useMapDrawing` (`card/src/data/map-drawing.ts`) asks when the live payload names another version, one request at a time (what is named by the time of an answer is asked after it) and three times
 in all for one version as `map_rooms` is asked, and unpacks an answer once (`decodeDrawing`): cells, route and rooms that did not change stay the same

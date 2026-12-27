@@ -434,15 +434,23 @@ describe('Schedule', () => {
         expect(texts(root, '.map-room')).toEqual(['Bedroom', 'Kitchen']);
       });
 
+      it('keeps its zoom and its proportions with those of the same map in Now', async () => {
+        const mapShape: DashboardData['mapShape'] = {};
+        const model = modelOf();
+        const live = { status: 'ready', data: { ...liveSchedules, map_entity: null, map_drawing: { map: 0, version: 'd1' }, schedules: { ...ALL, entries: [entry] } } } as unknown as DashboardData['live'];
+        await show({ data: given(model, { mapShape, live }) });
+        expect(mapShape.entity).toBe(`${VACUUM} map 0`);
+      });
+
       it('reads the rooms of the drawing while those of a newer map are on their way', async () => {
         const model = modelOf();
         const { root } = await show({ schedules: { entries: [entry] }, data: given(model, { mapRooms: { grid: null, names: { '1': 'Bedroom' } } }) });
         expect(root.querySelectorAll('.map-room')).toHaveLength(2);
       });
 
-      it('on patrol is the plan alone, with when it is of', async () => {
+      it('on patrol is the plan with the dock alone, and with when it is of', async () => {
         const { root } = await show({ schedules: { entries: [entry] }, data: given(modelOf({ held: true, map_rooms_version: null }), { mapRooms: { grid: null, names: {} } }) });
-        expect(has(root, 'svg.map-drawing', '.map-room', '.map-ring', '.map-robot', '.map-dock', '.zone-stage .map-note')).toEqual([true, false, false, false, false, true]);
+        expect(has(root, 'svg.map-drawing', '.map-room', '.map-ring', '.map-robot', '.map-dock', '.zone-stage .map-note')).toEqual([true, false, false, false, true, true]);
       });
     });
 

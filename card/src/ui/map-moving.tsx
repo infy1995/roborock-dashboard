@@ -76,10 +76,10 @@ function poseStyle({ payload }: Drawing, { x, y }: MapPose): Record<string, stri
 /** The turn of a pose: the robot counts against the clock from the right, a drawing with it. */
 const turnOf = (angle: number) => `rotate(${-angle})`;
 
-/** The dock: its plate, behind a robot that stands on it, under the pins. */
+/** The dock: its plate, behind a robot that stands on it, under the pins; also on the map of before a patrol. */
 export function MapDock({ drawing }: { drawing: Drawing }) {
-  const { dock, held } = drawing.payload;
-  if (!dock || held) {
+  const { dock } = drawing.payload;
+  if (!dock) {
     return null;
   }
   return (
