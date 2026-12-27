@@ -16,7 +16,8 @@ const RUN = /([a-zA-Z])(\d*)/y;
 
 /** The rooms of the current map, with the room of each cell. */
 export interface RoomGrid {
-  payload: MapRoomsPayload;
+  /** The packed cells only of an answer of `map_rooms`: the drawing (data/map-drawing.ts) packs them another way. */
+  payload: Omit<MapRoomsPayload, 'cells'> & { cells?: string };
   /** The room of each cell, left to right, top to bottom; 0 is no room. */
   cells: Uint8Array;
 }
@@ -297,7 +298,7 @@ export function requestMapRooms(
 }
 
 /** How often the rooms of one version are asked for: a reload can answer that there is no vacuum, then no rooms, then them. */
-const MAX_ASKS = 3;
+export const MAX_ASKS = 3;
 
 /**
  * The rooms of the current map. Asked once for each `version` of the live

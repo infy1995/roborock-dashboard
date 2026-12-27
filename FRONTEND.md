@@ -367,7 +367,10 @@ does today.
    decision), the white focus of a photo tile in a dark theme
    (`--rr-photo-focus`, the owner's decision) and the grey of the controls of
    Settings, the border of the time field and the track of a switch that is off
-   (`#8a8a8a` in both themes, as on the boards; no theme variable gives it in both), are the exceptions. The type takes the theme's family in fixed sizes. The
+   (`#8a8a8a` in both themes, as on the boards; no theme variable gives it in both), are the exceptions. So are the
+   colours of the map that the card draws itself (`--rr-map-*`, a set for each theme by the card's `dark`; the boards
+   `now-map-*` under The drawn map; so far on the demo page only): a name on it has 4.5:1 on every floor and on a room that is not chosen, two neighbours never have one
+   colour while another is free, a room keeps its colour as the map changes, its lines keep their width on the screen, and forced colours leave it and the names on it as they are. The type takes the theme's family in fixed sizes. The
    radius is the theme's card radius, at most 12px; in a panel view, which makes
    its card square, the radius the theme keeps aside. Light and dark both work,
    with text at 4.5:1 and icons and nodes at 3:1 against their background (the

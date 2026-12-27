@@ -1,5 +1,6 @@
 // Which part of the picture of a map holds the map, where the picture is
 // transparent around it.
+import { MARGIN } from '../map/margin';
 
 export interface Box {
   x: number;
@@ -20,8 +21,6 @@ export type Whole = 'it cannot be read' | 'it has no transparent margins' | 'it 
 
 /** The longer side of what is read of a picture, at most. */
 const READ_MAX = 1024;
-/** The margin left around the map, of the larger side of its area. */
-const MARGIN = 0.02;
 
 /** The smallest box around every pixel that is not fully transparent. */
 export function opaqueBox(rgba: Uint8ClampedArray, width: number, height: number): Box | null {

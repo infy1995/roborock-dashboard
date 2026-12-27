@@ -108,7 +108,7 @@ const partIn = (corners: readonly Corner[], { x0, y0, x1, y1 }: Area): readonly 
  * sign there, in the middle of the part in that view. It stays there at any zoom, so that it
  * does not wander over the zone. In a part too small for a sign (`half` of it) it would be cut too.
  */
-function signAt(corners: readonly Corner[], view: Area, half: number): Corner {
+export function signAt(corners: readonly Corner[], view: Area, half: number): Corner {
   const middle = middleOf(corners);
   const fits = ([x, y]: Corner) => x - half >= view.x0 && x + half <= view.x1 && y - half >= view.y0 && y + half <= view.y1;
   if (fits(middle)) {

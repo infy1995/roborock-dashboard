@@ -66,6 +66,28 @@ export const STYLES = `
      dark card that is the colour of the ring of the shown photo, so there it is
      white (the owner's decision, a named exception of FRONTEND rule 4). */
   --rr-photo-focus: var(--primary-color);
+  /* The map that the card draws: fixed colours, not the theme's (FRONTEND rule 4). The floors, the walls and the lines between rooms where there is no
+     wall, what the laser saw standing in a room, the names, a room that is not chosen,
+     the ring of one that is, the way of the robot and of its mop, the zones. */
+  --rr-map-floor-0: #b9d6ee;
+  --rr-map-floor-1: #f0dc9f;
+  --rr-map-floor-2: #f3c6b6;
+  --rr-map-floor-3: #aedfd5;
+  --rr-map-floor-4: #d8cbec;
+  --rr-map-wall: #56636b;
+  --rr-map-open: #ffffff;
+  --rr-map-marks: rgba(0, 0, 0, 0.13);
+  --rr-map-name: #16191b;
+  --rr-map-off: #eef0f1;
+  --rr-map-off-name: #4a5257;
+  --rr-map-ring: #16191b;
+  --rr-map-route: #0d3b5c;
+  --rr-map-mop: rgba(255, 255, 255, 0.6);
+  --rr-map-no-go: #d32f2f;
+  --rr-map-no-mop: #7b3fd0;
+  --rr-map-dock: #43a047;
+  --rr-map-bumper: #0277bd;
+  --rr-map-halo: rgba(3, 169, 244, 0.35);
 }
 :host([dark]) {
   --rr-favorite-ink: var(--rr-favorite);
@@ -75,6 +97,22 @@ export const STYLES = `
   --rr-primary-ink-strong: color-mix(in srgb, var(--primary-color) 70%, var(--primary-text-color));
   --rr-success-ink: var(--success-color, #43a047);
   --rr-photo-focus: #fff;
+  --rr-map-floor-0: #6f9ccb;
+  --rr-map-floor-1: #b39359;
+  --rr-map-floor-2: #c78479;
+  --rr-map-floor-3: #56aa9a;
+  --rr-map-floor-4: #a48bc3;
+  --rr-map-wall: #eef2f4;
+  --rr-map-open: #1c1c1c;
+  --rr-map-marks: rgba(0, 0, 0, 0.16);
+  --rr-map-name: #0f1418;
+  --rr-map-off: #41474b;
+  --rr-map-off-name: #eceff0;
+  --rr-map-ring: #ffffff;
+  --rr-map-route: #0b2a3d;
+  --rr-map-mop: rgba(255, 255, 255, 0.4);
+  --rr-map-no-go: #ff5a52;
+  --rr-map-no-mop: #b388ff;
 }
 ha-card {
   display: block;
