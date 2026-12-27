@@ -275,6 +275,16 @@ describe('a drawing that comes while the map moves', () => {
       await tap(root);
       expect(pressed).toEqual(['two', 'two', 'two']);
     });
+
+    it('that began too early, but a key right after it, as after a press that brought no click', async () => {
+      const root = await started();
+      await wheel(root);
+      await mount(frame({ drawn: drawing('two'), over: 'two' }), root);
+      await pointer(find(root, '.map-room')!, 'pointerdown', 100);
+      await rest();
+      await fire(find(root, '.map-room')!, new MouseEvent('click', { bubbles: true, detail: 0 }));
+      expect(pressed).toEqual(['two']);
+    });
   });
 
   it('is there at once for another map, whose frame no finger is on', async () => {
