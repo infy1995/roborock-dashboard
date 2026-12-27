@@ -48,9 +48,17 @@ from custom_components.roborock_dashboard.manager import (
     async_get_managers,
 )
 from custom_components.roborock_dashboard.map_bound import Kept
+from custom_components.roborock_dashboard.map_view import (
+    MapDrawingNone,
+    MapDrawingReason,
+    MapView,
+)
 from custom_components.roborock_dashboard.parsing import (
+    MapObstacle,
+    MapObstacles,
     RoomPass,
     cells_by_room,
+    read_map_drawing,
     read_map_rooms,
 )
 from custom_components.roborock_dashboard.parsing.clean_modes import (
@@ -76,10 +84,12 @@ from custom_components.roborock_dashboard.room_advice import (
 from custom_components.roborock_dashboard.source import NO_MAP, ControlFeatures
 from custom_components.roborock_dashboard.websocket import (
     ADMINS_ONLY,
+    COMMAND_MAP_DRAWING,
     CONTROL_FIELDS,
     SCHEDULE_ACTIONS,
     clean_order_payload,
     cleaning_payload,
+    map_drawing_payload,
     map_rooms_payload,
     room_advice_payload,
     room_settings_payload,
@@ -87,6 +97,7 @@ from custom_components.roborock_dashboard.websocket import (
 )
 from tests.integration.test_websocket import _setup
 from tests.json_helpers import as_json
+from tests.map_drawings import MAPS, drawn_file, unpacked
 from tests.parsing.test_clean_modes import SAROS_10R
 from tests.parsing.test_map_rooms import expand, the_file
 
@@ -1271,6 +1282,52 @@ async def test_a_change_of_the_rooms_is_answered_with_their_settings(
     monkeypatch.setattr(manager, "_map_rooms", None)
     told = await _send(client, REQUESTS["control_room_settings"], entity)
     assert told["result"] == refused
+
+
+def map_drawing_examples() -> dict[str, Any]:
+    """The answers of ``map_drawing``, of made-up maps."""
+    drawing = read_map_drawing(drawn_file(), 1)
+    rooms = read_map_rooms(drawn_file(), 1)
+    pin = MapObstacle(None, None, "0123456789abcdef", 1, None, 0.25, 0.75)
+    found = MapObstacles(100, 100, (pin,))
+    old = read_map_drawing(MAPS["old model"], 1)
+    views = {
+        "ok": MapView.of(drawing, rooms, found, (1,)),
+        "held": MapView(drawing.held(), held=True),
+        # Of an older model: no flags of the route, and what it does not tell is null.
+        "bare": MapView.of(old, read_map_rooms(MAPS["old model"], 1), None, None),
+        **{
+            reason: MapView(MapDrawingNone(reason))
+            for reason in get_args(MapDrawingReason.__value__)
+        },
+    }
+    return {
+        name: json.loads(json.dumps(map_drawing_payload(view)))
+        for name, view in views.items()
+    }
+
+
+def test_the_examples_of_the_drawing_are_what_the_integration_builds() -> None:
+    answers = COMMANDS["answers"]["map_drawing"]
+    built = map_drawing_examples()
+
+    def plain(answer: dict[str, Any]) -> dict[str, Any]:
+        """Unpacked, as another build of zlib may pack the same bytes otherwise."""
+        if answer["code"] == "none":
+            return answer
+        route = answer["route"]
+        return answer | {
+            "cells": unpacked(answer["cells"]),
+            "route": route
+            and {name: text and unpacked(text) for name, text in route.items()},
+        }
+
+    assert {name: plain(answer) for name, answer in built.items()} == {
+        name: plain(answer) for name, answer in answers["examples"].items()
+    }
+    assert answers["reasons"] == list(get_args(MapDrawingReason.__value__))
+    assert REQUESTS["map_drawing"]["type"] == COMMAND_MAP_DRAWING
+    assert ERRORS["map_drawing"] == ["not_found"]
 
 
 def test_the_example_of_the_rooms_is_what_the_integration_builds() -> None:

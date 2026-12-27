@@ -215,6 +215,7 @@ async def test_the_diagnostics_of_a_set_up_entry(
                     "events": 0,
                     "core_update_success": True,
                 },
+                "map_drawing": {"none": "no_map"},
                 "history": {
                     "readable": True,
                     "complete": True,

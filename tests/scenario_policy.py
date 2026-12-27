@@ -14,9 +14,13 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from custom_components.roborock_dashboard.parsing import read_map_rooms
+from custom_components.roborock_dashboard.parsing import (
+    read_map_drawing,
+    read_map_rooms,
+)
 from custom_components.roborock_dashboard.parsing.obstacles import photo_uid
 from custom_components.roborock_dashboard.patrol_photos import patrol_photo_uid
+from tests.map_drawings import unpacked
 from tests.sim.history import PATROLS
 from tests.sim.house import HOUSE, MapState
 from tests.sim.scenarios import photo_ids, schedule_versions
@@ -82,6 +86,34 @@ def _strings(value: Any) -> Iterator[str]:
         yield value
 
 
+def _drawing_ids(value: Any) -> Iterator[str]:
+    """Return what the drawings of the simulated house hold that looks like an id.
+
+    Their versions and packed texts. Only of a drawing with the very cells and the
+    dock of that house: one of any other home, or a version of no drawing here, stays
+    an id that is not made up.
+    """
+    if isinstance(value, list):
+        for item in value:
+            yield from _drawing_ids(item)
+    elif isinstance(value, dict):
+        if value.get("code") == "ok" and "route" in value and "cells" in value:
+            house = read_map_drawing(HOUSE.map_bytes(MapState()), 0)
+            dock = value["dock"]
+            if (
+                unpacked(value["cells"]) == house.cells
+                and dock is not None
+                and (dock["x"], dock["y"]) == HOUSE.dock.position
+            ):
+                texts = (value["version"], value["cells"])
+                route = value["route"] or {}
+                for text in (*texts, *filter(None, route.values())):
+                    yield from _RUN.findall(text)
+        else:
+            for item in value.values():
+                yield from _drawing_ids(item)
+
+
 def _is_id(run: str) -> bool:
     """Whether a run of letters and digits is an id or a token.
 
@@ -95,8 +127,9 @@ def _is_id(run: str) -> bool:
 
 
 def _id_violations(text: str) -> Iterator[str]:
-    allowed = made_up_ids()
-    for string in _strings(json.loads(text)):
+    data = json.loads(text)
+    allowed = made_up_ids() | set(_drawing_ids(data))
+    for string in _strings(data):
         if found := _FORBIDDEN.search(string):
             yield f"a link, token or address: {found[0]}"
         for device in _DEVICE_ID.findall(string):

@@ -20,6 +20,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from roborock.map.map_parser import MapParser, MapParserConfig
 
+from custom_components.roborock_dashboard.parsing import MapDrawing, MapPoint
 from tests.sim.core import Simulated
 from tests.sim.house import BATHROOM, HOUSE, KITCHEN, LIVING_ROOM, MapState
 from tests.sim.script import RoomSettings, Script
@@ -170,6 +171,46 @@ async def test_live_clean_room_by_room(
     ]
     assert ended["duration_s"] == script.duration
     assert ended["area_m2"] == round(script.area / 1_000_000, 1)
+
+
+async def test_the_drawing_follows_the_robot(
+    hass: HomeAssistant,
+    simulated: Simulated,
+    freezer: FrozenDateTimeFactory,
+    subscribe: Any,
+) -> None:
+    live = await subscribe("subscribe_live")
+    script = Script(hass, simulated, freezer)
+    manager = script.manager()
+    await script.start(ROOMS, SETTINGS)
+    lengths = []
+    versions = set()
+    rooms_version = None
+    for room in ROOMS:
+        await script.enter(room)
+        payload = await live.until(
+            lambda p, room=room: p["room_id"] == room, f"room {room} started"
+        )
+        await script.settle()
+        drawing = manager.map_drawing()
+        assert isinstance(drawing, MapDrawing)
+        # Where the simulator put it, by its own map file.
+        assert drawing.robot is not None
+        assert (drawing.robot.x, drawing.robot.y) == script.map.robot
+        assert drawing.route == tuple(MapPoint(*point) for point in script.map.path)
+        assert manager.live.map_drawing == manager.map_view.drawn
+        assert manager.live.map_drawing is not None
+        versions.add(manager.live.map_drawing.version)
+        lengths.append(len(drawing.route))
+        # The rooms stay the same while the route grows.
+        assert payload["map_rooms_version"] == (
+            rooms_version or payload["map_rooms_version"]
+        )
+        rooms_version = payload["map_rooms_version"]
+        await script.room_done(room)
+    assert lengths == sorted(set(lengths))
+    assert len(versions) == len(ROOMS)
+    assert not simulated.vacuum.unknown_commands()
 
 
 async def test_finished_clean_enters_history(

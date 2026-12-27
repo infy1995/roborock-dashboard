@@ -7,8 +7,9 @@ new or changed) and the pictures those name. Every
 value that differs from run to run, an access token or a signed link, is
 replaced by the name of the picture it leads to.
 
-`difference` compares a recording with the folder: the JSON by value, the
-pictures by their decoded pixels. `write` writes it.
+`difference` compares a recording with the folder: the JSON by value (the packed
+parts of a drawing of the map unpacked), the pictures by their decoded pixels.
+`write` writes it.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from homeassistant.helpers import entity_registry as er
 from PIL import Image
 
 from custom_components.roborock_dashboard.const import DOMAIN
+from tests.map_drawings import unpacked
 from tests.sim.core import FROZEN_AT, Simulated
 from tests.sim.websocket import within
 
@@ -196,7 +198,7 @@ class Recorder:
         history = await self._subscribe(frame, "subscribe_history", limit=HISTORY_LIMIT)
         await self._subscribe(frame, "subscribe_photos")
         await self._subscribe(frame, "subscribe_statistics")
-        await self._map_rooms(frame)
+        await self._map(frame)
         await self._records(frame, history)
         for item in (live["obstacles"] or {}).get("items", []):
             if item["id"] is not None:
@@ -292,10 +294,11 @@ class Recorder:
         self._keep(frame["replies"], request, "result", result)
         return result
 
-    async def _map_rooms(self, frame: dict[str, Any]) -> None:
-        """Record the rooms of the current map, which the card asks for."""
+    async def _map(self, frame: dict[str, Any]) -> None:
+        """Record the rooms and the drawing of the current map, which the card asks."""
         client = await self.ws_client()
         await self._reply(client, frame, "map_rooms")
+        await self._reply(client, frame, "map_drawing")
         await client.close()
 
     async def _records(self, frame: dict[str, Any], history: dict[str, Any]) -> None:
@@ -361,6 +364,26 @@ def dumps(value: Any, indent: int = 0) -> str:
     return "[\n" + ",\n".join(items) + "\n" + " " * indent + "]"
 
 
+# The packed texts of a drawing of the map: compared unpacked, as another build of
+# zlib may pack the same bytes otherwise.
+_PACKED = ("cells", "points", "flags")
+
+
+def _unpacked(value: Any) -> Any:
+    """Return ``value`` with the packed texts of every drawing unpacked."""
+    if isinstance(value, list):
+        return [_unpacked(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    if value.get("code") == "ok" and "route" in value and "cells" in value:
+        parts = {**value, **(value["route"] or {})}
+        parts["route"] = value["route"] is not None
+        return parts | {
+            name: list(unpacked(parts[name])) for name in _PACKED if parts.get(name)
+        }
+    return {key: _unpacked(item) for key, item in value.items()}
+
+
 def _first_difference(  # noqa: PLR0911 - one return per kind of difference
     old: Any, new: Any, path: str
 ) -> str | None:
@@ -393,7 +416,7 @@ def difference(directory: Path, snapshot: Snapshot) -> str | None:
     committed = json.loads(frames.read_text(encoding="utf-8"))
     # Through JSON, as written.
     recorded = json.loads(json.dumps(snapshot.data()))
-    if found := _first_difference(committed, recorded, ""):
+    if found := _first_difference(_unpacked(committed), _unpacked(recorded), ""):
         return f"{directory.name}/{FRAMES}: {found}"
     names = {p.name for p in directory.iterdir()} - {FRAMES}
     if stray := sorted(names ^ set(snapshot.pictures)):

@@ -663,6 +663,8 @@ class BlockType(IntEnum):
     FLOOR_MATERIALS = 24
     FURNITURE = 25
     STATION_KIND = 26
+    # Decoded by ``map_drawing`` only: the layout of the no-go zones.
+    THRESHOLDS = 28
     PLANK_DIRECTIONS = 32
     STAMP = 33
     ZONE_QUADS_36 = 36

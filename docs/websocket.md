@@ -61,6 +61,7 @@ that the read cannot switch the maps.
 | [`roborock_dashboard/device_settings`](#roborock_dashboarddevice_settings) | A code only; it starts the reads of the settings of the vacuum or the dock that core does not have. |
 | [`roborock_dashboard/schedules`](#roborock_dashboardschedules) | A code only; it starts the reads of the schedules that the vacuum keeps. |
 | [`roborock_dashboard/map_rooms`](#roborock_dashboardmap_rooms) | The room of each cell of the current map and the frame of its picture. |
+| [`roborock_dashboard/map_drawing`](#roborock_dashboardmap_drawing) | The whole current map for a client that draws it itself: floors, walls, route, robot, dock, zones and pins. |
 | [`roborock_dashboard/refresh`](#roborock_dashboardrefresh) | A code only; it has core read the vacuum once more. |
 
 ## Input
@@ -86,7 +87,7 @@ Returns the current payload once, as the result of the command.
 The command first returns an empty result, then sends an event message with the
 current payload, and another one after every successful read of the timeline,
 every change of the status fields, every change of the obstacles on the map, every change of the version of its
-rooms, every change of the settings of the vacuum or the dock, every change of its schedules, every change of the saved photos, every
+rooms or of its drawing (`map_drawing`, so also as the route grows), every change of the settings of the vacuum or the dock, every change of its schedules, every change of the saved photos, every
 change of the robot's answer whether it takes obstacle photos, and when a photo
 request of this vacuum finds that the library cannot ask for photos (for
 `has_photos_tab`). Each message carries the whole payload, not a difference. End it with the standard `unsubscribe_events` command, passing the
@@ -108,12 +109,13 @@ request of this vacuum finds that the library cannot ask for photos (for
 | `begin` | integer or null | Start of the clean in the timeline (Unix time); null while the timeline is empty. |
 | `room_id` | integer or null | The room being cleaned: the last one entered or started and not yet finished. |
 | `rooms` | object | Room names from the current map, keyed by room number as a string (e.g. `{"16": "Kitchen"}`); empty if there are none. |
-| `map_entity` | string or null | The entity id of core's image entity of the current map, for example `image.saros_10r_downstairs`; null when it is unknown: no current map, a map core has no record of, or an image entity that is not registered (a renamed map), disabled, not loaded or that of another map (see [troubleshooting](troubleshooting.md#log-messages-to-look-for)). While `state` is `patrol` the robot does not tell its map: then, and after the patrol until the robot tells its map (at most 120 s, judged at core's updates and not by a timer, so it goes with the first update after them), it is the entity of the last map it told since Home Assistant started (null when it told none), whose picture does not show where the robot is, and `obstacles`, `map_rooms_version` and the names of the rooms stay those of no map. |
+| `map_entity` | string or null | The entity id of core's image entity of the current map, for example `image.saros_10r_downstairs`; null when it is unknown: no current map, a map core has no record of, or an image entity that is not registered (a renamed map), disabled, not loaded or that of another map (see [troubleshooting](troubleshooting.md#log-messages-to-look-for)). While `state` is `patrol` the robot does not tell its map: then, and after the patrol until the robot tells its map (at most 120 s, judged at core's updates and not by a timer, so it goes with the first update after them), it is the entity of the last map it told since Home Assistant started (null when it told none), whose picture does not show where the robot is, and `obstacles`, `map_rooms_version` and the names of the rooms stay those of no map (`map_drawing` holds the plan of the same map). |
 | `map_before_patrol` | boolean | Whether `map_entity` is only that last map from before a patrol, kept on patrol and after it, and not the one the robot tells now; the card says so under the picture. False without `map_entity`, and on patrol as long as core still holds the map told before (its next poll takes it away). Missing in an older integration, which keeps no such map: false. |
-| `obstacles` | object or null | The obstacles on the current map, placed on the picture of `map_entity`, see below; null when they cannot be placed: no map entity, no map or picture of it, a rotated map, or they cannot be read. A failed read of the same map as before (the same `map_entity`) sends the previous obstacles again instead, so a value does not prove that the latest read succeeded. |
+| `obstacles` | object or null | The obstacles on the current map, placed on its picture, see below, also when `map_entity` is null (a disabled image entity); null when they cannot be placed: no current map, no data or picture of it in core, a rotated map, or they cannot be read. A failed read of the same map as before sends the previous obstacles again instead, so a value does not prove that the latest read succeeded. |
 | `map_rooms_version` | string or null | The version of the rooms of the current map, to compare with the `version` of [`map_rooms`](#roborock_dashboardmap_rooms): it changes with the rooms, the frame or the map, not with the robot's path. Null when there are none to give: a rotated map, no map or no bytes of it, or bytes that are no usable map. The grid itself is never in the live payload. |
 | `task_rooms` | list of integers or null | The rooms the robot reports for the room clean that runs, by room number, sorted. Read from block 11 of the current map's bytes, the same bytes as the rooms of `map_rooms_version`, and treated as a set, not the order in which the robot cleans them (not yet checked on a live robot). Given only while core's status says a room clean runs (`in_cleaning` 3, also while it is paused or recharging during it); rooms that the current map does not have are left out. Null for a whole-home, zone or spot clean, no clean, no rooms of the map (`map_rooms_version` null), or a map without that block. It comes with core's map updates, so it may come a little after the start. While the list is not empty the card draws no choice of rooms on the map, and it draws these rooms only when it also has the room grid of the map (`map_rooms`; none with the card option `controls: false`). |
 | `map_limits` | object or null | The no-go zones, the no-mop zones and the virtual walls of the current map, to show only: no command takes them. `no_go` and `no_mop` are lists of zones, each its four corners `[x, y]` in order around it (a zone may be turned); `walls` is a list of walls, each its two ends. The places are fractions of the picture's width and height from its top left corner, with four decimals, and may lie outside it (below 0 or above 1). A list is empty when the map has none. Null when they are not known, which is not the same as none: no current map (also during a patrol) or no bytes of it, a rotated map, a map without a readable grid of the rooms, a map that is cut off, one with more than 100 of them, or one where all three kinds are missing or damaged. When only some are, each of these is null (`"no_mop": null`) and the others are given; a model without no-mop zones may never tell them. Read from the same bytes as the rooms, without a request; `map_rooms_version` does not follow them. |
+| `map_drawing` | object or null | Which drawing of the map there is: `{version, map}`, the `version` to compare with that of [`map_drawing`](#roborock_dashboardmap_drawing) and the flag of the map. The version is that of the whole answer: another one after any change of the map that core holds, also as the route grows, of the obstacles, of the names of the rooms or of the rooms of the task, so during a clean it changes with nearly every read of the map. Null when there is none to give (the command then says why). On patrol, and after it as long as for `map_entity`, it is that of the last map told, with a version of its own, also without an image entity. The drawing itself is never in the live payload. Missing in an older integration. |
 | `clean_open` | boolean | Whether core reports a clean that is not finished, also while the robot recharges on its dock or is in an error: core's `vacuum.start` then continues it, except a clean of a kind the library does not name (a map build), for which core sends a plain start. Unlike `active`, it stays false for a clean that only the robot's state or a room start of the card shows so far. |
 | `returning` | boolean | Whether core reports that the robot is on its way back to the dock (also when it stopped there in an error): core's `vacuum.start` then sends it to the dock instead of cleaning. |
 | `unknown_errors` | list of strings | Whose current error has a code the library does not know: `vacuum`, `dock`, both or none (empty). Core's error sensors read `unknown` then, as they do before the first status, when this list is empty. |
@@ -2029,6 +2031,71 @@ current map, or core holds none), and for bytes that are no usable map.
 | `labels` | list | One place for each room's name, `{id, x, y}`: the middle of the cell of that room farthest from its edge, the room's most inner point (so strictly inside the picture and never outside the room, and in the middle of an L-shaped or irregular room, not at its edge; ties go to the cell nearest the middle of the room, then to the left one, then to the higher one), as fractions of the width and the height of the picture from its top left corner. |
 | `frame` | object | `{a, b, c, d, e, f}`, the map from the picture to the robot's millimetres: `x_mm = a * x + b * y + c` and `y_mm = d * x + e * y + f` for a place `(x, y)` in fractions of the picture, from its top left corner. It is the inverse of how the obstacles are placed, so a pin, a room and a point sent back to the robot agree. |
 
+## `roborock_dashboard/map_drawing`
+
+```json
+{"id": 29, "type": "roborock_dashboard/map_drawing", "entity_id": "vacuum.my_vacuum"}
+```
+
+The whole current map for a client that draws it itself, without core's picture or its
+image entity. The client asks when `map_drawing` of the
+[live payload](#live-payload) changes; it is never pushed. Read-only, for every
+signed-in user as the rest of the live payload: it answers from the bytes of the map that
+core holds, as of core's last update, and sends nothing to the robot. The error
+`not_found` is that of `map_rooms`.
+
+All of an answer is of one update of core, never of two maps. The answer may be newer than
+the live payload last sent, with another `version` than the one it names (an update that
+failed after the map was read sends no payload): it is the one to show, and the next
+payload names it or a later one.
+
+The layout of the home and the route of the vacuum go over the websocket with this
+command. The integration never logs them, but with debug logging of Home Assistant's
+own `websocket_api` they would be in its log, as every message is.
+
+```json
+{"code": "ok", "version": "3b1f0c5a7d9e2468", "map": 0, "held": false, "map_rooms_version": "208732d03d5584ab",
+ "top": 100, "left": 200, "width": 10, "height": 6, "cells": "eNpj...",
+ "labels": [{"id": 16, "x": 0.35, "y": 0.5833}],
+ "frame": {"a": 500.0, "b": 0.0, "c": 10000.0, "d": 0.0, "e": -300.0, "f": 5250.0},
+ "robot": {"x": 10350, "y": 5100, "angle": -45}, "dock": {"x": 10050, "y": 5200, "angle": 90},
+ "route": {"points": "eNrb...", "flags": null},
+ "limits": {"no_go": [], "no_mop": null, "walls": [[[10050, 5100], [10200, 5150]]], "thresholds": []},
+ "pins": [{"key": "0123456789abcdef", "x": 0.25, "y": 0.75}], "task_rooms": [16]}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `version` | string | As `map_drawing.version` of the live payload: one version for everything in the answer. Two answers of one version are the same. |
+| `map` | integer | The flag of the map. |
+| `held` | boolean | Whether this is only the plan of the last map told, kept on patrol and for a while after it (see `map_entity` of the [live payload](#live-payload)). Then only the grid, the frame and the dock are given: `labels` and `pins` are empty, and `map_rooms_version`, `robot`, `route`, `limits` and `task_rooms` are null. No command may take a place on it. |
+| `map_rooms_version` | string or null | The version of the rooms of the same map, as the live payload has it: what `control` takes for a place on this drawing. |
+| `top`, `left` | integer | The place of the grid in cells of 50 mm of the robot's frame: `left` its first column, `top` its lowest row. `frame` says the same in millimetres. |
+| `width`, `height` | integer | The size of the grid in cells. |
+| `cells` | string | One byte for each cell, left to right and the top row first, `room << 3 \| kind`, packed (below). The room is 0 for none. The kinds: 0 outside, 1 a wall, 2 something the laser saw (also inside a room), or a value not known, 3 the scan, 4 inside but in no room, 7 the floor of the room. Cells the robot marks as removed are outside. |
+| `labels` | list | As in [`map_rooms`](#roborock_dashboardmap_rooms). |
+| `frame` | object | As in [`map_rooms`](#roborock_dashboardmap_rooms): from fractions of the grid to the robot's millimetres. |
+| `robot`, `dock` | object or null | `{x, y, angle}` in the robot's millimetres; the angle in degrees as the robot tells it, null when it does not. Null when the map does not tell the place. |
+| `route` | object or null | The way driven. `points`, packed: the steps from point to point in millimetres, the first one from (0, 0), as numbers `dx`, `dy` in base 128, the lowest 7 bits first, the bit 128 for "another byte follows", with the sign in the lowest bit (0, -1, 1, -2 as 0, 1, 2, 3). `flags`, packed: the robot's own byte for each point; null without them. Null when the map holds no route, not one that can be read, or `held`. |
+| `limits` | object or null | `no_go`, `no_mop`, `walls` and `thresholds` in the robot's millimetres: a zone and a threshold as four corners `[x, y]`, a wall as its two ends. Each is null when it is not known, which is not the same as none, by the rules of `map_limits` of the live payload. |
+| `pins` | list | `{key, x, y}` of the obstacles of the live payload, in fractions of the grid; empty when they are not known too, also when this update could not read them and the live payload keeps the earlier ones. |
+| `task_rooms` | list of integers or null | As in the live payload. |
+
+A packed text is base64 of zlib-deflated bytes.
+
+Without a drawing:
+
+```json
+{"code": "none", "reason": "no_map"}
+```
+
+| `reason` | When |
+| --- | --- |
+| `rotated` | The map is rotated in the Roborock app. |
+| `no_map` | No current map, or core holds no bytes of it. Also after a restart of Home Assistant during a patrol. |
+| `no_grid` | The map holds no usable grid. |
+| `unreadable` | The bytes are no map file, or reading them failed. |
+
 ## Errors
 
 | Code | When |
@@ -2044,7 +2111,7 @@ current map, or core holds none), and for bytes that are no usable map.
 
 `record_map` has its own [codes](#roborock_dashboardrecord_map): it answers
 `unavailable` for a vacuum that is not loaded, like `obstacle_photo`,
-`photo_update` and `photo_delete`. `map_rooms` answers `null` for what it cannot give and `not_found` for an unknown vacuum. `control`, `read_cleaning`, `clean_order`, `room_settings`, `room_advice`, `device_settings`, `schedules` and `refresh` answer with a
+`photo_update` and `photo_delete`. `map_rooms` answers `null` for what it cannot give, `map_drawing` the code `none`, and both `not_found` for an unknown vacuum. `control`, `read_cleaning`, `clean_order`, `room_settings`, `room_advice`, `device_settings`, `schedules` and `refresh` answer with a
 result for every outcome, also for a vacuum that is not loaded; only
 `invalid_format` is an error of them.
 

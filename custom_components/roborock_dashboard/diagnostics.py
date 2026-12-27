@@ -23,6 +23,7 @@ from .const import DOMAIN, ROBOROCK_DOMAIN
 from .entity import async_get_core_device
 from .history import CleanHistory
 from .manager import VacuumManager
+from .map_view import MapDrawingNone
 from .options import (
     change_camera_settings,
     change_device_settings,
@@ -95,6 +96,7 @@ def _vacuum(hass: HomeAssistant, manager: VacuumManager) -> dict[str, Any]:
         "features": lambda: _features(manager),
         "shared": lambda: manager.source.is_shared,
         "live": lambda: _live(manager),
+        "map_drawing": lambda: _map_drawing(manager),
         "history": lambda: _history(manager),
         "photos": lambda: _photos(manager),
         "past_maps": lambda: _past_maps(manager),
@@ -148,6 +150,24 @@ def _live(manager: VacuumManager) -> dict[str, Any]:
         "core_update_success": (
             read_attr(manager.coordinator, "last_update_success") is True
         ),
+    }
+
+
+def _map_drawing(manager: VacuumManager) -> dict[str, Any]:
+    """Counts of the map that the card draws, or why there is none; never a place."""
+    view = manager.map_view
+    found = view.drawing
+    if isinstance(found, MapDrawingNone):
+        return {"none": found.reason}
+    return {
+        "held": view.held,
+        "room_count": found.room_count,
+        "points": None if found.route is None else len(found.route),
+        "blocks_missing": list(found.missing_blocks),
+        "blocks_odd": {str(one.type): one.reason for one in found.odd_blocks},
+        "unknown_cells": {
+            str(kind): count for kind, count in found.unknown_cells.items()
+        },
     }
 
 

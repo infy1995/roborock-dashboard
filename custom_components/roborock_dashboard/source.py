@@ -48,6 +48,7 @@ from .parsing import (
     CleanTimelineEvent,
     CleanTimelineEventType,
     CleanTimelineParseError,
+    MapDrawing,
     MapFileParseError,
     MapObstacles,
     MapRooms,
@@ -64,6 +65,7 @@ from .parsing import (
     parse_record_response,
     parse_timeline_page,
     past_map_from_content,
+    read_map_drawing,
     read_map_rooms,
     read_patrol_points,
     split_patrol_photos,
@@ -663,6 +665,13 @@ class CleanDataSource(Protocol):
         Sends nothing. ``None`` without a current map or bytes of that very map
         (never those of another floor). Raises ``MapRotated`` for a rotated one
         and ``MapRoomsError`` for bytes that hold no usable grid.
+        """
+        ...
+
+    def map_drawing(self) -> MapDrawing | None:
+        """Return the whole current map for the card to draw, from the same bytes.
+
+        Sends nothing. ``None`` and the errors are those of ``map_rooms``.
         """
         ...
 
@@ -1691,13 +1700,23 @@ class RawCommandSource:
         picture and the obstacles come from, not the last map core fetched (which
         may be another floor's after a switch).
         """
+        found = self._current_map_bytes()
+        return None if found is None else read_map_rooms(*found)
+
+    def map_drawing(self) -> MapDrawing | None:
+        """Return the whole current map, from the bytes of its rooms; sends nothing."""
+        found = self._current_map_bytes()
+        return None if found is None else read_map_drawing(*found)
+
+    def _current_map_bytes(self) -> tuple[bytes, int] | None:
+        """Return the bytes of the current map and its flag, if core holds them."""
         flag = self.current_map_flag()
         content, raw = self.map_rooms_origin()
         if flag is None or not isinstance(raw, bytes) or not raw:
             return None
         if is_rotated_map(content):
             raise MapRotated("the current map is rotated")
-        return read_map_rooms(raw, flag)
+        return raw, flag
 
     def _has_other_dock(self) -> bool:
         """Whether core reports a dock that is more than the plain charging one."""
