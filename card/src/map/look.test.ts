@@ -58,6 +58,11 @@ describe('the colours of the rooms', () => {
     expect([1, 2]).not.toContain(next.get(1));
   });
 
+  it('are there without the sizes of the rooms, as on a map that is held for a patrol', () => {
+    const { outline } = home({ 2: 1, 1: 1 }, [[1, 2]]);
+    expect(huesOf(outline, new Map(), NONE)).toEqual(new Map([[1, 0], [2, 1]]));
+  });
+
   it('are one for a map without rooms', () => {
     const outline = outlineOf(drawingOf(rows(['__________', 10]), { map_rooms_version: null }));
     expect([...huesOf(outline, new Map(), NONE)]).toEqual([[HOME, 0]]);

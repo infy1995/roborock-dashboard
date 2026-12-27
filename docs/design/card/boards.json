@@ -385,6 +385,114 @@
       "demo": [{ "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(4)"], "wait": ".map-legend" }, { "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(4)", ".map-layers-button >> visible=true"], "wait": ".map-legend" }, { "state": "when-cleaned", "view": "card", "click": [".map-layers-button >> visible=true", ".map-layers-menu [role=\"switch\"]:nth-of-type(4)", ".map-layers-menu [role=\"switch\"]:nth-of-type(3)", ".map-layers-button >> visible=true"], "wait": ".when-legend" }]
     },
     {
+      "file": "now-map-rest-wide.html",
+      "title": "The drawn map: the vacuum on its dock",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-rest-phone.html",
+      "title": "The drawn map on a phone: the vacuum on its dock",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-choose-wide.html",
+      "title": "The drawn map: two rooms chosen, with their numbers",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-choose-phone.html",
+      "title": "The drawn map on a phone: two rooms chosen, with their numbers",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-clean-wide.html",
+      "title": "The drawn map: a clean of two rooms, the second half done",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-clean-phone.html",
+      "title": "The drawn map on a phone: a clean of two rooms, the second half done",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-limits-drawn-wide.html",
+      "title": "The drawn map: the zones and the walls",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-limits-drawn-phone.html",
+      "title": "The drawn map on a phone: the zones and the walls",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-no-rooms-wide.html",
+      "title": "The drawn map: a map without rooms yet",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-no-rooms-phone.html",
+      "title": "The drawn map on a phone: a map without rooms yet",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-aged-wide.html",
+      "title": "The drawn map: When cleaned",
+      "width": 792,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
+      "file": "now-map-aged-phone.html",
+      "title": "The drawn map on a phone: When cleaned",
+      "width": 390,
+      "height": null,
+      "screens": "The map alone in the dark theme and, below it, in the light one.",
+      "stage": "redesign",
+      "demo": null
+    },
+    {
       "file": "now-when-cleaned-wide.html",
       "title": "Now, when each room was cleaned",
       "width": 1440,

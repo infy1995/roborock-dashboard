@@ -66,8 +66,7 @@ export const STYLES = `
      dark card that is the colour of the ring of the shown photo, so there it is
      white (the owner's decision, a named exception of FRONTEND rule 4). */
   --rr-photo-focus: var(--primary-color);
-  /* The map that the card draws: fixed colours, not the theme's (FRONTEND, Look, The
-     map's marks). The floors, the walls and the lines between rooms where there is no
+  /* The map that the card draws: fixed colours, not the theme's (FRONTEND rule 4). The floors, the walls and the lines between rooms where there is no
      wall, what the laser saw standing in a room, the names, a room that is not chosen,
      the ring of one that is, the way of the robot and of its mop, the zones. */
   --rr-map-floor-0: #b9d6ee;

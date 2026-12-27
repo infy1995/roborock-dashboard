@@ -442,7 +442,8 @@ The critical modules are those where a bug costs most or shows least:
   (`websocket.py`), and the scripts that gate pull requests and releases
   (`scripts/check_*.py`).
 - Card: the websocket client and the hooks that hold the card's state
-  (`src/data/`), what turns payloads into text (`src/format/`), the card's
+  (`src/data/`), the shapes and places of the drawn map (`src/map/`) and its
+  components (`src/ui/map-drawing.tsx`, `src/ui/map-moving.tsx`), what turns payloads into text (`src/format/`), the card's
   configuration (`src/card/config.ts`), the pins of a map
   (`src/ui/obstacles.tsx`), asking for an obstacle's photo and starring and
   deleting it from a pin (`src/ui/pin-viewer.tsx`), the one photo viewer with

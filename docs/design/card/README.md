@@ -102,6 +102,23 @@ Avoiding obstacles, Obstacle recognition, the timeline, the route, the area, a z
 A vacuum on its dock has the bolt beside its battery. A room skipped has the icon of Skip among the steps
 (`now-clean-actions-wide`). No board draws a clean paused there (the icon of Pause), the row of a cleaning tray among the parts, nor an obstacle of an unknown kind (a red pin with a traffic cone).
 
+## The drawn map
+
+`now-map-{rest,choose,clean,limits-drawn,no-rooms,aged}-{phone,wide}` are the approved target of the map that the card
+draws itself in place of core's picture; the card does not show it yet, and the other boards of Now still draw the picture.
+Each has the map alone, without its buttons, in the dark theme and below it in the light one, as its colours are of its own in both. They are
+made of the demo page `card/demo/map.html` (its HTML with the styles in use), which draws the made-up house with the card's own components:
+
+- **Floors** in five colours, none beside itself while one is free; straight walls, a line of the card's colour in an open
+  door, and darker spots where the laser saw something stand. A map without rooms has one colour.
+- **Chosen rooms** (`choose`) keep their colour and have a ring inside their walls; the others are grey. In a clean
+  (`clean`) the rooms of the clean keep it, and the ring is of the room of the robot.
+- **The way** of a clean: faint where the robot cleaned, dotted where it only drove, bright for the last 3 m, and lighter floor where it
+  mopped. On a phone all lines are thinner.
+- **The robot** lies over everything, at least 19 px large on a phone and 24 px elsewhere, with a halo during a clean; the dock is a green plate behind it.
+- **When cleaned** (`aged`) fills the rooms with the colours of its steps, hatched for no data, without the spots. Its pins are left out here.
+- The names are today's, dark on the floors; on a phone the two lines of a low hallway, and a name wider than its room, reach over the walls as today.
+
 ## The group Maintenance
 
 Parts stand in Settings and not on Now, which has one row that leads there. Every other board of Now and Settings follows these:
@@ -913,6 +930,18 @@ guard.
 | [now-map-limits-wide](now-map-limits-wide.html) | Now, the no-go zones and the walls | 1440×900 | `when-cleaned`, panel view, with No-go zones and walls on | now |
 | [now-map-limits-cleaned-wide](now-map-limits-cleaned-wide.html) | Now, the zones and the walls with When cleaned | 1440×900 | `when-cleaned`, panel view, with No-go zones and walls and When cleaned on | now |
 | [now-map-limits-phone](now-map-limits-phone.html) | Now, the no-go zones and the walls on a phone | 1330 wide (three screens of 390×844) | `when-cleaned`, card view, with No-go zones and walls on: the menu open, closed, and with When cleaned | now |
+| [now-map-rest-wide](now-map-rest-wide.html) | The drawn map: the vacuum on its dock | 792 wide (two themes) | none for the guard (`map.html?state=rest`) | redesign |
+| [now-map-rest-phone](now-map-rest-phone.html) | The drawn map on a phone: the vacuum on its dock | 390 wide (two themes) | none for the guard (`map.html?state=rest`) | redesign |
+| [now-map-choose-wide](now-map-choose-wide.html) | The drawn map: two rooms chosen, with their numbers | 792 wide (two themes) | none for the guard (`map.html?state=choose`) | redesign |
+| [now-map-choose-phone](now-map-choose-phone.html) | The drawn map on a phone: two rooms chosen, with their numbers | 390 wide (two themes) | none for the guard (`map.html?state=choose`) | redesign |
+| [now-map-clean-wide](now-map-clean-wide.html) | The drawn map: a clean of two rooms, the second half done | 792 wide (two themes) | none for the guard (`map.html?state=clean`) | redesign |
+| [now-map-clean-phone](now-map-clean-phone.html) | The drawn map on a phone: a clean of two rooms, the second half done | 390 wide (two themes) | none for the guard (`map.html?state=clean`) | redesign |
+| [now-map-limits-drawn-wide](now-map-limits-drawn-wide.html) | The drawn map: the zones and the walls | 792 wide (two themes) | none for the guard (`map.html?state=limits`) | redesign |
+| [now-map-limits-drawn-phone](now-map-limits-drawn-phone.html) | The drawn map on a phone: the zones and the walls | 390 wide (two themes) | none for the guard (`map.html?state=limits`) | redesign |
+| [now-map-no-rooms-wide](now-map-no-rooms-wide.html) | The drawn map: a map without rooms yet | 792 wide (two themes) | none for the guard (`map.html?state=no-rooms`) | redesign |
+| [now-map-no-rooms-phone](now-map-no-rooms-phone.html) | The drawn map on a phone: a map without rooms yet | 390 wide (two themes) | none for the guard (`map.html?state=no-rooms`) | redesign |
+| [now-map-aged-wide](now-map-aged-wide.html) | The drawn map: When cleaned | 792 wide (two themes) | none for the guard (`map.html?state=aged`) | redesign |
+| [now-map-aged-phone](now-map-aged-phone.html) | The drawn map on a phone: When cleaned | 390 wide (two themes) | none for the guard (`map.html?state=aged`) | redesign |
 | [now-when-cleaned-wide](now-when-cleaned-wide.html) | Now, when each room was cleaned | 1440×900 | `when-cleaned`, panel view, with When cleaned on | now |
 | [now-when-cleaned-phone](now-when-cleaned-phone.html) | Now, when each room was cleaned, on a phone | 1330 wide (three screens of 390×844) | `when-cleaned`, card view, with When cleaned on | now |
 | [now-patrol-states-wide](now-patrol-states-wide.html) | Now, on patrol, driven by hand and on the way to the dock | 1440 wide | `patrol`, card view, 1400 px wide | redesign |
