@@ -6347,7 +6347,24 @@ class VacuumManager:
             reason,
         )
 
-    async def _keep_past_map(  # noqa: PLR0911 - one return per outcome
+    def _map_unwanted(self, record_id: int, early: bool) -> bool:
+        """Whether the record wants no map now; why is noted and logged."""
+        if self._stopped:
+            return True
+        if self.history.get(record_id) is None:
+            why = "not stored: no longer in the history"
+        elif not early and not self.history.is_final(record_id):
+            # Made while the dock still worked: the clean is not over for it.
+            why = "not stored: not read for good yet"
+        else:
+            return False
+        self._maps_unkept[record_id] = why
+        _LOGGER.debug(
+            "Past map of %s: record %s %s", short_id(self.duid), record_id, why
+        )
+        return True
+
+    async def _keep_past_map(
         self, record_id: int, found: PastMap, early: bool, *, patrol: bool
     ) -> None:
         """Keep a map that came, if its record still wants it.
@@ -6355,29 +6372,23 @@ class VacuumManager:
         Of a patrol without the pins: they are what the robot still knew of the cleans
         before it. Its file is for the drawing of its map alone.
 
+        The layers go first, so that they are there when a client reads ``ready``, and
+        a request cut off between the two loses none: without its picture the map is
+        asked again. A file whose picture never came is no kept map, and goes with
+        its record.
+
         ``early``: the request was made after the clean ended, so its map is
         that of the whole clean, also if a new clean started meanwhile.
         """
+        if self._map_unwanted(record_id, early):
+            return
+        # A rotated map of a patrol cannot be drawn, and its file is for nothing else.
+        if found.layers is not None and not (patrol and found.obstacles is None):
+            await self._write_layers(record_id, found.layers)
+            # The record may have left the history meanwhile.
+            if self._map_unwanted(record_id, early):
+                return
         short = short_id(self.duid)
-        if self._stopped:
-            return
-        if self.history.get(record_id) is None:
-            self._maps_unkept[record_id] = "not stored: no longer in the history"
-            _LOGGER.debug(
-                "Past map of %s: record %s not stored: no longer in the history",
-                short,
-                record_id,
-            )
-            return
-        if not early and not self.history.is_final(record_id):
-            # Made while the dock still worked: the clean is not over for it.
-            self._maps_unkept[record_id] = "not stored: not read for good yet"
-            _LOGGER.debug(
-                "Past map of %s: record %s not stored: not read for good yet",
-                short,
-                record_id,
-            )
-            return
         obstacles = None if patrol else found.obstacles
         try:
             kept = await self.past_maps.async_add(
@@ -6406,12 +6417,9 @@ class VacuumManager:
                     self._layers_name,
                     why or "no layers in the answer",
                 )
-                return
-            await self._write_layers(record_id, found.layers)
             return
         if found.obstacles is None:
             _LOGGER.debug("Past map of %s: stored without pins, rotated map", short)
-        # Only with a kept picture, from the same answer.
         if found.layers is None:
             # The record is then one for the back-read.
             _LOGGER.debug(
@@ -6419,8 +6427,6 @@ class VacuumManager:
                 self._layers_name,
                 found.layers_error or "no layers in the answer",
             )
-            return
-        await self._write_layers(record_id, found.layers)
 
     @property
     def layers_stopped(self) -> bool:

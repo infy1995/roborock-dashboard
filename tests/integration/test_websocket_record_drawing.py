@@ -33,7 +33,8 @@ from tests.integration.test_websocket_past_map import (
     _ask,
     _setup,
 )
-from tests.map_drawings import KINDS, drawn_file, places
+from tests.map_drawings import KINDS, carpet, drawn_file, places
+from tests.map_drawings import ROOMS as ROOMS_PICTURE
 from tests.map_helpers import block, map_file
 from tests.photo_helpers import DUID
 
@@ -173,6 +174,27 @@ async def test_a_new_patrol_is_drawn_without_what_is_of_cleans(
     assert found["task_rooms"] is found["task_zones"] is None
     assert len(places(found["route"]["points"])) == 8
     assert found["labels"]
+
+
+async def test_a_room_that_the_robot_removed_has_no_name_and_was_not_cleaned(
+    env: Env, ask: Ask
+) -> None:
+    """The file keeps the cells that the robot marks as removed, with their rooms."""
+    of_room = [
+        (x, y)
+        for y, row in enumerate(ROOMS_PICTURE)
+        for x, char in enumerate(row)
+        if char == "b"
+    ]
+    changes: dict[int, bytes | None] = {
+        11: block(11, bytes([1, 2, 9]), count=3),
+        17: carpet(ROOMS_PICTURE, of_room),
+    }
+    await keep(env.manager, ROOMS, cut_layers(drawn_file(changes=changes)))
+    found = (await ask())["result"]
+
+    assert [label["id"] for label in found["labels"]] == [1]
+    assert found["task_rooms"] == [1]
 
 
 @pytest.mark.parametrize("kind", [WHOLE, PATROL])

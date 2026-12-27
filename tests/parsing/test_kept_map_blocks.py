@@ -54,30 +54,27 @@ def test_the_plan_is_kept_byte_for_byte() -> None:
             )
 
 
-@pytest.mark.parametrize("count", [2, None])
-def test_the_names_of_the_photos_of_dirty_places_are_taken_out(
-    count: int | None,
-) -> None:
-    source = drawn_file(changes={45: block(45, named(NAME, NAME), count=count)})
+def test_the_names_of_the_photos_of_dirty_places_are_taken_out() -> None:
+    source = drawn_file(changes={45: block(45, named(NAME, NAME))})
     cut = cut_layers(source)
     found = kept(source).find(45)
 
     assert NAME not in cut
     assert found is not None
     assert found.payload == named(bytes(16), bytes(16))
-    assert found.count == count
 
 
 @pytest.mark.parametrize(
     "odd",
     [
-        # A byte too many or too few, and a header that counts other records.
-        block(45, named(NAME) + b"\x00", count=1),
-        block(45, named(NAME)[:-1], count=1),
-        block(45, named(NAME, NAME), count=1),
-        block(45, dirty_place(DRY, *SQUARE), count=1),
+        # A byte too many or too few, and a header with more than the fixed 8 bytes.
+        block(45, named(NAME) + b"\x00"),
+        block(45, named(NAME)[:-1]),
+        block(45, named(NAME), count=1),
+        block(45, named(NAME), count=1, header_extra=NAME),
+        block(45, dirty_place(DRY, *SQUARE)),
     ],
-    ids=["a byte more", "a byte less", "another count", "no names"],
+    ids=["a byte more", "a byte less", "a count", "a longer header", "no names"],
 )
 def test_dirty_places_of_another_size_are_not_kept(odd: bytes) -> None:
     source = drawn_file(changes={45: odd})
@@ -90,7 +87,7 @@ def test_dirty_places_of_another_size_are_not_kept(odd: bytes) -> None:
 def test_a_patrol_keeps_nothing_of_the_cleans_before_it() -> None:
     source = drawn_file(
         changes={
-            45: block(45, named(NAME), count=1),
+            45: block(45, named(NAME)),
             17: block(17, bytes(60)),
             **{kind: block(kind, b"mark", count=1) for kind in (13, 14, 15, 16)},
         }
@@ -103,7 +100,7 @@ def test_a_patrol_keeps_nothing_of_the_cleans_before_it() -> None:
 
 
 def test_the_picture_of_a_patrol_has_no_marks_of_the_cleans_either() -> None:
-    source = drawn_file(changes={45: block(45, named(NAME), count=1)})
+    source = drawn_file(changes={45: block(45, named(NAME))})
     left = {one.type for one in split_map_file(without_clean_marks(source)).blocks}
 
     # The selected rooms are no part of core's picture.

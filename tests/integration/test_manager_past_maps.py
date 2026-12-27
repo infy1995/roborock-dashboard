@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import gzip
 import logging
 import threading
@@ -34,6 +35,7 @@ from custom_components.roborock_dashboard.control import (
 )
 from custom_components.roborock_dashboard.history import CleanHistory
 from custom_components.roborock_dashboard.history_jobs import HistoryJob
+from custom_components.roborock_dashboard.layer_store import LayerStore
 from custom_components.roborock_dashboard.manager import PastMapAnswer, VacuumManager
 from custom_components.roborock_dashboard.options import keep_past_maps
 from custom_components.roborock_dashboard.parsing import (
@@ -47,6 +49,7 @@ from custom_components.roborock_dashboard.parsing import (
     PastMapUnavailable,
     cut_layers,
 )
+from custom_components.roborock_dashboard.map_view import MapDrawingNone
 from custom_components.roborock_dashboard.past_map_store import PastMapStore, StoredMap
 from custom_components.roborock_dashboard.photos import PhotoRun
 from custom_components.roborock_dashboard.request_pause import RequestPause
@@ -2386,13 +2389,70 @@ async def test_a_cut_that_failed_keeps_the_picture_and_no_layers(
     assert f"{LAYER}not cut (RuntimeError)" in caplog.messages
 
 
-async def test_a_refused_picture_keeps_no_layers(setup: Setup) -> None:
+async def test_the_layers_are_there_before_the_picture_is_told(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A client that reads ``ready`` finds the file to draw the map from."""
+    await news(setup, N1)
+    add = PastMapStore.async_add
+    there: list[bool] = []
+
+    async def adding(store: PastMapStore, record_id: int, *args: Any) -> bool:
+        there.append(setup.manager.layers.has(record_id))
+        return await add(store, record_id, *args)
+
+    monkeypatch.setattr(PastMapStore, "async_add", adding)
+    assert await setup.poll() == [f"map {N1}"]
+    assert there == [True]
+    assert maps(setup).get(N1) is not None
+
+
+@pytest.mark.parametrize("of_patrol", [False, True])
+async def test_a_request_cut_off_before_the_picture_is_asked_again(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch, of_patrol: bool
+) -> None:
+    """The file alone is no kept map, and it is the file of the map that comes then."""
+    robot_of(setup).found = PastMap(PNG, MapObstacles(100, 100, ()), layers=LAYERS)
+    await (patrol if of_patrol else news)(setup, N1)
+    add = PastMapStore.async_add
+
+    async def cut_off(*_args: Any) -> bool:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(PastMapStore, "async_add", cut_off)
+    with contextlib.suppress(asyncio.CancelledError):
+        await asked(setup, N1)
+    assert layer_files(setup) == {N1: LAYERS}
+    assert maps(setup).get(N1) is None
+    assert setup.manager.past_map_state(N1) == PastMapAnswer("pending")
+    view = await setup.manager.async_record_drawing(N1)
+    assert view.drawing == MapDrawingNone("no_data")
+
+    monkeypatch.setattr(PastMapStore, "async_add", add)
+    assert await asked(setup, N1) == PastMapAnswer("ready")
+    assert robot_of(setup).maps().count(N1) == 2
+    assert layer_files(setup)[N1] == LAYERS
+    # The figures of a clean have both, of the file and of the picture.
+    await setup.settle()
+    row = setup.manager.clean_rows.get(N1)
+    assert row is not None
+    assert (row.map_rooms is None, row.obstacles) == (
+        (True, None) if of_patrol else (False, {})
+    )
+
+
+async def test_a_file_without_a_picture_goes_with_its_record(setup: Setup) -> None:
     await news(setup, N1)
     robot_of(setup).found = PastMap(b"not a png", None, layers=LAYERS)
 
     assert await setup.poll() == [f"map {N1}"]
 
     assert maps(setup).get(N1) is None
+    assert layer_files(setup) == {N1: LAYERS}
+    await setup.manager._async_prune_past_maps()
+    assert layer_files(setup) == {N1: LAYERS}
+    del setup.manager.history._cache.records[N1]
+    await setup.manager._async_prune_past_maps()
     assert layer_files(setup) == {}
 
 
@@ -2419,34 +2479,25 @@ async def test_an_early_map_that_was_kept_keeps_its_layers(setup: Setup) -> None
     assert layer_files(setup) == {N1: LAYERS}
 
 
-async def test_an_early_map_that_was_not_kept_keeps_no_layers(setup: Setup) -> None:
-    await early_in_the_tail(setup)
-    robot_of(setup).found = PastMap(b"not a png", None, layers=LAYERS)
-
-    await asked(setup, N1)
-
-    assert layer_files(setup) == {}
-
-
 @pytest.mark.parametrize("suspends", [False, True])
-async def test_a_record_that_left_the_history_meanwhile_gets_no_layers(
+async def test_a_record_that_left_the_history_meanwhile_gets_no_picture(
     setup: Setup, monkeypatch: pytest.MonkeyPatch, suspends: bool
 ) -> None:
     await news(setup, N1)
-    add = PastMapStore.async_add
+    write = LayerStore.async_write
 
-    async def add_and_forget(store: PastMapStore, record_id: int, *args: Any) -> bool:
-        # Kept: for real after a suspension, or, so that the job cannot
+    async def write_and_forget(store: LayerStore, record_id: int, data: bytes) -> bool:
+        # Written: for real after a suspension, or, so that the job cannot
         # suspend anywhere (the robot here never does), without touching the
         # store, whose writes may or may not suspend.
-        kept = True
+        written = True
         if suspends:
             await asyncio.sleep(0)
-            kept = await add(store, record_id, *args)
+            written = await write(store, record_id, data)
         del setup.manager.history._cache.records[record_id]
-        return kept
+        return written
 
-    monkeypatch.setattr(PastMapStore, "async_add", add_and_forget)
+    monkeypatch.setattr(LayerStore, "async_write", write_and_forget)
     create = setup.manager.entry.async_create_background_task
     done_at_start: list[bool] = []
 
@@ -2465,8 +2516,7 @@ async def test_a_record_that_left_the_history_meanwhile_gets_no_layers(
     # Each variant took its own branch of `_start_map_job`.
     assert done_at_start == [not suspends]
 
-    assert (maps(setup).get(N1) is not None) is suspends
-    assert layer_files(setup) == {}
+    assert maps(setup).get(N1) is None
 
 
 async def test_a_layer_write_that_fails_stops_the_layers_and_keeps_the_picture(
