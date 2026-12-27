@@ -9,11 +9,14 @@ from functools import cached_property
 from typing import Literal
 
 from .live import DrawnMap
-from .parsing import MapDrawing, MapObstacle, MapObstacles, MapRooms
+from .parsing import MapDrawing, MapObstacle, MapObstacles, MapPoint, MapRooms
 
 # Why there is no drawing of the map: a rotated one, no current map or none of its
 # bytes, a file without a grid, or one that cannot be read.
 type MapDrawingReason = Literal["rotated", "no_map", "no_grid", "unreadable"]
+
+# A clean of zones, and the way to a place that the robot was sent to.
+type MapJob = Literal["zones", "target"]
 
 _VERSION_BYTES = 8
 
@@ -41,6 +44,11 @@ class MapView:
     rooms: MapRooms | None = field(default=None, repr=False)
     pins: tuple[MapObstacle, ...] = field(default=(), repr=False)
     task_rooms: tuple[int, ...] | None = field(default=None, repr=False)
+    # Of the job that runs now: the drawing has those of the last one, too.
+    task_zones: tuple[tuple[MapPoint, ...], ...] | None = field(
+        default=None, repr=False
+    )
+    target: MapPoint | None = field(default=None, repr=False)
 
     @classmethod
     def of(
@@ -49,10 +57,18 @@ class MapView:
         rooms: MapRooms | None,
         obstacles: MapObstacles | None,
         task_rooms: tuple[int, ...] | None,
+        job: MapJob | None = None,
     ) -> MapView:
-        """Return the view of a map that the robot tells."""
+        """Return the view of a map that the robot tells.
+
+        ``job``: the one that runs, if its zones or its target are to be shown.
+        """
         pins = () if obstacles is None else obstacles.obstacles
-        return cls(drawing, False, rooms, pins, task_rooms)
+        zones = target = None
+        if isinstance(drawing, MapDrawing):
+            zones = drawing.task_zones if job == "zones" else None
+            target = drawing.target if job == "target" else None
+        return cls(drawing, False, rooms, pins, task_rooms, zones, target)
 
     @cached_property
     def version(self) -> str | None:
@@ -69,6 +85,9 @@ class MapView:
             None if self.rooms is None else self.rooms.version,
             [[pin.key, pin.x, pin.y] for pin in self.pins],
             self.task_rooms,
+            self.task_zones
+            and [[(one.x, one.y) for one in zone] for zone in self.task_zones],
+            self.target and (self.target.x, self.target.y),
         ]
         return hashlib.blake2b(
             json.dumps(parts).encode(), digest_size=_VERSION_BYTES

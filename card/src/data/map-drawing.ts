@@ -31,6 +31,8 @@ export interface Drawing {
   flags: Uint8Array | null;
   /** The rooms by their floor, as `map_rooms` gives them; null without a `map_rooms_version`. */
   grid: RoomGrid | null;
+  /** 1 for each cell with a carpet; null where the map tells none by its cells. */
+  carpetCells: Uint8Array | null;
 }
 
 export type DrawingState =
@@ -97,10 +99,20 @@ function gridOfDrawing({ map, map_rooms_version: version, width, height, labels,
   };
 }
 
+/** The parts of an answer that are compared by the object as they are drawn (`alike` of ui/map-drawing.tsx). */
+const KEPT = ['floors', 'carpets', 'furniture', 'dirty'] as const;
+
+/** The answer with the parts of the one before it that are equal: every answer of the integration is made of new objects. */
+function withKept(payload: MapDrawingPayload, before: MapDrawingPayload | undefined): MapDrawingPayload {
+  const same = before ? KEPT.filter((part) => JSON.stringify(before[part]) === JSON.stringify(payload[part])) : [];
+  return same.length > 0 ? { ...payload, ...Object.fromEntries(same.map((part) => [part, before![part]])) } : payload;
+}
+
 /**
  * The drawing of an answer; null for a damaged one. What did not change since `last` is
- * not unpacked again and stays the same object: the cells, the route, and the rooms while
- * the map and the version of its rooms are the same.
+ * not unpacked again and stays the same object: the cells, the route, the rooms while
+ * the map and the version of its rooms are the same, and the floors, the carpets, the
+ * furniture and the dirty places.
  */
 export async function decodeDrawing(payload: MapDrawingPayload, last: Drawing | null = null): Promise<Drawing | null> {
   const { width, height, route: way } = payload;
@@ -123,8 +135,14 @@ export async function decodeDrawing(payload: MapDrawingPayload, last: Drawing | 
     if (flags && flags.length * 2 !== route!.length) {
       return null;
     }
+    const carpet = payload.carpets?.cells ?? null;
+    const carpetCells = carpet === null ? null : before?.carpets?.cells === carpet ? last!.carpetCells! : await unpack(carpet);
+    if (carpetCells && carpetCells.length !== width * height) {
+      return null;
+    }
     const sameRooms = last?.grid && before?.map === payload.map && before.map_rooms_version === payload.map_rooms_version;
-    return { payload, kinds, rooms, route, flags, grid: sameRooms ? last!.grid : gridOfDrawing(payload, kinds, rooms) };
+    const grid = sameRooms ? last!.grid : gridOfDrawing(payload, kinds, rooms);
+    return { payload: withKept(payload, before), kinds, rooms, route, flags, grid, carpetCells };
   } catch {
     // The caller logs that it is damaged.
     return null;

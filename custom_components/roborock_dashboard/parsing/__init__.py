@@ -76,6 +76,7 @@ from .map_blocks import (
     CarpetFlags,
     CarpetModeZone,
     CellKind,
+    DirtyPlace,
     Furniture,
     MapBlockError,
     MapData,
@@ -95,7 +96,14 @@ from .map_blocks import (
     room_of,
     to_cells,
 )
-from .map_drawing import MapDrawing, PackedDrawing, read_map_drawing
+from .map_drawing import (
+    Carpets,
+    FurniturePiece,
+    MapDrawing,
+    PackedDrawing,
+    RoomFloor,
+    read_map_drawing,
+)
 from .map_file import (
     MAX_BLOCKS,
     MAX_MAP_BYTES,
@@ -189,6 +197,7 @@ __all__ = [
     "BlockType",
     "CarpetFlags",
     "CarpetModeZone",
+    "Carpets",
     "CellKind",
     "CleanRecordDetail",
     "CleanRecordParseError",
@@ -205,9 +214,11 @@ __all__ = [
     "DeviceParams",
     "DeviceSetting",
     "DeviceValues",
+    "DirtyPlace",
     "DndSetting",
     "DryerSetting",
     "Furniture",
+    "FurniturePiece",
     "MapBlock",
     "MapBlockError",
     "MapData",
@@ -237,6 +248,7 @@ __all__ = [
     "Problem",
     "ReadName",
     "RobotStatus",
+    "RoomFloor",
     "RoomLabel",
     "RoomPass",
     "SkippedObstacles",

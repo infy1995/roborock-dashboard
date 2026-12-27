@@ -2060,15 +2060,19 @@ own `websocket_api` they would be in its log, as every message is.
  "frame": {"a": 500.0, "b": 0.0, "c": 10000.0, "d": 0.0, "e": -300.0, "f": 5250.0},
  "robot": {"x": 10350, "y": 5100, "angle": -45}, "dock": {"x": 10050, "y": 5200, "angle": 90},
  "route": {"points": "eNrb...", "flags": null},
- "limits": {"no_go": [], "no_mop": null, "walls": [[[10050, 5100], [10200, 5150]]], "thresholds": []},
- "pins": [{"key": "0123456789abcdef", "x": 0.25, "y": 0.75}], "task_rooms": [16]}
+ "limits": {"no_go": [], "no_mop": null, "walls": [[[10050, 5100], [10200, 5150]]], "thresholds": [], "no_carpet": null},
+ "floors": {"16": {"kind": "wood", "angle": 90}},
+ "carpets": {"areas": [[[10100, 5050], [10350, 5050], [10350, 5200], [10100, 5200]]], "cells": null, "cells_known": true},
+ "furniture": [{"kind": 45, "points": [[10300, 5050], [10450, 5050], [10450, 5150], [10300, 5150]]}],
+ "dirty": [{"kind": "wet", "points": [[10050, 5050], [10100, 5050], [10100, 5100], [10050, 5100]]}],
+ "pins": [{"key": "0123456789abcdef", "x": 0.25, "y": 0.75}], "task_rooms": [16], "task_zones": null, "target": null}
 ```
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `version` | string | As `map_drawing.version` of the live payload: one version for everything in the answer. Two answers of one version are the same. |
 | `map` | integer | The flag of the map. |
-| `held` | boolean | Whether this is only the plan of the last map told, kept on patrol and for a while after it (see `map_entity` of the [live payload](#live-payload)). Then only the grid, the frame and the dock are given: `labels` and `pins` are empty, and `map_rooms_version`, `robot`, `route`, `limits` and `task_rooms` are null. No command may take a place on it. |
+| `held` | boolean | Whether this is only the plan of the last map told, kept on patrol and for a while after it (see `map_entity` of the [live payload](#live-payload)). Then only the grid, the frame, the dock, `floors`, `carpets` and `furniture` are given: `labels` and `pins` are empty, and `map_rooms_version`, `robot`, `route`, `limits`, `dirty`, `task_rooms`, `task_zones` and `target` are null. No command may take a place on it. |
 | `map_rooms_version` | string or null | The version of the rooms of the same map, as the live payload has it: what `control` takes for a place on this drawing. |
 | `top`, `left` | integer | The place of the grid in cells of 50 mm of the robot's frame: `left` its first column, `top` its lowest row. `frame` says the same in millimetres. |
 | `width`, `height` | integer | The size of the grid in cells. |
@@ -2077,9 +2081,17 @@ own `websocket_api` they would be in its log, as every message is.
 | `frame` | object | As in [`map_rooms`](#roborock_dashboardmap_rooms): from fractions of the grid to the robot's millimetres. |
 | `robot`, `dock` | object or null | `{x, y, angle}` in the robot's millimetres; the angle in degrees as the robot tells it, null when it does not. Null when the map does not tell the place. |
 | `route` | object or null | The way driven. `points`, packed: the steps from point to point in millimetres, the first one from (0, 0), as numbers `dx`, `dy` in base 128, the lowest 7 bits first, the bit 128 for "another byte follows", with the sign in the lowest bit (0, -1, 1, -2 as 0, 1, 2, 3). `flags`, packed: the robot's own byte for each point; null without them. Null when the map holds no route, not one that can be read, or `held`. |
-| `limits` | object or null | `no_go`, `no_mop`, `walls` and `thresholds` in the robot's millimetres: a zone and a threshold as four corners `[x, y]`, a wall as its two ends. Each is null when it is not known, which is not the same as none, by the rules of `map_limits` of the live payload. |
+| `limits` | object or null | `no_go`, `no_mop`, `walls`, `thresholds` and `no_carpet` (zones in which a carpet is not treated as one) in the robot's millimetres: a zone and a threshold as four corners `[x, y]`, a wall as its two ends. Each is null when it is not known, which is not the same as none, by the rules of `map_limits` of the live payload, but `thresholds` and `no_carpet` count for themselves (100 each). |
+| `floors` | object or null | By the id of a room what its floor is made of: `kind` is `wood` or `tile`, and `angle` says how planks lie, 0 along x and 90 along y (0 also when the vacuum does not say). A room with another floor, or one that is not told, is left out. |
+| `carpets` | object or null | `areas`: the carpets as four corners each, which the user drew or the vacuum found, each once and without specks under 0.25 m²; null when they are not known. `cells`: one byte for each cell as in `cells` above, packed, 1 for a carpet, without groups of fewer than 40 cells; null when there is none or they are not known, which `cells_known` tells. A carpet may be in both. |
+| `furniture` | list or null | `{kind, points}`: the vacuum's own number of what it is (45 a bed, 46 a sofa; a client must expect others) and its four corners, which may be turned. |
+| `dirty` | list or null | The places that the vacuum found dirty, `{kind, points}`: `dry` or `wet`, and four corners. Not yet seen on a real robot: compared with the app plugin only. |
 | `pins` | list | `{key, x, y}` of the obstacles of the live payload, in fractions of the grid; empty when they are not known too, also when this update could not read them and the live payload keeps the earlier ones. |
 | `task_rooms` | list of integers or null | As in the live payload. |
+| `task_zones` | list or null | The zones of the clean, four corners each, only while a clean of zones runs, also paused; else null, and when not all of them are known. |
+| `target` | list or null | The place `[x, y]` that the vacuum was sent to, only while it is on its way there. |
+
+All of `limits`, `floors`, `carpets`, `furniture`, `dirty`, `task_zones` and `target` are in the robot's millimetres. A part is null when the map does not tell it, holds more than 100 of it or has it damaged, and an empty list when there is none.
 
 A packed text is base64 of zlib-deflated bytes.
 

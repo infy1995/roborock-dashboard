@@ -46,7 +46,7 @@ describe('the room of the robot', () => {
 
 describe('what the names keep clear of', () => {
   const box = (corners: readonly (readonly [number, number])[]) => corners.map(([x, y]) => spot(at(x, y)));
-  const limits = { no_go: null, no_mop: null, walls: null, thresholds: null };
+  const limits = { no_go: null, no_mop: null, walls: null, thresholds: null, no_carpet: null };
 
   it('is the dock with a robot on it, turned as it stands', () => {
     // To the right the plate stands 1.3 radii behind, and 1.3 to both sides.

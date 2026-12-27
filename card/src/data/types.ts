@@ -733,6 +733,33 @@ export interface MapPose {
 /** The limits in the robot's mm: zones and thresholds by four corners `[x, y]`, walls by two ends. */
 export interface DrawingLimits extends MapLimits {
   thresholds: number[][][] | null;
+  /** Where a carpet is not treated as one. */
+  no_carpet: number[][][] | null;
+}
+
+/** What a floor is made of, and how its planks lie: 0 along x, 90 along y. */
+export interface RoomFloor {
+  kind: 'wood' | 'tile';
+  angle: 0 | 90;
+}
+
+/** The carpets: areas by four corners in mm, and packed a byte for each cell, 1 for a carpet; one may be in both. */
+export interface Carpets {
+  areas: number[][][] | null;
+  cells: string | null;
+  cells_known: boolean;
+}
+
+/** A piece of furniture: the vacuum's own number of what it is, and its four corners in mm. */
+export interface FurniturePiece {
+  kind: number;
+  points: number[][];
+}
+
+/** A place that the vacuum found dirty, by its four corners in mm. */
+export interface DirtyPlace {
+  kind: 'dry' | 'wet';
+  points: number[][];
 }
 
 /** The whole current map (`map_drawing`); docs/websocket.md says what the packed texts hold. */
@@ -759,9 +786,18 @@ export interface MapDrawingPayload {
   /** Packed: the steps from point to point, and the robot's flag of each point. */
   route: { points: string; flags: string | null } | null;
   limits: DrawingLimits | null;
+  /** By the id of a room; one with another floor, or one that is not told, is left out. */
+  floors: Record<string, RoomFloor> | null;
+  carpets: Carpets | null;
+  furniture: FurniturePiece[] | null;
+  dirty: DirtyPlace[] | null;
   /** The obstacles of the live payload by their `key`, in fractions of the grid. */
   pins: { key: string; x: number; y: number }[];
   task_rooms: number[] | null;
+  /** The zones of a clean of zones that runs, by four corners in mm. */
+  task_zones: number[][][] | null;
+  /** The place that the vacuum is on its way to, in mm. */
+  target: number[] | null;
 }
 
 /** The answer of `map_drawing`; `none` where there is nothing to draw. */

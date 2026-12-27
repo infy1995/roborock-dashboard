@@ -59,17 +59,24 @@ export function payloadOf(picture: readonly string[], more: Partial<MapDrawingPa
     dock: null,
     route: null,
     limits: null,
+    floors: null,
+    carpets: null,
+    furniture: null,
+    dirty: null,
     pins: [],
     task_rooms: null,
+    task_zones: null,
+    target: null,
     ...more,
   };
 }
 
-/** The same map unpacked; `route` in mm with the flag of each point. */
+/** The same map unpacked; `route` in mm with the flag of each point, `carpet` the map again with an `x` on each cell of a carpet. */
 export function drawingOf(
   picture: readonly string[],
   more: Partial<MapDrawingPayload> = {},
   route: { points: readonly (readonly [number, number])[]; flags?: readonly number[] } | null = null,
+  carpet: readonly string[] | null = null,
 ): Drawing {
   const cells = Uint8Array.from(picture.join(''), cellOfLetter);
   const payload = payloadOf(picture, more);
@@ -82,5 +89,6 @@ export function drawingOf(
     route: route && Int32Array.from(route.points.flat()),
     flags: route?.flags ? Uint8Array.from(route.flags) : null,
     grid: version === null ? null : { payload: { map, version, width, height, labels, frame }, cells: rooms.map((room, at) => (kinds[at] === 7 ? room : 0)) },
+    carpetCells: carpet && Uint8Array.from(carpet.join(''), (letter) => Number(letter === 'x')),
   };
 }

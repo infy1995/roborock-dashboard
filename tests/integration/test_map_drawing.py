@@ -193,6 +193,8 @@ def test_each_part_of_the_answer_moves_the_version() -> None:
             for change in ({"key": "b"}, {"x": 0.4}, {"y": 0.4})
         ),
         replace(whole, task_rooms=None),
+        MapView.of(drawing, rooms, found, (1,), "zones"),
+        MapView.of(drawing, rooms, found, (1,), "target"),
     ]
     versions = {view.version for view in (whole, *others)}
     assert len(versions) == len(others) + 1
@@ -337,7 +339,7 @@ async def test_the_answer_is_packed_when_asked_and_once_per_version(
     assert packed == []
 
     first = answer(manager)
-    # The cells, the points and the flags.
+    # The cells, the points and the flags; the carpets have no cells here.
     assert len(packed) == 3
     hold(api, bytes(bytearray(drawn_file())))
     core.poll()
@@ -374,6 +376,85 @@ async def test_the_answer_has_the_whole_map(hass: HomeAssistant) -> None:
     assert [len(found["limits"][kind]) for kind in ("no_go", "no_mop")] == [2, 1]
     assert len(found["limits"]["thresholds"]) == 2
     assert found["task_rooms"] == [1]
+    assert found["floors"] == {
+        "1": {"kind": "wood", "angle": 90},
+        "2": {"kind": "tile", "angle": 0},
+    }
+    assert found["carpets"] == {
+        "areas": [[[10100, 5050], [11600, 5050], [11600, 6550], [10100, 6550]]],
+        "cells": None,
+        "cells_known": False,
+    }
+    bed = [[10300, 5050], [10450, 5050], [10450, 5150], [10300, 5150]]
+    assert found["furniture"][0] == {"kind": 45, "points": bed}
+    assert found["limits"]["no_carpet"] == [
+        [[10050, 5150], [10150, 5150], [10150, 5200], [10050, 5200]]
+    ]
+    assert [place["kind"] for place in found["dirty"]] == ["dry", "wet"]
+    assert found["dirty"][0]["points"][:2] == [[10050, 5050], [10100, 5050]]
+    await manager.async_stop()
+
+
+async def test_zones_and_a_target_are_those_of_the_job_that_runs(
+    hass: HomeAssistant,
+) -> None:
+    """The robot leaves them in the map after the job."""
+    api = api_of(drawn_file())
+    manager, core = polled(hass, api)
+    await manager.async_start()
+    rest = answer(manager)
+    assert (rest["task_zones"], rest["target"]) == (None, None)
+    # A clean of rooms after one of zones.
+    core.poll(in_cleaning=RoborockInCleaning.segment_clean_not_complete)
+    of_rooms = answer(manager)
+    assert (of_rooms["task_rooms"], of_rooms["task_zones"]) == ([1], None)
+
+    zones = {"in_cleaning": RoborockInCleaning.zone_clean_not_complete}
+    core.poll(**zones, state=RoborockStateCode.zoned_cleaning)
+    found = answer(manager)
+    assert len(found["task_zones"]) == 3
+    assert found["task_zones"][0] == [
+        [10050, 5050],
+        [10150, 5050],
+        [10150, 5200],
+        [10050, 5200],
+    ]
+    assert (found["task_rooms"], found["target"]) == (None, None)
+    assert manager.live.map_drawing == DrawnMap(found["version"], 1)
+    core.poll(state=RoborockStateCode.paused)
+    assert answer(manager) == found
+
+    core.poll(**IDLE)
+    assert answer(manager) == rest
+    core.poll(state=RoborockStateCode.going_to_target)
+    on_the_way = answer(manager)
+    assert (on_the_way["target"], on_the_way["task_zones"]) == ([10350, 5150], None)
+    assert len({rest["version"], found["version"], on_the_way["version"]}) == 3
+    core.poll(**IDLE)
+    assert answer(manager) == rest
+    await manager.async_stop()
+
+
+async def test_the_log_counts_what_the_job_shows_and_names_what_is_not_drawn(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    api = api_of(drawn_file(changes={59: block(59, bytes(12), count=1)}))
+    manager, core = polled(hass, api)
+    await manager.async_start()
+    core.poll(in_cleaning=RoborockInCleaning.zone_clean_not_complete)
+    core.poll(**IDLE)
+    core.poll(state=RoborockStateCode.going_to_target)
+    core.poll()
+
+    odd = ", block 59: 1 not read, 12 bytes"
+    assert [note.split(", ", 1)[1] for note in notes(caplog)] == [
+        f"2 rooms, 8 points{odd}",
+        f"2 rooms, 8 points, 3 zones of the clean{odd}",
+        f"2 rooms, 8 points{odd}",
+        f"2 rooms, 8 points, on the way to a place{odd}",
+    ]
+    assert _map_drawing(manager)["blocks_odd"] == {"59": "1 not read, 12 bytes"}
     await manager.async_stop()
 
 
@@ -391,7 +472,11 @@ async def test_parts_that_are_not_known_are_null_and_no_list(
     manager._on_update()
     found = answer(manager)
     assert found["route"]["flags"] is None
-    assert found["limits"] == dict.fromkeys(("no_go", "no_mop", "walls", "thresholds"))
+    assert found["limits"] == dict.fromkeys(
+        ("no_go", "no_mop", "walls", "thresholds", "no_carpet")
+    )
+    for name in ("floors", "carpets", "furniture", "dirty", "task_zones", "target"):
+        assert found[name] is None, name
     assert found["task_rooms"] is None
     # A plan without rooms is a map, too.
     hold(api, MAPS["no rooms"])
@@ -530,9 +615,11 @@ async def test_on_patrol_the_last_drawing_is_held(
     assert held["version"] != plan["version"]
     # The plan and the dock, and nothing that is of now or can be tapped.
     same = ("map", "top", "left", "width", "height", "cells", "frame", "dock")
+    same += ("floors", "carpets", "furniture")
     assert {name: held[name] for name in same} == {name: plan[name] for name in same}
     assert (held["labels"], held["pins"]) == ([], [])
-    for name in ("map_rooms_version", "limits", "robot", "route", "task_rooms"):
+    gone = ("map_rooms_version", "limits", "robot", "route", "task_rooms")
+    for name in (*gone, "task_zones", "target", "dirty"):
         assert held[name] is None, name
     assert manager.live.obstacles is None
     assert manager.live.map_rooms_version is None

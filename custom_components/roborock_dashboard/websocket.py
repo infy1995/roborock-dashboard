@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import asdict
 from datetime import date
 from typing import Any, Final, get_args
@@ -67,6 +67,7 @@ from .parsing import (
     MapPoint,
     MapPose,
     MapRooms,
+    RoomFloor,
     RoomLabel,
     obstacle_type,
 )
@@ -472,12 +473,27 @@ def _pose_payload(pose: MapPose | None) -> dict[str, int | None] | None:
     return None if pose is None else {"x": pose.x, "y": pose.y, "angle": pose.angle}
 
 
+def _corners_payload(corners: Iterable[MapPoint]) -> list[list[int]]:
+    return [[corner.x, corner.y] for corner in corners]
+
+
 def _shapes_payload(
     shapes: tuple[tuple[MapPoint, ...], ...] | None,
 ) -> list[list[list[int]]] | None:
     if shapes is None:
         return None
-    return [[[corner.x, corner.y] for corner in shape] for shape in shapes]
+    return [_corners_payload(shape) for shape in shapes]
+
+
+def _floors_payload(
+    floors: Mapping[int, RoomFloor] | None,
+) -> dict[str, dict[str, Any]] | None:
+    if floors is None:
+        return None
+    return {
+        str(room): {"kind": floor.kind, "angle": floor.angle}
+        for room, floor in floors.items()
+    }
 
 
 def map_drawing_payload(view: MapView) -> dict[str, Any]:
@@ -491,6 +507,7 @@ def map_drawing_payload(view: MapView) -> dict[str, Any]:
         return {"code": "none", "reason": found.reason}
     rooms = view.rooms
     packed = found.packed
+    target = view.target
     return {
         "code": "ok",
         "version": view.version,
@@ -516,9 +533,35 @@ def map_drawing_payload(view: MapView) -> dict[str, Any]:
             "no_mop": _shapes_payload(found.no_mop),
             "walls": _shapes_payload(found.walls),
             "thresholds": _shapes_payload(found.thresholds),
+            "no_carpet": _shapes_payload(found.no_carpet),
         },
+        "floors": _floors_payload(found.floors),
+        "carpets": None
+        if found.carpets is None
+        else {
+            "areas": _shapes_payload(found.carpets.areas),
+            "cells": packed.carpet_cells,
+            "cells_known": found.carpets.cells_known,
+        },
+        "furniture": None
+        if found.furniture is None
+        else [
+            {"kind": piece.kind, "points": _corners_payload(piece.points)}
+            for piece in found.furniture
+        ],
+        "dirty": None
+        if found.dirty is None
+        else [
+            {
+                "kind": "dry" if place.is_dry else "wet",
+                "points": _corners_payload(place.quad.points),
+            }
+            for place in found.dirty
+        ],
         "pins": [{"key": pin.key, "x": pin.x, "y": pin.y} for pin in view.pins],
         "task_rooms": None if view.task_rooms is None else list(view.task_rooms),
+        "task_zones": _shapes_payload(view.task_zones),
+        "target": None if target is None else [target.x, target.y],
     }
 
 

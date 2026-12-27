@@ -85,9 +85,54 @@ THRESHOLDS = quad((4.5, 1), (7.5, 1), (7.5, 21), (4.5, 21)) + quad(
     (2, 0), (4, 2), (3.8, 2.2), (1.8, 0.2)
 )
 
+# Two zones of the clean by two corners, and one that is turned.
+ZONES = quad((1, 1), (3, 4)) + quad((6, 1), (9, 4))
+TURNED_ZONE = quad((4, 1), (6, 2), (5, 4), (3, 3))
+TARGET = quad((7, 3))
+NO_CARPET = quad((1, 3), (3, 3), (3, 4), (1, 4))
+# A carpet of 1.5 m across, which the user drew and the robot tells too, beginning at
+# another corner and the other way round.
+CARPET = ((2, 1), (32, 1), (32, 31), (2, 31))
+CARPET_AGAIN = (CARPET[2], CARPET[1], CARPET[0], CARPET[3])
+# Rooms 1 and 2: wood that lies along y, and tiles. Room 3 is anything else.
+FLOORS = bytes([0, 3, 4, 7])
+PLANKS = b"\x01" + le(90, 2) + b"\x02" + le(0, 2)
+BED, UNKNOWN_KIND = 45, 200
+
+
+def carpet_zones(*shapes: tuple[tuple[float, float], ...]) -> bytes:
+    """Return block 39: the areas of the carpets that the robot tells."""
+    data = b"".join(quad(*shape) for shape in shapes)
+    return block(39, data + le(0, 4) * len(shapes), count=len(shapes))
+
+
+def piece(kind: int, *corners: tuple[float, float]) -> bytes:
+    """Return the record of a piece of furniture."""
+    return quad(*corners) + le(0, 2) + bytes([kind, 0, 0, 0, 0])
+
+
+# The second one is turned.
+FURNITURE = piece(BED, (6, 1), (9, 1), (9, 3), (6, 3)) + piece(
+    UNKNOWN_KIND, (2, 1), (4, 2), (3, 4), (1, 3)
+)
+
+
+def dirty_place(kind: int, *corners: tuple[float, float], name: bytes = b"") -> bytes:
+    """Return the record of a dirty place, with the name of a photo or without."""
+    return le(kind, 2) + quad(*corners) + name
+
+
+DRY, WET = 64, 65
+DIRTY = dirty_place(DRY, (1, 1), (2, 1), (2, 2), (1, 2)) + dirty_place(
+    WET, (7, 1), (8, 2), (7, 3), (6, 2)
+)
+
+
 # The blocks of a whole map in the order of a file, by their number.
 PARTS: dict[int, bytes] = {
     1: block(1, le(DOCK[0], 4) + le(DOCK[1], 4) + le(90, 4)),
+    6: block(6, ZONES, count=2),
+    7: block(7, TARGET),
     3: block(
         3, u16s(*sum(ROUTE, ())), count=len(ROUTE), header_extra=le(4, 4) + le(0, 4)
     ),
@@ -99,7 +144,15 @@ PARTS: dict[int, bytes] = {
     11: block(11, bytes([1]), count=1),
     12: block(12, NO_MOP, count=1),
     18: block(18, FLAGS, count=len(FLAGS)),
+    19: block(19, NO_CARPET, count=1),
+    22: block(22, quad(*CARPET), count=1),
+    24: block(24, FLOORS),
+    25: block(25, FURNITURE, count=2),
     28: block(28, THRESHOLDS, count=2),
+    32: block(32, PLANKS),
+    36: block(36, TURNED_ZONE, count=1),
+    39: carpet_zones(CARPET_AGAIN),
+    42: block(42, DIRTY, count=2),
 }
 
 
@@ -139,9 +192,11 @@ def carpet(picture: list[str], removed: list[tuple[int, int]]) -> bytes:
 
 
 REMOVED = [(1, 1), (2, 1), (6, 2), (0, 0)]
+# What only some models or some jobs have: without one there is no news.
+OPTIONAL = (6, 7, 11, 19, 22, 24, 25, 32, 36, 39, 42)
 # An older model: no flags of the carpets, of the route or of the floors, and nothing
 # that the user drew.
-OLD_MODEL: dict[int, bytes | None] = dict.fromkeys((9, 10, 11, 12, 18, 28))
+OLD_MODEL: dict[int, bytes | None] = dict.fromkeys((9, 10, 12, 18, 28, *OPTIONAL))
 
 MAPS = {
     "rooms": drawn_file(),
