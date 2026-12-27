@@ -331,8 +331,9 @@ export function Shell(props: {
     memory.mapModels.set(entityId, models);
   }
   const model = drawing && modelOf(models, drawing);
-  const roomsAsked = useMapRooms(hass, entityId, ready?.map_rooms_version, roomsWanted && drawingState.status === 'none', epoch, ready);
-  const mapRooms = roomsWanted ? (mapRoomsOf(drawingState, ready?.map_rooms_version) ?? roomsAsked) : NOT_ASKED;
+  const roomsDrawn = mapRoomsOf(drawingState, ready?.map_rooms_version);
+  const roomsAsked = useMapRooms(hass, entityId, ready?.map_rooms_version, roomsWanted && !roomsDrawn, epoch, ready);
+  const mapRooms = roomsWanted ? (roomsDrawn ?? roomsAsked) : NOT_ASKED;
   const choice = useRoomChoice(mapRooms, ready?.rooms ?? NO_ROOMS, ready?.map_rooms_version);
   // In an error Clean is always the whole home (the integration refuses rooms and zones then):
   // the one value for what it sends, its name and What to clean; the choice comes back after it.

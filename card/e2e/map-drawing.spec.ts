@@ -74,8 +74,6 @@ test('nothing below the map moves as the drawing comes, nor as the picture of co
   await answers(page, 'damaged');
   await expect(card.locator('img.map')).toBeVisible();
   await expect(card.locator('svg.map-drawing')).toHaveCount(0);
-  // The rooms are asked for on their own then; a line says so until they come.
-  await ready(card);
   await loadedMap(card);
   expect(await place()).toEqual(updated);
 });

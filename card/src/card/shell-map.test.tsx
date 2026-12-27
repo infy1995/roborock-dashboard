@@ -26,9 +26,12 @@ const live = (version: string | null, rooms: string | null = 'r1', more: object 
 let data: DashboardData;
 /** Whether each drawing of the panel had the picture in its place. */
 const fallbacks = new Set<boolean>();
+/** The rooms chosen at each drawing of the panel. */
+const chosen: string[] = [];
 const Probe: PanelDef['component'] = (props) => {
   data = props.data;
   fallbacks.add(data.mapDrawing.fallback);
+  chosen.push(`${data.controls?.rooms.chosen}`);
   return null;
 };
 const PANELS: PanelDef[] = (['now', 'schedule', 'photos'] as const).map((id) => ({ id, titleKey: `panel.${id}`, icon: id, component: Probe }));
@@ -216,6 +219,48 @@ describe('the drawing of the map in the shell', () => {
     await send(now('d4'));
     await drawn('d4');
     expect(data.mapDrawing.fallback).toBe(false);
+  });
+
+  describe('after a damaged drawing', () => {
+    /** Room 1 chosen on a drawing, and then an answer that cannot be unpacked. */
+    const damaged = async () => {
+      const card = await show([plan('d1'), plan('d2', { cells: 'x' })], { rooms: { code: 'not_found' } });
+      await card.send(live('d1'));
+      await card.drawn('d1');
+      await act(() => data.controls!.rooms.choose('rooms'));
+      await act(() => data.controls!.rooms.toggle(1));
+      chosen.length = 0;
+      return card;
+    };
+
+    it('keeps the choice all the way on the picture, as its rooms are the same', async () => {
+      const { send, asked } = await damaged();
+      await send(live('d2'));
+      await vi.waitFor(() => expect(data.mapDrawing.fallback).toBe(true));
+      await settle();
+      expect(new Set(chosen)).toEqual(new Set(['1']));
+      expect(asked('map_rooms')).toBe(0);
+    });
+
+    it.each([
+      ['other rooms', live('d2', 'r2')],
+      ['another map', { ...live('d2'), map_drawing: { map: 1, version: 'd2' } }],
+    ])('asks for the rooms of %s, without the choice', async (_, payload) => {
+      const { send, asked } = await damaged();
+      await send(payload);
+      await vi.waitFor(() => expect(asked('map_rooms')).toBe(1));
+      expect(data.controls!.rooms.chosen).toEqual([]);
+    });
+
+    it('asks for the rooms again on a new connection, without the choice', async () => {
+      const { send, asked, reconnect } = await damaged();
+      await send(live('d2'));
+      await vi.waitFor(() => expect(data.mapDrawing.fallback).toBe(true));
+      await reconnect();
+      await send(live('d2'));
+      await vi.waitFor(() => expect(asked('map_rooms')).toBe(1));
+      expect(data.controls!.rooms.chosen).toEqual([]);
+    });
   });
 
   it('leaves a drawing that cannot be worked out to the picture, with its rooms, and tries the next', async () => {

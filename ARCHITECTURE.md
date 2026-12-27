@@ -1612,7 +1612,7 @@ stays through the versions named later, each asked for once too, until one bring
 payload has no `map_drawing`, as of an older integration; or a drawing came but cannot be worked out (`modelOf` of `card/src/map/model.ts` catches what `nextModel` throws). That last one
 is tried again with the next version, but after a second version that failed the picture stays until the page is loaded again.
 The shell asks while the card can be seen and either the controls want the rooms (whatever the tab) or Now or Schedule is open; the rooms then
-come out of the same answer (`mapRoomsOf`), and `map_rooms` is asked only where there is no drawing. `useMapDrawing` (`card/src/data/map-drawing.ts`) asks when the live payload names another version, one request at a time (what is named by the time of an answer is asked after it) and three times
+come out of the same answer (`mapRoomsOf`), and `map_rooms` is asked only where there is no drawing, nor one before it on this connection whose map and rooms are still the live ones (so a choice on them stays). `useMapDrawing` (`card/src/data/map-drawing.ts`) asks when the live payload names another version, one request at a time (what is named by the time of an answer is asked after it) and three times
 in all for one version as `map_rooms` is asked, and unpacks an answer once (`decodeDrawing`): cells, route and rooms that did not change stay the same
 objects. It keeps the last drawing of each vacuum for as long as the card lives. `card/src/map/model.ts` (`nextModel`) makes of it all that is drawn, once for each drawing and with the parts of the model before it that
 did not change; the shell keeps the model of each vacuum (`CardMemory.mapModels`). `card/src/map/outline.ts` makes the shapes: ragged edges

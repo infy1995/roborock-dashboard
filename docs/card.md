@@ -766,7 +766,7 @@ change this map; they still change its own image entity.
 
 In some cases the card shows the picture of that image entity instead, as it did before 0.22.0: when the
 integration cannot make a drawing of the map (for example of a rotated one), refuses it or is older than the card, when
-the browser is too old for it (as Safari before 16.4), and when the drawing arrived damaged or cannot be drawn. See
+the browser is too old for it (Safari before 16.4, Firefox before 121, Chrome and Edge before 105), and when the drawing arrived damaged or cannot be drawn. See
 [Troubleshooting](troubleshooting.md#the-map-is-a-picture-or-looks-wrong). The maps in History are pictures too.
 On a picture the rooms you did not choose dim instead of turning grey, and the ring of a clean is there only in a
 clean of rooms and goes by the core integration's current room sensor.

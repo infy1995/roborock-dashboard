@@ -88,7 +88,7 @@ it did before 0.22.0. Turn on the [debug log](#log-messages-to-look-for) of the 
 | `not_found` or another code | The integration refused the request, for example while it starts. |
 
 Without any line `the drawing of the map` the card does not ask for a drawing: the integration is older than the card
-(restart Home Assistant after an update), or the browser cannot unpack one (as Safari before 16.4 or Firefox before 113).
+(restart Home Assistant after an update), or the browser is too old for it (Safari before 16.4, Firefox before 121, Chrome and Edge before 105).
 Update the browser or the app.
 
 When something on the map is missing or wrong, open an issue with the [diagnostics](#download-diagnostics) and the lines

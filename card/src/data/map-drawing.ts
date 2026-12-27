@@ -42,7 +42,7 @@ export type DrawingState =
   | { status: 'waiting'; last: Drawing | null }
   | { status: 'ready'; drawing: Drawing }
   /** There is surely nothing to draw: core's picture takes its place. */
-  | { status: 'none'; reason: string };
+  | { status: 'none'; reason: string; /** The rooms of the last drawing, of the live map and this connection. */ grid?: RoomGrid };
 
 /** The bytes of a packed text (base64 of zlib); rejects for a damaged one. */
 async function unpack(packed: string): Promise<Uint8Array> {
@@ -164,12 +164,13 @@ export function cellOf(
 
 /**
  * The rooms of the map by its drawing, for what works on `MapRoomsState`: known while the
- * last drawing has those of the live `version`, else being read, never "no rooms". Null
- * where there is no drawing and `map_rooms` is to be asked.
+ * last drawing has those of the live `version`, else being read, never "no rooms". Where
+ * there is no drawing any more those of the last one count while they are of that `version`,
+ * else null: `map_rooms` is to be asked.
  */
 export function mapRoomsOf(state: DrawingState, version: string | null | undefined): MapRoomsState | null {
   if (state.status === 'none') {
-    return null;
+    return version && state.grid?.payload.version === version ? { status: 'ready', grid: state.grid } : null;
   }
   if (!version) {
     return { status: 'none' };
@@ -211,8 +212,8 @@ interface Entry {
 
 const newEntry = (): Entry => ({ last: null, refused: null, epoch: 0, adrift: null, ask: null, asked: 0, arrived: 0, flying: null, work: Promise.resolve() });
 
-/** Whether the browser can unpack an answer. */
-const canUnpack = () => typeof DecompressionStream === 'function';
+/** Whether the browser can unpack an answer, and style the names on the drawing, whose rules need `:has()`. */
+const canDraw = () => typeof DecompressionStream === 'function' && (globalThis.CSS?.supports?.('selector(:has(*))') ?? true);
 
 const say = (text: string, ...more: unknown[]) => console.debug(`roborock-dashboard-card: the drawing of the map: ${text}`, ...more);
 
@@ -253,7 +254,7 @@ export function useMapDrawing(
   }
   const held = entry;
   const key = `${epoch} ${named ? `${named.map} ${named.version}` : 'none'}`;
-  const asking = on && named !== undefined && canUnpack();
+  const asking = on && named !== undefined && canDraw();
 
   const send = (ask: Ask) => {
     const { hass: with_, live: sentWith, epoch: over } = latest.current;
@@ -343,8 +344,8 @@ export function useMapDrawing(
   if (named === undefined && live !== null) {
     return { status: 'none', reason: 'not_offered' };
   }
-  if (!canUnpack()) {
-    return { status: 'none', reason: 'no_decompression' };
+  if (!canDraw()) {
+    return { status: 'none', reason: 'old_browser' };
   }
   let last = held.last && (!named || held.last.payload.map === named.map) ? held.last : null;
   if (last && held.epoch !== epoch) {
@@ -359,7 +360,8 @@ export function useMapDrawing(
     held.refused = null;
   }
   if (held.refused?.epoch === epoch) {
-    return { status: 'none', reason: held.refused.reason };
+    const grid = held.epoch === epoch ? last?.grid : null;
+    return { status: 'none', reason: held.refused.reason, ...(named && grid && { grid }) };
   }
   if (!on) {
     const result = held.ask?.result;
