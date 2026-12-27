@@ -320,6 +320,18 @@ describe('what is under the last clean keeps its place', () => {
     expect(steps(root)).toBe(false);
   });
 
+  it('says nothing of a slow answer after a quick one', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    answer = { status: 'loading' };
+    const root = document.body.appendChild(document.createElement('div'));
+    await act(() => render(element(), root));
+    answer = ready(example);
+    await act(() => render(element({ stateText: 'Charging' }), root));
+    await act(() => void vi.advanceTimersByTime(STEPS_WAIT_MS * 2));
+    expect(steps(root)).toBe(true);
+    expect(lines().filter((line) => line.includes('no answer for the last clean yet'))).toEqual([]);
+  });
+
   it('keeps out steps that come late until Now is off the screen', async () => {
     answer = pending();
     const { root } = await show();

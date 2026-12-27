@@ -109,6 +109,10 @@ export function LastSteps({
   const without = useRef(false);
   const late = without.current && visible && under;
   useEffect(() => {
+    // Seen once is enough: another read of this clean, on a new connection, may wait anew.
+    if (known) {
+      setSlow(false);
+    }
     without.current = visible && (late || (known ? missing !== null : slow));
   }, [visible, late, known, missing, slow]);
   const reason = missing ?? (late && known ? 'they came late, and would move what is under them' : null);

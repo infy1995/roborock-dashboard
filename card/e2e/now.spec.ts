@@ -28,31 +28,49 @@ test('the card follows the vacuum to the end of its clean', async ({ page }) => 
   await expectParts(card);
 });
 
-test('the row Maintenance does not move as the steps of the last clean come', { tag: '@phone' }, async ({ page }) => {
-  await page.clock.setFixedTime(RECORDED_AT);
-  const card = await openDemo(page);
-  await expect(card.locator('.this-clean-room')).toHaveText('Hallway');
-  // In every frame from the end of the clean on: where the row can be seen or tapped.
-  await card.evaluate((host) => {
-    const root = host.shadowRoot!;
-    const places: number[] = [];
-    Object.assign(window, { places });
-    const look = () => {
-      const dock = root.querySelector('.part-station');
-      if (dock && root.querySelector('.last-clean') && getComputedStyle(dock).opacity !== '0') {
-        places.push(Math.round(dock.lastElementChild!.getBoundingClientRect().top + scrollY));
-      }
-      requestAnimationFrame(look);
-    };
-    look();
+// What stands under the steps of the last clean: on a phone the dock with its row Maintenance and
+// "Before that", in three columns that scroll with the page "Before that".
+for (const { name, tag, size, shell, under } of [
+  { name: 'on a phone', tag: '@phone', size: null, shell: 'shell narrow', under: '.part-station, .previous-cleans' },
+  { name: 'in three columns', tag: '@desktop', size: { width: 1600, height: 480 }, shell: 'shell wide full', under: '.previous-cleans' },
+]) {
+  test(`what is under the steps of the last clean does not move as they come, ${name}`, { tag }, async ({ page }) => {
+    if (size) {
+      await page.setViewportSize(size);
+    }
+    await page.clock.setFixedTime(RECORDED_AT);
+    const card = await openDemo(page, { view: 'panel' });
+    await expect(card.locator('.shell')).toHaveClass(shell);
+    await expect(card.locator('.this-clean-room')).toHaveText('Hallway');
+    // In every frame from the end of the clean on: where each block can be seen or tapped.
+    await card.evaluate((host, blocks) => {
+      const root = host.shadowRoot!;
+      const places: Record<string, number[]> = {};
+      Object.assign(window, { places });
+      const look = () => {
+        if (root.querySelector('.last-clean')) {
+          for (const block of root.querySelectorAll(blocks)) {
+            const { opacity, pointerEvents } = getComputedStyle(block);
+            if (opacity !== '0' || pointerEvents !== 'none') {
+              (places[block.className] ??= []).push(Math.round(block.getBoundingClientRect().top + scrollY));
+            }
+          }
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    }, under);
+    await page.getByRole('button', { name: 'Next update' }).click();
+    await expect(card.locator('.last-steps .step').first()).toBeVisible();
+    await swapped(page);
+    const places = await page.evaluate(() => (window as unknown as { places: Record<string, number[]> }).places);
+    expect(Object.keys(places)).toHaveLength(under.split(',').length);
+    for (const [block, tops] of Object.entries(places)) {
+      expect(tops.length, block).toBeGreaterThan(5);
+      expect([...new Set(tops)], block).toHaveLength(1);
+    }
   });
-  await page.getByRole('button', { name: 'Next update' }).click();
-  await expect(card.locator('.last-steps .step').first()).toBeVisible();
-  await swapped(page);
-  const places = await page.evaluate(() => (window as unknown as { places: number[] }).places);
-  expect(places.length).toBeGreaterThan(5);
-  expect([...new Set(places)]).toHaveLength(1);
-});
+}
 
 // What a unit test cannot hold: the rows of the parts sit as the Roborock app
 // draws them (the share level with the middle of the name and the hours, in a

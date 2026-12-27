@@ -947,6 +947,15 @@ describe('what the zones tell the stylesheet', () => {
     expect(element.style.getPropertyValue('--details-floor')).toBe(floor);
   });
 
+  it('measures the last clean without the mark of the wait for its steps', () => {
+    const element = build({ head: null });
+    const mark = document.createElement('span');
+    mark.className = 'steps-wait';
+    element.querySelector('.steps')!.append(mark);
+    arrange(element);
+    expect(element.style.getPropertyValue('--details-floor')).toBe('76px');
+  });
+
   it('without a map counts the line No map above Details, not 16rem', () => {
     // 28 + 16 + 84 + 10rem + 16 = 304.
     for (const [zones, cramped] of [
