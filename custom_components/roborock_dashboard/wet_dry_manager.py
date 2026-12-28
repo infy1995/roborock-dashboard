@@ -38,6 +38,7 @@ from .entity import async_get_core_device
 from .parsing.wet_dry import Phase, WetDryDp, clean_values
 from .parsing.wet_dry_models import WetDryFeatures, features_of
 from .parsing.wet_dry_sessions import Session, SessionTracker
+from .parsing.wet_dry_view import Moment
 from .photo_store import vacuum_hash
 from .photos import unix_now
 from .source import WetDrySource
@@ -80,6 +81,8 @@ _WET: Final = frozenset(
         Phase.COMBO,
     }
 )
+# Those of a self-clean.
+_SELF_CLEAN: Final = frozenset({Phase.SELF_CLEANING, Phase.SELF_CLEAN_PAUSED})
 
 
 @dataclass(frozen=True)
@@ -125,7 +128,8 @@ class WetDryManager:
         self.online: bool | None = None
         # When the vacuum last spoke, also before this run.
         self.last_seen: int | None = None
-        self.gap_at: int | None = None
+        # The last gap.
+        self.gap: Moment | None = None
         # The last value of each data point, kept through a gap.
         self.values: Mapping[WetDryDp, Known] = {}
         # Those of ``_OF_A_RUN`` that came in the open session.
@@ -134,14 +138,18 @@ class WetDryManager:
         # is that of this side of a gap.
         self.last_phase: Phase | None = None
         self.phase_since: int | None = None
-        # When the last phase began that made the brush wet.
-        self.wet_since: int | None = None
+        # When the last phase began that made the brush wet, and the last one of a
+        # self-clean, also of one seen only as it was paused, which makes no session.
+        self.wet: Moment | None = None
+        self.self_clean: Moment | None = None
         self.stopped = False
         # The queries that were confirmed as sent, since the start.
         self.queries_sent = 0
 
         self._started = False
         self._tracker = SessionTracker(pause=WET_DRY_PAUSE_SECONDS)
+        # The key of the session recorded last, also of one from before this run.
+        self._recorded: str | None = None
         # The open session as it was last stored, and when (``time.monotonic()``).
         self._stored: Session | None = None
         self._stored_tick = 0.0
@@ -223,6 +231,7 @@ class WetDryManager:
             open_=self.store.open(),
             starts=[(row.kind, row.start) for row in rows],
         )
+        self._recorded = rows[-1].key if rows else None
         held, spoke = self._source.snapshot()
         self.values = {dp: Known(value, None) for dp, value in held.items()}
         self.last_seen = (
@@ -334,6 +343,8 @@ class WetDryManager:
         self.values = {**self.values, **came}
         before = self._tracker.open
         rows = self._tracker.message(values, now, tick)
+        if self._tracker.open is not None:
+            self._recorded = self._tracker.open.key
         self._note_phase(values, now)
         self._note_run(before, came)
         self._store(rows, tick)
@@ -371,7 +382,7 @@ class WetDryManager:
     def _gap(self, why: str, now: int, tick: float) -> None:
         """Messages may have been missed from here on."""
         _LOGGER.debug("Gap of wet-dry vacuum %s: %s", self._short, why)
-        self.gap_at = now
+        self.gap = self._moment(now)
         self.phase_since = None
         self.run_values = {}
         self._store(self._tracker.gap(), tick)
@@ -388,7 +399,13 @@ class WetDryManager:
         _LOGGER.debug("Wet-dry vacuum %s: %s", self._short, phase)
         self.last_phase, self.phase_since = phase, now
         if phase in _WET:
-            self.wet_since = now
+            self.wet = self._moment(now)
+        if phase in _SELF_CLEAN:
+            self.self_clean = self._moment(now)
+
+    def _moment(self, now: int) -> Moment:
+        """This moment, by its place after the session recorded last."""
+        return Moment(now, self._recorded)
 
     def _note_run(self, before: Session | None, came: Mapping[WetDryDp, Known]) -> None:
         """Keep what the open session told of itself; nothing without one."""

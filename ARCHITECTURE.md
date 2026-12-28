@@ -2697,6 +2697,9 @@ sent to the vacuum.
   callback of the library: a payload that fails is logged by its type, and the next change is tried again.
 - `_say` is the one place that asks `parsing/wet_dry_view.py` about the sessions: the rows in the order in which they were
   recorded, only the newest 200 (`_SESSIONS`), and the open one as the manager has it, not as it was stored.
+  What happened outside of a session (the last gap, a wet brush, a self-clean, also one seen only as it was paused) comes
+  as a `Moment` of the manager: its time, and the session recorded last by then. So all goes by that order, never by the
+  wall clock, which may be set back.
 - The payload has only what the model has: no mode, suction, water or program where the app shows none, and no
   number of a data point. A setting that comes from the open session (`run`) may differ from the stored one (`program`).
 
@@ -2715,14 +2718,14 @@ in the entry (`async_delete_wet_dry_sessions`), also of one that core no longer 
   `battery_start`, `battery_end`, `error`, `mode`, `suction`, `water`,
   `temperature`, `intensity`, `drying`, `from_setting`, `percent`, `changed` and
   `paused`. A field added to `Session` needs the load of the older rows with it.
-- The key is `Session.key`, the start and the kind, so the rows are ordered by
-  their start. A newer row of a key replaces the old one whole, but an
+- The key is `Session.key`, the start and the kind. The rows stay in the order in which they were
+  recorded, in memory and in the file (`by_key=False`), as a wall clock that was set back makes a later start smaller. A newer row of a key replaces the old one whole, but an
   open row never replaces a closed one. Past
-  `WET_DRY_ROWS_MAX` rows the oldest go.
+  `WET_DRY_ROWS_MAX` rows those recorded first go.
 - A row of another shape (a wrong type, an unknown kind, a number outside a
   signed 64-bit integer, an end before the start) is skipped and logged by
   `upsert`; in a file it makes the whole file unreadable, so it is left as it is.
-- `open` gives the newest row without an end.
+- `open` gives the row without an end that was recorded last.
 
 ## Statistics
 

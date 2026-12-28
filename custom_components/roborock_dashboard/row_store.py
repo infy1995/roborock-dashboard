@@ -46,12 +46,12 @@ class RowStore[K: (int, str), Row]:
     """The rows of one file, one row per key.
 
     The file is ``{"rows": [...]}`` with one string of compact JSON per row,
-    ordered by key: Home Assistant's store indents every value of an array on a
-    line of its own, which made a row of clean figures with 8 rooms about 1.7 KB
-    instead of about 0.3 KB. Nothing is written before ``async_load`` read the
-    file whole: a file of another version, or of a shape that is not ours, is
-    left as it is for the whole run. Only ``limit`` removes rows: those with the
-    smallest keys.
+    ordered by key, or as they were added (``by_key``): Home Assistant's store
+    indents every value of an array on a line of its own, which made a row of clean
+    figures with 8 rooms about 1.7 KB instead of about 0.3 KB. Nothing is written
+    before ``async_load`` read the file whole: a file of another version, or of a
+    shape that is not ours, is left as it is for the whole run. Only ``limit``
+    removes rows: the first ones of that order.
     """
 
     def __init__(  # noqa: PLR0913 - what a row is comes from the caller, in names
@@ -69,14 +69,16 @@ class RowStore[K: (int, str), Row]:
         load: Callable[[Any], Row],
         merge: Callable[[Row, Row], Row],
         refuse: Callable[[Row], str | None],
+        by_key: bool = True,
     ) -> None:
         """Keep the rows of ``store``.
 
         ``dump`` gives a row as a value that JSON takes and ``load`` reads it
         back, raising for another shape. ``merge`` puts a new row over the known
         one of its key. ``refuse`` says why a row cannot be stored, in words that
-        hold none of its values, or ``None``. A log line starts with ``label``
-        and ``name``.
+        hold none of its values, or ``None``. Without ``by_key`` the rows keep
+        the order in which they were added, also in the file and for the limit. A log
+        line starts with ``label`` and ``name``.
         """
         self._hass = hass
         self._store = store
@@ -90,6 +92,7 @@ class RowStore[K: (int, str), Row]:
         self._load = load
         self._merge = merge
         self._refuse = refuse
+        self._by_key = by_key
         self._rows: dict[K, Row] = {}
         self._readable = False
         # Whether a change is not written yet.
@@ -136,7 +139,11 @@ class RowStore[K: (int, str), Row]:
         return len(self._rows)
 
     def rows(self) -> list[Row]:
-        """Return all the rows, in no order."""
+        """Return all the rows.
+
+        Without ``by_key`` in the order in which they were added, the oldest first, also
+        after a load; a known row keeps its place as it is filled in. Else in no order.
+        """
         return list(self._rows.values())
 
     def get(self, key: K) -> Row | None:
@@ -168,8 +175,8 @@ class RowStore[K: (int, str), Row]:
 
         A known row is merged with the new one (``merge``); one that does not
         change is not counted. A row that could not be stored as it is
-        (``refuse``) is skipped and logged. The ``limit`` rows with the highest
-        keys are kept. Nothing happens while the file is not readable.
+        (``refuse``) is skipped and logged. The last ``limit`` rows of the order are
+        kept. Nothing happens while the file is not readable.
         """
         if not self._readable:
             return 0, 0
@@ -190,7 +197,7 @@ class RowStore[K: (int, str), Row]:
                 self._rows[key] = merged
                 filled += 1
         if len(self._rows) > self._limit:
-            for key in sorted(self._rows)[: len(self._rows) - self._limit]:
+            for key in self._keys()[: len(self._rows) - self._limit]:
                 del self._rows[key]
         # A row that is older than every kept one of a full file was cut again:
         # it is no change, and no save.
@@ -260,9 +267,11 @@ class RowStore[K: (int, str), Row]:
             rows[key] = row
         return rows
 
+    def _keys(self) -> list[K]:
+        """Return the keys in the order of the file; a ``dict`` keeps that of adding."""
+        return sorted(self._rows) if self._by_key else list(self._rows)
+
     def _data(self) -> dict[str, Any]:
         return {
-            "rows": [
-                json_dumps(self._dump(self._rows[key])) for key in sorted(self._rows)
-            ]
+            "rows": [json_dumps(self._dump(self._rows[key])) for key in self._keys()]
         }

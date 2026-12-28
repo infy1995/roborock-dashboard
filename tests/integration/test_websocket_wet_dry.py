@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Awaitable, Callable
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -656,6 +657,77 @@ async def test_no_drying_is_told_while_the_dock_cleans_the_brush(
     # Taken off its dock before the next drying.
     vacuum.push({200: 0, 201: 2})
     assert wet_dry_payload(manager)["dry"] == stopped
+
+
+async def test_a_clock_set_back_does_not_bring_an_old_drying_back(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUpWetDry
+) -> None:
+    vacuum = SimulatedWetDry()
+    _, manager = await _awake(hass, set_up, vacuum)
+    script = WetDryScript(vacuum, freezer)
+    vacuum.push({200: 0, 201: 3})
+    script.tick(5)
+    _use(script)
+    assert wet_dry_payload(manager)["dry"]["kind"] == "dried"
+    old = manager.store.rows()[0]
+    freezer.move_to(freezer.time_to_freeze - timedelta(hours=1))
+    for values, seconds in (
+        ({200: 1, 201: 1}, 300),
+        ({200: 0, 201: 2}, 10),
+        # Docked with a wet brush, before the self-clean.
+        ({201: 3}, 60),
+        ({200: 1, 201: 4}, 130),
+        ({200: 1, 201: 10, 247: 0}, 126),
+        ({247: 42}, 1),
+    ):
+        vacuum.push(values)
+        assert wet_dry_payload(manager)["dry"] is None
+        script.tick(seconds)
+        assert wet_dry_payload(manager)["dry"] is None
+    vacuum.push({200: 0, 201: 3})
+    payload = wet_dry_payload(manager)
+    assert payload["dry"] == {
+        "kind": "stopped",
+        "at": manager.docked_since,
+        "percent": 42,
+    }
+    assert payload["last"]["clean"]["start"] < old.start
+    assert [step["kind"] for step in payload["last"]["steps"]] == [
+        "self_clean",
+        "drying",
+    ]
+    assert [chain["clean"]["start"] for chain in payload["earlier"]] == [old.start]
+
+
+@pytest.mark.parametrize("back", [0, 3600])
+async def test_by_hand_after_a_drying_the_brush_is_wet(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUpWetDry, back: int
+) -> None:
+    """There is no session of it, so only the phase tells."""
+    vacuum = SimulatedWetDry()
+    _, manager = await _awake(hass, set_up, vacuum)
+    _use(WetDryScript(vacuum, freezer))
+    freezer.move_to(freezer.time_to_freeze - timedelta(seconds=back - 5))
+    for code in (14, 3):
+        vacuum.push({201: code})
+        assert wet_dry_payload(manager)["dry"] is None
+
+
+async def test_a_self_clean_seen_only_as_it_was_paused_is_not_missing(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUpWetDry
+) -> None:
+    vacuum = SimulatedWetDry()
+    _, manager = await _awake(hass, set_up, vacuum)
+    script = WetDryScript(vacuum, freezer)
+
+    def clean(*after: int) -> Any:
+        for code, seconds in ((1, 300), *((code, 60) for code in after)):
+            vacuum.push({200: 0, 201: code})
+            script.tick(seconds)
+        return wet_dry_payload(manager)["self_clean"]
+
+    assert clean(2, 13, 3) is None
+    assert clean(2, 3) == {"kind": "none", "from": manager.docked_since + 180}  # type: ignore[operator]  # it is docked
 
 
 async def test_the_program_has_the_stored_settings_that_were_told(

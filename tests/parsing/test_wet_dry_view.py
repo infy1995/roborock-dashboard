@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import replace
 
 import pytest
@@ -21,6 +22,7 @@ from custom_components.roborock_dashboard.parsing.wet_dry_sessions import (
 from custom_components.roborock_dashboard.parsing.wet_dry_view import (
     CleanChain,
     DryLine,
+    Moment,
     chains,
     dry_line,
     is_complete,
@@ -72,6 +74,22 @@ DRYING = _drying(700, 1000)
 USE = [CLEAN, SELF_CLEAN, DRYING]
 
 
+def _at(sessions: Sequence[Session], seconds: int | None) -> Moment | None:
+    """The moment after the sessions that were over by then."""
+    if seconds is None:
+        return None
+    over = [row.key for row in sessions if row.last <= T0 + seconds]
+    return Moment(T0 + seconds, over[-1] if over else None)
+
+
+def _set_back(session: Session, seconds: int = HOUR) -> Session:
+    """The session with its times by a clock that was set back before it."""
+    end = None if session.end is None else session.end - seconds
+    return replace(
+        session, start=session.start - seconds, end=end, last=session.last - seconds
+    )
+
+
 def _line(
     *sessions: Session,
     gap: int | None = None,
@@ -82,9 +100,9 @@ def _line(
     """The line of the drying; the times are in seconds after ``T0``."""
     return dry_line(
         sessions,
-        gap_at=None if gap is None else T0 + gap,
+        gap=_at(sessions, gap),
         docked_since=None if docked is None else T0 + docked,
-        wet_since=None if wet is None else T0 + wet,
+        wet=_at(sessions, wet),
         dried_percent=dried_percent,
         short=WET_DRY_SHORT_SECONDS,
     )
@@ -161,7 +179,7 @@ def test_without_a_limit_there_is_only_until(percent: int | None) -> None:
 def test_a_later_wet_session_takes_a_complete_drying_away(
     wet: Session, gap: int | None
 ) -> None:
-    # ``wet_since`` is not known after a restart.
+    # The wet phase is not known after a restart.
     assert _line(*USE, wet, gap=gap, wet=None) is None
     assert _line(*USE, wet, gap=gap, wet=None, docked=None) is None
 
@@ -187,9 +205,44 @@ def test_no_line_without_a_drying_or_while_one_goes_on() -> None:
     assert _line(*USE, _drying(2000, None, percent=3)) is None
 
 
-def test_the_newest_drying_counts_in_any_order() -> None:
-    newer = _drying(2000, 2300, percent=10)
-    assert _line(newer, *USE) == DryLine("stopped", T0 + 2300, 10)
+def test_the_drying_recorded_last_counts_also_when_the_clock_was_set_back() -> None:
+    clean, self_clean = (
+        _set_back(_clean(1100, 1400)),
+        _set_back(_self_clean(1410, 1500)),
+    )
+    drying = _set_back(_drying(1500, 1630, percent=42))
+    assert drying.end is not None
+    assert drying.end < DRYING.start
+    # The brush is wet from the clean on, whatever the clock tells.
+    assert _line(*USE, replace(clean, end=None), wet=None) is None
+    assert _line(*USE, clean, self_clean, wet=None) is None
+    assert _line(*USE, clean, self_clean, replace(drying, end=None), wet=None) is None
+    line = _line(*USE, clean, self_clean, drying, wet=None)
+    assert line == DryLine("stopped", drying.end, 42)
+
+
+@pytest.mark.parametrize("docked", [1000, 1500 - HOUR, None])
+def test_a_wet_phase_counts_by_its_place_and_not_by_the_clock(
+    docked: int | None,
+) -> None:
+    def line(wet: Moment, gap: Moment | None = None) -> DryLine | None:
+        return dry_line(
+            USE,
+            gap=gap,
+            docked_since=None if docked is None else T0 + docked,
+            wet=wet,
+            dried_percent=WET_DRY_DRIED_PERCENT,
+            short=WET_DRY_SHORT_SECONDS,
+        )
+
+    assert line(Moment(T0 + 1200 - HOUR, DRYING.key)) is None
+    # One from before the drying, by a clock that was set back since.
+    before = Moment(T0 + 5000, CLEAN.key)
+    kind = "dried" if docked == 1000 else "last_complete"
+    assert line(before) == DryLine(kind, T0 + 1000)
+    assert line(before, gap=before) == DryLine(kind, T0 + 1000)
+    after = Moment(T0 - HOUR, DRYING.key)
+    assert line(before, gap=after) == DryLine("last_complete", T0 + 1000)
 
 
 def test_a_drying_too_short_to_be_shown_is_passed_over() -> None:
@@ -225,14 +278,13 @@ def _chains(*sessions: Session, limit: int = 4) -> list[CleanChain]:
 
 def test_a_clean_with_its_self_clean_and_drying() -> None:
     assert _chains(*USE) == [CleanChain(CLEAN, (SELF_CLEAN, DRYING))]
-    # The store gives its rows in no order.
-    assert _chains(DRYING, CLEAN, SELF_CLEAN) == _chains(*USE)
 
 
 def test_the_newest_chains_come_first_up_to_the_limit() -> None:
     cleans = [_clean(day * DAY, day * DAY + 600) for day in range(4)]
     steps = [_self_clean(day * DAY + 610, day * DAY + 700) for day in (1, 3)]
-    assert _chains(*cleans, *steps, limit=3) == [
+    used = [cleans[0], cleans[1], steps[0], cleans[2], cleans[3], steps[1]]
+    assert _chains(*used, limit=3) == [
         CleanChain(cleans[3], (steps[1],)),
         CleanChain(cleans[2], ()),
         CleanChain(cleans[1], (steps[0],)),
@@ -312,16 +364,34 @@ def test_a_clock_set_back_between_two_steps_does_no_harm() -> None:
     ]
 
 
+def test_steps_join_across_a_clock_set_back_when_recorded_right_after() -> None:
+    self_clean, drying = _set_back(SELF_CLEAN), _set_back(DRYING)
+    assert _chains(CLEAN, self_clean, drying) == [
+        CleanChain(CLEAN, (self_clean, drying))
+    ]
+    # With a step between them that is not shown, nothing tells how far apart they are.
+    hidden = _set_back(_self_clean(610, 620))
+    assert _chains(CLEAN, hidden, drying) == [CleanChain(CLEAN, ())]
+    # The newest is the one recorded last.
+    later = _set_back(_clean(1100, 1700), DAY)
+    assert _chains(*USE, later) == [
+        CleanChain(later, ()),
+        CleanChain(CLEAN, (SELF_CLEAN, DRYING)),
+    ]
+
+
 def _missing(
     *sessions: Session,
     gap: int | None = None,
     phase: Phase | None = Phase.DOCKED,
     since: int | None = 605,
+    seen: int | None = None,
 ) -> tuple[str, int] | None:
     """The line of the self-clean; its time is in seconds after ``T0``."""
     line = self_clean_line(
         sessions,
-        gap_at=None if gap is None else T0 + gap,
+        gap=_at(sessions, gap),
+        self_clean=_at(sessions, seen),
         phase=phase,
         phase_since=None if since is None else T0 + since,
         after=AFTER,
@@ -341,21 +411,42 @@ def test_none_is_said_only_on_the_dock(phase: Phase) -> None:
     assert _missing(CLEAN, phase=phase) is None
 
 
-def test_unseen_after_a_gap() -> None:
-    assert _missing(CLEAN, gap=700, since=760) == ("unseen", 760 + AFTER)
-    assert _missing(CLEAN, gap=600) == ("unseen", 605 + AFTER)
-    cut = replace(CLEAN, end_unknown=True)
-    assert _missing(cut, gap=630, since=760) == ("unseen", 760 + AFTER)
-    # Before the vacuum tells its state again, as while it is offline: at once.
+def test_unseen_after_a_gap_at_once() -> None:
+    # Offline, and then on the dock again: the line stays.
     assert _missing(CLEAN, gap=700, phase=None, since=None) == ("unseen", 700)
-    assert _missing(cut, phase=None, since=None) == ("unseen", 600)
+    assert _missing(CLEAN, gap=700, since=760) == ("unseen", 700)
+    assert _missing(CLEAN, gap=700, phase=Phase.OFF_DOCK, since=760) == ("unseen", 700)
+    assert _missing(CLEAN, gap=600) == ("unseen", 600)
+    cut = replace(CLEAN, end_unknown=True)
+    assert _missing(cut, gap=630, since=760) == ("unseen", 630)
+    assert _missing(cut) is None
 
 
-@pytest.mark.parametrize(
-    "phase", [Phase.SCHEDULED, Phase.SELF_CLEANING, Phase.SELF_CLEAN_PAUSED]
-)
-def test_nothing_is_missing_while_one_is_scheduled_or_runs(phase: Phase) -> None:
-    assert _missing(CLEAN, gap=700, phase=phase) is None
+@pytest.mark.parametrize("gap", [None, 700])
+def test_nothing_is_missing_while_one_is_scheduled(gap: int | None) -> None:
+    assert _missing(CLEAN, gap=gap, phase=Phase.SCHEDULED) is None
+
+
+@pytest.mark.parametrize("gap", [None, 700])
+def test_no_line_when_a_self_clean_was_seen_without_a_session(gap: int | None) -> None:
+    assert _missing(CLEAN, gap=gap, seen=660, since=720) is None
+    # One before the clean says nothing of it.
+    later = _clean(2000, 2600)
+    assert _missing(CLEAN, later, seen=660, since=2605) == ("none", 2605 + AFTER)
+
+
+def test_a_self_clean_or_a_gap_counts_by_its_place_and_not_by_the_clock() -> None:
+    assert _missing(CLEAN, _set_back(SELF_CLEAN)) is None
+    line = self_clean_line(
+        [CLEAN],
+        gap=Moment(T0 - HOUR, CLEAN.key),
+        self_clean=Moment(T0 + 9000, None),
+        phase=Phase.DOCKED,
+        phase_since=T0 - HOUR + 60,
+        after=AFTER,
+        short=WET_DRY_SHORT_SECONDS,
+    )
+    assert line == ("unseen", T0 - HOUR)
 
 
 @pytest.mark.parametrize(
@@ -372,7 +463,7 @@ def test_nothing_is_missing_while_one_is_scheduled_or_runs(phase: Phase) -> None
 def test_no_line_when_a_self_clean_was_seen(
     self_clean: Session, gap: int | None
 ) -> None:
-    assert _missing(self_clean, CLEAN, gap=gap) is None
+    assert _missing(CLEAN, self_clean, gap=gap) is None
 
 
 def test_the_line_is_that_of_the_last_shown_clean() -> None:

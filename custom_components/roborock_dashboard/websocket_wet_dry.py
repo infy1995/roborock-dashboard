@@ -42,6 +42,7 @@ from .parsing.wet_dry_view import (
     chains,
     dry_line,
     is_complete,
+    is_since,
     minutes_left,
     self_clean_line,
 )
@@ -235,6 +236,8 @@ class _Said:
     self_clean: tuple[Literal["none", "unseen"], int] | None
     # The newest first; none that goes on.
     cleans: list[CleanChain]
+    # There may have been a newer clean than the first of them, which we did not see.
+    gap: bool
 
 
 def _say(manager: WetDryManager) -> _Said:
@@ -249,28 +252,32 @@ def _say(manager: WetDryManager) -> _Said:
     if manager.phase not in _SELF_CLEAN_PHASES:
         dry = dry_line(
             sessions,
-            gap_at=manager.gap_at,
+            gap=manager.gap,
             docked_since=manager.docked_since,
-            wet_since=manager.wet_since,
+            wet=manager.wet,
             dried_percent=WET_DRY_DRIED_PERCENT,
             short=WET_DRY_SHORT_SECONDS,
         )
+    cleans = chains(
+        sessions,
+        short=WET_DRY_SHORT_SECONDS,
+        chain=WET_DRY_CHAIN_SECONDS,
+        limit=_EARLIER + 1,
+    )
     return _Said(
         dry=dry,
         self_clean=self_clean_line(
             sessions,
-            gap_at=manager.gap_at,
+            gap=manager.gap,
+            self_clean=manager.self_clean,
             phase=manager.phase,
             phase_since=manager.phase_since,
             after=WET_DRY_NO_SELF_CLEAN_SECONDS,
             short=WET_DRY_SHORT_SECONDS,
         ),
-        cleans=chains(
-            sessions,
-            short=WET_DRY_SHORT_SECONDS,
-            chain=WET_DRY_CHAIN_SECONDS,
-            limit=_EARLIER + 1,
-        ),
+        cleans=cleans,
+        gap=bool(cleans)
+        and is_since(sessions, sessions.index(cleans[0].clean), manager.gap),
     )
 
 
@@ -302,7 +309,7 @@ def wet_dry_payload(manager: WetDryManager | None) -> dict[str, Any]:
         "connection": _connection(manager.online),
         "last_seen": manager.last_seen,
         "fresh": manager.fresh,
-        "gap": last is not None and _is_before_gap(last.clean, manager.gap_at),
+        "gap": last is not None and said.gap,
         "phase": None if manager.last_phase is None else manager.last_phase.value,
         "code": None if status is None else status.value,
         "phase_since": manager.phase_since,
@@ -318,11 +325,6 @@ def wet_dry_payload(manager: WetDryManager | None) -> dict[str, Any]:
         "last": None if last is None else _chain_payload(last, features),
         "earlier": [_chain_payload(chain, features) for chain in cleans[:_EARLIER]],
     }
-
-
-def _is_before_gap(clean: Session, gap_at: int | None) -> bool:
-    """Whether there may have been a newer clean that we did not see."""
-    return clean.end is not None and gap_at is not None and gap_at >= clean.end
 
 
 @callback
