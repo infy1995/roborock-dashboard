@@ -191,9 +191,9 @@ describe('programLine', () => {
   });
 
   it.each([
-    [1, 'standard', 'standardowe'],
-    [2, 'deep', 'głębokie'],
-    [3, 'smart', 'inteligentne'],
+    [1, 'standard self-clean', 'samoczyszczenie standardowe'],
+    [2, 'deep self-clean', 'samoczyszczenie głębokie'],
+    [3, 'smart self-clean', 'samoczyszczenie inteligentne'],
     [8, 'self-clean: code 8', 'samoczyszczenie: kod 8'],
   ])('words intensity %i', (code, english, polish) => {
     expect(line(null, code, null)).toEqual([english, polish]);
@@ -211,7 +211,7 @@ describe('programLine', () => {
   });
 
   it('puts them in one line, and has none without any', () => {
-    expect(line(4, 3, name('fast'))).toEqual(['steam, smart, fast drying', 'para, inteligentne, suszenie szybkie']);
+    expect(line(4, 3, name('fast'))).toEqual(['steam, smart self-clean, fast drying', 'para, samoczyszczenie inteligentne, suszenie szybkie']);
     expect(line(null, null, null)).toEqual([null, null]);
     expect(programLine(null, en)).toBeNull();
   });
@@ -229,9 +229,9 @@ describe('dryLabel', () => {
     ]);
     expect(line('stopped', 42)).toEqual([
       { label: 'Drying stopped', value: 'at 42%' },
-      { label: 'Suszenie przerwane', value: 'na 42%' },
+      { label: 'Suszenie przerwane', value: 'przy 42%' },
     ]);
-    expect(line('until')).toEqual([{ label: 'Drying until', value: '18:47' }, { label: 'Suszenie do', value: '18:47' }]);
+    expect(line('until')).toEqual([{ label: 'Was drying until', value: '18:47' }, { label: 'Suszył się do', value: '18:47' }]);
   });
 
   it('names another day', () => {
@@ -255,9 +255,9 @@ describe('selfCleanLabel', () => {
     expect(selfCleanLabel(null, NOW, en)).toBeNull();
   });
 
-  it('says at once that nobody saw one', () => {
+  it('says at once that it is not known', () => {
     const unseen = { kind: 'unseen' as const, from: NOW + 100 };
-    expect(both((t) => selfCleanLabel(unseen, NOW, t))).toEqual(['no self-clean seen', 'nie widzieliśmy samoczyszczenia']);
+    expect(both((t) => selfCleanLabel(unseen, NOW, t))).toEqual(['self-clean not known', 'nie wiadomo, czy było samoczyszczenie']);
   });
 });
 
@@ -393,7 +393,7 @@ describe('stepLabel', () => {
     ]);
     expect(step({ ...dry, drying: minutes(120), percent: 42, complete: false })).toEqual([
       { label: 'Drying stopped at 42%, 5 min', value: '2 h' },
-      { label: 'Suszenie przerwane na 42%, 5 min', value: '2 h' },
+      { label: 'Suszenie przerwane przy 42%, 5 min', value: '2 h' },
     ]);
     expect(step({ ...dry, complete: false })[0]?.label).toBe('Drying stopped, 5 min');
     expect(step({ ...dry, percent: 42 })).toEqual([
@@ -433,9 +433,9 @@ describe('the headings', () => {
 
 describe('errorText', () => {
   it.each([
-    [20000, 'Dirty water tank full', 'Empty it, rinse the strainer and put it back.', 'Zbiornik na brudną wodę jest pełny', 'Opróżnij go, wypłucz sitko i załóż z powrotem.'],
-    [20001, 'Water level sensor dirty', 'Take out the dirty water tank and clean the sensor under its lid.', 'Czujnik poziomu wody jest zabrudzony', 'Wyjmij zbiornik na brudną wodę i oczyść czujnik pod pokrywą.'],
-    [20002, 'No clean water', 'Fill the clean water tank.', 'Brakuje czystej wody', 'Napełnij zbiornik na czystą wodę.'],
+    [20000, 'Dirty water tank full', 'Empty it, rinse the strainer and put it back.', 'Zbiornik brudnej wody jest pełny', 'Opróżnij go, wypłucz sitko i załóż z powrotem.'],
+    [20001, 'Water level sensor dirty', 'Take out the dirty water tank and clean the sensor under its lid.', 'Czujnik poziomu wody jest zabrudzony', 'Wyjmij zbiornik brudnej wody i oczyść czujnik pod pokrywą.'],
+    [20002, 'No clean water', 'Fill the clean water tank.', 'Brakuje czystej wody', 'Napełnij zbiornik czystej wody.'],
     [20003, 'Roller blocked', 'Turn the vacuum off, take the roller out and remove what is wound around it.', 'Coś blokuje szczotkę', 'Wyłącz odkurzacz, wyjmij szczotkę i usuń to, co się na nią nawinęło.'],
     [20004, 'Vacuum overheated', 'Turn it off and try again in an hour.', 'Odkurzacz się przegrzał', 'Wyłącz go i spróbuj ponownie za godzinę.'],
     [20006, 'Vacuum overheated', 'Turn it off and try again in an hour.', 'Odkurzacz się przegrzał', 'Wyłącz go i spróbuj ponownie za godzinę.'],
@@ -446,7 +446,7 @@ describe('errorText', () => {
     [20011, 'Squeegee out of position', 'Take it out and put it back in.', 'Ściągaczka jest źle ustawiona', 'Wyjmij ją i załóż ponownie.'],
     [20017, 'Battery too low for a self-clean', 'Wait until it has charged a little.', 'Za mało baterii na samoczyszczenie', 'Poczekaj, aż się podładuje.'],
     [20018, 'Battery too low for a self-clean', 'Wait until it has charged a little.', 'Za mało baterii na samoczyszczenie', 'Poczekaj, aż się podładuje.'],
-    [10007, 'No contact with the dock', 'Wipe the contacts of the vacuum and the dock with a dry cloth.', 'Brak styku ze stacją', 'Wytrzyj styki odkurzacza i stacji suchą szmatką.'],
+    [10007, 'No contact with the dock', 'Wipe the contacts of the vacuum and the dock with a dry cloth.', 'Brak styku ze stacją', 'Przetrzyj styki odkurzacza i stacji suchą szmatką.'],
     [10000, 'Battery protection triggered', 'Hold the power button for 10 s, then turn the vacuum on.', 'Zadziałało zabezpieczenie baterii', 'Przytrzymaj przycisk zasilania 10 s, a potem włącz odkurzacz.'],
     ...[10004, 10005, 10009].map((code): [number, string, string, string, string] => [
       code, 'Motor protection triggered', 'Hold the power button for 10 s and turn the vacuum on again. If this comes back, contact support.', 'Zadziałało zabezpieczenie silnika', 'Przytrzymaj przycisk zasilania 10 s i włącz ponownie. Jeśli wróci, skontaktuj się z serwisem.',
@@ -512,7 +512,7 @@ describe('the examples of the integration', () => {
     };
   };
   const auto = { label: 'Auto', value: 'suction: standard, water: medium' };
-  const program = 'hot water, standard, fast drying';
+  const program = 'hot water, standard self-clean, fast drying';
 
   it('say what the boards say', () => {
     expect(lines(docked)).toEqual({
@@ -525,22 +525,22 @@ describe('the examples of the integration', () => {
     });
     expect(lines(cleaning)).toEqual({ phase: 'Cleaning', mode: auto, program, run: null, dry: null, missing: null, last: null });
     expect(lines(drying)).toMatchObject({
-      phase: 'Docked · drying', program: 'hot water, smart, quiet drying',
+      phase: 'Docked · drying', program: 'hot water, smart self-clean, quiet drying',
       run: { label: 'Fast drying', value: '42%, about 3 min left' },
     });
     expect(lines(offline)).toEqual({
-      phase: 'No connection', mode: auto, program, run: null, dry: null, missing: 'no self-clean seen',
+      phase: 'No connection', mode: auto, program, run: null, dry: null, missing: 'self-clean not known',
       last: [{ label: 'Clean, at least 1 min', value: 'Auto, end unknown' }],
     });
     expect(lines(basic)).toEqual({
-      phase: 'Docked', mode: null, program: null, run: null, dry: 'Drying until', missing: null,
+      phase: 'Docked', mode: null, program: null, run: null, dry: 'Was drying until', missing: null,
       last: ['Clean, 1 min', 'Self-clean, 2 min', 'Drying, 5 min'].map((label) => ({ label, value: null })),
     });
   });
 
   it('say it in Polish', () => {
     expect(lines(docked, pl)).toMatchObject({
-      phase: 'W stacji', program: 'gorąca woda, standardowe, suszenie szybkie', dry: 'Wysuszony',
+      phase: 'W stacji', program: 'gorąca woda, samoczyszczenie standardowe, suszenie szybkie', dry: 'Wysuszony',
       last: [
         { label: 'Sprzątanie, 5 min', value: 'Automatyczny' },
         { label: 'Samoczyszczenie, 2 min', value: 'gorąca woda, standardowe' },

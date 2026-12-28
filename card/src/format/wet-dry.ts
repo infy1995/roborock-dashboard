@@ -151,13 +151,25 @@ const INTENSITIES: Readonly<Record<number, MessageKey>> = {
   1: 'wet_dry.intensity.standard', 2: 'wet_dry.intensity.deep', 3: 'wet_dry.intensity.smart',
 };
 
-/** The water and the intensity of a self-clean; an unknown code says of what it is. */
-function selfCleanSettings({ temperature, intensity }: Pick<WetDryProgram, 'temperature' | 'intensity'>, t: Translate): (string | null)[] {
+/**
+ * The water and the intensity of a self-clean; an unknown code says of what it is, and with
+ * `named` the intensity does too, where nothing beside it says that it is of the self-clean.
+ */
+function selfCleanSettings(
+  { temperature, intensity }: Pick<WetDryProgram, 'temperature' | 'intensity'>,
+  t: Translate,
+  named = false,
+): (string | null)[] {
   const water = wordOf(TEMPERATURES, temperature, t);
   const depth = wordOf(INTENSITIES, intensity, t);
   return [
     water && (temperature! in TEMPERATURES ? water : t('detail.water', { value: water })),
-    depth && (intensity! in INTENSITIES ? depth : t('wet_dry.intensity.other', { value: depth })),
+    depth &&
+      (!(intensity! in INTENSITIES)
+        ? t('wet_dry.intensity.other', { value: depth })
+        : named
+          ? t('wet_dry.self_clean_named', { name: depth })
+          : depth),
   ];
 }
 
@@ -171,7 +183,7 @@ const dryingNamed = (drying: DryingName, t: Translate): string => t('wet_dry.dry
 
 /** The stored settings of the dock in one line, without what is not known. */
 export function programLine(program: WetDryProgram | null, t: Translate): string | null {
-  return program && joined([...selfCleanSettings(program, t), program.drying && dryingNamed(program.drying, t)]);
+  return program && joined([...selfCleanSettings(program, t, true), program.drying && dryingNamed(program.drying, t)]);
 }
 
 /** How the last drying ended. */
@@ -193,7 +205,7 @@ export function dryLabel(dry: LastDrying | null, now: number, t: Translate, lang
   }
 }
 
-/** That the last clean had no self-clean, or that nobody saw one; null until it may be said. */
+/** That the last clean had no self-clean, or that nobody knows whether it had one; null until it may be said. */
 export function selfCleanLabel(missing: MissingSelfClean | null, now: number, t: Translate): string | null {
   if (missing?.kind === 'unseen') {
     return t('wet_dry.self_clean_unseen');
