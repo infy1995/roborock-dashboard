@@ -272,7 +272,8 @@ def test_check_ends_a_long_pause_without_a_message() -> None:
     assert _feed(tracker, (900, {201: 1})) == [_clean(900, 900, 0, end=None)]
 
 
-def test_an_answer_while_docked_is_not_of_the_next_run() -> None:
+def test_an_answer_while_docked_tells_the_next_runs_their_modes() -> None:
+    """Of the temperature and the drying, but not of the percent."""
     rows = _feed(
         _docked(),
         (50, {201: 3, 271: 4, 272: 5, 247: 100, 242: 3, 223: 1, 239: 1, 225: 22}),
@@ -285,12 +286,100 @@ def test_an_answer_while_docked_is_not_of_the_next_run() -> None:
             SessionKind.SELF_CLEAN,
             100,
             200,
-            temperature=3,
+            temperature=4,
             intensity=3,
-            from_setting=True,
         ),
-        _dock_run(SessionKind.DRYING, 200, 300, drying=22, from_setting=True),
+        _dock_run(SessionKind.DRYING, 200, 300, drying=5),
     ]
+
+
+# A status that starts a run, the data points of its mode and of the setting for it,
+# and the field of the row.
+_RUN_MODES = pytest.mark.parametrize(
+    ("status", "own", "setting", "field"),
+    [(4, 271, 242, "temperature"), (10, 272, 225, "drying")],
+)
+
+
+def _mode_of(tracker: SessionTracker, field: str) -> tuple[int | None, bool]:
+    assert tracker.open is not None
+    return getattr(tracker.open, field), tracker.open.from_setting
+
+
+@_RUN_MODES
+def test_the_mode_told_right_before_a_run(
+    status: int, own: int, setting: int, field: str
+) -> None:
+    tracker = _docked()
+    _feed(tracker, (50, {setting: 2}), (100, {own: 4}), (100, {201: status}))
+    assert _mode_of(tracker, field) == (4, False)
+
+
+@_RUN_MODES
+def test_the_mode_told_right_after_the_start_wins(
+    status: int, own: int, setting: int, field: str
+) -> None:
+    """The run may have been started with another one than was set."""
+    tracker = _docked()
+    _feed(tracker, (50, {own: 4, setting: 4}), (100, {201: status}))
+    assert _mode_of(tracker, field) == (4, False)
+    _feed(tracker, (110, {own: 3}))
+    assert _mode_of(tracker, field) == (3, False)
+
+
+@_RUN_MODES
+def test_the_mode_told_with_the_start_wins(
+    status: int, own: int, setting: int, field: str
+) -> None:
+    tracker = _docked()
+    _feed(tracker, (50, {own: 4}), (100, {201: status, own: 3}))
+    assert _mode_of(tracker, field) == (3, False)
+
+
+@_RUN_MODES
+def test_a_setting_changed_in_a_run_is_not_its_own(
+    status: int, own: int, setting: int, field: str
+) -> None:
+    """The vacuum tells it as the mode right before the run ends."""
+    tracker = _docked()
+    _feed(tracker, (100, {own: 4}), (100, {201: status}), (105, {setting: 2}))
+    rows = _feed(tracker, (111, {own: 2}), (111, {201: 3}))
+    assert [(getattr(row, field), row.from_setting) for row in rows] == [(4, False)]
+    # The next run has it.
+    _feed(tracker, (400, {201: status}))
+    assert _mode_of(tracker, field) == (2, False)
+
+
+@_RUN_MODES
+@pytest.mark.parametrize("known", [True, False])
+def test_a_late_answer_fills_what_the_run_did_not_tell(
+    status: int, own: int, setting: int, field: str, known: bool
+) -> None:
+    tracker = _docked()
+    if known:
+        _feed(tracker, (50, {setting: 2}))
+    _feed(tracker, (100, {201: status}))
+    assert _mode_of(tracker, field) == ((2, True) if known else (None, False))
+    _feed(tracker, (200, {own: 4}))
+    assert _mode_of(tracker, field) == (4, False)
+    # Only once: what comes after it is not of this run.
+    _feed(tracker, (250, {own: 3}))
+    assert _mode_of(tracker, field) == (4, False)
+
+
+@_RUN_MODES
+def test_the_mode_of_a_run_is_not_remembered_over_a_gap(
+    status: int, own: int, setting: int, field: str
+) -> None:
+    tracker = _docked()
+    _feed(tracker, (50, {own: 4, setting: 2}))
+    tracker.gap()
+    _feed(tracker, (100, {201: status}))
+    assert _mode_of(tracker, field) == (2, True)
+    # One received since the gap is, also when the start was not seen.
+    tracker.gap()
+    _feed(tracker, (200, {own: 3}), (200, {201: status}))
+    assert _mode_of(tracker, field) == (3, False)
 
 
 def test_the_value_of_the_run_replaces_the_setting() -> None:
@@ -504,7 +593,14 @@ def test_a_use_as_the_vacuum_tells_it() -> None:
     )
     assert _closed(rows) == [
         _clean(40, 380, 240, battery_end=90, mode=1, suction=2, water=3),
-        _dock_run(SessionKind.SELF_CLEAN, 400, 520, battery_start=90, battery_end=90),
+        _dock_run(
+            SessionKind.SELF_CLEAN,
+            400,
+            520,
+            battery_start=90,
+            battery_end=90,
+            temperature=2,
+        ),
         _dock_run(
             SessionKind.DRYING,
             520,

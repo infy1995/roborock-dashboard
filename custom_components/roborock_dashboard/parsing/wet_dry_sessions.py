@@ -18,6 +18,12 @@ the vacuum keeps no history of its own.
 - A paused self-clean that goes on may be told by the start (200) being 1 alone, without
   a status. It means that only in that pause, and a status in the message goes first.
   ``SessionTracker.phase`` has this rule in it, so nobody else needs it.
+- The vacuum tells the temperature of a self-clean (271) and the mode of a drying (272)
+  right around its start, before the status or after it. So a run takes the last one
+  received since a gap, and one that comes in its first seconds replaces it. A later one
+  only fills what the run did not tell: a setting changed meanwhile moves the value just
+  before the run ends. Without any the row has the setting, and ``from_setting`` says
+  so.
 - A gap is a time in which we may have missed messages (the vacuum went offline, Home
   Assistant restarted). The run it cuts off ends at its last message, with an unknown
   end, and what goes on after it is a new session with an unknown start.
@@ -118,6 +124,11 @@ _SETTINGS: Final = frozenset(
         WetDryDp.SILENT_DRY_DURATION,
     }
 )
+# What the vacuum tells of a self-clean and of a drying around their start.
+_RUN_MODES: Final = frozenset({WetDryDp.SELF_CLEAN_CUR_TEMP, WetDryDp.DRY_CUR_MODE})
+# How long after its start a run may still tell its mode, in seconds. It was seen to
+# come within one; the rest is for a slow connection.
+_RUN_MODE_SECONDS: Final = 10
 # ``WetDryDp.START`` of a vacuum that works.
 _STARTED: Final = 1
 # ``Session.intensity`` when the vacuum chooses it by the dirt.
@@ -147,11 +158,15 @@ class SessionTracker:
             self._starts.add((open_.kind, open_.start))
         # The settings received since the last gap, in a clean or not.
         self._received: dict[WetDryDp, int] = {}
+        # The last of ``_RUN_MODES`` received since the last gap.
+        self._run_modes: dict[WetDryDp, int] = {}
         # Of the open session: the settings held while it is off the dock, the seconds
-        # worked up to the last tick, and the tick of the last exit from cleaning.
+        # worked up to the last tick, the tick of its start and that of the last exit
+        # from cleaning.
         self._held: dict[WetDryDp, int] = {}
         self._worked = 0.0
         self._tick = 0.0
+        self._began = 0.0
         self._exit = 0.0
 
     @property
@@ -181,6 +196,7 @@ class SessionTracker:
             return []
         rows = self.check(tick)
         self._battery = values.get(WetDryDp.POWER, self._battery)
+        self._run_modes |= {dp: v for dp, v in values.items() if dp in _RUN_MODES}
         self._advance(now, tick)
 
         opened = False
@@ -210,6 +226,7 @@ class SessionTracker:
         # The settings stay, but may be old; the battery of before says nothing of the
         # next start.
         self._received = {}
+        self._run_modes = {}
         self._battery = None
         open_ = self._open
         if open_ is None:
@@ -291,8 +308,15 @@ class SessionTracker:
             start_unknown=unknown,
             battery_start=self._battery,
         )
+        if kind is SessionKind.SELF_CLEAN:
+            temperature = self._run_modes.get(WetDryDp.SELF_CLEAN_CUR_TEMP)
+            self._open = replace(self._open, temperature=temperature)
+        elif kind is SessionKind.DRYING:
+            drying = self._run_modes.get(WetDryDp.DRY_CUR_MODE)
+            self._open = replace(self._open, drying=drying)
         self._held = {}
         self._worked = 0.0
+        self._began = self._tick
 
     def _close(self, session: Session, *, end_unknown: bool = False) -> Session:
         self._open = None
@@ -307,13 +331,18 @@ class SessionTracker:
             session = replace(session, battery_end=self._battery)
         if session.error is None:
             session = replace(session, error=values.get(WetDryDp.ERROR) or None)
+        starts = self._tick - self._began <= _RUN_MODE_SECONDS
         if session.kind is SessionKind.SELF_CLEAN:
             temperature = values.get(WetDryDp.SELF_CLEAN_CUR_TEMP)
-            if temperature is not None:
+            if temperature is not None and (
+                starts or session.temperature is None or session.from_setting
+            ):
                 session = replace(session, temperature=temperature, from_setting=False)
         elif session.kind is SessionKind.DRYING:
             drying = values.get(WetDryDp.DRY_CUR_MODE)
-            if drying is not None:
+            if drying is not None and (
+                starts or session.drying is None or session.from_setting
+            ):
                 session = replace(session, drying=drying, from_setting=False)
             percent = values.get(WetDryDp.DRYING_RATE, session.percent)
             session = replace(session, percent=percent)
