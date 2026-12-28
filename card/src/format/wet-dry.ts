@@ -15,6 +15,7 @@ import type {
 } from '../data/wet-dry';
 import type { MessageKey, Translate } from '../i18n';
 import { dayAndTime, formatTime, isoOf, shortDayLabel } from './dates';
+import { atLeast } from './statistics';
 import { capitalize, formatDuration, formatPercent } from './values';
 
 /** A name and what is said of it: a row, a mode with its settings, or a step. */
@@ -225,6 +226,9 @@ export function workedSeconds({ session, phase, last_seen: seen }: WetDryState, 
 /** Whether only a part of a session was seen, so that it took at least its time. */
 const isPartial = (session: WetDrySession): boolean => session.start_unknown || session.end_unknown;
 
+/** How long something took or goes on, at least a minute: also what has just begun. */
+const lasted = (seconds: number, t: Translate): string => formatDuration(Math.max(60, seconds), t);
+
 /** The whole minutes that surely passed; null for none of them. */
 const surely = (seconds: number, t: Translate): string | null =>
   seconds < 60 ? null : formatDuration(Math.floor(seconds / 60) * 60, t);
@@ -238,10 +242,10 @@ export function timeText(session: WetDrySession, seconds: number | null, t: Tran
     return null;
   }
   if (!isPartial(session)) {
-    return formatDuration(seconds, t);
+    return lasted(seconds, t);
   }
   const value = surely(seconds, t);
-  return value && t('statistics.at_least', { value });
+  return value && atLeast(value, true, t);
 }
 
 /** The minutes that the drying still takes: those it told, less what passed since, at least 1. */
@@ -256,7 +260,7 @@ function soFar(state: WetDryState, kind: WetDryRun['kind'], now: number, t: Tran
   if (!session || seconds === null) {
     return null;
   }
-  const time = session.start_unknown ? surely(seconds, t) : formatDuration(seconds, t);
+  const time = session.start_unknown ? surely(seconds, t) : lasted(seconds, t);
   return time && t(session.start_unknown ? 'wet_dry.so_far_at_least' : 'wet_dry.so_far', { time });
 }
 

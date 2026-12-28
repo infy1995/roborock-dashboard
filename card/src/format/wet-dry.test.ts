@@ -318,7 +318,15 @@ describe('runLabel', () => {
 
   it('counts how long a drying goes on that tells neither', () => {
     const dries = session({ kind: 'drying', end: null, seconds: 120 });
-    expect(line({ last_seen: NOW, run: run(), session: dries })[0]).toEqual({ label: 'Drying', value: '2 min so far' });
+    expect(line({ last_seen: NOW - 60, run: run(), session: dries })[0]).toEqual({ label: 'Drying', value: '3 min so far' });
+  });
+
+  it('says a minute of a run that has just begun', () => {
+    const begun = session({ kind: 'self_clean', end: null, seconds: 0 });
+    const base = { phase: 'self_cleaning' as const, last_seen: NOW, run: run({ kind: 'self_clean' }), session: begun };
+    expect(line(base).map((one) => one?.value)).toEqual(['1 min so far', 'trwa 1 min']);
+    // Of one whose start was not seen nobody knows even that.
+    expect(line({ ...base, session: { ...begun, start_unknown: true } })[0]?.value).toBeNull();
   });
 
   it('has no words without a run', () => {
@@ -356,6 +364,8 @@ describe('the time worked', () => {
     expect(both((t) => timeText(session({ seconds: 580, end_unknown: true }), 580, t))).toEqual(['at least 9 min', 'co najmniej 9 min']);
     expect(timeText(session({ start_unknown: true }), 3900, en)).toBe('at least 1 h 5 min');
     expect(timeText(session(), 580, en)).toBe('10 min');
+    // A clean that has just begun.
+    expect(timeText(session({ end: null }), 3, en)).toBe('1 min');
     // Less than a minute of it was seen.
     expect(timeText(session({ start_unknown: true }), 59, en)).toBeNull();
     expect(timeText(session(), null, en)).toBeNull();
@@ -422,6 +432,7 @@ describe('the headings', () => {
       both((t, language) => cleanHeadline(session(changes), now, t, language));
     expect(line({})).toEqual(['Today, 18:47, 14 min', 'Dzisiaj, 18:47, 14 min']);
     expect(line({ end_unknown: true }, NOW + DAY)).toEqual(['Yesterday, 18:47, at least 14 min', 'Wczoraj, 18:47, co najmniej 14 min']);
+    expect(line({}, NOW + 3 * DAY)).toEqual(['Mon 28 Dec, 18:47, 14 min', 'pon 28.12, 18:47, 14 min']);
     expect(line({ seconds: null })[0]).toBe('Today, 18:47');
   });
 

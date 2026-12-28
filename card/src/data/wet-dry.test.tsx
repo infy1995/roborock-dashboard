@@ -4,6 +4,7 @@ import drying from '../../../tests/fixtures/websocket/wet_dry_drying.json';
 import { fakeConnection, fakeHass, mount, settle } from '../testing/fake-hass';
 import type { Hass } from './hass';
 import type { Loadable } from './hooks';
+import { render } from 'preact';
 import { listWetDry, parseWetDry, serverNow, useWetDry, type WetDryData, type WetDryState } from './wet-dry';
 
 const DEVICE = commands.wet_dry.requests.subscribe_wet_dry.device_id;
@@ -150,6 +151,7 @@ describe('useWetDry', () => {
       async show(hass: Partial<Hass> = {}, device = DEVICE) {
         container = await mount(<Probe device={device} hass={hass} />, container);
       },
+      leave: () => settle(() => render(null, container!)),
     };
   }
 
@@ -177,6 +179,21 @@ describe('useWetDry', () => {
     await hook.show({}, OTHER);
     expect(fake.subscriptions.map(({ message }) => message.device_id)).toEqual([DEVICE, DEVICE, OTHER]);
     expect(hook.last()).toEqual({ status: 'loading' });
+  });
+
+  it('lets go of the subscription as the card goes, and of that of the device before', async () => {
+    const fake = fakeConnection();
+    const hook = probe(fake);
+    await hook.show();
+    await settle(() => fake.subscriptions[0].send(docked));
+    await hook.show({}, OTHER);
+    expect(fake.subscriptions.map(({ unsubscribe }) => unsubscribe.mock.calls.length)).toEqual([1, 0]);
+    // A late message of the device before says nothing of this one.
+    await settle(() => fake.subscriptions[1].send(commands.wet_dry.waiting));
+    await settle(() => fake.subscriptions[0].send(docked));
+    expect(hook.last()).toEqual({ status: 'ready', data: { state: 'waiting' } });
+    await hook.leave();
+    expect(fake.subscriptions[1].unsubscribe).toHaveBeenCalledTimes(1);
   });
 
   it.each(commands.wet_dry.errors.subscribe_wet_dry)('reports %s', async (code) => {
