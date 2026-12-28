@@ -655,6 +655,29 @@ async def test_a_stop_cancels_the_query(
     assert source.cancelled is True
 
 
+async def test_a_cancelled_stop_cancels_the_query(
+    hass: HomeAssistant, manager: WetDryManager, source: FakeSource
+) -> None:
+    source.gate = asyncio.Event()
+    source.says({201: 3})
+    await asyncio.sleep(0)
+    assert len(source.queries) == 1
+    stops: list[asyncio.Task[None]] = []
+
+    def stop() -> None:
+        if not stops:
+            stops.append(hass.async_create_task(manager.async_stop()))
+
+    manager.add_listener(stop)
+    # Cancelled where it waits for the callback of the library to end.
+    source.says({209: 90})
+    stops[0].cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await stops[0]
+    await asyncio.sleep(0)
+    assert source.cancelled is True
+
+
 async def test_settings_stay_after_a_gap(
     manager: WetDryManager, source: FakeSource, freezer: FrozenDateTimeFactory
 ) -> None:

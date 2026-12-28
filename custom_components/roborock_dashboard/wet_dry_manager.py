@@ -278,7 +278,6 @@ class WetDryManager:
             finally:
                 self._let_go()
             if self._ask_task is not None:
-                self._ask_task.cancel()
                 await asyncio.gather(self._ask_task, return_exceptions=True)
             await self.store.async_flush()
         finally:
@@ -286,7 +285,9 @@ class WetDryManager:
                 self._notify()
 
     def _let_go(self) -> None:
-        """Hear neither the vacuum nor core's entities any more."""
+        """Hear neither the vacuum nor core's entities any more, and ask nothing."""
+        if self._ask_task is not None:
+            self._ask_task.cancel()
         unlisten, self._unlisten = self._unlisten, None
         if unlisten is not None:
             unlisten()
