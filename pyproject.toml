@@ -101,6 +101,7 @@ modules = [
   "custom_components/roborock_dashboard/parsing/wet_dry.py",
   "custom_components/roborock_dashboard/parsing/wet_dry_models.py",
   "custom_components/roborock_dashboard/parsing/wet_dry_sessions.py",
+  "custom_components/roborock_dashboard/parsing/wet_dry_view.py",
   # The history, its file, and the order of its requests to the robot.
   "custom_components/roborock_dashboard/history.py",
   "custom_components/roborock_dashboard/history_file.py",
@@ -122,6 +123,7 @@ modules = [
   "custom_components/roborock_dashboard/wet_dry_store.py",
   # The state of a wet-dry vacuum, what is stored of it, and the one query to it.
   "custom_components/roborock_dashboard/wet_dry_manager.py",
+  "custom_components/roborock_dashboard/websocket_wet_dry.py",
   # What it suggests the user saves on the robot: a dry room stays dry.
   "custom_components/roborock_dashboard/room_advice.py",
   "custom_components/roborock_dashboard/media_source.py",

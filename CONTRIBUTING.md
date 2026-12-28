@@ -446,7 +446,7 @@ The critical modules are those where a bug costs most or shows least:
   and its file (`history*.py`), the rows kept for good (`clean_rows.py`,
   `row_store.py`, `wet_dry_store.py`), the photos and their files (`photos.py`,
   `photo_store.py`, `media_source.py`), the websocket commands
-  (`websocket.py`), and the scripts that gate pull requests and releases
+  (`websocket.py`, `websocket_wet_dry.py`), and the scripts that gate pull requests and releases
   (`scripts/check_*.py`).
 - Card: the websocket client and the hooks that hold the card's state
   (`src/data/`), the shapes and places of the drawn map (`src/map/`) and its

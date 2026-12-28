@@ -12,17 +12,18 @@ our integration.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from typing import Any
 from unittest.mock import patch
 
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from roborock.data import HomeData, HomeDataRoom
 from roborock.devices import device_manager
 from roborock.roborock_message import RoborockMessage
@@ -301,6 +302,19 @@ async def until(condition: Callable[[], bool], what: str) -> None:
             await asyncio.sleep(0)
 
     await within(wait(), lambda: what)
+
+
+async def pass_time(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, seconds: float
+) -> None:
+    """Move the clock and let the timers that are due fire."""
+    freezer.tick(seconds)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+# As a test sets a home up: with what ``setup_simulated_wet_dry`` takes after ``hass``.
+type SetUpWetDry = Callable[..., Awaitable[SimulatedWetDryHome]]
 
 
 async def setup_simulated_wet_dry(

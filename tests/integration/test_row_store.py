@@ -23,7 +23,9 @@ class Note:
     count: int
 
 
-def note_store(hass: HomeAssistant, limit: int = 10) -> RowStore[str, Note]:
+def note_store(
+    hass: HomeAssistant, limit: int = 10, *, by_key: bool = True
+) -> RowStore[str, Note]:
     return RowStore(
         hass,
         Store(hass, 1, KEY),
@@ -37,6 +39,7 @@ def note_store(hass: HomeAssistant, limit: int = 10) -> RowStore[str, Note]:
         load=lambda data: Note(**data),
         merge=lambda old, new: Note(old.name, old.count + new.count),
         refuse=lambda note: None,
+        by_key=by_key,
     )
 
 
@@ -73,6 +76,29 @@ async def test_the_limit_cuts_the_smallest_keys(
     await store.async_flush()
 
     assert [note["name"] for note in stored(hass_storage)] == ["b", "c"]
+
+
+async def test_without_the_order_of_the_keys_rows_keep_that_of_adding(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    def names(store: RowStore[str, Note]) -> list[str]:
+        return [note.name for note in store.rows()]
+
+    store = note_store(hass, limit=3, by_key=False)
+    await store.async_load()
+    store.upsert([Note("b", 1), Note("c", 1)])
+    # A known one keeps its place.
+    assert store.upsert([Note("a", 1), Note("b", 1)]) == (1, 1)
+    assert names(store) == ["b", "c", "a"]
+    await store.async_flush()
+    assert [note["name"] for note in stored(hass_storage)] == ["b", "c", "a"]
+
+    again = note_store(hass, limit=3, by_key=False)
+    await again.async_load()
+    assert names(again) == ["b", "c", "a"]
+    # The one added first goes, not the smallest key.
+    assert again.upsert([Note("0", 1)]) == (1, 0)
+    assert names(again) == ["c", "a", "0"]
 
 
 async def test_a_known_key_is_merged(hass: HomeAssistant) -> None:

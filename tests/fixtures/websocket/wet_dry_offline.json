@@ -1,0 +1,135 @@
+{
+  "state": "ready",
+  "now": 1796676568,
+  "model": {
+    "basic": false,
+    "adjustable": true,
+    "eco_suction": true,
+    "program": true
+  },
+  "connection": "offline",
+  "last_seen": 1796675963,
+  "fresh": false,
+  "gap": true,
+  "phase": "cleaning",
+  "code": 1,
+  "phase_since": null,
+  "battery": {
+    "level": 94,
+    "at": 1796675963
+  },
+  "error": {
+    "code": 20001,
+    "at": 1796675963
+  },
+  "mode": {
+    "mode": 1,
+    "suction": 3,
+    "water": 3
+  },
+  "program": {
+    "temperature": 3,
+    "intensity": 1,
+    "drying": {
+      "kind": "fast",
+      "minutes": null
+    }
+  },
+  "run": null,
+  "dry": null,
+  "self_clean": {
+    "kind": "unseen",
+    "from": 1796675968
+  },
+  "parts": [
+    {
+      "key": "filter",
+      "left_hours": 99,
+      "life_hours": 100,
+      "percent": 99
+    },
+    {
+      "key": "brush",
+      "left_hours": 99,
+      "life_hours": 100,
+      "percent": 99
+    }
+  ],
+  "session": null,
+  "last": {
+    "clean": {
+      "kind": "clean",
+      "start": 1796675903,
+      "end": 1796675963,
+      "seconds": 60,
+      "start_unknown": false,
+      "end_unknown": true,
+      "mode": 1,
+      "suction": 3,
+      "water": 3,
+      "temperature": null,
+      "intensity": null,
+      "drying": null,
+      "percent": null,
+      "complete": null
+    },
+    "steps": []
+  },
+  "earlier": [
+    {
+      "clean": {
+        "kind": "clean",
+        "start": 1796671800,
+        "end": 1796671860,
+        "seconds": 60,
+        "start_unknown": false,
+        "end_unknown": false,
+        "mode": 1,
+        "suction": 3,
+        "water": 3,
+        "temperature": null,
+        "intensity": null,
+        "drying": null,
+        "percent": null,
+        "complete": null
+      },
+      "steps": [
+        {
+          "kind": "self_clean",
+          "start": 1796671870,
+          "end": 1796672000,
+          "seconds": 130,
+          "start_unknown": false,
+          "end_unknown": false,
+          "mode": null,
+          "suction": null,
+          "water": null,
+          "temperature": 3,
+          "intensity": 1,
+          "drying": null,
+          "percent": null,
+          "complete": null
+        },
+        {
+          "kind": "drying",
+          "start": 1796672000,
+          "end": 1796672303,
+          "seconds": 303,
+          "start_unknown": false,
+          "end_unknown": false,
+          "mode": null,
+          "suction": null,
+          "water": null,
+          "temperature": null,
+          "intensity": null,
+          "drying": {
+            "kind": "fast",
+            "minutes": null
+          },
+          "percent": 100,
+          "complete": true
+        }
+      ]
+    }
+  ]
+}

@@ -29,6 +29,7 @@ from custom_components.roborock_dashboard.parsing.wet_dry_sessions import (
     Session,
     SessionKind,
 )
+from custom_components.roborock_dashboard.parsing.wet_dry_view import Moment
 from custom_components.roborock_dashboard.photo_store import vacuum_hash
 from custom_components.roborock_dashboard.source import WetDrySource
 from custom_components.roborock_dashboard.wet_dry_manager import Known, WetDryManager
@@ -146,6 +147,14 @@ def rows(manager: WetDryManager) -> list[Session]:
     return sorted(manager.store.rows(), key=lambda row: row.start)
 
 
+def gap_at(manager: WetDryManager) -> int | None:
+    return manager.gap and manager.gap.at
+
+
+def wet_since(manager: WetDryManager) -> int | None:
+    return manager.wet and manager.wet.at
+
+
 def seed(hass_storage: dict[str, Any], *sessions: Session) -> None:
     names = Session.__dataclass_fields__
     lines = [json.dumps([getattr(row, name) for name in names]) for row in sessions]
@@ -179,7 +188,7 @@ def an_entity_of_core(hass: HomeAssistant, name: str = "status") -> str:
 async def test_a_clean_a_self_clean_and_a_drying_are_stored(
     manager: WetDryManager, source: FakeSource, freezer: FrozenDateTimeFactory
 ) -> None:
-    source.says({201: 3, 209: 100})
+    source.says({201: 3, 209: 100, 235: 2})
     for seconds, values in (
         (60, {205: 1, 206: 3, 207: 2}),
         (0, {201: 1}),
@@ -204,38 +213,74 @@ async def test_what_the_card_asks_of_the_state(
     manager: WetDryManager, source: FakeSource, freezer: FrozenDateTimeFactory
 ) -> None:
     assert (manager.phase, manager.last_phase, manager.phase_since) == (None,) * 3
-    assert (manager.docked_since, manager.wet_since) == (None, None)
+    assert (manager.docked_since, wet_since(manager)) == (None, None)
     source.says({201: 3})
     freezer.tick(60)
     source.says({201: 3, 209: 90})
     assert (manager.phase, manager.phase_since) == (Phase.DOCKED, T0)
-    assert (manager.docked_since, manager.wet_since) == (T0, None)
+    assert (manager.docked_since, wet_since(manager)) == (T0, None)
     assert manager.last_seen == T0 + 60
     assert manager.values[WetDryDp.STATUS] == Known(3, T0 + 60)
     for status in (1, 14, 15, 4, 13):
         freezer.tick(60)
         source.says({201: status})
-        since = manager.wet_since
+        since = wet_since(manager)
         freezer.tick(1)
         source.says({201: status})
-        assert manager.wet_since == since == manager.phase_since
+        assert wet_since(manager) == since == manager.phase_since
         assert manager.docked_since is None
-    wet = manager.wet_since
+    wet = wet_since(manager)
     # The start alone resumes a paused self-clean: wet from then on.
     freezer.tick(15)
     source.says({200: 1})
     assert manager.phase is Phase.SELF_CLEANING
-    assert manager.wet_since is not None
+    assert wet_since(manager) is not None
     assert wet is not None
-    assert manager.wet_since == wet + 16
+    assert wet_since(manager) == wet + 16
     # Off the dock, scheduled and drying are not.
-    wet = manager.wet_since
+    wet = wet_since(manager)
     for status in (10, 12, 2, 99):
         freezer.tick(60)
         source.says({201: status})
-    assert manager.wet_since == wet
+    assert wet_since(manager) == wet
     source.says({201: 3})
     assert manager.docked_since == T0 + 60 + 5 * 61 + 15 + 4 * 60
+
+
+async def test_a_moment_has_its_place_among_the_sessions(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    assert manager.gap == Moment(T0, None)
+    source.says({201: 3})
+    freezer.tick(60)
+    source.says({201: 1})
+    clean = f"{T0 + 60}-clean"
+    assert manager.wet == Moment(T0 + 60, clean)
+    assert manager.self_clean is None
+    # Paused, as we first see it: no session of its own.
+    freezer.tick(300)
+    source.says({201: 13})
+    assert manager.wet == manager.self_clean == Moment(T0 + 360, clean)
+    freezer.tick(60)
+    source.says({201: 10, 247: 5})
+    drying = f"{T0 + 420}-drying"
+    freezer.move_to(freezer.time_to_freeze - timedelta(hours=1))
+    source.is_online(False)
+    assert manager.gap == Moment(T0 + 420 - 3600, drying)
+    source.says({201: 14})
+    assert manager.wet == Moment(T0 + 420 - 3600, drying)
+    assert manager.self_clean == Moment(T0 + 360, clean)
+    await manager.async_stop()
+    # After a restart it is that of the row stored last.
+    again = make_manager(hass, entry, source)
+    await again.async_start()
+    assert again.gap == Moment(T0 + 420 - 3600, drying)
+    assert (again.wet, again.self_clean) == (None, None)
 
 
 async def test_a_message_without_values_tells_that_the_vacuum_spoke(
@@ -293,10 +338,10 @@ async def test_nothing_is_asked_after_sleep(
     source.says(ANSWER)
     freezer.tick(60 * MINUTES)
     source.is_online(False)
-    assert (manager.online, manager.gap_at) == (False, T0 + 3600)
+    assert (manager.online, gap_at(manager)) == (False, T0 + 3600)
     freezer.tick(5)
     source.is_online(False)
-    assert manager.gap_at == T0 + 3600
+    assert gap_at(manager) == T0 + 3600
     freezer.tick(60 * MINUTES)
     source.is_online(True)
     source.says({209: 60})
@@ -344,7 +389,7 @@ async def test_silence_is_no_gap(
     await settle(hass)
     [row] = rows(manager)
     assert (row.end, row.seconds) == (None, 600)
-    assert manager.gap_at == T0
+    assert gap_at(manager) == T0
     assert len(source.queries) == 1
 
 
@@ -376,7 +421,7 @@ async def test_a_lost_connection_is_a_gap_and_asks_once_more(
     freezer.tick(60)
     source.is_connected = False
     await notice()
-    assert (manager.gap_at, manager.fresh) == (T0 + 60, False)
+    assert (gap_at(manager), manager.fresh) == (T0 + 60, False)
     [row] = rows(manager)
     assert (row.end, row.end_unknown) == (T0, True)
     # One gap until the next message, whatever is seen meanwhile.
@@ -386,7 +431,7 @@ async def test_a_lost_connection_is_a_gap_and_asks_once_more(
     await notice()
     source.is_connected = False
     await notice()
-    assert manager.gap_at == T0 + 60
+    assert gap_at(manager) == T0 + 60
     source.is_connected = True
     source.says({201: 10})
     await settle(hass)
@@ -399,7 +444,7 @@ async def test_a_lost_connection_is_a_gap_and_asks_once_more(
     # The next loss is another gap.
     source.is_connected = False
     await notice()
-    assert manager.gap_at == T0 + 600
+    assert gap_at(manager) == T0 + 600
 
 
 async def test_a_connection_that_flaps_does_not_ask_more_often(
@@ -437,7 +482,7 @@ async def test_a_loss_first_seen_at_a_message(
     old, new = rows(manager)
     assert (old.end, old.end_unknown) == (T0, True)
     assert (new.start, new.start_unknown) == (T0 + 600, True)
-    assert manager.gap_at == T0 + 600
+    assert gap_at(manager) == T0 + 600
     source.is_connected = True
     source.says({209: 90})
     await settle(hass)
@@ -819,7 +864,7 @@ async def test_a_restart_ends_the_open_row_unknown(
     await manager.async_start()
     [row] = rows(manager)
     assert (row.end, row.end_unknown) == (T0 - 100, True)
-    assert (manager.last_seen, manager.gap_at) == (T0 - 100, T0)
+    assert (manager.last_seen, gap_at(manager)) == (T0 - 100, T0)
     source.says({201: 10})
     assert [row.start_unknown for row in rows(manager)] == [False, True]
 
@@ -1091,7 +1136,7 @@ async def test_stop_unsubscribes_and_flushes(
     manager.look()
     hass.states.async_set(entity_id, "unavailable")
     await hass.async_block_till_done()
-    assert (manager.gap_at, manager.online) == (T0, True)
+    assert (gap_at(manager), manager.online) == (T0, True)
     assert manager.store.open() is not None
 
 

@@ -122,7 +122,7 @@ async def test_one_row_of_each_kind_is_stored_in_a_fixed_form(
 ) -> None:
     store = await loaded(hass)
 
-    assert store.upsert([DRYING, CLEAN, SELF_CLEAN]) == (3, 0)
+    assert store.upsert([CLEAN, SELF_CLEAN, DRYING]) == (3, 0)
     await store.async_flush()
 
     assert hass_storage[KEY]["version"] == 1
@@ -175,7 +175,7 @@ async def test_keys_sort_by_the_start_also_of_a_wrong_clock() -> None:
     assert keys == sorted(keys)
 
 
-async def test_the_open_row_is_the_newest_one_without_an_end(
+async def test_the_open_row_is_the_one_without_an_end_recorded_last(
     hass: HomeAssistant,
 ) -> None:
     store = await loaded(hass)
@@ -183,23 +183,43 @@ async def test_the_open_row_is_the_newest_one_without_an_end(
     store.upsert([CLEAN])
     assert store.open() is None
 
-    older = replace(DRYING, start=START - 100, end=None)
-    newer = replace(SELF_CLEAN, end=None)
-    store.upsert([newer, older, DRYING])
+    # The clock was set back before the later one.
+    earlier = replace(SELF_CLEAN, end=None)
+    later = replace(DRYING, start=START - 100, end=None)
+    store.upsert([earlier, later, DRYING])
 
-    assert store.open() == newer
+    assert store.open() == later
 
 
-async def test_only_the_newest_starts_are_kept(hass: HomeAssistant) -> None:
+async def test_the_rows_stay_in_the_order_they_were_recorded(
+    hass: HomeAssistant,
+) -> None:
+    store = await loaded(hass)
+    later = replace(CLEAN, start=START - 3600, end=None)
+    store.upsert([DRYING, later])
+    ended = replace(later, end=later.start + 60)
+    store.upsert([ended])
+    store.upsert([replace(DRYING, start=START - 1800)])
+    await store.async_flush()
+
+    again = await loaded(hass)
+
+    assert again.rows() == store.rows()
+    assert again.rows()[:2] == [DRYING, ended]
+
+
+async def test_only_the_sessions_recorded_last_are_kept(hass: HomeAssistant) -> None:
     store = await loaded(hass)
     rows = [replace(OPEN, start=START + number) for number in range(WET_DRY_ROWS_MAX)]
     store.upsert(rows)
 
-    store.upsert([replace(OPEN, start=START + WET_DRY_ROWS_MAX)])
+    # Also with a start before all of them.
+    store.upsert([replace(OPEN, start=START - 1)])
 
     assert store.count == WET_DRY_ROWS_MAX
     assert store.get(rows[0].key) is None
     assert store.get(rows[1].key) is not None
+    assert store.rows()[-1].start == START - 1
 
 
 def changed_json(position: int, value: Any) -> str:

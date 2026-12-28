@@ -626,6 +626,12 @@ state of a board says so (FRONTEND rule 10).
   added to core's coordinator, as that would make core poll the vacuum: the states of core's entities are
   followed instead, to see a lost connection. No value of a data point goes into the log but the code of a
   state that we do not know, and none above 9999 is passed on.
+- Every signed-in user gets the state and the sessions of a wet-dry vacuum (`roborock_dashboard/subscribe_wet_dry`)
+  and the list of these vacuums (`roborock_dashboard/wet_dry_devices`), whatever the options say. Both only read what
+  Home Assistant holds: a card that opens has the limits judged (`WetDryManager.look`) and asks the vacuum nothing.
+  The payload has facts and codes, never the number of a data point, a device id of Roborock, a name or a link,
+  and what is not known is null. A change in it may come from inside a callback of the library, so the
+  subscription never raises, stops the manager or lets go of the vacuum there.
 - The cleans, self-cleans and dryings of a wet-dry vacuum are kept for good
   (`roborock_dashboard.wet_dry_sessions.<hash>`), worked out of its messages, as it keeps none itself,
   and deleted only with the integration.

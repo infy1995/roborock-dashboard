@@ -84,8 +84,8 @@ def _store(hass: HomeAssistant, vacuum: str) -> Store[dict[str, Any]]:
 class WetDrySessionStore(RowStore[str, Session]):
     """The sessions of one wet-dry vacuum, by ``Session.key`` (see ``RowStore``).
 
-    A key begins with the start, so the keys sort by it and
-    ``WET_DRY_ROWS_MAX`` cuts the oldest sessions.
+    ``rows`` gives them in the order in which they were recorded, which the wall
+    clock may not tell, and ``WET_DRY_ROWS_MAX`` cuts the ones recorded first.
     """
 
     def __init__(self, hass: HomeAssistant, vacuum: str) -> None:
@@ -104,15 +104,12 @@ class WetDrySessionStore(RowStore[str, Session]):
             load=_from_json,
             merge=_newer,
             refuse=_storable,
+            by_key=False,
         )
 
     def open(self) -> Session | None:
-        """Return the newest session without an end, if there is one."""
-        return max(
-            (row for row in self.rows() if row.end is None),
-            key=attrgetter("start"),
-            default=None,
-        )
+        """Return the session without an end recorded last, if there is one."""
+        return next((row for row in reversed(self.rows()) if row.end is None), None)
 
 
 async def async_delete_wet_dry_sessions(hass: HomeAssistant, vacuum: str) -> None:

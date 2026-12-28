@@ -29,6 +29,10 @@ the vacuum keeps no history of its own.
 - The settings of a self-clean and of a drying are those at its start, the first seconds
   included. One that comes later only fills what was not known, as it is for the next
   run.
+- The percent of a drying (247) counts only where the vacuum says that it tells one
+  (235), as another may still send a number. A session gets it only then, so one that
+  it has always counts. When the vacuum says so during the drying, the percent already
+  told in this run counts from then on; what it says after the end changes nothing.
 - A gap is a time in which we may have missed messages (the vacuum went offline, Home
   Assistant restarted). The run it cuts off ends at its last message, with an unknown
   end, and what goes on after it is a new session with an unknown start.
@@ -45,10 +49,16 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import Final
 
-from .wet_dry import Phase, WetDryDp, phase_of
+from .wet_dry import Phase, WetDryDp, phase_of, shows_percent
 from .wet_dry_models import CleanMode
 
-__all__ = ["Session", "SessionKind", "SessionTracker"]
+__all__ = [
+    "Session",
+    "SessionKind",
+    "SessionTracker",
+    "intensity_of",
+    "suction_of",
+]
 
 
 class SessionKind(StrEnum):
@@ -86,7 +96,8 @@ class Session:
     # Of a self-clean; the intensity 3 is "smart".
     temperature: int | None = None
     intensity: int | None = None
-    # Of a drying: its mode, and the last percent of this run.
+    # Of a drying: its mode, and the last percent of this run, only of a vacuum that
+    # says that it tells one.
     drying: int | None = None
     # The temperature or the drying is the setting, as the run did not tell its own.
     from_setting: bool = False
@@ -173,6 +184,11 @@ class SessionTracker:
         self._received: dict[WetDryDp, int] = {}
         # The last of ``_RUN_MODES`` received since the last gap.
         self._run_modes: dict[WetDryDp, int] = {}
+        # What the vacuum tells of a drying (``WetDryDp.FEATURE_INFO``); a gap does not
+        # change it.
+        self._feature_info: int | None = None
+        # The last percent received in the open drying, also one that does not count.
+        self._percent: int | None = None
         # Of the open session: the settings at the start of a self-clean or a drying,
         # those held while a clean is off the dock, the seconds worked up to the last
         # tick, the tick of its start and that of the last exit from cleaning.
@@ -207,6 +223,7 @@ class SessionTracker:
         Last, the settings count as received, for the next message to compare with.
         """
         settings = {dp: value for dp, value in values.items() if dp in _SETTINGS}
+        self._feature_info = values.get(WetDryDp.FEATURE_INFO, self._feature_info)
         if self._from_disk:
             self._settings |= settings
             return []
@@ -214,6 +231,9 @@ class SessionTracker:
         self._battery = values.get(WetDryDp.POWER, self._battery)
         self._run_modes |= {dp: v for dp, v in values.items() if dp in _RUN_MODES}
         self._advance(now, tick)
+        if self._open is not None:
+            # Also of a drying that this message ends.
+            self._open = self._with_percent(self._open)
 
         opened = False
         phase = self._told_phase(values)
@@ -332,6 +352,7 @@ class SessionTracker:
             self._open = replace(self._open, drying=drying)
         self._run_settings = dict(self._settings)
         self._held = {}
+        self._percent = None
         self._worked = 0.0
         self._began = self._tick
 
@@ -365,8 +386,14 @@ class SessionTracker:
                 starting or session.drying is None or session.from_setting
             ):
                 session = replace(session, drying=drying, from_setting=False)
-            percent = values.get(WetDryDp.DRYING_RATE, session.percent)
-            session = replace(session, percent=percent)
+            self._percent = values.get(WetDryDp.DRYING_RATE, self._percent)
+            session = self._with_percent(session)
+        return session
+
+    def _with_percent(self, session: Session) -> Session:
+        """A drying with its last percent, where that counts; judged only here."""
+        if session.kind is SessionKind.DRYING and shows_percent(self._feature_info):
+            session = replace(session, percent=self._percent)
         return session
 
     def _with_settings(self, session: Session, came: Mapping[WetDryDp, int]) -> Session:
@@ -378,7 +405,7 @@ class SessionTracker:
             return self._with_missing(session)
         known = self._settings.get
         mode = known(WetDryDp.CLEAN_MODE)
-        suction = _suction_of(mode)
+        suction = suction_of(mode)
         came = {**self._held, **came}
         # What each value is compared with. What we remember from before a gap may be
         # old, so the first one received since is no change; one held is compared with
@@ -420,9 +447,7 @@ class SessionTracker:
             self._run_settings = {**came, **self._run_settings}
         known = self._run_settings.get
         if session.kind is SessionKind.SELF_CLEAN:
-            smart = known(WetDryDp.AUTO_SMART_SELF_CLEAN_SET) == 1
-            level = known(WetDryDp.AUTO_SELF_CLEAN_SET_MODE)
-            session = replace(session, intensity=_SMART_INTENSITY if smart else level)
+            session = replace(session, intensity=intensity_of(self._run_settings))
             if session.temperature is None or session.from_setting:
                 setting = known(WetDryDp.SELF_CLEAN_WATER_TEMP_LEVEL_SET)
                 session = replace(
@@ -443,13 +468,20 @@ class SessionTracker:
         if mode is None or mode != session.mode:
             return session
         if session.suction is None:
-            session = replace(session, suction=known(_suction_of(mode)))
+            session = replace(session, suction=known(suction_of(mode)))
         if session.water is None and mode == CleanMode.AUTO:
             session = replace(session, water=known(WetDryDp.WATER_LEVEL))
         return session
 
 
-def _suction_of(mode: int | None) -> WetDryDp:
+def intensity_of(settings: Mapping[WetDryDp, int]) -> int | None:
+    """The intensity of a self-clean by the settings; 3 is "smart"."""
+    if settings.get(WetDryDp.AUTO_SMART_SELF_CLEAN_SET) == 1:
+        return _SMART_INTENSITY
+    return settings.get(WetDryDp.AUTO_SELF_CLEAN_SET_MODE)
+
+
+def suction_of(mode: int | None) -> WetDryDp:
     """The data point with the suction of a cleaning mode."""
     if mode == CleanMode.SPONGE:
         return WetDryDp.WATER_MODE_SUCTION
