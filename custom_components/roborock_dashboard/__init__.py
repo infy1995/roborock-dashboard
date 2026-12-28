@@ -206,9 +206,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
         if active and hass.config_entries.async_get_entry(entry.entry_id):
             _LOGGER.debug("Core Roborock entry unloaded; reloading %s", entry.entry_id)
             hass.config_entries.async_schedule_reload(entry.entry_id)
-            # Core runs this before what it registered earlier, its close of the
-            # connection, and begins what is returned at once. So the wet-dry vacuums
-            # are let go before that; the reload stops them only later.
+            # What is returned begins at once, so the wet-dry vacuums are let go before
+            # core closes the connection: that only starts once all callbacks of the
+            # unload were called, also when another account was loaded before and
+            # the one of core comes first. The reload stops them only later.
             return _async_stop_wet_dry(wet_dry)
         _LOGGER.debug("Core Roborock entry unloaded; ignored (we are inactive)")
         return None
@@ -276,6 +277,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
         Never raises: the robots work whatever happens here.
         """
         manager: WetDryManager | None = None
+        if read_attr(core_entry, "runtime_data") is None:
+            # Core unloaded while another vacuum was attached; its unload reloads us.
+            _LOGGER.debug(
+                "Core entry %s unloaded meanwhile; wet-dry vacuum %s not attached",
+                core_entry.entry_id,
+                short_id(str(read_attr(coordinator, "duid"))),
+            )
+            return True
         try:
             # Core keeps the washing machines in the same list.
             if (

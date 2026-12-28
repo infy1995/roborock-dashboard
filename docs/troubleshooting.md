@@ -60,7 +60,7 @@ Roborock integration:
 - for each wet-dry vacuum (`wet_dry`), named the same way: its model and whether its modes are unknown (`basic`),
   whether the integration gets its messages (`listening`; false when that failed at the start), whether it is
   connected (`online`, empty until it speaks), its state (`phase`) and whether that is sure (`fresh`), how many
-  queries were sent to it (`queries_sent`), and whether its sessions could be read and how many there are (`sessions`).
+  queries to it were confirmed as sent (`queries_sent`; one that was not may still have gone out), and whether its sessions could be read and how many there are (`sessions`).
 
 A store that could not be read is shown as not readable. The photos and the maps
 then show no count; the clean history keeps its count, which is the cleans read
@@ -116,6 +116,7 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Attached V1 coordinator ...ABCD of core entry <id>` | The integration picked up a vacuum. |
 | `Attached wet-dry coordinator ...ABCD of core entry <id>` | The integration picked up a wet-dry vacuum. |
 | `Wet-dry vacuum ...ABCD not attached: <error type>. Its sessions are not recorded until the integration is reloaded` (warning) | The integration failed to set up this wet-dry vacuum; the robots are not affected. Reload the integration. |
+| `Core entry <id> unloaded meanwhile; wet-dry vacuum ...ABCD not attached` | The core Roborock integration unloaded while this integration was being set up. It is set up again once core is loaded. |
 | `Wet-dry vacuum ...ABCD not stopped cleanly: <error type>`, `Manager for ...ABCD not stopped cleanly: <error type>` | Stopping a wet-dry vacuum (at an unload, a reload of core or the removal) or a robot (at the removal) failed; the rest went on. |
 | `Wet-dry sessions 3fa9c1: not deleted: <error type>` | The integration was removed, but the file of the sessions of this wet-dry vacuum could not be deleted. |
 | `Entry <id> loaded; announcing <n> manager(s)` | The setup is over: cards that were open before a reload get the state of their vacuum again. |

@@ -584,6 +584,8 @@ Maps of past cleans:
   integration is removed. They are in `.storage/roborock_dashboard.cleans.<hash>`,
   so in the backups. An older version does not know these files either: after going
   back to one and removing the integration, delete them by hand.
+  The same goes for `.storage/roborock_dashboard.wet_dry_sessions.<hash>`, the cleans,
+  self-cleans and dryings of a wet-dry vacuum.
 
 ## Robot support
 

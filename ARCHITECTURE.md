@@ -60,7 +60,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `config_flow.py` | The confirm-only config flow and the options flow. |
 | `const.py` | Domain, option names, defaults and limits, timing constants and signal names. |
 | `util.py` | `short_id`, the form in which device ids appear in logs. |
-| `diagnostics.py` | The diagnostics Home Assistant offers for download, in every state in which it offers them (also while it retries, without managers): the version, the options as `options.py` reads them, the states of core's Roborock entries and, per vacuum under the first characters of its hash (and its `short_id`), the model, the source's features and the flags and counts of the live clean, the history, the photos, the past maps and their layers, the clean rows, how many weeks and months their statistics have, how many of our reads of the settings of the vacuum and the dock have a value or failed, how many schedules there are and whether they were read, and the manager's `job_in_flight`. A wet-dry vacuum has a list of its own (`wet_dry`): the model and whether its modes are known, whether we get its messages at all (`listening`), whether it is online, its state and whether that is sure, how many queries were sent and how many sessions are kept. A store that cannot be read gives no count. No ids, times, names, uids, links or bytes; each part of a vacuum that fails gives only its error type, and `async_redact_data` is a second guard. |
+| `diagnostics.py` | The diagnostics Home Assistant offers for download, in every state in which it offers them (also while it retries, without managers): the version, the options as `options.py` reads them, the states of core's Roborock entries and, per vacuum under the first characters of its hash (and its `short_id`), the model, the source's features and the flags and counts of the live clean, the history, the photos, the past maps and their layers, the clean rows, how many weeks and months their statistics have, how many of our reads of the settings of the vacuum and the dock have a value or failed, how many schedules there are and whether they were read, and the manager's `job_in_flight`. A wet-dry vacuum has a list of its own (`wet_dry`): the model and whether its modes are known, whether we get its messages at all (`listening`), whether it is online, its state and whether that is sure, how many queries were confirmed as sent and how many sessions are kept. A store that cannot be read gives no count. No ids, times, names, uids, links or bytes; each part of a vacuum that fails gives only its error type, and `async_redact_data` is a second guard. |
 | `parsing/__init__.py` | The public names of the parsing package, the map parser's (`split_map_file`, `decode_map` and their records) among them. |
 | `parsing/enums.py` | Timeline event types, payload field numbers and change sources; unlisted codes become `unknown`. |
 | `parsing/models.py` | Timeline models: `CleanTimelineEvent`, `CleanTimeline` and `TimelinePage`. |
@@ -1237,9 +1237,13 @@ is one warning, and the robots, their entities and the removal go on. Its manage
 `hass.data[WET_DRY_MANAGERS]` by the id of our entry, as `entry.runtime_data` is the list of the robots, and are
 announced on a signal of their own (`SIGNAL_WET_DRY_ADDED`), also only once the entry is loaded. A home may have
 only wet-dry vacuums: `runtime_data` is empty then, and a reload of core reloads us all the same.
+The attach waits for its subscription, at most the 30 s of the MQTT client, before the platforms are forwarded; it stays
+before them on purpose, as a setup cancelled after the forward could not be repeated without a restart.
 
-As core unloads, `reload_this_entry` schedules our reload and stops the wet-dry managers at once. Home Assistant
-runs what was registered last first, so our listener is gone before core closes the connection. After an unload of
+As core unloads, `reload_this_entry` schedules our reload and stops the wet-dry managers at once, so our listener is
+gone before core closes the connection. Home Assistant runs what was registered last first, but that is not enough: with
+a second account that was loaded already, the callback of core may run first. It holds as the close of core only
+starts after all callbacks were called. A wet-dry vacuum whose turn comes after core unloaded is skipped. After an unload of
 ours that failed the managers stay in `WET_DRY_MANAGERS`, so that the removal stops them before it deletes files.
 The hashes of the vacuums are noted under `wet_dry_keys` of the entry, not with those of the robots.
 

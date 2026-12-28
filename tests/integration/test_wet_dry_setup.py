@@ -277,6 +277,27 @@ async def test_a_vacuum_announced_during_our_unload_is_not_attached(
     assert entry.data == {}
 
 
+async def test_a_vacuum_whose_turn_comes_after_core_unloaded_is_skipped(
+    hass: HomeAssistant, make_roborock_entry: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    first, second = wet_dry_coordinator(DUID), wet_dry_coordinator("b-WXYZ")
+    core = make_roborock_entry([first, second])
+
+    async def unload_core(callback: Any) -> Any:
+        # As Home Assistant does at the end of an unload.
+        object.__delattr__(core, "runtime_data")
+        return await first.channel._subscribe(callback)
+
+    first.channel.subscribe.side_effect = unload_core
+    await _setup_ours(hass)
+    assert (
+        f"Core entry {core.entry_id} unloaded meanwhile; wet-dry vacuum ...WXYZ "
+        "not attached" in caplog.text
+    )
+    assert second.channel.subscribers == []
+    assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
+
+
 @pytest.mark.parametrize("where", ["__init__", "async_start"])
 async def test_a_failing_wet_dry_attach_leaves_the_robot_working(
     hass: HomeAssistant,

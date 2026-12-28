@@ -649,6 +649,20 @@ async def test_the_diagnostics_of_wet_dry_vacuums(
     assert not re.search(r"\b1[0-9]{9}\b", ours)
 
 
+async def test_a_wet_dry_vacuum_that_told_no_state_is_online_but_not_fresh(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    make_roborock_entry: Any,
+) -> None:
+    vacuum = wet_dry_coordinator(DUID)
+    make_roborock_entry([vacuum])
+    entry = await _setup_ours(hass)
+    vacuum.channel.notify_subscribers(push({209: 90}))
+    data, _ = await _download(hass, hass_client, entry)
+    part = data["wet_dry"][VACUUM[:6]]
+    assert (part["online"], part["fresh"], part["phase"]) == (True, False, None)
+
+
 async def test_a_wet_dry_part_that_fails_leaves_the_others(
     hass: HomeAssistant,
     hass_client: ClientSessionGenerator,
