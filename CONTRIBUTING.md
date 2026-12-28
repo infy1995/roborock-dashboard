@@ -63,8 +63,8 @@ arguments also checks the coverage minimums; a run of some tests only shows
 their coverage.
 
 The whole suite runs in several processes at once (`pytest-xdist`, which the test
-plugin installs), in CI and in `wsl_test.sh` (`WORKERS=0` for one process); the
-release runs it in one. Without the script add `-n auto` to `pytest`. So a test
+plugin installs), in CI, in the release and in `wsl_test.sh` (`WORKERS=0` for
+one process). Without the script add `-n auto` to `pytest`. So a test
 shares nothing with another one: no fixed port or path, and files only under
 `tmp_path`, which is also Home Assistant's configuration folder
 (`hass_config_dir` in `tests/conftest.py`). A test that waits for a thread or a

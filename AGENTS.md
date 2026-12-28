@@ -401,8 +401,8 @@ state of a board says so (FRONTEND rule 10).
   They are not sent again over the local connection, as a second send after silence could
   undo a newer change.
 - Deleting the settings of all rooms (`reset_room_settings`), approved and compared the same
-  way; the command was tried on a robot (a Saros 10R), the Delete button of the card on the simulated vacuum
-  only: `set_customize_clean_mode` with `[]`, only on an administrator's (above)
+  way, and tried on a robot (a Saros 10R), also with the Delete button of the card:
+  `set_customize_clean_mode` with `[]`, only on an administrator's (above)
   tap confirmed in the card on a page of its own. It goes by the rules of a change of them (the
   robot waits, current map and grid, the table read right before is the one the user saw),
   and is refused while the robot is in custom mode or SmartPlan or may be (`not_offered`), judged by core's
