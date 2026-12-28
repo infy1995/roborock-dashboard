@@ -57,7 +57,8 @@ from .photos import async_expire_photos, unix_now
 from .util import short_id
 from .websocket import async_register_commands
 from .websocket_photos import async_register_photo_commands
-from .wet_dry_manager import WET_DRY_MANAGERS, WetDryManager
+from .websocket_wet_dry import async_register_wet_dry_commands
+from .wet_dry_manager import WET_DRY_MANAGERS, WetDryManager, is_wet_dry
 from .wet_dry_store import async_delete_wet_dry_sessions
 
 _LOGGER = logging.getLogger(__name__)
@@ -151,6 +152,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     await async_register_card(hass)
     async_register_commands(hass)
     async_register_photo_commands(hass)
+    async_register_wet_dry_commands(hass)
     hass.http.register_view(PhotoView())
     hass.http.register_view(PastMapView())
     return True
@@ -193,6 +195,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
 
     managers: list[VacuumManager] = []
     wet_dry: list[WetDryManager] = []
+    added_signal = SIGNAL_MANAGER_ADDED.format(entry.entry_id)
     # The managers to announce once the entry is loaded, with the signal of each.
     unannounced: list[tuple[str, VacuumManager | WetDryManager]] = []
     reload_on_unload: set[str] = set()
@@ -274,7 +277,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
         )
         _remember_history(hass, entry, coordinator.duid)
         await manager.async_start()
-        announce_or_wait(SIGNAL_MANAGER_ADDED, manager)
+        announce_or_wait(added_signal, manager)
 
     async def attach_wet_dry(core_entry: ConfigEntry, coordinator: Any) -> bool:
         """Follow a wet-dry vacuum; ``False`` when the coordinator is of none.
@@ -296,11 +299,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
             )
             return True
         try:
-            # Core keeps the washing machines in the same list.
-            if (
-                coordinator not in core_entry.runtime_data.a01
-                or coordinator.device.dyad is None
-            ):
+            if not is_wet_dry(core_entry.runtime_data, coordinator):
                 return False
             if is_refused(wet_dry, coordinator):
                 return True
@@ -348,7 +347,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
 
     @callback
     def announce(signal: str, manager: VacuumManager | WetDryManager) -> None:
-        async_dispatcher_send(hass, signal.format(entry.entry_id), manager)
+        async_dispatcher_send(hass, signal, manager)
 
     @callback
     def announce_when_loaded() -> None:

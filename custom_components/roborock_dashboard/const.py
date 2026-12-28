@@ -224,8 +224,9 @@ SIGNAL_COORDINATOR_ADDED = "roborock_coordinator_added_{}"
 # Dispatched by the setup once a manager exists for a vacuum, formatted with
 # our config entry id; the entity platforms add the entities for it.
 SIGNAL_MANAGER_ADDED = f"{DOMAIN}_manager_added_{{}}"
-# As above, for the manager of a wet-dry vacuum.
-SIGNAL_WET_DRY_ADDED = f"{DOMAIN}_wet_dry_added_{{}}"
+# As above, for the manager of a wet-dry vacuum. Of no entry: a card may wait for its
+# vacuum while there is none yet.
+SIGNAL_WET_DRY_ADDED = f"{DOMAIN}_wet_dry_added"
 
 # Version of the past map indexes. As above: another version is left untouched.
 PAST_MAP_STORAGE_VERSION = 1

@@ -48,7 +48,13 @@ from typing import Final
 from .wet_dry import Phase, WetDryDp, phase_of
 from .wet_dry_models import CleanMode
 
-__all__ = ["Session", "SessionKind", "SessionTracker"]
+__all__ = [
+    "Session",
+    "SessionKind",
+    "SessionTracker",
+    "intensity_of",
+    "suction_of",
+]
 
 
 class SessionKind(StrEnum):
@@ -378,7 +384,7 @@ class SessionTracker:
             return self._with_missing(session)
         known = self._settings.get
         mode = known(WetDryDp.CLEAN_MODE)
-        suction = _suction_of(mode)
+        suction = suction_of(mode)
         came = {**self._held, **came}
         # What each value is compared with. What we remember from before a gap may be
         # old, so the first one received since is no change; one held is compared with
@@ -420,9 +426,7 @@ class SessionTracker:
             self._run_settings = {**came, **self._run_settings}
         known = self._run_settings.get
         if session.kind is SessionKind.SELF_CLEAN:
-            smart = known(WetDryDp.AUTO_SMART_SELF_CLEAN_SET) == 1
-            level = known(WetDryDp.AUTO_SELF_CLEAN_SET_MODE)
-            session = replace(session, intensity=_SMART_INTENSITY if smart else level)
+            session = replace(session, intensity=intensity_of(self._run_settings))
             if session.temperature is None or session.from_setting:
                 setting = known(WetDryDp.SELF_CLEAN_WATER_TEMP_LEVEL_SET)
                 session = replace(
@@ -443,13 +447,20 @@ class SessionTracker:
         if mode is None or mode != session.mode:
             return session
         if session.suction is None:
-            session = replace(session, suction=known(_suction_of(mode)))
+            session = replace(session, suction=known(suction_of(mode)))
         if session.water is None and mode == CleanMode.AUTO:
             session = replace(session, water=known(WetDryDp.WATER_LEVEL))
         return session
 
 
-def _suction_of(mode: int | None) -> WetDryDp:
+def intensity_of(settings: Mapping[WetDryDp, int]) -> int | None:
+    """The intensity of a self-clean by the settings; 3 is "smart"."""
+    if settings.get(WetDryDp.AUTO_SMART_SELF_CLEAN_SET) == 1:
+        return _SMART_INTENSITY
+    return settings.get(WetDryDp.AUTO_SELF_CLEAN_SET_MODE)
+
+
+def suction_of(mode: int | None) -> WetDryDp:
     """The data point with the suction of a cleaning mode."""
     if mode == CleanMode.SPONGE:
         return WetDryDp.WATER_MODE_SUCTION

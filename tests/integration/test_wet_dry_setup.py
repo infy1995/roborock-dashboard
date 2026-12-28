@@ -216,9 +216,7 @@ async def test_a_vacuum_that_core_announces_later_is_attached_once(
     entry = await _setup_ours(hass)
     told: list[WetDryManager] = []
     entry.async_on_unload(
-        async_dispatcher_connect(
-            hass, SIGNAL_WET_DRY_ADDED.format(entry.entry_id), told.append
-        )
+        async_dispatcher_connect(hass, SIGNAL_WET_DRY_ADDED, told.append)
     )
     vacuum = wet_dry_coordinator(DUID)
     for _ in range(2):
@@ -240,7 +238,7 @@ async def test_the_managers_are_announced_only_once_the_entry_is_loaded(
     def added(manager: WetDryManager) -> None:
         told.append((entry.state, _duids(hass)))
 
-    async_dispatcher_connect(hass, SIGNAL_WET_DRY_ADDED.format(entry.entry_id), added)
+    async_dispatcher_connect(hass, SIGNAL_WET_DRY_ADDED, added)
     forward = hass.config_entries.async_forward_entry_setups
 
     async def forward_and_look(*args: Any) -> None:

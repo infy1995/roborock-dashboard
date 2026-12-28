@@ -101,6 +101,10 @@ from custom_components.roborock_dashboard.websocket import (
     room_settings_payload,
     schedules_answer_payload,
 )
+from custom_components.roborock_dashboard.websocket_wet_dry import (
+    Refusal,
+    wet_dry_payload,
+)
 from tests.integration.test_websocket import _setup
 from tests.json_helpers import as_json
 from tests.map_drawings import MAPS, carpet, drawn_file, unpacked
@@ -120,6 +124,8 @@ ROOM_ADVICE = json.loads(
 )
 REQUESTS: dict[str, dict[str, Any]] = COMMANDS["requests"]
 ERRORS: dict[str, list[str]] = COMMANDS["errors"]
+# The commands of the card for wet-dry vacuums, whose payloads are in wet_dry_*.json.
+WET_DRY: dict[str, Any] = COMMANDS["wet_dry"]
 # Answers of Home Assistant itself: the card's message does not fit the command.
 REJECTED = {"invalid_format", "unknown_command"}
 
@@ -335,6 +341,29 @@ def test_the_card_sends_every_command_it_has_codes_for() -> None:
 def test_a_time_of_a_setting_is_one_of_the_day_or_a_period(time: str) -> None:
     data = {"group": "robot", "setting": "off_peak", "option": "1", "time": time}
     assert CONTROL_FIELDS["set_device_setting"](data) == data
+
+
+@pytest.mark.parametrize("name", sorted(WET_DRY["requests"]))
+async def test_every_request_of_the_wet_dry_card_is_accepted(
+    hass: HomeAssistant, make_roborock_entry: Any, hass_ws_client: Any, name: str
+) -> None:
+    """They name a device of Home Assistant, not an entity."""
+    await _setup(hass, make_roborock_entry, "a")
+    client = await hass_ws_client(hass)
+
+    await client.send_json_auto_id(WET_DRY["requests"][name])
+    answer = await client.receive_json()
+
+    if WET_DRY["errors"][name]:
+        assert answer["error"]["code"] == "not_found"
+    else:
+        assert answer["result"] == {"devices": []}
+
+
+def test_the_codes_of_a_wet_dry_refusal_are_the_listed_ones() -> None:
+    errors = WET_DRY["errors"]["subscribe_wet_dry"]
+    assert errors == list(get_args(Refusal.__value__))
+    assert wet_dry_payload(None) == WET_DRY["waiting"]
 
 
 def test_the_codes_of_a_photo_refusal_are_the_listed_ones() -> None:

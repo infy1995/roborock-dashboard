@@ -235,6 +235,8 @@ class WetDryManager:
         self._gap("a start", int(unix_now()), time.monotonic())
         self._make_due("a start")
         self._follow_core()
+        # A card may have come while the file was read.
+        self._notify()
         try:
             unlisten = await self._source.async_listen(self._on_values, self._on_online)
         except Exception as err:  # the setup goes on; the text may hold what came
@@ -541,6 +543,14 @@ class WetDryManager:
         # there is to know.
         if sent and not self._answers and self._ask is ask:
             self._ask = None
+
+
+def is_wet_dry(core_data: Any, coordinator: Any) -> bool:
+    """Whether a coordinator is of a wet-dry vacuum; ``core_data`` is core's own.
+
+    Core keeps the washing machines in the same list.
+    """
+    return coordinator in core_data.a01 and coordinator.device.dyad is not None
 
 
 def async_get_wet_dry_managers(hass: HomeAssistant) -> list[WetDryManager]:

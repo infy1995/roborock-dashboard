@@ -9,20 +9,15 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
-from pathlib import Path
 from typing import Any
 
 import pytest
-import roborock.util
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant.common import async_fire_time_changed
 from roborock.devices.device_manager import DeviceManager
 from roborock.exceptions import RoborockException
 
@@ -37,11 +32,10 @@ from custom_components.roborock_dashboard.wet_dry_manager import (
     WetDryManager,
     async_get_wet_dry_managers,
 )
-from tests.sim.commands import check_received
 from tests.sim.core import (
-    FROZEN_AT,
+    SetUpWetDry,
     SimulatedWetDryHome,
-    setup_simulated_wet_dry,
+    pass_time,
     until,
     wait_for_core,
 )
@@ -53,63 +47,11 @@ from tests.sim.wet_dry import CORE_POLL, DUID, SimulatedWetDry, WetDryScript
 
 pytestmark = pytest.mark.timeout(30)
 
-LOGGER = "custom_components.roborock_dashboard"
 # Core's own listeners of a vacuum: that of the device and that of its api.
 CORE_LISTENERS = 2
 
 BASE_QUERY = [201, 205, 206, 207, 212, 213, 223, 225, 235, 237]
 F25_QUERY = [*BASE_QUERY, 239, 242, 244, 247, 271, 272]
-
-type SetUp = Callable[..., Awaitable[SimulatedWetDryHome]]
-
-
-@pytest.fixture
-def hass_config_dir(tmp_path: Path) -> str:
-    return str(tmp_path)
-
-
-@pytest.fixture
-async def set_up(
-    hass: HomeAssistant,
-    freezer: FrozenDateTimeFactory,
-    caplog: pytest.LogCaptureFixture,
-) -> AsyncIterator[SetUp]:
-    """Set a home up; at the end nothing else may have been published to anyone."""
-    caplog.set_level(logging.DEBUG, logger=LOGGER)
-    freezer.move_to(FROZEN_AT)
-    roborock.util.counter_map.clear()
-    homes: list[SimulatedWetDryHome] = []
-
-    async def start(*args: Any, **kwargs: Any) -> SimulatedWetDryHome:
-        home = await setup_simulated_wet_dry(hass, *args, **kwargs)
-        homes.append(home)
-        return home
-
-    yield start
-    for home in homes:
-        # As the `simulated` fixture: past the timeouts of a request still waiting.
-        await _pass(hass, freezer, 60)
-        for entry in (home.entry, home.core_entry):
-            if entry.state is ConfigEntryState.LOADED:
-                await hass.config_entries.async_unload(entry.entry_id)
-        await hass.async_block_till_done()
-        home.stop()
-        ours = [r.getMessage() for r in caplog.records if r.name.startswith(LOGGER)]
-        for device in home.devices:
-            assert device.others == []
-            assert device.listeners == 0
-            assert not any(device.duid in line for line in ours)
-        if home.robot is not None:
-            check_received(home.robot)
-
-
-async def _pass(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory, seconds: float
-) -> None:
-    """Move the clock and let the timers that are due fire."""
-    freezer.tick(seconds)
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
 
 
 def _manager(hass: HomeAssistant, duid: str = DUID) -> WetDryManager:
@@ -140,7 +82,7 @@ async def _poll_in_vain(
     heard = len(vacuum.queries)
     poll = asyncio.ensure_future(home.coordinator(vacuum.duid).async_refresh())
     await until(lambda: len(vacuum.queries) > heard, "a poll of core")
-    await _pass(hass, freezer, 11)
+    await pass_time(hass, freezer, 11)
     await within(poll, lambda: "the timeout of a poll of core")
 
 
@@ -154,7 +96,7 @@ async def _reload_core(
     assert await hass.config_entries.async_reload(home.core_entry.entry_id)
     await wait_for_core(hass, home.core_entry, devices)
     if home.entry.state is ConfigEntryState.SETUP_RETRY:
-        await _pass(hass, freezer, 60)
+        await pass_time(hass, freezer, 60)
     await until(
         lambda: (
             home.entry.state is ConfigEntryState.LOADED
@@ -181,7 +123,7 @@ def _core_status(hass: HomeAssistant, home: SimulatedWetDryHome) -> str:
 async def test_a_clean_a_self_clean_and_a_drying(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
-    set_up: SetUp,
+    set_up: SetUpWetDry,
     hass_storage: dict[str, Any],
 ) -> None:
     vacuum = SimulatedWetDry()
@@ -198,7 +140,7 @@ async def test_a_clean_a_self_clean_and_a_drying(
     script.clean(60)
     script.leave_cleaning()
     assert manager.phase is Phase.OFF_DOCK
-    await _pass(hass, freezer, 90)
+    await pass_time(hass, freezer, 90)
     script.clean(45)
     await hass.async_block_till_done()
     assert (manager.phase, _core_status(hass, home)) == (Phase.CLEANING, "washing")
@@ -258,7 +200,7 @@ async def test_a_clean_a_self_clean_and_a_drying(
 
 
 async def test_a_paused_self_clean_goes_on_by_its_start_alone(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUp
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUpWetDry
 ) -> None:
     vacuum = SimulatedWetDry()
     home = await set_up([vacuum])
@@ -291,7 +233,7 @@ async def test_a_paused_self_clean_goes_on_by_its_start_alone(
 async def test_each_group_of_models_sets_up(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
-    set_up: SetUp,
+    set_up: SetUpWetDry,
     model: str,
     query: list[int] | None,
 ) -> None:
@@ -307,7 +249,7 @@ async def test_each_group_of_models_sets_up(
     script.leave_cleaning()
     # Far longer than the time between two tries of a query.
     for _ in range(4):
-        await _pass(hass, freezer, 600)
+        await pass_time(hass, freezer, 600)
         await _poll(home)
     [clean] = manager.store.rows()
     assert (clean.kind, clean.seconds) == (SessionKind.CLEAN, 60)
@@ -316,7 +258,7 @@ async def test_each_group_of_models_sets_up(
 
 
 async def test_a_reload_of_core_during_a_drying_gives_two_rows(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUp
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUpWetDry
 ) -> None:
     vacuum = SimulatedWetDry()
     home = await set_up([vacuum])
@@ -361,7 +303,7 @@ async def test_a_reload_of_core_during_a_drying_gives_two_rows(
 async def test_our_listener_is_gone_before_core_closes_the_connection(  # noqa: PLR0913, PLR0917 - fixtures
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
-    set_up: SetUp,
+    set_up: SetUpWetDry,
     make_roborock_entry: Any,
     monkeypatch: pytest.MonkeyPatch,
     other_account: bool,
@@ -409,7 +351,7 @@ async def test_our_listener_is_gone_before_core_closes_the_connection(  # noqa: 
 
 
 async def test_our_unload_leaves_core_listening(
-    hass: HomeAssistant, set_up: SetUp
+    hass: HomeAssistant, set_up: SetUpWetDry
 ) -> None:
     vacuum = SimulatedWetDry()
     home = await set_up([vacuum])
@@ -425,7 +367,7 @@ async def test_our_unload_leaves_core_listening(
 
 
 async def test_after_its_sleep_a_poll_of_core_brings_the_state(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUp
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUpWetDry
 ) -> None:
     vacuum = SimulatedWetDry()
     home = await set_up([vacuum])
@@ -438,7 +380,7 @@ async def test_after_its_sleep_a_poll_of_core_brings_the_state(
     [clean] = manager.store.rows()
     assert clean.end_unknown
     await _poll_in_vain(hass, freezer, home, vacuum)
-    await _pass(hass, freezer, 900)
+    await pass_time(hass, freezer, 900)
     # What it did meanwhile is lost, and we do not ask.
     vacuum.status.update({200: 0, 201: 3})
     vacuum.online(True)
@@ -450,21 +392,21 @@ async def test_after_its_sleep_a_poll_of_core_brings_the_state(
 
 
 async def test_a_lost_connection_shows_by_the_entities_of_core(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUp
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUpWetDry
 ) -> None:
     vacuum = SimulatedWetDry()
     home = await set_up([vacuum])
     manager = _manager(hass)
     await _poll(home)
     await _answered(manager)
-    await _pass(hass, freezer, 600)
+    await pass_time(hass, freezer, 600)
     WetDryScript(vacuum, freezer).clean(60)
     seen = int(time.time())
     vacuum.lose_cloud()
     # Core says nothing of a poll that failed right after a message.
     await _poll(home)
     assert manager.phase is Phase.CLEANING
-    await _pass(hass, freezer, 300)
+    await pass_time(hass, freezer, 300)
     await _poll(home)
     await hass.async_block_till_done()
     assert _core_status(hass, home) == STATE_UNAVAILABLE
@@ -482,7 +424,7 @@ async def test_a_lost_connection_shows_by_the_entities_of_core(
 
 
 async def test_a_robot_and_a_wet_dry_vacuum_work_side_by_side(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUp
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUpWetDry
 ) -> None:
     vacuum, robot = SimulatedWetDry(), SimulatedVacuum()
     home = await set_up([vacuum], robot=robot)
@@ -519,7 +461,7 @@ async def test_a_robot_and_a_wet_dry_vacuum_work_side_by_side(
 
 
 async def test_a_wet_dry_vacuum_we_cannot_hear_leaves_the_robot_working(
-    hass: HomeAssistant, set_up: SetUp
+    hass: HomeAssistant, set_up: SetUpWetDry
 ) -> None:
     vacuum, robot = SimulatedWetDry(), SimulatedVacuum()
     home = await set_up([vacuum], robot=robot)
@@ -535,7 +477,7 @@ async def test_a_wet_dry_vacuum_we_cannot_hear_leaves_the_robot_working(
 
 
 async def test_an_unanswered_query_does_not_count_for_the_shared_connection(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUp
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUpWetDry
 ) -> None:
     vacuum, robot = SimulatedWetDry(), SimulatedVacuum()
     home = await set_up([vacuum], robot=robot)
@@ -548,7 +490,7 @@ async def test_an_unanswered_query_does_not_count_for_the_shared_connection(
     for asked in (1, 2, 3, 3):
         vacuum.push({209: 90})
         await until(lambda n=asked: len(vacuum.our_queries) >= n, "our query")
-        await _pass(hass, freezer, 600)
+        await pass_time(hass, freezer, 600)
     assert vacuum.our_queries == [F25_QUERY] * 3
     restart.assert_not_awaited()
     # Nor did ours start the count again.
@@ -557,7 +499,7 @@ async def test_an_unanswered_query_does_not_count_for_the_shared_connection(
 
 
 async def test_a_vacuum_that_core_reaches_later_is_followed_then(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUp
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUpWetDry
 ) -> None:
     first, late = SimulatedWetDry(), SimulatedWetDry(duid="sim-wet-dry-0002")
     late.mqtt_channel.inject_error(RoborockException("made-up-text"))
@@ -565,7 +507,7 @@ async def test_a_vacuum_that_core_reaches_later_is_followed_then(
     assert [m.duid for m in async_get_wet_dry_managers(hass)] == [first.duid]
     late.mqtt_channel.clear_error()
     # The library tries again after 10 s.
-    await _pass(hass, freezer, 11)
+    await pass_time(hass, freezer, 11)
     await wait_for_core(hass, home.core_entry, 2)
     await until(lambda: len(async_get_wet_dry_managers(hass)) == 2, "the second vacuum")
     late.push({200: 1, 201: 1})
