@@ -613,6 +613,13 @@ state of a board says so (FRONTEND rule 10).
   card; besides these reads it is only the question whether the robot takes photos (below).
 - No second connection and no account or credentials of our own: reads and
   writes go over the core Roborock integration's objects.
+- A wet-dry vacuum is only listened to, on the channel of core's `DyadApi` (`WetDrySource` of
+  `source.py`), over the MQTT connection that the robots of the account share. It is never written to: the
+  one thing the source can send is a query for data points, only those that the product has and none above
+  9999 (details of the network and the account). It is published and not waited for, as an answer that
+  does not come would else count as a timeout, three of which restart that connection. No listener is
+  added to core's coordinator, as that would make core poll the vacuum. No value of a data point goes into
+  the log, and none above 9999 is passed on. Nothing uses the source yet.
 - No polling timers of our own: work is triggered by core's updates (the
   exceptions are single waits: one after a user's action, below, the 2 s before the
   read-back of a change of the camera, the 1 s or 5 s before that of a schedule and the
@@ -951,11 +958,12 @@ state of a board says so (FRONTEND rule 10).
   from Home Assistant, follows the library's naming and types, and never logs or
   echoes payloads.
 - Private attributes of `python-roborock` are touched only in `source.py`, each
-  pinned in `test_core_compat.py`. There are two kinds now: those for the large photo
+  pinned in `test_core_compat.py`. There are three kinds now: those for the large photo
   go once the library joins its frames (its issue 991), and `_add_dps_listener` of its
   `PropertiesApi`, which tells of a save of the map, goes once the library hands out that push
-  publicly; without it the map is refreshed as before. The map of a past clean
-  is read through public attributes only.
+  publicly; without it the map is refreshed as before. The third, `_channel` of its `DyadApi`, on which
+  the source hears a wet-dry vacuum and asks it once, goes once core ships a library that gives the
+  state of these vacuums. The map of a past clean is read through public attributes only.
 - Private members of `roborock.testing` (the library's simulator) are used only
   in `tests/sim/`, without pins: `test_simulated_setup.py` fails naming the
   member or seam a library update removed.

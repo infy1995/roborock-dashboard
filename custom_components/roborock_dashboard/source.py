@@ -1,12 +1,15 @@
 """Seam between the integration and where clean data comes from."""
 
 import asyncio
+import json
 import logging
 import re
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, fields, replace
+from datetime import datetime
+from functools import partial
 from typing import Any, Final, Protocol
 
 from roborock.data.v1.v1_code_mappings import RoborockDockState, RoborockDockTypeCode
@@ -23,6 +26,10 @@ from roborock.exceptions import (
     RoborockTimeout,
     RoborockUnsupportedFeature,
 )
+from roborock.protocols.a01_protocol import (
+    decode_rpc_response as decode_a01_response,
+)
+from roborock.protocols.a01_protocol import encode_mqtt_payload
 from roborock.protocols.v1_protocol import (
     BlobResponse,
     RequestMessage,
@@ -33,6 +40,7 @@ from roborock.protocols.v1_protocol import (
 )
 from roborock.roborock_message import (
     RoborockDataProtocol,
+    RoborockDyadDataProtocol,
     RoborockMessage,
     RoborockMessageProtocol,
 )
@@ -119,6 +127,7 @@ from .parsing.timers import (
     parse_timer_summary,
     parse_timezone,
 )
+from .parsing.wet_dry import PART_LIFE_MINUTES, WetDryDp
 from .quiet_replies import Later, QuietReplies, reply_id
 from .util import short_id
 
@@ -136,6 +145,12 @@ DND_LIST_BIT = 140
 # of the zones or walls in the app, but also as the drying starts. Seen in the logs of
 # a Saros; the other values there tell that it cleans, returns, patrols or rests.
 MAP_SAVED = 4
+# The notice whether the vacuum itself is connected: plain JSON, and no member of the
+# library's ``RoborockMessageProtocol``.
+ONLINE_PROTOCOL: Final = 500
+# The data points above it are details of the network and the account of a wet-dry
+# vacuum: never asked, passed on or logged.
+MAX_WET_DRY_DP: Final = 9999
 LIVE_COMMAND = "get_rt_clean_detail"
 MAX_PAGES = 20
 NO_MAP = 63  # The map flag of "no map".
@@ -2255,3 +2270,199 @@ class RawCommandSource:
                 # Only the type: the message may hold what the robot sent.
                 raise ControlAnswerError(type(err).__name__) from err
         return response
+
+
+def _online_notice(payload: bytes | None) -> bool:
+    """Whether the vacuum is connected, by the plain JSON of ``ONLINE_PROTOCOL``.
+
+    Raises on anything else; the message of the error may hold what came.
+    """
+    if payload is None:
+        raise TypeError("no payload")
+    notice = json.loads(payload)
+    online = notice.get("online") if isinstance(notice, dict) else None
+    if not isinstance(online, bool):
+        raise ValueError("no notice of the connection")
+    return online
+
+
+class WetDrySource:
+    """Listens to one wet-dry vacuum on core's connection, and can ask it once.
+
+    The library keeps neither the raw values nor the data points and the notice that
+    it does not know, so this subscribes to the channel of core's ``DyadApi``, a
+    private attribute (``_channel``, pinned in ``test_core_compat.py``). It goes once
+    core ships a library that gives the state of these vacuums.
+
+    The connection is the one the robots of the account use. So a query is only
+    published: an answer that does not come is not counted by the library as a
+    timeout, three of which restart that connection. And nothing here adds a listener
+    to core's coordinator, which would make core poll the vacuum.
+    """
+
+    def __init__(self, coordinator: Any) -> None:
+        """``coordinator``: core's one of the vacuum."""
+        self._api = coordinator.api
+        self._product = coordinator.device.product
+        self.duid: str = coordinator.duid
+        self.model: str = self._product.model
+
+    def _channel(self) -> Any:
+        channel = getattr(self._api, "_channel", None)
+        if channel is None:
+            raise RoborockUnsupportedFeature("the library has no such channel")
+        return channel
+
+    async def async_listen(
+        self,
+        on_values: Callable[[Mapping[int, object]], None],
+        on_online: Callable[[bool], None],
+    ) -> Callable[[], None]:
+        """Pass on what the vacuum sends until the returned function is called.
+
+        ``on_values`` gets the raw values of each message, by data point; none when it
+        held only what is not passed on, which still tells that the vacuum spoke.
+        ``on_online`` gets each notice whether the vacuum is connected. Raises
+        ``RoborockException`` when it cannot listen.
+
+        Do not call the returned function from one of the two: the library would skip
+        the next listener of that message.
+        """
+        short = short_id(self.duid)
+        told: set[str] = set()
+        was_online: bool | None = None
+        stopped = False
+
+        def log_once(what: str, why: str) -> None:
+            line = f"{what}: {why}"
+            if line not in told:
+                told.add(line)
+                _LOGGER.debug("Message of wet-dry vacuum %s %s", short, line)
+
+        def note_online(online: bool) -> None:
+            nonlocal was_online
+            if online is not was_online:
+                was_online = online
+                _LOGGER.debug(
+                    "Wet-dry vacuum %s %s",
+                    short,
+                    "is online" if online else "went offline",
+                )
+            on_online(online)
+
+        def on_message(message: RoborockMessage) -> None:
+            if stopped:
+                return
+            protocol: int = message.protocol
+            tell: Callable[[], None]
+            # Only the type of an error is logged: its text may hold the payload.
+            try:
+                if protocol == RoborockMessageProtocol.RPC_RESPONSE:
+                    values = {
+                        dp: value
+                        for dp, value in decode_a01_response(message).items()
+                        if dp <= MAX_WET_DRY_DP
+                    }
+                    tell = partial(on_values, values)
+                elif protocol == ONLINE_PROTOCOL:
+                    tell = partial(note_online, _online_notice(message.payload))
+                else:
+                    log_once("dropped", f"protocol {protocol}, not one we read")
+                    return
+            except Exception as err:  # never raise into the library
+                log_once("dropped", f"protocol {protocol}, {type(err).__name__}")
+                return
+            try:
+                tell()
+            except Exception as err:  # never raise into the library
+                log_once("not taken in", type(err).__name__)
+
+        try:
+            remove = await self._channel().subscribe(on_message)
+        except BaseException:
+            # A cancelled subscription leaves its callback in the library.
+            stopped = True
+            raise
+        _LOGGER.debug("Listening to wet-dry vacuum %s", short)
+
+        def stop() -> None:
+            nonlocal stopped
+            if stopped:  # the library's own raises the second time
+                return
+            stopped = True
+            try:
+                remove()
+            except Exception as err:  # it hears nothing any more either way
+                _LOGGER.debug(
+                    "Wet-dry vacuum %s: the listener was not removed: %s",
+                    short,
+                    type(err).__name__,
+                )
+
+        return stop
+
+    async def async_query(self, dps: Sequence[int]) -> bool:
+        """Ask for data points; whether the request went out.
+
+        Those that the vacuum does not have, by its product, are left out. The answer
+        comes to ``async_listen`` as any message, often as several, or not at all.
+        Raises nothing.
+        """
+        short = short_id(self.duid)
+        try:
+            # Empty: the account does not tell what the product has.
+            known = self._product.supported_schema_ids
+            asked = [
+                int(dp)
+                for dp in dps
+                if dp <= MAX_WET_DRY_DP and (not known or dp in known)
+            ]
+            if not asked:
+                _LOGGER.debug(
+                    "Query of wet-dry vacuum %s not sent: it has none of the "
+                    "data points",
+                    short,
+                )
+                return False
+            # As the library's ``query_values``, but for the wait.
+            await self._channel().publish(
+                encode_mqtt_payload(
+                    {RoborockDyadDataProtocol.ID_QUERY: asked},
+                    value_encoder=json.dumps,
+                )
+            )
+        except Exception as err:  # the vacuum is asked again later
+            _LOGGER.debug(
+                "Query of wet-dry vacuum %s not sent: %s", short, type(err).__name__
+            )
+            return False
+        _LOGGER.debug(
+            "Query of wet-dry vacuum %s sent: %d data points", short, len(asked)
+        )
+        return True
+
+    @property
+    def is_connected(self) -> bool:
+        """Whether Home Assistant is connected to the cloud; true when not known."""
+        channel = read_attr(self._api, "_channel")
+        return read_attr(channel, "is_connected") is not False
+
+    def snapshot(self) -> tuple[dict[WetDryDp, int], int | None]:
+        """The battery and the use of the parts as core last knew them; sends nothing.
+
+        In the units of the vacuum (minutes used for the parts), and the time of its
+        last message in UTC seconds: ``None`` when core has only what the account
+        told it.
+        """
+        held = read_attr(self._api, "values")
+        values: dict[WetDryDp, int] = {}
+        for dp in (WetDryDp.POWER, WetDryDp.MESH_LEFT, WetDryDp.BRUSH_LEFT):
+            value = held.get(dp) if isinstance(held, dict) else None
+            if type(value) is not int:
+                continue
+            # The library turns the minutes used of a part into the seconds left.
+            values[dp] = (
+                value if dp is WetDryDp.POWER else PART_LIFE_MINUTES - value // 60
+            )
+        last = read_attr(self._api, "last_message_time")
+        return values, int(last.timestamp()) if isinstance(last, datetime) else None

@@ -183,6 +183,13 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Map of ...ABCD: refresh after a save of the map waits: <reason>` | It is due but waits: for a request in flight, as after a clean, for the refresh after the clean (`the refresh after the clean goes first`) or for core (`the vacuum is unavailable`). |
 | `Saves of the map are not followed: <reason>` | The `python-roborock` in use does not let the integration hear of a save of the map. A zone or wall changed while the vacuum rests then shows only with core's next read of the map, at the next clean or change of state. |
 | `Save of the map not noted: <error type>` | The integration failed to note such a message; the map shows the change with core's next read. |
+| `Listening to wet-dry vacuum ...ABCD` | The integration hears what this vacuum sends, over the connection of the core Roborock integration. |
+| `Wet-dry vacuum ...ABCD went offline` / `is online` | The vacuum lost its connection, usually about 5 minutes after it was taken off its dock and left alone, or it is back. Logged on change. |
+| `Query of wet-dry vacuum ...ABCD sent: <n> data points` | The integration asked the vacuum for values that it does not tell by itself. The answer is not waited for. |
+| `Query of wet-dry vacuum ...ABCD not sent: <reason>` | Nothing went out: `it has none of the data points`, or an error type (`RoborockException`: usually no connection to the cloud; `RoborockUnsupportedFeature`: the `python-roborock` in use has no way for it). |
+| `Message of wet-dry vacuum ...ABCD dropped: protocol <number>, <reason>` | A message was not used: it could not be read (an error type), or it is `not one we read`. Logged once per reason, never with what it held. |
+| `Message of wet-dry vacuum ...ABCD not taken in: <error type>` | The message was read, but the integration failed to use it; the next one is taken as usual. Logged once per type. |
+| `Wet-dry vacuum ...ABCD: the listener was not removed: <error type>` | On a stop the library refused to remove the listener. Nothing more is taken from it. |
 | `History of ...ABCD loaded: 20 records (store <file name>)` | The [clean history](entities.md#clean-history) was read at startup. |
 | `History of ...ABCD: new history, 20 listed records form the silent backlog` | A history was created; these cleans are not new. |
 | `History of ...ABCD: new history, the robot lists no cleans, the backlog is empty` | A history was created for a vacuum that has never cleaned (core read its clean summary: no cleans listed, a count of 0 and a total cleaning time of 0), so its first clean is new and fires "Clean finished". |

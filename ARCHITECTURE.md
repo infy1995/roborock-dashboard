@@ -27,7 +27,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `map_bound.py` | `MapBound`, a value of the robot kept in memory for one map and the version of its rooms (the cleaning order, the settings of each room): what answers a client without a request within `MAP_READ_FRESH_SECONDS`, the one read that keeps or drops an answer, what a control stored, and a reason not to trust the robot's answer now (`withheld`), with which nothing is asked, kept or given. No Home Assistant import |
 | `map_view.py` | `record_view`, which makes one out of the kept layers of a record (`record_drawing`), and `MapView`, what the answer of `map_drawing` is made of, all of one core update: the drawing (or `MapDrawingNone` with the reason why there is none), whether it is only held for a patrol, the rooms with their names, the pins, the rooms of the task, and its zones or its target while that job runs, and one `version` for all of it; `drawn` is the `DrawnMap` of the live payload. The manager replaces it in one go. |
 | `options.py` | The options of the options flow as the integration reads them: the numbers with their defaults and limits, the switch "Save obstacle photos", on only when it is true, the switch "Keep maps of past cleans", on unless it is false, and who may change the settings of the vacuum (`change_device_settings`), everybody unless it is set to administrators, and those of the camera with deleting photos (`change_camera_settings`), administrators unless it is set to all; `may_change` takes the one of the group, and `async_user_may_change` asks it for the user of a call of an action: a call without a user (an automation, HomeKit) may, and a user that is not found may not. |
-| `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`), and for the settings of each room the read of their table (`room_settings`), and for the settings of the vacuum and the dock what the two can do (`device_facts`), the values core has (`core_device_values`) and our own reads of the others (`async_read_device`) and of the robot's status before a change (`async_robot_status`), and the reads of the schedules the robot keeps (`async_robot_init`, where it keeps them, `async_timezone`, `async_timer_ids`, `async_timer`), with `RobotRun`, what is read once per run of Home Assistant (the robot's region, and whether it was asked, and from the same answer whether the robot itself keeps its schedules, `schedules_on_robot`). |
+| `source.py` | `CleanDataSource`, the protocol for where clean data comes from, and `RawCommandSource`, which implements it with core's properties and command channel; also the one door for a control's commands (`async_send`) and the features the controls depend on (`features`), and for the settings of each room the read of their table (`room_settings`), and for the settings of the vacuum and the dock what the two can do (`device_facts`), the values core has (`core_device_values`) and our own reads of the others (`async_read_device`) and of the robot's status before a change (`async_robot_status`), and the reads of the schedules the robot keeps (`async_robot_init`, where it keeps them, `async_timezone`, `async_timer_ids`, `async_timer`), with `RobotRun`, what is read once per run of Home Assistant (the robot's region, and whether it was asked, and from the same answer whether the robot itself keeps its schedules, `schedules_on_robot`). Also `WetDrySource`, which listens to a wet-dry vacuum and can ask it once (see [Listening to a wet-dry vacuum](#listening-to-a-wet-dry-vacuum)); nothing uses it yet. |
 | `control.py` | The control command of the second path of the writes: the allowlist `RULES`, that is `COMMANDS` (the rows by action: `set_setting`, the cleaning settings and the passes, `rooms`, a clean of the chosen rooms, `zones`, a clean of drawn zones, `reset_part`, a part's counter, `order`, the cleaning order of the rooms, `set_room_settings` and `reset_room_settings`, the settings of some rooms, or of all of them deleted, `custom_rooms` and `custom_zones`, a clean of rooms or zones with settings of their own, `whole_home`, a clean of the whole home, `clean_tray` and `drain_tank`, the jobs of the dock, `switch_schedule`, `delete_schedule` and `save_schedule`, a schedule that the vacuum keeps, and during a clean `skip`, `add_area` and `back_to_clean`) and `DEVICE_RULES` (a row for each setting of the vacuum and the dock, for the action `set_device_setting`), its rows (`CommandRule`, found by `rule_of`), what a row checks against (`ControlContext`), the answers (`ControlResult`) and `async_control`, which builds and sends in the manager's control slot. |
 | `history.py` | `CleanHistory`, the history of finished cleans of one vacuum: sending one request at a time (a record or its timeline), by the fill or on demand, second reads of early records and notifying listeners. |
 | `history_jobs.py` | The order of the requests: which record or timeline comes next. |
@@ -2598,6 +2598,33 @@ one per vacuum, loaded by the setup as `_LAYER_STORES` and given to the manager)
   a first sync reads a layer file per clean, and each would be a push.
 - `async_delete_clean_rows` removes the file of one vacuum; `async_remove_entry`
   does it for every noted vacuum.
+
+## Listening to a wet-dry vacuum
+
+`WetDrySource` in `source.py` is the only part that touches core's `DyadApi`. It takes core's coordinator
+of the vacuum (one of `runtime_data.a01` whose device has a `dyad`). Nothing uses it yet: the manager that
+follows the vacuum is not there.
+
+- `async_listen` subscribes to the channel of the api, a private attribute of the library (`_channel`,
+  pinned in `tests/integration/test_core_compat.py`), as the library drops what it does not know and gives the rest as
+  names. It goes once core ships a library that gives the state of these vacuums. Core's own subscription
+  stays as it is. No listener is added to core's coordinator, which would make core poll.
+- A message of protocol 102 is decoded by the library and passed on as raw values by data point, without
+  those above 9999 (details of the network and the account). A message with only such ones is passed on
+  empty: the vacuum spoke. An answer to a query comes the same way, in several messages.
+- Protocol 500 tells whether the vacuum itself is connected: seen about 5 minutes after it was taken off
+  its dock and left alone, and as it woke up. It is plain JSON (`{"online":false}`), which the library's
+  decoder refuses, so it is read from the payload directly.
+- Anything else, a damaged message and an error of a callback are dropped and logged once each by their
+  type, never raised into the library. When it cannot listen at all, it raises `RoborockException`.
+- `async_query` publishes one query for the data points that the product has (`supported_schema_ids`;
+  none told: all) and returns whether it went out. It does not wait for the answer: the library's own
+  `query_values` counts one that does not come as a timeout, and three in a row restart the MQTT
+  connection, which the robots share.
+- `is_connected` is Home Assistant's connection to the cloud, not that of the vacuum.
+- `snapshot` gives the battery and the minutes used of the filter and the brush as core last knew them
+  (the library keeps seconds left), and the time of its last message; none when core has only what the
+  account told it at the start.
 
 ## Wet-dry sessions storage
 
