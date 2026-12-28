@@ -11,6 +11,13 @@ the vacuum keeps no history of its own.
   else only for the next. An error that comes there is recorded, as it may be why the
   vacuum stopped. When the row's mode was remembered from before a gap, a different mode
   that comes in the pause counts as a change.
+- The vacuum tells its settings in a message of their own right before a clean starts.
+  So a setting is changed in a clean when it differs from the one received before it,
+  also before the start. One remembered from before a gap may be old: the first one
+  received after the gap is no change. Nor is one that comes with the start itself.
+- A paused self-clean that goes on may be told by the start (200) being 1 alone, without
+  a status. It means that only in that pause, and a status in the message goes first.
+  ``SessionTracker.phase`` has this rule in it, so nobody else needs it.
 - A gap is a time in which we may have missed messages (the vacuum went offline, Home
   Assistant restarted). The run it cuts off ends at its last message, with an unknown
   end, and what goes on after it is a new session with an unknown start.
@@ -111,6 +118,8 @@ _SETTINGS: Final = frozenset(
         WetDryDp.SILENT_DRY_DURATION,
     }
 )
+# ``WetDryDp.START`` of a vacuum that works.
+_STARTED: Final = 1
 # ``Session.intensity`` when the vacuum chooses it by the dirt.
 _SMART_INTENSITY: Final = 3
 
@@ -136,10 +145,10 @@ class SessionTracker:
         self._starts: set[tuple[SessionKind, int]] = set()
         if open_ is not None:
             self._starts.add((open_.kind, open_.start))
-        # Of the open session: the settings that came while it cleaned and those held
-        # while it is off the dock, the seconds worked up to the last tick, and the
-        # tick of the last exit from cleaning.
+        # The settings received since the last gap, in a clean or not.
         self._received: dict[WetDryDp, int] = {}
+        # Of the open session: the settings held while it is off the dock, the seconds
+        # worked up to the last tick, and the tick of the last exit from cleaning.
         self._held: dict[WetDryDp, int] = {}
         self._worked = 0.0
         self._tick = 0.0
@@ -149,6 +158,11 @@ class SessionTracker:
     def open(self) -> Session | None:
         """The session that goes on, also a paused one."""
         return self._open
+
+    @property
+    def phase(self) -> Phase | None:
+        """What the vacuum does; ``None`` until it tells, also after a gap."""
+        return self._phase
 
     def message(
         self, values: Mapping[WetDryDp, int], now: int, tick: float
@@ -170,11 +184,11 @@ class SessionTracker:
         self._advance(now, tick)
 
         opened = False
-        status = values.get(WetDryDp.STATUS)
-        if status is not None:
-            before, self._phase = self._phase, phase_of(status)
-            rows += self._follow(self._phase, values, now, tick)
-            kind = _WORKING.get(self._phase)
+        phase = self._told_phase(values)
+        if phase is not None:
+            before, self._phase = self._phase, phase
+            rows += self._follow(phase, values, now, tick)
+            kind = _WORKING.get(phase)
             if self._open is None and kind is not None:
                 self._start(kind, before, now)
                 opened = True
@@ -186,13 +200,16 @@ class SessionTracker:
             )
             if opened:
                 rows.append(self._open)
+        self._received |= settings
         return rows
 
     def gap(self) -> list[Session]:
         """Messages may have been missed: end what is open, trust no phase."""
         self._from_disk = False
         self._phase = None
-        # The settings stay; the battery of before says nothing of the next start.
+        # The settings stay, but may be old; the battery of before says nothing of the
+        # next start.
+        self._received = {}
         self._battery = None
         open_ = self._open
         if open_ is None:
@@ -211,6 +228,18 @@ class SessionTracker:
         ):
             return []
         return [self._close(open_)]
+
+    def _told_phase(self, values: Mapping[WetDryDp, int]) -> Phase | None:
+        """The phase that a message tells, if it tells one."""
+        status = values.get(WetDryDp.STATUS)
+        if status is not None:
+            return phase_of(status)
+        if (
+            self._phase is Phase.SELF_CLEAN_PAUSED
+            and values.get(WetDryDp.START) == _STARTED
+        ):
+            return Phase.SELF_CLEANING
+        return None
 
     def _advance(self, now: int, tick: float) -> None:
         """Bring the times of the open session up to this message."""
@@ -262,7 +291,6 @@ class SessionTracker:
             start_unknown=unknown,
             battery_start=self._battery,
         )
-        self._received = {}
         self._held = {}
         self._worked = 0.0
 
@@ -318,8 +346,9 @@ class SessionTracker:
         mode = known(WetDryDp.CLEAN_MODE)
         suction = _suction_of(mode)
         came = {**self._held, **came}
-        # What each value is compared with. What we remembered may be old, so the first
-        # one received in the run is no change; one held is compared with the row.
+        # What each value is compared with. What we remember from before a gap may be
+        # old, so the first one received since is no change; one held is compared with
+        # the row.
         before: dict[WetDryDp, int | None] = dict(self._received)
         row = {
             WetDryDp.CLEAN_MODE: session.mode,
@@ -330,12 +359,12 @@ class SessionTracker:
         used = [WetDryDp.CLEAN_MODE, suction]
         if mode == CleanMode.AUTO:
             used.append(WetDryDp.WATER_LEVEL)
-        # Without a mode we do not know which of them the clean uses.
+        # Without a mode we do not know which of them the clean uses; a clean that just
+        # opened has none yet, so what comes with its start is no change.
         changed = session.mode is not None and any(
             dp in came and before.get(dp) not in (None, came[dp]) for dp in used
         )
         self._held = {}
-        self._received |= came
         return replace(
             session,
             mode=mode,

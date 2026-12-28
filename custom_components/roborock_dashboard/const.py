@@ -257,6 +257,6 @@ WET_DRY_SHORT_SECONDS = 30
 WET_DRY_CHAIN_SECONDS = 7200
 # How long after a clean a missing self-clean is said.
 WET_DRY_NO_SELF_CLEAN_SECONDS = 180
-# The percent from which a drying counts as complete. ``None`` until it is known
-# from a vacuum: then no drying is called complete or stopped.
-WET_DRY_DRIED_PERCENT: int | None = None
+# The percent from which a drying counts as complete: seen on an F25 Ultra, in the
+# fast and in the quiet drying.
+WET_DRY_DRIED_PERCENT: int = 100
