@@ -186,7 +186,19 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Listening to wet-dry vacuum ...ABCD` | The integration hears what this vacuum sends, over the connection of the core Roborock integration. |
 | `Wet-dry vacuum ...ABCD went offline` / `is online` | The vacuum lost its connection, usually about 5 minutes after it was taken off its dock and left alone, or it is back. Logged on change. |
 | `Query of wet-dry vacuum ...ABCD sent: <n> data points` | The integration asked the vacuum for values that it does not tell by itself. The answer is not waited for. |
-| `Query of wet-dry vacuum ...ABCD not sent: <reason>` | Nothing went out: `it has none of the data points`, or an error type (`RoborockException`: usually no connection to the cloud; `RoborockUnsupportedFeature`: the `python-roborock` in use has no way for it). |
+| `Query of wet-dry vacuum ...ABCD not sent: it has none of the data points` | Nothing went out, as the vacuum knows none of what would be asked. |
+| `Query of wet-dry vacuum ...ABCD not confirmed as sent: <error type>` | The connection did not confirm the query (`RoborockException`: usually no connection to the cloud, and the query may still go out; `RoborockUnsupportedFeature`: the `python-roborock` in use has no way for it). It counts as a try. |
+| `Query of wet-dry vacuum ...ABCD due: <reason>` | After `a start` or a loss of the connection of Home Assistant (`no connection to the cloud`) the vacuum is asked at its next message. |
+| `Query of wet-dry vacuum ...ABCD: 1 of at most 3` / `answered` / `given up: no answer to 3` | A try goes out, at least 10 minutes after the one before; its answer came; or none came. Without one the mode and the dock program stay unknown until the vacuum sends them. |
+| `Gap of wet-dry vacuum ...ABCD: <reason>` | Messages may have been missed: `a start`, `it went offline` or `no connection to the cloud`. A session that was open ends with an unknown end, and the state is not sure until the vacuum tells it again. |
+| `Wet-dry vacuum ...ABCD: <state>` | What the vacuum does, when it changes (`docked`, `cleaning`, `off_dock`, `self_cleaning`, `drying` and others). |
+| `Unknown state of wet-dry vacuum ...ABCD: code <number>` | The vacuum is in a state that the integration does not know. Logged once per code; please report it. |
+| `Session of wet-dry vacuum ...ABCD: clean began` / `clean ended` / `clean ended, end unknown` | A clean, a self-clean (`self_clean`) or a drying was stored as it began or ended. |
+| `Sessions of wet-dry vacuum ...ABCD not stored: <error type>` | The integration failed to store a session; the state is still followed. Logged once per type. |
+| `A listener of wet-dry vacuum ...ABCD failed: <error type>` | The state changed, but a part of the integration that shows it failed. Logged once per type. |
+| `Wet-dry vacuum ...ABCD is of a model without known modes: <model>` (info) | The integration does not know this model, or the app does not offer it: its state, battery, errors, parts and sessions are followed, but not its mode and dock program. |
+| `Wet-dry vacuum ...ABCD cannot be heard: <error type>. Its sessions are not recorded until the integration is reloaded` (warning) | Listening to the vacuum failed at the start. What was stored before stays. Reload the integration. |
+| `Wet-dry sessions 3fa9c1: file unreadable, left as it is: <error type>` | The file of the sessions is of another version or damaged: it is left as it is, and nothing is stored in this run. |
 | `Message of wet-dry vacuum ...ABCD dropped: protocol <number>, <reason>` | A message was not used: it could not be read (an error type), or it is `not one we read`. Logged once per reason, never with what it held. |
 | `Message of wet-dry vacuum ...ABCD not taken in: <error type>` | The message was read, but the integration failed to use it; the next one is taken as usual. Logged once per type. |
 | `Wet-dry vacuum ...ABCD: the listener was not removed: <error type>` | On a stop the library refused to remove the listener. Nothing more is taken from it. |

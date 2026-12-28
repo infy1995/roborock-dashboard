@@ -274,14 +274,14 @@ async def test_a_library_without_the_channel(caplog: pytest.LogCaptureFixture) -
     assert source.is_connected is True
     assert source.snapshot() == ({}, None)
     assert (
-        "Query of wet-dry vacuum ...ABCD not sent: RoborockUnsupportedFeature"
-        in caplog.messages
+        "Query of wet-dry vacuum ...ABCD not confirmed as sent: "
+        "RoborockUnsupportedFeature" in caplog.messages
     )
 
 
 @pytest.mark.parametrize(
     ("schema_ids", "asked"),
-    [((), [201, 205, 251]), ((200, 201, 205, 10005), [201, 205])],
+    [((), [201, 205, 251, 9999]), ((200, 201, 205, 10005), [201, 205])],
 )
 async def test_the_query_is_one_message_with_what_the_vacuum_has(
     channel: FakeChannel,
@@ -291,10 +291,11 @@ async def test_the_query_is_one_message_with_what_the_vacuum_has(
 ) -> None:
     source = make_source(channel, schema_ids)
     # Nobody answers, and nothing waits for it.
-    assert await source.async_query((WetDryDp.STATUS, 205, 251, 10005)) is True
+    assert await source.async_query((WetDryDp.STATUS, 205, 251, 9999, 10005)) is True
     [message] = channel.published_messages
     assert message.protocol == RoborockMessageProtocol.RPC_REQUEST
     assert decode_rpc_response(message) == {10000: asked}
+    assert source.supported((WetDryDp.STATUS, 205, 251, 9999, 10005)) == asked
     assert channel.health_manager.mock_calls == []
     channel.subscribe.assert_not_called()
     assert (
@@ -344,7 +345,8 @@ async def test_a_query_that_could_not_go_out(
     assert await make_source(channel).async_query([201]) is False
     assert channel.health_manager.mock_calls == []
     assert (
-        f"Query of wet-dry vacuum ...ABCD not sent: {error.__name__}" in caplog.messages
+        f"Query of wet-dry vacuum ...ABCD not confirmed as sent: {error.__name__}"
+        in caplog.messages
     )
     assert SECRET not in caplog.text
 
@@ -374,10 +376,14 @@ async def test_the_snapshot_has_core_s_battery_and_parts(channel: FakeChannel) -
     )
 
 
-def test_a_snapshot_leaves_out_what_is_no_number(channel: FakeChannel) -> None:
+@pytest.mark.parametrize(("battery", "filter_left"), [(None, "made up"), (True, 1.5)])
+def test_a_snapshot_leaves_out_what_is_no_number(
+    channel: FakeChannel, battery: object, filter_left: object
+) -> None:
     source = make_source(channel)
     source._api = SimpleNamespace(
-        values={209: None, 214: "made up", 215: 354000}, last_message_time="made up"
+        values={209: battery, 214: filter_left, 215: 354000},
+        last_message_time="made up",
     )
     assert source.snapshot() == ({WetDryDp.BRUSH_LEFT: 100}, None)
 

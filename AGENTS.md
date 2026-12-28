@@ -613,13 +613,23 @@ state of a board says so (FRONTEND rule 10).
   card; besides these reads it is only the question whether the robot takes photos (below).
 - No second connection and no account or credentials of our own: reads and
   writes go over the core Roborock integration's objects.
-- A wet-dry vacuum is only listened to, on the channel of core's `DyadApi` (`WetDrySource` of
+- A wet-dry vacuum is listened to (`WetDryManager` of `wet_dry_manager.py`), on the channel of core's `DyadApi` (`WetDrySource` of
   `source.py`), over the MQTT connection that the robots of the account share. It is never written to: the
-  one thing the source can send is a query for data points, only those that the product has and none above
-  9999 (details of the network and the account). It is published and not waited for, as an answer that
+  one thing ever sent is a query for data points, only those that the product has and none above
+  9999 (details of the network and the account). It goes at the first message of the vacuum after a start and
+  after Home Assistant lost its connection to the cloud: never as a card opens, after the vacuum was offline
+  (core's next poll brings its state) or to a model whose modes we do not know. Without an answer it goes again at a later message,
+  at least 10 minutes after the try before, 3 tries in all; one that is not confirmed as sent is a try too,
+  as it may have gone out. It is published and not waited for, as an answer that
   does not come would else count as a timeout, three of which restart that connection. No listener is
-  added to core's coordinator, as that would make core poll the vacuum. No value of a data point goes into
-  the log, and none above 9999 is passed on. Nothing uses the source yet.
+  added to core's coordinator, as that would make core poll the vacuum: the states of core's entities are
+  followed instead, to see a lost connection. No value of a data point goes into the log but the code of a
+  state that we do not know, and none above 9999 is passed on.
+- The cleans, self-cleans and dryings of a wet-dry vacuum are kept for good
+  (`roborock_dashboard.wet_dry_sessions.<hash>`), worked out of its messages, as it keeps none itself.
+  What may have been missed is told as not known: after a start, a lost connection or an offline
+  notice (a gap) the open one ends with an unknown end, and what goes on after it is a new one with an
+  unknown start.
 - No polling timers of our own: work is triggered by core's updates (the
   exceptions are single waits: one after a user's action, below, the 2 s before the
   read-back of a change of the camera, the 1 s or 5 s before that of a schedule and the
@@ -962,7 +972,7 @@ state of a board says so (FRONTEND rule 10).
   go once the library joins its frames (its issue 991), and `_add_dps_listener` of its
   `PropertiesApi`, which tells of a save of the map, goes once the library hands out that push
   publicly; without it the map is refreshed as before. The third, `_channel` of its `DyadApi`, on which
-  the source hears a wet-dry vacuum and asks it once, goes once core ships a library that gives the
+  the source hears and asks a wet-dry vacuum, goes once core ships a library that gives the
   state of these vacuums. The map of a past clean is read through public attributes only.
 - Private members of `roborock.testing` (the library's simulator) are used only
   in `tests/sim/`, without pins: `test_simulated_setup.py` fails naming the

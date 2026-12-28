@@ -2287,7 +2287,7 @@ def _online_notice(payload: bytes | None) -> bool:
 
 
 class WetDrySource:
-    """Listens to one wet-dry vacuum on core's connection, and can ask it once.
+    """Listens to one wet-dry vacuum on core's connection, and sends it a query.
 
     The library keeps neither the raw values nor the data points and the notice that
     it does not know, so this subscribes to the channel of core's ``DyadApi``, a
@@ -2296,7 +2296,8 @@ class WetDrySource:
 
     The connection is the one the robots of the account use. So a query is only
     published: an answer that does not come is not counted by the library as a
-    timeout, three of which restart that connection. And nothing here adds a listener
+    timeout, three of which restart that connection. How often one goes is the limit of
+    the caller (``WetDryManager``). And nothing here adds a listener
     to core's coordinator, which would make core poll the vacuum.
     """
 
@@ -2401,22 +2402,25 @@ class WetDrySource:
 
         return stop
 
-    async def async_query(self, dps: Sequence[int]) -> bool:
-        """Ask for data points; whether the request went out.
+    def supported(self, dps: Sequence[int]) -> list[int]:
+        """Those of the data points that the vacuum has, by its product."""
+        # Empty: the account does not tell what the product has.
+        known = read_attr(self._product, "supported_schema_ids")
+        return [
+            int(dp) for dp in dps if dp <= MAX_WET_DRY_DP and (not known or dp in known)
+        ]
 
-        Those that the vacuum does not have, by its product, are left out. The answer
-        comes to ``async_listen`` as any message, often as several, or not at all.
-        Raises nothing.
+    async def async_query(self, dps: Sequence[int]) -> bool:
+        """Ask for data points; whether the request is confirmed as sent.
+
+        False is no proof that nothing went out: the library gives up waiting for the
+        connection after 30 s, and the request may still go. Those that the vacuum does
+        not have (``supported``) are left out. The answer comes to ``async_listen`` as
+        any message, often as several, or not at all. Raises nothing.
         """
         short = short_id(self.duid)
         try:
-            # Empty: the account does not tell what the product has.
-            known = self._product.supported_schema_ids
-            asked = [
-                int(dp)
-                for dp in dps
-                if dp <= MAX_WET_DRY_DP and (not known or dp in known)
-            ]
+            asked = self.supported(dps)
             if not asked:
                 _LOGGER.debug(
                     "Query of wet-dry vacuum %s not sent: it has none of the "
@@ -2433,7 +2437,9 @@ class WetDrySource:
             )
         except Exception as err:  # the vacuum is asked again later
             _LOGGER.debug(
-                "Query of wet-dry vacuum %s not sent: %s", short, type(err).__name__
+                "Query of wet-dry vacuum %s not confirmed as sent: %s",
+                short,
+                type(err).__name__,
             )
             return False
         _LOGGER.debug(
@@ -2452,7 +2458,8 @@ class WetDrySource:
 
         In the units of the vacuum (minutes used for the parts), and the time of its
         last message in UTC seconds: ``None`` when core has only what the account
-        told it.
+        told it. That time says nothing of the age of the values: the message may have
+        held none of them.
         """
         held = read_attr(self._api, "values")
         values: dict[WetDryDp, int] = {}

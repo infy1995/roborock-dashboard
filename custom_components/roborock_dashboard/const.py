@@ -260,3 +260,10 @@ WET_DRY_NO_SELF_CLEAN_SECONDS = 180
 # The percent from which a drying counts as complete: seen on an F25 Ultra, in the
 # fast and in the quiet drying.
 WET_DRY_DRIED_PERCENT: int = 100
+
+# The query of a wet-dry vacuum (``wet_dry_manager.py``): at least this many seconds
+# between two tries, and the most tries per start or lost connection.
+WET_DRY_QUERY_SECONDS = 600
+WET_DRY_QUERY_TRIES = 3
+# An open session that only goes on is stored at most every this many seconds.
+WET_DRY_OPEN_SAVE_SECONDS = 60

@@ -40,7 +40,7 @@ Pure Python, no Home Assistant; nothing here logs anything.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import Final
@@ -144,13 +144,20 @@ _SMART_INTENSITY: Final = 3
 class SessionTracker:
     """Works out the sessions of one vacuum.
 
-    ``pause`` is how many seconds a clean may stay off the dock and still go on. The
+    ``pause`` is how many seconds a clean may stay off the dock and still go on, and
+    ``starts`` are those of the sessions stored before, which are not given again. The
     methods give the rows to store, the older one first: a session as it opens and as
     it ends. What changes in between is in ``open``. A session read from disk
     (``open_``) stays as it is until the owner calls ``gap``.
     """
 
-    def __init__(self, *, pause: int, open_: Session | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        pause: int,
+        open_: Session | None = None,
+        starts: Iterable[tuple[SessionKind, int]] = (),
+    ) -> None:
         self._pause = pause
         self._open = open_
         self._from_disk = open_ is not None
@@ -159,7 +166,7 @@ class SessionTracker:
         self._settings: dict[WetDryDp, int] = {}
         self._battery: int | None = None
         # Every start given, a few a day: the wall clock may come back to one.
-        self._starts: set[tuple[SessionKind, int]] = set()
+        self._starts: set[tuple[SessionKind, int]] = set(starts)
         if open_ is not None:
             self._starts.add((open_.kind, open_.start))
         # The settings received since the last gap, in a clean or not.

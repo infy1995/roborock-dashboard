@@ -1,0 +1,964 @@
+"""The manager of a wet-dry vacuum: its state, its sessions, its gaps, its query."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from collections.abc import Callable, Mapping, Sequence
+from datetime import timedelta
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import Mock, patch
+
+import pytest
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+from roborock.exceptions import RoborockException
+
+from custom_components.roborock_dashboard.const import (
+    DOMAIN,
+    ROBOROCK_DOMAIN,
+)
+from custom_components.roborock_dashboard.parsing.wet_dry import Phase, WetDryDp
+from custom_components.roborock_dashboard.parsing.wet_dry_models import features_of
+from custom_components.roborock_dashboard.parsing.wet_dry_sessions import (
+    Session,
+    SessionKind,
+)
+from custom_components.roborock_dashboard.photo_store import vacuum_hash
+from custom_components.roborock_dashboard.source import WetDrySource
+from custom_components.roborock_dashboard.wet_dry_manager import Known, WetDryManager
+
+DUID = "made-up-device-ABCD"
+VACUUM = vacuum_hash(DUID)
+KEY = f"{DOMAIN}.wet_dry_sessions.{VACUUM}"
+MODEL = "roborock.wetdryvac.a194"
+SECRET = "made-up-network"
+T0 = 1_800_000_000
+MINUTES = 60
+
+# The first of the messages that answer the query; the second holds the rest.
+ANSWER = {212: 1, 213: 1, 223: 1, 235: 2, 237: 0}
+
+
+class FakeSource:
+    """``WetDrySource`` without a vacuum."""
+
+    def __init__(self, model: str = MODEL) -> None:
+        self.duid = DUID
+        self.model = model
+        self.is_connected = True
+        # What the product has; empty: not told.
+        self.schema: tuple[int, ...] = ()
+        self.core: tuple[dict[WetDryDp, int], int | None] = ({}, None)
+        self.queries: list[list[int]] = []
+        self.sent = True
+        # Set to hold a query in its publish.
+        self.gate: asyncio.Event | None = None
+        self.cancelled = False
+        self.listen_error: Exception | None = None
+        self.unsubscribe = Mock()
+        self.on_values: Callable[[Mapping[int, object]], None] | None = None
+        self.on_online: Callable[[bool], None] | None = None
+
+    async def async_listen(
+        self,
+        on_values: Callable[[Mapping[int, object]], None],
+        on_online: Callable[[bool], None],
+    ) -> Callable[[], None]:
+        await asyncio.sleep(0)
+        if self.listen_error is not None:
+            raise self.listen_error
+        self.on_values, self.on_online = on_values, on_online
+        return self.unsubscribe
+
+    def supported(self, dps: Sequence[int]) -> list[int]:
+        return [int(dp) for dp in dps if not self.schema or dp in self.schema]
+
+    async def async_query(self, dps: Sequence[int]) -> bool:
+        self.queries.append(list(dps))
+        if self.gate is not None:
+            try:
+                await self.gate.wait()
+            except asyncio.CancelledError:
+                self.cancelled = True
+                raise
+        return self.sent
+
+    def snapshot(self) -> tuple[dict[WetDryDp, int], int | None]:
+        return self.core
+
+    def says(self, values: Mapping[int, object]) -> None:
+        """A message of the vacuum."""
+        assert self.on_values is not None
+        self.on_values(values)
+
+    def is_online(self, online: bool) -> None:
+        """A notice of its connection."""
+        assert self.on_online is not None
+        self.on_online(online)
+
+
+@pytest.fixture(autouse=True)
+def the_clock(freezer: FrozenDateTimeFactory, caplog: pytest.LogCaptureFixture) -> None:
+    freezer.move_to("2027-01-15 08:00:00")  # T0
+    caplog.set_level(logging.DEBUG, logger="custom_components.roborock_dashboard")
+
+
+@pytest.fixture
+def source() -> FakeSource:
+    return FakeSource()
+
+
+@pytest.fixture
+def entry(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(domain=DOMAIN)
+    entry.add_to_hass(hass)
+    return entry
+
+
+def make_manager(
+    hass: HomeAssistant, entry: MockConfigEntry, source: FakeSource
+) -> WetDryManager:
+    return WetDryManager(hass, entry, SimpleNamespace(), source=source)  # type: ignore[arg-type]  # the fake has what the manager uses
+
+
+@pytest.fixture
+async def manager(
+    hass: HomeAssistant, entry: MockConfigEntry, source: FakeSource
+) -> WetDryManager:
+    """A manager that has started and heard nothing yet."""
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    return manager
+
+
+async def settle(hass: HomeAssistant) -> None:
+    """Let the query go out."""
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+def rows(manager: WetDryManager) -> list[Session]:
+    return sorted(manager.store.rows(), key=lambda row: row.start)
+
+
+def seed(hass_storage: dict[str, Any], *sessions: Session) -> None:
+    names = Session.__dataclass_fields__
+    lines = [json.dumps([getattr(row, name) for name in names]) for row in sessions]
+    hass_storage[KEY] = {"version": 1, "key": KEY, "data": {"rows": lines}}
+
+
+def an_entity_of_core(hass: HomeAssistant, name: str = "status") -> str:
+    """An entity that core made for the vacuum."""
+    core = hass.config_entries.async_entries(ROBOROCK_DOMAIN)
+    if core:
+        [core_entry] = core
+    else:
+        core_entry = MockConfigEntry(domain=ROBOROCK_DOMAIN)
+        core_entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=core_entry.entry_id, identifiers={(ROBOROCK_DOMAIN, DUID)}
+    )
+    return (
+        er.async_get(hass)
+        .async_get_or_create(
+            "sensor",
+            ROBOROCK_DOMAIN,
+            f"{name}_{DUID}",
+            config_entry=core_entry,  # type: ignore[arg-type]
+            device_id=device.id,
+        )
+        .entity_id
+    )
+
+
+async def test_a_clean_a_self_clean_and_a_drying_are_stored(
+    manager: WetDryManager, source: FakeSource, freezer: FrozenDateTimeFactory
+) -> None:
+    source.says({201: 3, 209: 100})
+    for seconds, values in (
+        (60, {205: 1, 206: 3, 207: 2}),
+        (0, {201: 1}),
+        (180, {201: 2, 209: 90}),
+        (20, {201: 4, 271: 3}),
+        (130, {201: 10, 247: 0, 272: 5}),
+        (300, {247: 100}),
+        (3, {201: 3}),
+    ):
+        freezer.tick(seconds)
+        source.says(values)
+    clean, self_clean, drying = rows(manager)
+    assert (clean.start, clean.end, clean.seconds) == (T0 + 60, T0 + 240, 180)
+    assert (clean.mode, clean.suction, clean.water) == (1, 3, 2)
+    assert (self_clean.kind, self_clean.seconds) == (SessionKind.SELF_CLEAN, 130)
+    assert (drying.kind, drying.percent, drying.drying) == (SessionKind.DRYING, 100, 5)
+    assert (drying.end, drying.end_unknown) == (T0 + 693, False)
+    assert manager.session is None
+
+
+async def test_what_the_card_asks_of_the_state(
+    manager: WetDryManager, source: FakeSource, freezer: FrozenDateTimeFactory
+) -> None:
+    assert (manager.phase, manager.last_phase, manager.phase_since) == (None,) * 3
+    assert (manager.docked_since, manager.wet_since) == (None, None)
+    source.says({201: 3})
+    freezer.tick(60)
+    source.says({201: 3, 209: 90})
+    assert (manager.phase, manager.phase_since) == (Phase.DOCKED, T0)
+    assert (manager.docked_since, manager.wet_since) == (T0, None)
+    assert manager.last_seen == T0 + 60
+    assert manager.values[WetDryDp.STATUS] == Known(3, T0 + 60)
+    for status in (1, 14, 15, 4, 13):
+        freezer.tick(60)
+        source.says({201: status})
+        since = manager.wet_since
+        freezer.tick(1)
+        source.says({201: status})
+        assert manager.wet_since == since == manager.phase_since
+        assert manager.docked_since is None
+    wet = manager.wet_since
+    # The start alone resumes a paused self-clean: wet from then on.
+    freezer.tick(15)
+    source.says({200: 1})
+    assert manager.phase is Phase.SELF_CLEANING
+    assert manager.wet_since is not None
+    assert wet is not None
+    assert manager.wet_since == wet + 16
+    # Off the dock, scheduled and drying are not.
+    wet = manager.wet_since
+    for status in (10, 12, 2, 99):
+        freezer.tick(60)
+        source.says({201: status})
+    assert manager.wet_since == wet
+    source.says({201: 3})
+    assert manager.docked_since == T0 + 60 + 5 * 61 + 15 + 4 * 60
+
+
+async def test_a_message_without_values_tells_that_the_vacuum_spoke(
+    manager: WetDryManager, source: FakeSource
+) -> None:
+    assert (manager.online, manager.last_seen) == (None, None)
+    source.says({})
+    assert (manager.online, manager.last_seen) == (True, T0)
+    assert manager.fresh is False
+    assert manager.values == {}
+
+
+async def test_asks_once_at_the_first_message(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    await settle(hass)
+    assert source.queries == []
+    source.says({209: 90})
+    source.says({201: 3})
+    # Nothing goes out inside the callback of the library.
+    assert source.queries == []
+    await settle(hass)
+    assert source.queries == [list(features_of(MODEL).query)]
+    source.says(ANSWER)
+    source.says({239: 1, 242: 3})
+    for _ in range(4):
+        freezer.tick(11 * MINUTES)
+        source.says({209: 90})
+        await settle(hass)
+    assert len(source.queries) == 1
+
+
+async def test_a_notice_of_the_connection_does_not_ask(
+    hass: HomeAssistant, manager: WetDryManager, source: FakeSource
+) -> None:
+    source.is_online(False)
+    source.is_online(True)
+    await settle(hass)
+    assert source.queries == []
+    assert (manager.online, manager.last_seen, manager.fresh) == (True, None, False)
+
+
+async def test_nothing_is_asked_after_sleep(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    source.says({201: 3})
+    await settle(hass)
+    source.says(ANSWER)
+    freezer.tick(60 * MINUTES)
+    source.is_online(False)
+    assert (manager.online, manager.gap_at) == (False, T0 + 3600)
+    freezer.tick(5)
+    source.is_online(False)
+    assert manager.gap_at == T0 + 3600
+    freezer.tick(60 * MINUTES)
+    source.is_online(True)
+    source.says({209: 60})
+    source.says({201: 3})
+    await settle(hass)
+    assert len(source.queries) == 1
+
+
+async def test_the_state_is_not_fresh_until_a_status_comes(
+    manager: WetDryManager, source: FakeSource, freezer: FrozenDateTimeFactory
+) -> None:
+    assert manager.fresh is False
+    source.says({209: 90})
+    assert manager.fresh is False
+    source.says({201: 2})
+    assert manager.fresh is True
+    source.is_online(False)
+    assert manager.fresh is False
+    assert (manager.phase, manager.phase_since, manager.docked_since) == (None,) * 3
+    # What it was before, for "was off the dock".
+    assert manager.last_phase is Phase.OFF_DOCK
+    source.is_online(True)
+    source.says({209: 60})
+    assert manager.fresh is False
+    freezer.tick(60)
+    source.says({201: 2, 209: 60})
+    assert manager.fresh is True
+    assert manager.phase_since == T0 + 60
+
+
+async def test_silence_is_no_gap(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    source.says({201: 3})
+    await settle(hass)
+    source.says(ANSWER)
+    source.says({201: 1})
+    freezer.tick(10 * MINUTES)
+    manager.look()
+    assert manager.fresh is True
+    source.says({209: 50})
+    await settle(hass)
+    [row] = rows(manager)
+    assert (row.end, row.seconds) == (None, 600)
+    assert manager.gap_at == T0
+    assert len(source.queries) == 1
+
+
+@pytest.mark.parametrize("seen_by", ["core", "look"])
+async def test_a_lost_connection_is_a_gap_and_asks_once_more(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+    seen_by: str,
+) -> None:
+    entity_id = an_entity_of_core(hass)
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    source.says({201: 3})
+    await settle(hass)
+    source.says(ANSWER)
+    source.says({201: 10, 247: 0})
+
+    async def notice() -> None:
+        if seen_by == "look":
+            manager.look()
+            return
+        state = hass.states.get(entity_id)
+        new = "drying" if state and state.state == "unavailable" else "unavailable"
+        hass.states.async_set(entity_id, new)
+        await hass.async_block_till_done()
+
+    freezer.tick(60)
+    source.is_connected = False
+    await notice()
+    assert (manager.gap_at, manager.fresh) == (T0 + 60, False)
+    [row] = rows(manager)
+    assert (row.end, row.end_unknown) == (T0, True)
+    # One gap until the next message, whatever is seen meanwhile.
+    freezer.tick(60)
+    await notice()
+    source.is_connected = True
+    await notice()
+    source.is_connected = False
+    await notice()
+    assert manager.gap_at == T0 + 60
+    await settle(hass)
+    assert len(source.queries) == 1
+    source.is_connected = True
+    source.says({201: 10})
+    source.says({247: 40})
+    await settle(hass)
+    assert len(source.queries) == 2
+    assert [row.start_unknown for row in rows(manager)] == [False, True]
+    # The next loss is another gap.
+    source.is_connected = False
+    await notice()
+    assert manager.gap_at == T0 + 120
+
+
+async def test_an_entity_of_core_that_comes_later_is_followed(
+    hass: HomeAssistant, manager: WetDryManager, source: FakeSource
+) -> None:
+    entity_id = an_entity_of_core(hass)
+    source.says({201: 3})
+    er.async_get(hass).async_update_entity(entity_id, new_entity_id="sensor.renamed")
+    source.says({201: 3})
+    source.is_connected = False
+    hass.states.async_set("sensor.renamed", "unavailable")
+    await hass.async_block_till_done()
+    assert manager.fresh is False
+
+
+async def test_a_message_while_the_connection_is_told_lost(
+    hass: HomeAssistant, manager: WetDryManager, source: FakeSource
+) -> None:
+    source.is_connected = False
+    source.says({201: 1})
+    source.says({201: 1})
+    assert manager.fresh is True
+    assert [row.end for row in rows(manager)] == [None]
+    await settle(hass)
+    assert source.queries == []
+
+
+async def test_a_pushed_mode_does_not_answer_the_query(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    source.says({201: 3})
+    await settle(hass)
+    # What the vacuum sends by itself: a new mode, and its drying as it is docked.
+    source.says({205: 2, 206: 3, 207: 2, 238: 1})
+    source.says({225: 5, 243: 2, 201: 3})
+    freezer.tick(10 * MINUTES)
+    source.says({209: 90})
+    await settle(hass)
+    assert len(source.queries) == 2
+
+
+async def test_values_from_before_the_query_do_not_answer_it(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    source.says(ANSWER)  # the app asked
+    await settle(hass)
+    freezer.tick(10 * MINUTES)
+    source.says({209: 90})
+    await settle(hass)
+    assert len(source.queries) == 2
+
+
+async def test_three_tries_ten_minutes_apart(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    counts = []
+    source.says({209: 90})
+    await settle(hass)
+    for seconds in (599, 1, 599, 1, 599, 1, 600, 600):
+        freezer.tick(seconds)
+        source.says({209: 90})
+        await settle(hass)
+        counts.append(len(source.queries))
+    assert counts == [1, 2, 2, 3, 3, 3, 3, 3]
+    line = "Query of wet-dry vacuum ...ABCD given up: no answer to 3"
+    assert caplog.messages.count(line) == 1
+
+
+async def test_a_query_not_confirmed_as_sent_is_a_try(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    source.sent = False
+    source.says({209: 90})
+    await settle(hass)
+    source.says({209: 90})
+    await settle(hass)
+    assert len(source.queries) == 1
+    freezer.tick(10 * MINUTES)
+    source.says({209: 90})
+    await settle(hass)
+    assert len(source.queries) == 2
+    # The packet may have gone out all the same, so its answer is one.
+    source.says({242: 3})
+    freezer.tick(10 * MINUTES)
+    source.says({209: 90})
+    await settle(hass)
+    assert len(source.queries) == 2
+
+
+async def test_without_a_data_point_that_tells_the_answer_one_query_goes(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    source.schema = (201, 205, 209)
+    source.sent = False
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    for sent in (True, False):
+        source.says({201: 3})
+        await settle(hass)
+        source.sent = sent
+        freezer.tick(10 * MINUTES)
+    source.says({201: 3})
+    await settle(hass)
+    # The first was not confirmed; the second was, and that is all we can know.
+    assert source.queries == [[201, 205]] * 2
+
+
+async def test_a_loss_during_a_query_asks_again_after_it(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    source: FakeSource,
+) -> None:
+    source.schema = (201,)
+    source.gate = asyncio.Event()
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    source.says({201: 3})
+    await asyncio.sleep(0)
+    assert len(source.queries) == 1
+    source.is_connected = False
+    manager.look()
+    source.is_connected = True
+    source.says({201: 3})
+    await asyncio.sleep(0)
+    assert len(source.queries) == 1  # one at a time
+    source.gate.set()
+    await settle(hass)
+    # That it went out says nothing of the one that the loss made due.
+    source.says({201: 3})
+    await settle(hass)
+    assert len(source.queries) == 2
+
+
+@pytest.mark.parametrize("model", ["roborock.wetdryvac.a999", "roborock.wdv.a112"])
+async def test_a_basic_model_is_never_asked(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+    model: str,
+) -> None:
+    source = FakeSource(model)
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    source.says({201: 1})
+    source.is_connected = False
+    manager.look()
+    source.is_connected = True
+    source.says({201: 1})
+    await settle(hass)
+    assert source.queries == []
+    assert len(rows(manager)) == 2
+    told = [r for r in caplog.records if model in r.getMessage()]
+    assert [record.levelno for record in told] == [logging.INFO]
+
+
+async def test_a_stop_cancels_the_query(
+    hass: HomeAssistant, manager: WetDryManager, source: FakeSource
+) -> None:
+    source.gate = asyncio.Event()
+    source.says({201: 3})
+    await asyncio.sleep(0)
+    assert len(source.queries) == 1
+    await manager.async_stop()
+    assert source.cancelled is True
+
+
+async def test_settings_stay_after_a_gap(
+    manager: WetDryManager, source: FakeSource, freezer: FrozenDateTimeFactory
+) -> None:
+    source.says({201: 3, 205: 5, 242: 4, 216: 7})
+    freezer.tick(60)
+    source.is_online(False)
+    source.says({209: 60})
+    for dp, value in ((205, 5), (242, 4), (216, 7), (201, 3)):
+        assert manager.values[WetDryDp(dp)] == Known(value, T0)
+
+
+async def test_run_values_are_cleared_with_a_new_run(
+    manager: WetDryManager, source: FakeSource, freezer: FrozenDateTimeFactory
+) -> None:
+    percent, countdown = WetDryDp.DRYING_RATE, WetDryDp.DRY_COUNTDOWN
+    # At rest the vacuum still tells the percent of the last drying.
+    source.says({201: 3, 247: 100, 237: 5})
+    assert manager.run_values == {}
+    # The mode of a run may come before its status, so it is no value of a run.
+    source.says({272: 22})
+    source.says({201: 10, 247: 0})
+    assert manager.run_values == {percent: Known(0, T0)}
+    assert manager.session is not None
+    assert manager.session.drying == 22
+    freezer.tick(18)
+    source.says({247: 1, 272: 22})
+    source.says({237: 29})
+    assert manager.run_values == {
+        percent: Known(1, T0 + 18),
+        countdown: Known(29, T0 + 18),
+    }
+    source.says({201: 4})
+    assert manager.run_values == {}
+    source.says({251: 40})
+    assert manager.run_values == {WetDryDp.SELF_CLEAN_PROGRESS: Known(40, T0 + 18)}
+    source.is_online(False)
+    assert manager.run_values == {}
+    assert manager.values[percent] == Known(1, T0 + 18)
+    assert manager.values[WetDryDp.DRY_CUR_MODE] == Known(22, T0 + 18)
+
+
+async def test_core_s_values_have_no_time(
+    hass: HomeAssistant, entry: MockConfigEntry, source: FakeSource
+) -> None:
+    source.core = ({WetDryDp.POWER: 75, WetDryDp.MESH_LEFT: 143}, T0 - 30)
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    assert manager.values == {
+        WetDryDp.POWER: Known(75, None),
+        WetDryDp.MESH_LEFT: Known(143, None),
+    }
+    assert (manager.last_seen, manager.online) == (T0 - 30, None)
+    source.says({209: 74})
+    assert manager.values[WetDryDp.POWER] == Known(74, T0)
+    assert manager.values[WetDryDp.MESH_LEFT] == Known(143, None)
+    assert rows(manager) == []
+
+
+async def test_the_open_row_is_stored_at_most_once_a_minute(
+    manager: WetDryManager, source: FakeSource, freezer: FrozenDateTimeFactory
+) -> None:
+    source.says({201: 3})
+    source.says({201: 1})
+    stored = []
+    for _ in range(6):
+        freezer.tick(25)
+        source.says({209: 90})
+        [row] = rows(manager)
+        stored.append(row.seconds)
+        assert manager.session is not None
+    assert stored == [0, 0, 75, 75, 75, 150]
+
+
+async def test_a_pause_and_its_end_are_stored_at_once(
+    manager: WetDryManager, source: FakeSource, freezer: FrozenDateTimeFactory
+) -> None:
+    source.says({201: 3})
+    source.says({201: 1})
+    freezer.tick(10)
+    source.says({201: 2})
+    [row] = rows(manager)
+    assert (row.paused, row.seconds) == (True, 10)
+    freezer.tick(5)
+    source.says({201: 1})
+    [row] = rows(manager)
+    assert (row.paused, row.last) == (False, T0 + 15)
+
+
+async def test_the_limit_of_a_pause_is_judged_at_a_look(
+    manager: WetDryManager, source: FakeSource, freezer: FrozenDateTimeFactory
+) -> None:
+    source.says({201: 3})
+    source.says({201: 1})
+    source.says({201: 2})
+    told = Mock()
+    manager.add_listener(told)
+    freezer.tick(599)
+    manager.look()
+    assert manager.session is not None
+    told.assert_not_called()
+    freezer.tick(1)
+    manager.look()
+    assert manager.session is None
+    [row] = rows(manager)
+    assert (row.end, row.end_unknown) == (T0, False)
+    told.assert_called_once_with()
+
+
+async def test_the_rows_are_written_after_the_delay(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    source.says({201: 1})
+    freezer.tick(timedelta(seconds=9))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert KEY not in hass_storage
+    freezer.tick(timedelta(seconds=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(hass_storage[KEY]["data"]["rows"]) == 1
+    assert DUID not in json.dumps(hass_storage[KEY])
+
+
+OPEN = Session(SessionKind.DRYING, start=T0 - 600, end=None, seconds=500, last=T0 - 100)
+
+
+async def test_a_restart_ends_the_open_row_unknown(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    entry: MockConfigEntry,
+    source: FakeSource,
+) -> None:
+    seed(hass_storage, OPEN)
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    [row] = rows(manager)
+    assert (row.end, row.end_unknown) == (T0 - 100, True)
+    assert (manager.last_seen, manager.gap_at) == (T0 - 100, T0)
+    source.says({201: 10})
+    assert [row.start_unknown for row in rows(manager)] == [False, True]
+
+
+async def test_no_start_repeats_after_a_restart_with_the_clock_set_back(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    entry: MockConfigEntry,
+    source: FakeSource,
+) -> None:
+    old = [
+        Session(kind, start=T0 + more, end=T0 + 50, seconds=40, last=T0 + 50)
+        for kind in SessionKind
+        for more in (0, 1)
+    ]
+    seed(hass_storage, *old)
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    for status in (1, 4, 10, 3):
+        source.says({201: status})
+    assert manager.store.count == 9
+    assert all(row in rows(manager) for row in old)
+
+
+async def test_the_file_is_read_once(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    source: FakeSource,
+) -> None:
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    source.says({201: 1})
+    # A second start would empty the file of the rows that wait for their save.
+    await manager.async_start()
+    assert len(rows(manager)) == 1
+    assert manager.fresh is True
+
+
+async def test_a_failing_store_or_listener_does_not_raise(
+    manager: WetDryManager,
+    source: FakeSource,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    told = Mock()
+    manager.add_listener(Mock(side_effect=ValueError(SECRET)))
+    manager.add_listener(told)
+    with patch.object(manager.store, "upsert", side_effect=KeyError(SECRET)):
+        source.says({201: 1})
+        source.says({201: 3})
+        source.says({201: 1})
+        source.is_online(False)
+        source.is_connected = False
+        manager.look()
+    assert told.call_count == 5
+    for line in (
+        "Sessions of wet-dry vacuum ...ABCD not stored: KeyError",
+        "A listener of wet-dry vacuum ...ABCD failed: ValueError",
+    ):
+        assert caplog.messages.count(line) == 1
+    assert SECRET not in caplog.text
+
+
+async def test_a_listener_can_be_removed(
+    manager: WetDryManager, source: FakeSource
+) -> None:
+    told = Mock()
+    remove = manager.add_listener(told)
+    source.says({201: 3})
+    remove()
+    remove()
+    source.says({201: 3})
+    told.assert_called_once_with()
+
+
+async def test_stop_unsubscribes_and_flushes(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    entry: MockConfigEntry,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    entity_id = an_entity_of_core(hass)
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    source.says({201: 3})
+    source.says({201: 1})
+    freezer.tick(30)
+    source.says({209: 90})
+    seen: list[tuple[bool, bool]] = []
+    manager.add_listener(lambda: seen.append((manager.stopped, KEY in hass_storage)))
+    assert manager.stopped is False
+    await manager.async_stop()
+    source.unsubscribe.assert_called_once_with()
+    assert seen == [(True, True)]
+    # As it is: still open, with what the last message told.
+    [line] = hass_storage[KEY]["data"]["rows"]
+    assert json.loads(line)[:5] == ["clean", T0, None, 30, T0 + 30]
+    await manager.async_stop()
+    source.unsubscribe.assert_called_once_with()
+    assert len(seen) == 1
+    # Nothing is taken in any more, also not a loss that core sees.
+    source.says({201: 3})
+    source.is_online(False)
+    source.is_connected = False
+    manager.look()
+    hass.states.async_set(entity_id, "unavailable")
+    await hass.async_block_till_done()
+    assert (manager.gap_at, manager.online) == (T0, True)
+    assert manager.store.open() is not None
+
+
+async def test_a_stop_during_the_start(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    entry: MockConfigEntry,
+    source: FakeSource,
+) -> None:
+    # In the subscription: what it gives back is called at once.
+    manager = make_manager(hass, entry, source)
+    with patch.object(manager.store, "async_load", return_value=None):
+        start = asyncio.create_task(manager.async_start())
+        await asyncio.sleep(0)
+        await manager.async_stop()
+        await start
+    source.unsubscribe.assert_called_once_with()
+    # In the load of the file: the vacuum is not listened to at all.
+    seed(hass_storage, OPEN)
+    other = FakeSource()
+    manager = make_manager(hass, entry, other)
+    load = manager.store.async_load
+
+    async def load_while_stopping() -> None:
+        await load()
+        await manager.async_stop()
+
+    with patch.object(manager.store, "async_load", load_while_stopping):
+        await manager.async_start()
+    assert other.on_values is None
+    assert rows(manager) == [OPEN]
+
+
+@pytest.mark.parametrize("error", [RoborockException, RuntimeError])
+async def test_a_vacuum_that_cannot_be_heard_leaves_a_manager(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+    error: type[Exception],
+) -> None:
+    seed(hass_storage, OPEN)
+    source = FakeSource()
+    source.listen_error = error(SECRET)
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    manager.look()
+    [row] = rows(manager)
+    assert row.end_unknown is True
+    assert (manager.fresh, manager.stopped) == (False, False)
+    told = [r for r in caplog.records if "cannot be heard" in r.getMessage()]
+    assert [(r.levelno, r.getMessage()) for r in told] == [
+        (
+            logging.WARNING,
+            f"Wet-dry vacuum ...ABCD cannot be heard: {error.__name__}. Its sessions "
+            "are not recorded until the integration is reloaded",
+        )
+    ]
+    assert SECRET not in caplog.text
+    await manager.async_stop()
+
+
+async def test_an_unreadable_file_stays_and_the_state_is_followed(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    entry: MockConfigEntry,
+    source: FakeSource,
+) -> None:
+    file = {"version": 1, "key": KEY, "data": {"rows": ["made up"]}}
+    hass_storage[KEY] = dict(file)
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    source.says({201: 1})
+    assert manager.phase is Phase.CLEANING
+    await manager.async_stop()
+    assert hass_storage[KEY]["data"] == file["data"]
+
+
+async def test_the_manager_makes_its_own_source(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    coordinator = SimpleNamespace(
+        duid=DUID,
+        api=SimpleNamespace(),
+        device=SimpleNamespace(product=SimpleNamespace(model=MODEL)),
+    )
+    manager = WetDryManager(hass, entry, coordinator)
+    assert isinstance(manager._source, WetDrySource)
+    assert (manager.duid, manager.model, manager.entry) == (DUID, MODEL, entry)
+    assert manager.features == features_of(MODEL)
+
+
+async def test_the_log_tells_the_changes_and_no_values(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    source: FakeSource,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    source.says({201: 3, 209: 87654})
+    await settle(hass)
+    source.says(ANSWER)
+    source.says({239: 1})
+    for _ in range(2):
+        source.says({201: 99})
+        source.says({201: 3, 205: SECRET})
+    source.says({201: 1})
+    source.says({201: 1})
+    source.is_online(False)
+    source.is_online(False)
+    source.is_connected = False
+    manager.look()
+    manager.look()
+    for line, count in {
+        "Gap of wet-dry vacuum ...ABCD: a start": 1,
+        "Gap of wet-dry vacuum ...ABCD: it went offline": 1,
+        "Gap of wet-dry vacuum ...ABCD: no connection to the cloud": 1,
+        "Query of wet-dry vacuum ...ABCD due: a start": 1,
+        "Query of wet-dry vacuum ...ABCD due: no connection to the cloud": 1,
+        "Query of wet-dry vacuum ...ABCD: 1 of at most 3": 1,
+        "Query of wet-dry vacuum ...ABCD answered": 1,
+        "Unknown state of wet-dry vacuum ...ABCD: code 99": 1,
+        "Wet-dry vacuum ...ABCD: docked": 3,
+        "Wet-dry vacuum ...ABCD: unknown": 2,
+        "Wet-dry vacuum ...ABCD: cleaning": 1,
+        "Session of wet-dry vacuum ...ABCD: clean began": 1,
+        "Session of wet-dry vacuum ...ABCD: clean ended, end unknown": 1,
+    }.items():
+        assert caplog.messages.count(line) == count, line
+    for hidden in (DUID, SECRET, "87654"):
+        assert hidden not in caplog.text

@@ -1013,3 +1013,13 @@ def test_a_clock_set_back_to_an_earlier_start_gives_another_key() -> None:
     )
     rows += _feed(tracker, (300, {201: 1}), (350, {201: 3}), wall=T0 - 200)
     assert [row.start - T0 for row in _closed(rows)] == [100, 200, 101]
+
+
+def test_no_start_of_a_stored_session_is_given_again() -> None:
+    """After a restart with the clock set back it would replace the stored one."""
+    starts = [(SessionKind.CLEAN, T0 + 100), (SessionKind.CLEAN, T0 + 101)]
+    tracker = SessionTracker(pause=PAUSE, starts=starts)
+    (row,) = _feed(tracker, (100, {201: 1}))
+    assert row.start == T0 + 102
+    # One of another kind may.
+    assert _feed(tracker, (100, {201: 9}))[-1].start == T0 + 100
