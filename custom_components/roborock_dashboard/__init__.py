@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from collections.abc import Coroutine, Iterable
+from functools import partial
+from typing import Any, Final
 
 from homeassistant.config_entries import (
     SIGNAL_CONFIG_ENTRY_CHANGED,
@@ -23,17 +25,20 @@ from homeassistant.helpers.dispatcher import (
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util.hass_dict import HassKey
 
+from .activity import read_attr
 from .card import async_register_card
 from .clean_rows import async_delete_clean_rows
 from .const import (
     CONF_HISTORY_KEYS,
     CONF_PHOTO_KEYS,
     CONF_RETENTION,
+    CONF_WET_DRY_KEYS,
     DEFAULT_RETENTION,
     DOMAIN,
     ROBOROCK_DOMAIN,
     SIGNAL_COORDINATOR_ADDED,
     SIGNAL_MANAGER_ADDED,
+    SIGNAL_WET_DRY_ADDED,
 )
 from .history_file import async_delete_history, history_store_key
 from .layer_store import LayerStore, async_delete_layers
@@ -52,8 +57,15 @@ from .photos import async_expire_photos, unix_now
 from .util import short_id
 from .websocket import async_register_commands
 from .websocket_photos import async_register_photo_commands
+from .wet_dry_manager import WET_DRY_MANAGERS, WetDryManager
+from .wet_dry_store import async_delete_wet_dry_sessions
 
 _LOGGER = logging.getLogger(__name__)
+# The states of a core entry whose connection closes or is closed.
+_UNLOADING: Final = (
+    ConfigEntryState.UNLOAD_IN_PROGRESS,
+    ConfigEntryState.NOT_LOADED,
+)
 
 type DashboardConfigEntry = ConfigEntry[list[VacuumManager]]
 
@@ -118,7 +130,7 @@ def _async_core_missing_changed(
 ) -> None:
     """Re-check the repair after a core Roborock entry was removed or changed.
 
-    Covers a core entry without a V1 vacuum, which has no reload hook of ours.
+    Covers a core entry without a vacuum we follow, which has no reload hook of ours.
     Never raises: it runs in a dispatcher callback.
     """
     try:
@@ -145,12 +157,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) -> bool:  # noqa: PLR0915 - the callbacks of one setup share its local state
-    """Attach a manager to every V1 coordinator of the core Roborock entries.
+    """Attach a manager to every robot and wet-dry vacuum of the core Roborock entries.
 
     Core creates its coordinators in background tasks after an entry is loaded
     and announces each one on a dispatcher signal. So this listens to every core
     entry (loaded or not, present now or added later) and attaches a manager
-    to each V1 coordinator, both the ones that exist now and the ones that follow.
+    to each V1 coordinator and to each one of a wet-dry vacuum, both the ones that
+    exist now and the ones that follow. There may be only one kind, or none.
     """
     # Photos of every vacuum the entry noted, also of one that is gone, expire.
     # Before anything can end the setup: without core's entry it is never ready.
@@ -179,8 +192,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
     _async_clear_core_missing(hass)
 
     managers: list[VacuumManager] = []
-    # The managers to announce once the entry is loaded.
-    unannounced: list[VacuumManager] = []
+    wet_dry: list[WetDryManager] = []
+    # The managers to announce once the entry is loaded, with the signal of each.
+    unannounced: list[tuple[str, VacuumManager | WetDryManager]] = []
     reload_on_unload: set[str] = set()
     active = True
 
@@ -190,33 +204,48 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
         active = False
 
     @callback
-    def reload_this_entry() -> None:
+    def reload_this_entry() -> Coroutine[Any, Any, None] | None:
         # Core offers no way to remove an on-unload callback (the dispatcher
         # connections above are removed by our own unload), so a stale one must be
         # inert: it only acts for the setup that registered it and while we exist.
         if active and hass.config_entries.async_get_entry(entry.entry_id):
             _LOGGER.debug("Core Roborock entry unloaded; reloading %s", entry.entry_id)
             hass.config_entries.async_schedule_reload(entry.entry_id)
-        else:
-            _LOGGER.debug("Core Roborock entry unloaded; ignored (we are inactive)")
+            # What is returned begins at once, so the wet-dry vacuums are let go before
+            # core closes the connection: that only starts once all callbacks of the
+            # unload were called, also when another account was loaded before and
+            # the one of core comes first. The reload stops them only later.
+            return _async_stop_wet_dry(wet_dry)
+        _LOGGER.debug("Core Roborock entry unloaded; ignored (we are inactive)")
+        return None
 
-    async def attach(core_entry: ConfigEntry, coordinator: Any) -> None:
+    def follow_unload(core_entry: ConfigEntry) -> None:
+        if core_entry.entry_id not in reload_on_unload:
+            # The managers of an unloaded core entry hold dead coordinators.
+            reload_on_unload.add(core_entry.entry_id)
+            core_entry.async_on_unload(reload_this_entry)
+
+    def is_refused(
+        attached: Iterable[VacuumManager | WetDryManager], coordinator: Any
+    ) -> bool:
         if entry.state is ConfigEntryState.UNLOAD_IN_PROGRESS:
             # A manager created now could outlive the unload and never be stopped.
             _LOGGER.debug(
                 "Coordinator %s announced while unloading; skipping",
                 short_id(coordinator.duid),
             )
-            return
-        if any(m.duid == coordinator.duid for m in managers):
+            return True
+        if any(m.duid == coordinator.duid for m in attached):
             _LOGGER.debug(
                 "Coordinator %s already attached; skipping", short_id(coordinator.duid)
             )
+            return True
+        return False
+
+    async def attach(core_entry: ConfigEntry, coordinator: Any) -> None:
+        if is_refused(managers, coordinator):
             return
-        if core_entry.entry_id not in reload_on_unload:
-            # The managers of an unloaded core entry hold dead coordinators.
-            reload_on_unload.add(core_entry.entry_id)
-            core_entry.async_on_unload(reload_this_entry)
+        follow_unload(core_entry)
         # The store the setup loaded, if any: never two at work on one vacuum.
         vacuum = vacuum_hash(coordinator.duid)
         manager = VacuumManager(
@@ -245,25 +274,81 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
         )
         _remember_history(hass, entry, coordinator.duid)
         await manager.async_start()
+        announce_or_wait(SIGNAL_MANAGER_ADDED, manager)
+
+    async def attach_wet_dry(core_entry: ConfigEntry, coordinator: Any) -> bool:
+        """Follow a wet-dry vacuum; ``False`` when the coordinator is of none.
+
+        Never raises: the robots work whatever happens here.
+        """
+        manager: WetDryManager | None = None
+        # Home Assistant runs the unload callbacks, and may wait for tasks, before it
+        # drops runtime_data. A core that still sets up announces its devices too.
+        if core_entry.state in _UNLOADING or (
+            read_attr(core_entry, "runtime_data") is None
+        ):
+            # Core unloads or unloaded while another vacuum was attached; its unload
+            # reloads us.
+            _LOGGER.debug(
+                "Core entry %s unloaded meanwhile; wet-dry vacuum %s not attached",
+                core_entry.entry_id,
+                short_id(str(read_attr(coordinator, "duid"))),
+            )
+            return True
+        try:
+            # Core keeps the washing machines in the same list.
+            if (
+                coordinator not in core_entry.runtime_data.a01
+                or coordinator.device.dyad is None
+            ):
+                return False
+            if is_refused(wet_dry, coordinator):
+                return True
+            # First, so that a reload of core tries again one that fails below.
+            follow_unload(core_entry)
+            _remember_wet_dry(hass, entry, coordinator.duid)
+            manager = WetDryManager(hass, entry, coordinator)
+            wet_dry.append(manager)
+            # As for the robots: also when the setup fails or is cancelled later on.
+            entry.async_on_unload(partial(_async_stop_wet_dry, [manager]))
+            _LOGGER.debug(
+                "Attached wet-dry coordinator %s of core entry %s",
+                short_id(coordinator.duid),
+                core_entry.entry_id,
+            )
+            await manager.async_start()
+            announce_or_wait(SIGNAL_WET_DRY_ADDED, manager)
+        except Exception as err:  # the text may hold what the vacuum sent
+            _LOGGER.warning(
+                "Wet-dry vacuum %s not attached: %s. Its sessions are not recorded "
+                "until the integration is reloaded",
+                short_id(str(read_attr(coordinator, "duid"))),
+                type(err).__name__,
+            )
+            if manager is not None:
+                wet_dry.remove(manager)
+                await _async_stop_wet_dry([manager])
+        return True
+
+    @callback
+    def announce_or_wait(signal: str, manager: VacuumManager | WetDryManager) -> None:
         if entry.state is ConfigEntryState.SETUP_IN_PROGRESS:
             # The commands find a vacuum only once the entry is loaded, so a client
             # that hears of it sooner, and asks at once, is told there is none.
-            unannounced.append(manager)
+            unannounced.append((signal, manager))
         elif active and entry.state is ConfigEntryState.LOADED:
-            announce(manager)
+            announce(signal, manager)
         else:
             # An unload began meanwhile, or a reload is over, whose setup has a manager
             # of its own: this one is stopped.
             _LOGGER.debug(
                 "Coordinator %s ready only after an unload; not announced",
-                short_id(coordinator.duid),
+                short_id(manager.duid),
             )
 
     @callback
-    def announce(manager: VacuumManager) -> None:
-        async_dispatcher_send(
-            hass, SIGNAL_MANAGER_ADDED.format(entry.entry_id), manager
-        )
+    def announce(signal: str, manager: VacuumManager | WetDryManager) -> None:
+        async_dispatcher_send(hass, signal.format(entry.entry_id), manager)
 
     @callback
     def announce_when_loaded() -> None:
@@ -275,8 +360,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
             )
             now = unannounced.copy()
             unannounced.clear()
-            for manager in now:
-                announce(manager)
+            for signal, manager in now:
+                announce(signal, manager)
 
     def watch(core_entry: ConfigEntry) -> None:
         async def coordinator_added(coordinator: Any) -> None:
@@ -285,9 +370,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
                     "Core entry %s announced a new V1 coordinator", core_entry.entry_id
                 )
                 await attach(core_entry, coordinator)
-            else:
+            elif not await attach_wet_dry(core_entry, coordinator):
                 _LOGGER.debug(
-                    "Core entry %s announced a %s coordinator; not V1, ignored",
+                    "Core entry %s announced a %s coordinator; neither a V1 robot nor "
+                    "a wet-dry vacuum, ignored",
                     core_entry.entry_id,
                     type(coordinator).__name__,
                 )
@@ -319,6 +405,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
             await _async_options_updated(hass, updated)
 
     entry.runtime_data = managers
+    hass.data.setdefault(WET_DRY_MANAGERS, {})[entry.entry_id] = wet_dry
     entry.async_on_unload(deactivate)
     entry.async_on_unload(entry.async_on_state_change(announce_when_loaded))
     entry.async_on_unload(entry.add_update_listener(entry_updated))
@@ -341,10 +428,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
                 core_entry.entry_id,
                 core_entry.state,
             )
+    # After all the robots, so that none of them waits for a wet-dry vacuum.
+    for core_entry in existing:
+        if core_entry.state is ConfigEntryState.LOADED:
+            for coordinator in read_attr(core_entry.runtime_data, "a01") or ():
+                await attach_wet_dry(core_entry, coordinator)
     # Entities come last: they pick up the managers that exist now and listen
     # for the ones attached later.
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    _LOGGER.debug("Entry %s set up with %d manager(s)", entry.entry_id, len(managers))
+    _LOGGER.debug(
+        "Entry %s set up with %d manager(s) and %d of wet-dry vacuums",
+        entry.entry_id,
+        len(managers),
+        len(wet_dry),
+    )
     return True
 
 
@@ -361,7 +458,7 @@ async def _async_load_photos(
     stores: dict[str, PhotoStore] = {}
     if not isinstance(entry.data.get(CONF_PHOTO_KEYS, []), list):
         _LOGGER.debug("Not loading obstacle photos: the noted vacuums are no list")
-    for vacuum in _noted_photos(entry):
+    for vacuum in _noted(entry, CONF_PHOTO_KEYS):
         if not is_vacuum_hash(vacuum):
             _LOGGER.debug("Not loading obstacle photos: not a vacuum hash")
             continue
@@ -393,7 +490,7 @@ async def _async_load_past_maps(
     known = hass.data.setdefault(_PAST_MAP_STORES, {})
     stores: dict[str, PastMapStore] = {}
     # The photos' load has logged the ones that are no hash.
-    for vacuum in filter(is_vacuum_hash, _noted_photos(entry)):
+    for vacuum in filter(is_vacuum_hash, _noted(entry, CONF_PHOTO_KEYS)):
         if (store := known.get(vacuum)) is None:
             store = known[vacuum] = PastMapStore(hass, vacuum)
         stores[vacuum] = store
@@ -414,7 +511,7 @@ async def _async_load_layers(
     """
     known = hass.data.setdefault(_LAYER_STORES, {})
     stores: dict[str, LayerStore] = {}
-    for vacuum in filter(is_vacuum_hash, _noted_photos(entry)):
+    for vacuum in filter(is_vacuum_hash, _noted(entry, CONF_PHOTO_KEYS)):
         if (store := known.get(vacuum)) is None:
             store = known[vacuum] = LayerStore(hass, vacuum)
         stores[vacuum] = store
@@ -425,9 +522,9 @@ async def _async_load_layers(
     return stores
 
 
-def _noted_photos(entry: DashboardConfigEntry) -> list[Any]:
+def _noted(entry: DashboardConfigEntry, name: str) -> list[Any]:
     """Return the vacuum hashes the entry noted; anything but a list is none."""
-    noted = entry.data.get(CONF_PHOTO_KEYS, [])
+    noted = entry.data.get(name, [])
     return list(noted) if isinstance(noted, list) else []
 
 
@@ -444,23 +541,74 @@ def _remember_history(
     if key not in (known := entry.data.get(CONF_HISTORY_KEYS, [])):
         changes[CONF_HISTORY_KEYS] = [*known, key]
     vacuum = vacuum_hash(duid)
-    if vacuum not in (noted := _noted_photos(entry)):
+    if vacuum not in (noted := _noted(entry, CONF_PHOTO_KEYS)):
         changes[CONF_PHOTO_KEYS] = [*noted, vacuum]
     if changes:
         hass.config_entries.async_update_entry(entry, data={**entry.data, **changes})
 
 
+@callback
+def _remember_wet_dry(
+    hass: HomeAssistant, entry: DashboardConfigEntry, duid: str
+) -> None:
+    """Note the hash of a wet-dry vacuum, to delete its sessions on removal."""
+    vacuum = vacuum_hash(duid)
+    if vacuum not in (noted := _noted(entry, CONF_WET_DRY_KEYS)):
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_WET_DRY_KEYS: [*noted, vacuum]}
+        )
+
+
+async def _async_stop_wet_dry(managers: Iterable[WetDryManager]) -> None:
+    """Stop the managers of wet-dry vacuums; never raises, and may come again."""
+    for manager in tuple(managers):
+        try:
+            await manager.async_stop()
+        except Exception as err:
+            _LOGGER.debug(
+                "Wet-dry vacuum %s not stopped cleanly: %s",
+                short_id(manager.duid),
+                type(err).__name__,
+            )
+
+
+async def _async_remove_wet_dry(
+    hass: HomeAssistant, entry: DashboardConfigEntry
+) -> None:
+    """Stop the wet-dry managers and delete their sessions; never raises."""
+    await _async_stop_wet_dry(
+        hass.data.get(WET_DRY_MANAGERS, {}).pop(entry.entry_id, [])
+    )
+    vacuums = _noted(entry, CONF_WET_DRY_KEYS)
+    _LOGGER.debug("Deleting the sessions of %d wet-dry vacuums", len(vacuums))
+    for vacuum in vacuums:
+        try:
+            await async_delete_wet_dry_sessions(hass, vacuum)
+        except Exception as err:
+            _LOGGER.debug(
+                "Wet-dry sessions %s: not deleted: %s", vacuum[:6], type(err).__name__
+            )
+
+
 async def async_remove_entry(hass: HomeAssistant, entry: DashboardConfigEntry) -> None:
-    """Delete the clean histories and the photos of all vacuums the entry had.
+    """Delete the histories, photos and sessions of all vacuums the entry had.
 
     Home Assistant removes an entry also when its unload failed, so the managers
     are stopped here too: a stop waits for the photo writes under way, and no
     write may bring a deleted folder back. Stopping again does nothing.
     """
+    await _async_remove_wet_dry(hass, entry)
     for manager in getattr(entry, "runtime_data", None) or []:
-        await manager.async_stop()
+        try:
+            await manager.async_stop()
+        except Exception as err:  # the files are deleted all the same
+            _LOGGER.debug(
+                "Manager for %s not stopped cleanly: %s",
+                short_id(manager.duid),
+                type(err).__name__,
+            )
     keys = entry.data.get(CONF_HISTORY_KEYS, [])
-    vacuums = _noted_photos(entry)
+    vacuums = _noted(entry, CONF_PHOTO_KEYS)
     _LOGGER.debug("Removing entry %s; deleting %d histories", entry.entry_id, len(keys))
     # One failure keeps nothing else: the photos are pictures of a home.
     for key in keys:
@@ -526,7 +674,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: DashboardConfigEntry) -
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         _LOGGER.debug("Entities of entry %s did not unload", entry.entry_id)
         return False
+    # Kept after an unload that failed, for the removal to stop them.
+    managers = hass.data[WET_DRY_MANAGERS]
+    await _async_stop_wet_dry(managers.get(entry.entry_id, []))
     for manager in entry.runtime_data:
         await manager.async_stop()
+    managers.pop(entry.entry_id, None)
     _LOGGER.debug("Entry %s unloaded", entry.entry_id)
     return True

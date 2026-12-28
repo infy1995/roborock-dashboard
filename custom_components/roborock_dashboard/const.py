@@ -78,6 +78,8 @@ PHOTO_MAX_GONE = 2000
 PHOTO_URL_HOURS = 24
 # Entry data: the vacuum hashes with saved photos, to expire and delete them.
 CONF_PHOTO_KEYS = "photo_keys"
+# Entry data: the vacuum hashes of the wet-dry vacuums, to delete their sessions.
+CONF_WET_DRY_KEYS = "wet_dry_keys"
 CONF_SAVE_PHOTOS = "save_obstacle_photos"
 CONF_KEEP_PAST_MAPS = "keep_past_maps"
 CONF_CHANGE_DEVICE_SETTINGS = "change_device_settings"
@@ -222,6 +224,8 @@ SIGNAL_COORDINATOR_ADDED = "roborock_coordinator_added_{}"
 # Dispatched by the setup once a manager exists for a vacuum, formatted with
 # our config entry id; the entity platforms add the entities for it.
 SIGNAL_MANAGER_ADDED = f"{DOMAIN}_manager_added_{{}}"
+# As above, for the manager of a wet-dry vacuum.
+SIGNAL_WET_DRY_ADDED = f"{DOMAIN}_wet_dry_added_{{}}"
 
 # Version of the past map indexes. As above: another version is left untouched.
 PAST_MAP_STORAGE_VERSION = 1
@@ -257,6 +261,13 @@ WET_DRY_SHORT_SECONDS = 30
 WET_DRY_CHAIN_SECONDS = 7200
 # How long after a clean a missing self-clean is said.
 WET_DRY_NO_SELF_CLEAN_SECONDS = 180
-# The percent from which a drying counts as complete. ``None`` until it is known
-# from a vacuum: then no drying is called complete or stopped.
-WET_DRY_DRIED_PERCENT: int | None = None
+# The percent from which a drying counts as complete: seen on an F25 Ultra, in the
+# fast and in the quiet drying.
+WET_DRY_DRIED_PERCENT: int = 100
+
+# The query of a wet-dry vacuum (``wet_dry_manager.py``): at least this many seconds
+# between two tries, and the most tries per start or lost connection.
+WET_DRY_QUERY_SECONDS = 600
+WET_DRY_QUERY_TRIES = 3
+# An open session that only goes on is stored at most every this many seconds.
+WET_DRY_OPEN_SAVE_SECONDS = 60

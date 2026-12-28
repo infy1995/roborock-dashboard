@@ -120,6 +120,8 @@ modules = [
   "custom_components/roborock_dashboard/clean_rows.py",
   "custom_components/roborock_dashboard/row_store.py",
   "custom_components/roborock_dashboard/wet_dry_store.py",
+  # The state of a wet-dry vacuum, what is stored of it, and the one query to it.
+  "custom_components/roborock_dashboard/wet_dry_manager.py",
   # What it suggests the user saves on the robot: a dry room stays dry.
   "custom_components/roborock_dashboard/room_advice.py",
   "custom_components/roborock_dashboard/media_source.py",

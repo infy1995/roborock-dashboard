@@ -17,7 +17,11 @@ from homeassistant.components.roborock import binary_sensor as binary_sensor_mod
 from homeassistant.components.roborock import button as button_module
 from homeassistant.components.roborock import const as core_const
 from homeassistant.components.roborock import image as image_module
-from homeassistant.components.roborock.coordinator import RoborockDataUpdateCoordinator
+from homeassistant.components.roborock.coordinator import (
+    RoborockCoordinators,
+    RoborockDataUpdateCoordinator,
+    RoborockWetDryVacUpdateCoordinator,
+)
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from roborock import (
     RoborockDockErrorCode,
@@ -53,6 +57,7 @@ from roborock.device_features import (
 )
 from roborock.devices.device import RoborockDevice
 from roborock.devices.rpc import v1_channel
+from roborock.devices.traits.a01 import A01Api, DyadApi, convert_dyad_value
 from roborock.devices.traits.v1 import PropertiesApi
 from roborock.devices.traits.v1.clean_summary import (
     CleanSummaryConverter,
@@ -92,6 +97,7 @@ from roborock.protocols.v1_protocol import (
 )
 from roborock.roborock_message import (
     RoborockDataProtocol,
+    RoborockDyadDataProtocol,
     RoborockMessage,
     RoborockMessageProtocol,
 )
@@ -125,10 +131,15 @@ from custom_components.roborock_dashboard.parsing.device_settings import (
     DeviceValues,
 )
 from custom_components.roborock_dashboard.parsing.dock_task import WASHING_STATES
+from custom_components.roborock_dashboard.parsing.wet_dry import (
+    PART_LIFE_MINUTES,
+    WetDryDp,
+)
 from custom_components.roborock_dashboard.source import (
     DEVICE_READS,
     FEATURE_CLEAN_MOTOR_MODE,
     FEATURE_SEGMENT_CLEAN_OPTIONS,
+    ONLINE_PROTOCOL,
     RawCommandSource,
     RobotTimeout,
     robot_answered,
@@ -1303,3 +1314,48 @@ def test_library_still_lets_a_reply_end_a_blob_request() -> None:
     assert RoborockMessageProtocol.RPC_RESPONSE == 102
     assert "get_patrol_photo" not in set(RoborockCommand)
     assert "is_video_patrol_supported" in DeviceFeatures.__annotations__
+
+
+def test_core_offers_a_wet_dry_vacuum_as_the_source_reads_it() -> None:
+    assert isinstance(RoborockCoordinators.a01, property)
+    coordinator = RoborockWetDryVacUpdateCoordinator
+    assert hasattr(coordinator, "duid")
+    assert isinstance(coordinator.device, property)
+    _sets(coordinator.__init__, "api")
+    assert isinstance(RoborockDevice.product, property)
+    # Listening with ``async_add_listener`` would make core poll: core's own listener
+    # is on the api, and so is what the snapshot reads.
+    assert isinstance(A01Api.values, property)
+    assert isinstance(A01Api.last_message_time, property)
+
+
+def test_library_lets_the_source_listen_to_a_wet_dry_vacuum() -> None:
+    _sets(A01Api.__init__, "_channel")
+    assert "__init__" not in vars(DyadApi)
+    channel = mqtt_channel.MqttChannel
+    assert list(inspect.signature(channel.subscribe).parameters) == ["self", "callback"]
+    assert list(inspect.signature(channel.publish).parameters)[:2] == [
+        "self",
+        "message",
+    ]
+    assert isinstance(channel.is_connected, property)
+    # A message goes out without a count that may restart the account's connection:
+    # only what waits for an answer keeps it.
+    assert "health_manager" not in inspect.getsource(channel.publish)
+    # The library still has no name for the notice, or this could go through it.
+    assert ONLINE_PROTOCOL not in {int(member) for member in RoborockMessageProtocol}
+
+
+def test_library_still_asks_a_wet_dry_vacuum_as_the_source_does() -> None:
+    query = inspect.getsource(DyadApi.query_values)
+    assert "{RoborockDyadDataProtocol.ID_QUERY: protocols}" in query
+    assert "value_encoder=json.dumps" in query
+    assert RoborockDyadDataProtocol.ID_QUERY == 10000
+
+
+def test_library_turns_the_use_of_a_part_into_seconds_left() -> None:
+    # The snapshot turns it back.
+    for dp in (WetDryDp.MESH_LEFT, WetDryDp.BRUSH_LEFT):
+        left = convert_dyad_value(RoborockDyadDataProtocol(dp), 143)
+        assert left == (PART_LIFE_MINUTES - 143) * 60
+    assert convert_dyad_value(RoborockDyadDataProtocol.POWER, 75) == 75

@@ -228,6 +228,11 @@ websocket client before the clock moves by hours: its access token expires.
 The `simulated_start` fixture moves the start back, for a test that plays hours
 and wants to end by the frozen instant.
 
+A wet-dry vacuum has a setup of its own, `setup_simulated_wet_dry` (`tests/sim/core.py`), with or without a robot
+beside it. `SimulatedWetDry.push` sends values as the vacuum does, `WetDryScript` plays whole runs (each step moves
+the clock), and `until` waits for what they set off. A test asserts on `queries` that core's polls and our one query
+are all that went out.
+
 #### Scenario snapshots
 
 `card/demo/scenarios/` holds what the integration sends in the scenarios of
@@ -432,7 +437,8 @@ The critical modules are those where a bug costs most or shows least:
   `statistics.py` (a wrong figure looks like a right one).
 - Python, critical: setup and unload (`__init__.py`), the state of the robot
   and the request gates (`manager.py`, `live.py`, `map_bound.py`, `schedules.py`,
-  `activity.py`, `record_retries.py`, `options.py`), the entities that change a setting
+  `activity.py`, `record_retries.py`, `options.py`) and that of a wet-dry vacuum
+  (`wet_dry_manager.py`), the entities that change a setting
   of the dock (`select.py`), the one door to `python-roborock`
   (`source.py`), the parsers of what the robot sends (`parsing/`, among them
   `parsing/map_rooms.py`, the room grid and frame the card places rooms and

@@ -20,6 +20,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.typing import ClientSessionGenerator
+from roborock.exceptions import RoborockException
 
 from custom_components.roborock_dashboard import diagnostics as diagnostics_module
 from custom_components.roborock_dashboard.clean_rows import CleanRow
@@ -30,6 +31,7 @@ from custom_components.roborock_dashboard.const import (
     PAST_MAP_STORAGE_VERSION,
     PHOTO_STORAGE_VERSION,
     STORAGE_VERSION,
+    WET_DRY_STORAGE_VERSION,
 )
 from custom_components.roborock_dashboard.history import CleanHistory
 from custom_components.roborock_dashboard.history_file import history_store_key
@@ -42,11 +44,17 @@ from custom_components.roborock_dashboard.live import (
 )
 from custom_components.roborock_dashboard.parsing import CleanRecordDetail
 from custom_components.roborock_dashboard.parsing.schedules import Weekly
+from custom_components.roborock_dashboard.photo_store import vacuum_hash
+from custom_components.roborock_dashboard.wet_dry_manager import (
+    async_get_wet_dry_managers,
+)
 from tests.integration.test_control_order import FEATURES
-from tests.integration.test_setup import _coordinator
+from tests.integration.test_setup import _coordinator, _setup_ours
+from tests.integration.test_wet_dry_source import push
 from tests.live_helpers import ACTIVE, IDLE, FakeStatus, make_properties_api
 from tests.photo_helpers import DUID, UIDS, VACUUM, photo, seed, seen_at
 from tests.photo_robot import IDS, OLDER, Setup
+from tests.wet_dry_helpers import WET_DRY_MODEL, wet_dry_coordinator
 
 MANIFEST = (
     Path(__file__).parents[2]
@@ -193,6 +201,7 @@ async def test_the_diagnostics_of_a_set_up_entry(
         "state": "loaded",
         "options": {**OPTIONS, "save_obstacle_photos": True},
         "core_entries": [{"state": "loaded", "disabled": False}],
+        "wet_dry": {},
         "vacuums": {
             VACUUM[:6]: {
                 "short_id": "...1234",
@@ -314,6 +323,7 @@ async def test_a_retrying_entry_lists_the_core_entries_and_no_vacuum(
         "options": OPTIONS,
         "core_entries": [{"state": "setup_error", "disabled": False}],
         "vacuums": {},
+        "wet_dry": {},
     }
 
 
@@ -589,3 +599,90 @@ async def test_the_capture_shows_its_source_and_the_raw_camera_status(
     part = diagnostics_module._photos(setup.manager)
     assert part["capture_off"] is True
     assert part["camera_status"] == 10663
+
+
+async def test_the_diagnostics_of_wet_dry_vacuums(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    make_roborock_entry: Any,
+) -> None:
+    vacuum = wet_dry_coordinator(DUID)
+    # One that core cannot listen to, of a model without known modes.
+    deaf = wet_dry_coordinator("made-up-device-WXYZ", model="roborock.wetdryvac.new")
+    deaf.channel.subscribe.side_effect = RoborockException("made-up-text")
+    make_roborock_entry([vacuum, deaf])
+    entry = await _setup_ours(hass)
+    vacuum.channel.notify_subscribers(push({201: 1, 209: 90}))
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    data, text = await _download(hass, hass_client, entry)
+
+    assert data["vacuums"] == {}
+    assert data["wet_dry"] == {
+        VACUUM[:6]: {
+            "short_id": "...1234",
+            "model": WET_DRY_MODEL,
+            "basic": False,
+            "listening": True,
+            "online": True,
+            "fresh": True,
+            "phase": "cleaning",
+            "queries_sent": 1,
+            "sessions": {"readable": True, "count": 1},
+        },
+        vacuum_hash(deaf.duid)[:6]: {
+            "short_id": "...WXYZ",
+            "model": "roborock.wetdryvac.new",
+            "basic": True,
+            "listening": False,
+            "online": None,
+            "fresh": False,
+            "phase": None,
+            "queries_sent": 0,
+            "sessions": {"readable": True, "count": 0},
+        },
+    }
+    for secret in (DUID, deaf.duid, "made-up-text"):
+        assert secret not in text
+    ours = json.dumps(data)
+    assert not re.search(r"\d{4}-\d{2}-\d{2}", ours)
+    assert not re.search(r"\b1[0-9]{9}\b", ours)
+
+
+async def test_a_wet_dry_vacuum_that_told_no_state_is_online_but_not_fresh(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    make_roborock_entry: Any,
+) -> None:
+    vacuum = wet_dry_coordinator(DUID)
+    make_roborock_entry([vacuum])
+    entry = await _setup_ours(hass)
+    vacuum.channel.notify_subscribers(push({209: 90}))
+    data, _ = await _download(hass, hass_client, entry)
+    part = data["wet_dry"][VACUUM[:6]]
+    assert (part["online"], part["fresh"], part["phase"]) == (True, False, None)
+
+
+async def test_a_wet_dry_part_that_fails_leaves_the_others(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    hass_storage: dict[str, Any],
+    make_roborock_entry: Any,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="custom_components.roborock_dashboard")
+    _unreadable(hass_storage, "wet_dry_sessions", WET_DRY_STORAGE_VERSION)
+    make_roborock_entry([wet_dry_coordinator(DUID)])
+    entry = await _setup_ours(hass)
+    [manager] = async_get_wet_dry_managers(hass)
+    with patch.object(
+        type(manager), "phase", PropertyMock(side_effect=RuntimeError(DUID))
+    ):
+        data, text = await _download(hass, hass_client, entry)
+
+    part = data["wet_dry"][VACUUM[:6]]
+    assert part["phase"] == {"error": "RuntimeError"}
+    assert part["sessions"] == {"readable": False, "count": None}
+    assert part["listening"] is True
+    assert "Diagnostics of ...1234: phase not read: RuntimeError" in caplog.text
+    assert DUID not in text

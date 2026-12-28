@@ -81,12 +81,12 @@ saved photos stay for 7 days).
 
 ## Privacy
 
-The integration reads core's data and, over core's own connection, asks the robot
-for what core does not have, such as the live timeline and the records. Clean history and, if enabled, obstacle
-photos (camera pictures of your home) and maps of past cleans and patrols (with the robot's
-route, where it mopped and where it found dirt) are kept in Home Assistant and its backups, and so
-is a row of figures per clean. The photos of a patrol are shown when you ask for them and not
-kept. No token or credential is stored, and no service of its own is contacted.
+The integration reads core's data and, over core's own connection, asks the robot for what core does not have, such as the
+live timeline and the records. Clean history and, if enabled, obstacle photos (camera pictures of your home) and maps of
+past cleans and patrols (with the robot's route, where it mopped and where it found dirt) are kept in Home Assistant and
+its backups. So are a row of figures per clean and, from the first start, each clean, self-clean and drying of a wet-dry
+vacuum: its times, settings and battery (no card shows them yet). The photos of a patrol are shown when you ask for them
+and not kept. No token or credential is stored, and no service of its own is contacted.
 
 ## Documentation
 
