@@ -819,6 +819,18 @@ async def test_a_clock_set_back_does_not_bring_an_old_drying_back(
     assert [chain["clean"]["start"] for chain in payload["earlier"]] == [old.start]
 
 
+async def test_a_gap_after_the_last_clean_with_the_clock_set_back(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUpWetDry
+) -> None:
+    vacuum = SimulatedWetDry()
+    _, manager = await _awake(hass, set_up, vacuum)
+    _use(WetDryScript(vacuum, freezer))
+    assert wet_dry_payload(manager)["gap"] is False
+    freezer.move_to(freezer.time_to_freeze - timedelta(seconds=3600))
+    vacuum.online(False)
+    assert wet_dry_payload(manager)["gap"] is True
+
+
 @pytest.mark.parametrize("back", [0, 3600])
 async def test_by_hand_after_a_drying_the_brush_is_wet(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUpWetDry, back: int

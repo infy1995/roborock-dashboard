@@ -2680,7 +2680,7 @@ card asks (`look`, which sends nothing). The setup attaches it (see [Attaching](
   callback of the library, which would then skip its next listener, one turn of the loop later. Then it cancels the query, writes the file and tells the listeners (`stopped`). It may be called again, also
   while it runs.
 - After a start core's battery and parts are shown without a time (`Known.at` is `None`), and
-  `last_seen` is that of core's last message, else that of the newest stored session.
+  `last_seen` is that of core's last message, else the latest that a stored session tells.
 
 ## What the card of a wet-dry vacuum gets
 
@@ -2698,8 +2698,9 @@ sent to the vacuum.
 - `_say` is the one place that asks `parsing/wet_dry_view.py` about the sessions: the rows in the order in which they were
   recorded, all of them, and the open one as the manager has it, not as it was stored.
   What happened outside of a session (the last gap, a wet brush, a self-clean, also one seen only as it was paused) comes
-  as a `Moment` of the manager: its time, and the session recorded last by then. So all goes by that order, never by the
-  wall clock, which may be set back.
+  as a `Moment` of the manager: its time, and the session recorded last by then. So what came after what goes by that order,
+  as the wall clock may be set back. The clock still tells three things: how far apart two steps of a chain are, that the
+  vacuum was docked in the very second a drying ended, and from when a missing self-clean is said.
 - The percent of a drying counts only where the vacuum says that it tells one (bit 1 of 235). `_dried_percent` is the one
   place that judges it, for `run`, `dry` and every session: without it nobody knows whether a drying was complete. The
   store keeps the number as it came, so an old drying is told in full once the vacuum has said it.
