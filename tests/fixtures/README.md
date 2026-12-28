@@ -10,7 +10,7 @@ answers; both sides test against it. `websocket/once_dates.json` is no payload b
 table that both sides work out alike: for a wall time of the vacuum, on which date a
 clean that runs once is stored, and how many days ahead a stored date is (null: it has
 passed). `websocket/wet_dry_*.json` are what a card gets of the simulated wet-dry vacuum
-(`tests/integration/test_websocket_wet_dry.py` plays each of them); the requests and refusal codes
+(`tests/integration/test_websocket_wet_dry.py` plays each of them, and until that card exists only the integration is tested against them); the requests and refusal codes
 of that card are under `wet_dry` of `commands.json`, as they name a device and not an entity.
 
 The scenario snapshots of the card demo have a policy of their own
