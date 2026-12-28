@@ -66,9 +66,9 @@ export function failed(command: string, error: unknown): string {
  * renewal that Home Assistant rejects, as it does while the integration is not
  * loaded yet, would be dropped without a word. The hooks subscribe anew.
  */
-function subscribe<T>(
+export function subscribe<T>(
   connection: HassConnection,
-  message: { type: string; entity_id: string; limit?: number },
+  message: { type: string; limit?: number } & ({ entity_id: string } | { device_id: string }),
   handlers: Handlers<T>,
 ): () => void {
   let ended = false;

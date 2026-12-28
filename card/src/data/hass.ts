@@ -100,6 +100,11 @@ export function watchedEntities(entities: Hass['entities'], entityId: string): s
   return [entityId, ...own.map((entry) => entry.entity_id)];
 }
 
+/** The entities of a device, whoever made them: what `watchedEntities` is for a card of a device. */
+export function entitiesOfDevice(entities: Hass['entities'], deviceId: string): string[] {
+  return Object.values(entities).flatMap(({ entity_id, device_id }) => (device_id === deviceId ? [entity_id] : []));
+}
+
 /**
  * What of the integration is up for a vacuum: the loaded component, and those
  * of the watched entities that are not unavailable. Something new in this list
