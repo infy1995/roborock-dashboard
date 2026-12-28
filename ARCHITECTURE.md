@@ -2654,7 +2654,8 @@ client yet.
   self-clean (237, 247, 251), empty without an open session. The temperature and the drying mode of a run (271, 272) also come
   just before the status that starts it, so they are read from `session`.
 - A gap is a time in which messages may have been missed: a start, an offline notice, and a lost
-  connection of Home Assistant to the cloud. It ends the open session with an unknown end, and the state
+  connection of Home Assistant to the cloud. It ends the open session with an unknown end, but for a
+  clean off the dock, whose last exit from cleaning was seen, and the state
   is not `fresh` until a status comes, by itself or by core's poll. The values stay. Silence is no gap.
 - The library does not tell a lost connection, so `is_connected` is read at each message, at `look` and when an
   entity of core changes: core makes its entities unavailable after about 2 minutes of failed polls. One gap is
@@ -2663,14 +2664,16 @@ client yet.
 - The query is due after a start and after a lost connection, not after an offline notice, and never
   for a basic model. It goes at the first message while it is due, in a task of its own. A message with a data point
   that the vacuum does not send by itself (`_ANSWERS`) answers it, also after a try that was not confirmed as
-  sent. Else it goes again at a later message, at least `WET_DRY_QUERY_SECONDS` after the try before, `WET_DRY_QUERY_TRIES`
-  times in all. For a product without any of `_ANSWERS` one that is confirmed as sent is enough.
+  sent. Else it goes again at a later message, `WET_DRY_QUERY_TRIES` times in all. There are at least
+  `WET_DRY_QUERY_SECONDS` between any two tries, also when another lost connection made a new query due. For a product without any of `_ANSWERS` one that is confirmed as sent is enough.
 - A session is stored as it begins, ends, pauses and goes on; its other changes at most every
   `WET_DRY_OPEN_SAVE_SECONDS`, judged at messages. The file is read once per manager.
 - When it cannot listen, `async_start` raises nothing: the manager stays, ends the open session and shows what is stored.
   It does not try again before the next reload, and a warning and the diagnostics (`listening`) say so.
-- `async_stop` stops listening before anything else, cancels the query, writes the open session as it is and
-  tells the listeners (`stopped`). It may be called again, but not from a listener.
+- `async_stop` takes no message in from its first line on and hands the open session to the store before it waits for anything. It
+  stops listening at once, so before core closes its own listener; only when one of the manager's listeners started it inside a
+  callback of the library, which would then skip its next listener, one turn of the loop later. Then it cancels the query, writes the file and tells the listeners (`stopped`). It may be called again, also
+  while it runs.
 - After a start core's battery and parts are shown without a time (`Known.at` is `None`), and
   `last_seen` is that of core's last message, else that of the newest stored session.
 

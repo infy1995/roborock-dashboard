@@ -387,10 +387,11 @@ async def test_a_lost_connection_is_a_gap_and_asks_once_more(
     source.is_connected = False
     await notice()
     assert manager.gap_at == T0 + 60
-    await settle(hass)
-    assert len(source.queries) == 1
     source.is_connected = True
     source.says({201: 10})
+    await settle(hass)
+    assert len(source.queries) == 1
+    freezer.tick(8 * MINUTES)  # 10 after the first query
     source.says({247: 40})
     await settle(hass)
     assert len(source.queries) == 2
@@ -398,7 +399,49 @@ async def test_a_lost_connection_is_a_gap_and_asks_once_more(
     # The next loss is another gap.
     source.is_connected = False
     await notice()
-    assert manager.gap_at == T0 + 120
+    assert manager.gap_at == T0 + 600
+
+
+async def test_a_connection_that_flaps_does_not_ask_more_often(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    asked_at = []
+    for minute in range(31):
+        source.is_connected = False
+        manager.look()
+        source.is_connected = True
+        source.says({201: 3})
+        await settle(hass)
+        if len(source.queries) > len(asked_at):
+            asked_at.append(minute)
+        freezer.tick(1 * MINUTES)
+    assert asked_at == [0, 10, 20, 30]
+
+
+async def test_a_loss_first_seen_at_a_message(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    source.says({201: 3})
+    source.says({201: 10})
+    await settle(hass)
+    source.says(ANSWER)
+    freezer.tick(10 * MINUTES)
+    source.is_connected = False
+    source.says({201: 10})
+    old, new = rows(manager)
+    assert (old.end, old.end_unknown) == (T0, True)
+    assert (new.start, new.start_unknown) == (T0 + 600, True)
+    assert manager.gap_at == T0 + 600
+    source.is_connected = True
+    source.says({209: 90})
+    await settle(hass)
+    assert len(source.queries) == 2
 
 
 async def test_an_entity_of_core_that_comes_later_is_followed(
@@ -412,6 +455,31 @@ async def test_an_entity_of_core_that_comes_later_is_followed(
     hass.states.async_set("sensor.renamed", "unavailable")
     await hass.async_block_till_done()
     assert manager.fresh is False
+
+
+async def test_only_the_entities_there_are_now_are_followed_and_once(
+    hass: HomeAssistant, manager: WetDryManager, source: FakeSource
+) -> None:
+    first = an_entity_of_core(hass)
+    source.says({201: 3})
+    second = an_entity_of_core(hass, "battery")
+    # Of another integration on the same device.
+    registry = er.async_get(hass)
+    entity = registry.async_get(first)
+    assert entity is not None
+    other = registry.async_get_or_create(
+        "sensor", "made_up", "other", device_id=entity.device_id
+    ).entity_id
+    source.says({201: 3})
+    with patch.object(manager, "look") as look:
+        for entity_id, looks in ((first, 1), (second, 2), (other, 2)):
+            hass.states.async_set(entity_id, "unavailable")
+            await hass.async_block_till_done()
+            assert look.call_count == looks
+        await manager.async_stop()
+        hass.states.async_set(first, "docked")
+        await hass.async_block_till_done()
+        assert look.call_count == 2
 
 
 async def test_a_message_while_the_connection_is_told_lost(
@@ -437,6 +505,8 @@ async def test_a_pushed_mode_does_not_answer_the_query(
     # What the vacuum sends by itself: a new mode, and its drying as it is docked.
     source.says({205: 2, 206: 3, 207: 2, 238: 1})
     source.says({225: 5, 243: 2, 201: 3})
+    # And of a drying that tells no percent, the time left.
+    source.says({201: 10, 237: 29})
     freezer.tick(10 * MINUTES)
     source.says({209: 90})
     await settle(hass)
@@ -527,6 +597,7 @@ async def test_a_loss_during_a_query_asks_again_after_it(
     hass: HomeAssistant,
     entry: MockConfigEntry,
     source: FakeSource,
+    freezer: FrozenDateTimeFactory,
 ) -> None:
     source.schema = (201,)
     source.gate = asyncio.Event()
@@ -538,6 +609,7 @@ async def test_a_loss_during_a_query_asks_again_after_it(
     source.is_connected = False
     manager.look()
     source.is_connected = True
+    freezer.tick(10 * MINUTES)
     source.says({201: 3})
     await asyncio.sleep(0)
     assert len(source.queries) == 1  # one at a time
@@ -560,6 +632,7 @@ async def test_a_basic_model_is_never_asked(
     manager = make_manager(hass, entry, source)
     await manager.async_start()
     source.says({201: 1})
+    await settle(hass)
     source.is_connected = False
     manager.look()
     source.is_connected = True
@@ -728,6 +801,21 @@ async def test_a_restart_ends_the_open_row_unknown(
     assert [row.start_unknown for row in rows(manager)] == [False, True]
 
 
+async def test_last_seen_is_that_of_the_row_that_ended_last(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    entry: MockConfigEntry,
+    source: FakeSource,
+) -> None:
+    # The clock was set back between the two.
+    late = Session(SessionKind.CLEAN, T0 - 900, T0 - 100, 800, last=T0 - 100)
+    early = Session(SessionKind.CLEAN, T0 - 800, T0 - 700, 100, last=T0 - 700)
+    seed(hass_storage, late, early)
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    assert manager.last_seen == T0 - 100
+
+
 async def test_no_start_repeats_after_a_restart_with_the_clock_set_back(
     hass: HomeAssistant,
     hass_storage: dict[str, Any],
@@ -796,6 +884,130 @@ async def test_a_listener_can_be_removed(
     remove()
     source.says({201: 3})
     told.assert_called_once_with()
+
+
+async def test_a_listener_can_remove_itself_as_it_is_told(
+    manager: WetDryManager, source: FakeSource
+) -> None:
+    removes: list[Callable[[], None]] = []
+
+    def remove_itself() -> None:
+        removes[0]()
+
+    once = Mock(side_effect=remove_itself)
+    removes.append(manager.add_listener(once))
+    told = Mock()
+    manager.add_listener(told)
+    source.says({201: 3})
+    source.says({201: 3})
+    assert (once.call_count, told.call_count) == (1, 2)
+
+
+async def test_a_listener_can_stop_the_manager(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    manager: WetDryManager,
+    source: FakeSource,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The task starts at once, inside the callback of the library."""
+    tasks: list[asyncio.Task[None]] = []
+
+    def stop() -> None:
+        if not manager.stopped:
+            tasks.append(hass.async_create_task(manager.async_stop()))
+
+    manager.add_listener(stop)
+    source.says({201: 1})
+    # The library would skip its next listener of this message.
+    source.unsubscribe.assert_not_called()
+    # Nothing is taken in until it is unsubscribed.
+    source.says({201: 3})
+    source.is_online(False)
+    assert manager.phase is Phase.CLEANING
+    await tasks[0]
+    await settle(hass)
+    source.unsubscribe.assert_called_once_with()
+    assert source.queries == []
+    assert "Query of wet-dry vacuum ...ABCD: 1 of at most 3" not in caplog.messages
+    assert len(hass_storage[KEY]["data"]["rows"]) == 1
+
+
+async def test_a_listener_can_stop_the_manager_at_a_notice(
+    hass: HomeAssistant, manager: WetDryManager, source: FakeSource
+) -> None:
+    def stop() -> None:
+        if not manager.stopped:
+            hass.async_create_task(manager.async_stop())
+
+    manager.add_listener(stop)
+    source.is_online(False)
+    source.unsubscribe.assert_not_called()
+    await settle(hass)
+    source.unsubscribe.assert_called_once_with()
+
+
+async def test_a_cancelled_stop_loses_nothing(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    entry: MockConfigEntry,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    entity_id = an_entity_of_core(hass)
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    source.says({201: 1})
+    freezer.tick(30)
+    stops: list[asyncio.Task[None]] = []
+    stopped: list[bool] = []
+
+    def stop() -> None:
+        stopped.append(manager.stopped)
+        if not stops:
+            stops.append(hass.async_create_task(manager.async_stop()))
+
+    manager.add_listener(stop)
+    # Cancelled where it waits for the callback of the library to end.
+    source.says({209: 90})
+    source.unsubscribe.assert_not_called()
+    stops[0].cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await stops[0]
+    source.unsubscribe.assert_called_once_with()
+    assert stopped == [False, True]
+    [row] = rows(manager)
+    assert row.seconds == 30
+    with patch.object(manager, "look") as look:
+        hass.states.async_set(entity_id, "unavailable")
+        await hass.async_block_till_done()
+        look.assert_not_called()
+    await manager.async_stop()
+    [line] = hass_storage[KEY]["data"]["rows"]
+    assert json.loads(line)[3] == 30
+
+
+async def test_two_stops_at_once_lose_nothing(
+    hass_storage: dict[str, Any],
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    source.gate = asyncio.Event()  # a query to wait for
+    source.says({201: 1})
+    freezer.tick(30)
+    source.says({209: 90})
+    await asyncio.sleep(0)
+    first = asyncio.create_task(manager.async_stop())
+    await asyncio.sleep(0)
+    # In the store before the first of them waits.
+    [row] = rows(manager)
+    assert row.seconds == 30
+    await manager.async_stop()
+    [line] = hass_storage[KEY]["data"]["rows"]
+    assert json.loads(line)[3] == 30
+    await first
+    source.unsubscribe.assert_called_once_with()
 
 
 async def test_stop_unsubscribes_and_flushes(
@@ -938,6 +1150,7 @@ async def test_the_log_tells_the_changes_and_no_values(
     source.says({239: 1})
     for _ in range(2):
         source.says({201: 99})
+        source.says({201: 98})
         source.says({201: 3, 205: SECRET})
     source.says({201: 1})
     source.says({201: 1})
@@ -955,6 +1168,7 @@ async def test_the_log_tells_the_changes_and_no_values(
         "Query of wet-dry vacuum ...ABCD: 1 of at most 3": 1,
         "Query of wet-dry vacuum ...ABCD answered": 1,
         "Unknown state of wet-dry vacuum ...ABCD: code 99": 1,
+        "Unknown state of wet-dry vacuum ...ABCD: code 98": 1,
         "Wet-dry vacuum ...ABCD: docked": 3,
         "Wet-dry vacuum ...ABCD: unknown": 2,
         "Wet-dry vacuum ...ABCD: cleaning": 1,

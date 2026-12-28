@@ -53,14 +53,14 @@ WET_DRY_MANAGERS: HassKey[dict[str, list[WetDryManager]]] = HassKey(
 )
 
 # What tells that the query was answered: the vacuum does not send these by itself.
-# Not the drying mode (225), which it sends as it is put on its dock.
+# Not the drying mode (225), which it sends as it is put on its dock, nor the time left
+# of a drying (237), which a model that tells no percent may send while it dries.
 _ANSWERS: Final = frozenset(
     {
         WetDryDp.AUTO_SELF_CLEAN_SET,
         WetDryDp.AUTO_DRY,
         WetDryDp.AUTO_SELF_CLEAN_SET_MODE,
         WetDryDp.FEATURE_INFO,
-        WetDryDp.DRY_COUNTDOWN,
         WetDryDp.AUTO_SMART_SELF_CLEAN_SET,
         WetDryDp.SELF_CLEAN_WATER_TEMP_LEVEL_SET,
     }
@@ -96,15 +96,12 @@ class _Ask:
     """The query that is due, until it is answered or given up."""
 
     tries: int = 0
-    # When the last try began (``time.monotonic()``).
-    tried: float | None = None
 
 
 class WetDryManager:
     """Follows one wet-dry vacuum of core and stores its sessions.
 
-    Nothing here raises into core or the library. A listener must not stop the manager
-    from inside its call, as it may run in a callback of the library.
+    Nothing here raises into core or the library.
     """
 
     def __init__(
@@ -155,10 +152,15 @@ class WetDryManager:
         self._answers: frozenset[int] = frozenset()
         self._ask: _Ask | None = None
         self._ask_task: asyncio.Task[None] | None = None
+        # When the last try of any query began (``time.monotonic()``): a new loss of the
+        # connection makes another one due, but none goes sooner for it.
+        self._asked: float | None = None
         self._unlisten: Callable[[], None] | None = None
         self._entity_ids: frozenset[str] = frozenset()
         self._untrack: Callable[[], None] | None = None
         self._listeners: list[Callable[[], None]] = []
+        # Whether the listeners are told from inside a callback of the library.
+        self._in_callback = False
         # The lines that are logged once.
         self._told: set[str] = set()
 
@@ -249,23 +251,40 @@ class WetDryManager:
         self._unlisten = unlisten
 
     async def async_stop(self) -> None:
-        """Stop, and write the open session as it is. May be called more than once."""
+        """Stop, and write the open session as it is.
+
+        May be called more than once, also at the same time, and by a listener.
+        """
+        # From here on no message is taken in, also before the library lets go of us.
         first, self.stopped = not self.stopped, True
-        # Before anything that waits, so that core closes its own listener after ours.
+        # Before anything that waits: another stop, or the save that waits for its
+        # delay, writes it when this one is cancelled.
+        if first and self.session is not None:
+            self._upsert([self.session])
+        try:
+            try:
+                # The library would skip its next listener if ours went during its
+                # callback. Otherwise at once, before core closes its own.
+                if self._in_callback:
+                    await asyncio.sleep(0)
+            finally:
+                self._let_go()
+            if self._ask_task is not None:
+                self._ask_task.cancel()
+                await asyncio.gather(self._ask_task, return_exceptions=True)
+            await self.store.async_flush()
+        finally:
+            if first:
+                self._notify()
+
+    def _let_go(self) -> None:
+        """Hear neither the vacuum nor core's entities any more."""
         unlisten, self._unlisten = self._unlisten, None
         if unlisten is not None:
             unlisten()
         untrack, self._untrack = self._untrack, None
         if untrack is not None:
             untrack()
-        if self._ask_task is not None:
-            self._ask_task.cancel()
-            await asyncio.gather(self._ask_task, return_exceptions=True)
-        if first and self.session is not None:
-            self._upsert([self.session])
-        await self.store.async_flush()
-        if first:
-            self._notify()
 
     @callback
     def look(self) -> None:
@@ -291,6 +310,9 @@ class WetDryManager:
             return
         now, tick = int(unix_now()), time.monotonic()
         self._see_connection(now, tick)
+        # The library hands out messages only while it is connected, so one that comes
+        # tells that it is again. Should it still say that it is not, the loss stays
+        # noted: else each message would be a gap of its own.
         if self._source.is_connected:
             self._lost = False
         self.online = True
@@ -304,7 +326,9 @@ class WetDryManager:
         self._note_phase(values, now)
         self._note_run(before, came)
         self._store(rows, tick)
-        self._notify()
+        self._notify(in_callback=True)
+        if self.stopped:  # by a listener
+            return
 
         self._follow_core()
         self._ask_if_due(values, tick)
@@ -321,7 +345,7 @@ class WetDryManager:
             self._gap("it went offline", now, tick)
         self.online = online
         if changed:
-            self._notify()
+            self._notify(in_callback=True)
 
     def _see_connection(self, now: int, tick: float) -> bool:
         """Note a lost connection to the cloud, once until the next message."""
@@ -343,14 +367,14 @@ class WetDryManager:
 
     def _note_phase(self, values: Mapping[WetDryDp, int], now: int) -> None:
         phase = self.phase
-        if phase is None or (self.phase_since is not None and phase is self.last_phase):
-            return
-        _LOGGER.debug("Wet-dry vacuum %s: %s", self._short, phase)
-        if phase is Phase.UNKNOWN:
-            code = values.get(WetDryDp.STATUS)
+        code = values.get(WetDryDp.STATUS)
+        if phase is Phase.UNKNOWN and code is not None:
             self._log_once(
                 f"Unknown state of wet-dry vacuum {self._short}: code {code}"
             )
+        if phase is None or (self.phase_since is not None and phase is self.last_phase):
+            return
+        _LOGGER.debug("Wet-dry vacuum %s: %s", self._short, phase)
         self.last_phase, self.phase_since = phase, now
         if phase in _WET:
             self.wet_since = now
@@ -407,7 +431,8 @@ class WetDryManager:
                 f"{type(err).__name__}"
             )
 
-    def _notify(self) -> None:
+    def _notify(self, *, in_callback: bool = False) -> None:
+        self._in_callback = in_callback
         for listener in tuple(self._listeners):
             try:
                 listener()
@@ -416,6 +441,7 @@ class WetDryManager:
                     f"A listener of wet-dry vacuum {self._short} failed: "
                     f"{type(err).__name__}"
                 )
+        self._in_callback = False
 
     def _log_once(self, line: str) -> None:
         if line not in self._told:
@@ -458,14 +484,13 @@ class WetDryManager:
         ask = self._ask
         if ask is None:
             return
-        if ask.tried is not None:
-            # Also after a try that was not confirmed: it may have gone out.
-            if self._answers.intersection(values):
-                self._ask = None
-                _LOGGER.debug("Query of wet-dry vacuum %s answered", self._short)
-                return
-            if tick - ask.tried < WET_DRY_QUERY_SECONDS:
-                return
+        # Also after a try that was not confirmed: it may have gone out.
+        if ask.tries and self._answers.intersection(values):
+            self._ask = None
+            _LOGGER.debug("Query of wet-dry vacuum %s answered", self._short)
+            return
+        if self._asked is not None and tick - self._asked < WET_DRY_QUERY_SECONDS:
+            return
         if ask.tries >= WET_DRY_QUERY_TRIES:
             self._ask = None
             _LOGGER.debug(
@@ -479,7 +504,7 @@ class WetDryManager:
         ):
             return
         ask.tries += 1
-        ask.tried = tick
+        self._asked = tick
         _LOGGER.debug(
             "Query of wet-dry vacuum %s: %d of at most %d",
             self._short,

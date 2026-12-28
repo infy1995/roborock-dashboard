@@ -619,7 +619,8 @@ state of a board says so (FRONTEND rule 10).
   9999 (details of the network and the account). It goes at the first message of the vacuum after a start and
   after Home Assistant lost its connection to the cloud: never as a card opens, after the vacuum was offline
   (core's next poll brings its state) or to a model whose modes we do not know. Without an answer it goes again at a later message,
-  at least 10 minutes after the try before, 3 tries in all; one that is not confirmed as sent is a try too,
+  3 tries in all, and no query goes less than 10 minutes after the one before, also after another lost connection:
+  one that is due waits for a later message. One that is not confirmed as sent is a try too,
   as it may have gone out. It is published and not waited for, as an answer that
   does not come would else count as a timeout, three of which restart that connection. No listener is
   added to core's coordinator, as that would make core poll the vacuum: the states of core's entities are
@@ -629,8 +630,8 @@ state of a board says so (FRONTEND rule 10).
   (`roborock_dashboard.wet_dry_sessions.<hash>`), worked out of its messages, as it keeps none itself,
   and deleted only with the integration.
   What may have been missed is told as not known: after a start, a lost connection or an offline
-  notice (a gap) the open one ends with an unknown end, and what goes on after it is a new one with an
-  unknown start.
+  notice (a gap) the open one ends with an unknown end, but for a clean off the dock, whose last exit from
+  cleaning was seen and is its end; what goes on after a gap is a new one with an unknown start.
 - Nothing of a wet-dry vacuum may stop or fail the setup, the entities, the unload or the removal of the robots, and a
   home with only a wet-dry vacuum works without one: what the setup does for a robot may not assume that there is one.
 - No polling timers of our own: work is triggered by core's updates (the
