@@ -162,7 +162,7 @@ class WetDryManager:
         # Whether the listeners are told from inside a callback of the library.
         self._in_callback = False
         # The lines that are logged once.
-        self._told: set[str] = set()
+        self._told: set[tuple[str, tuple[object, ...]]] = set()
 
     @property
     def phase(self) -> Phase | None:
@@ -238,6 +238,14 @@ class WetDryManager:
         try:
             unlisten = await self._source.async_listen(self._on_values, self._on_online)
         except Exception as err:  # the setup goes on; the text may hold what came
+            if self.stopped:
+                # As when core unloads: it closed the connection under us.
+                _LOGGER.debug(
+                    "Wet-dry vacuum %s not heard: %s, as it was stopped meanwhile",
+                    self._short,
+                    type(err).__name__,
+                )
+                return
             _LOGGER.warning(
                 "Wet-dry vacuum %s cannot be heard: %s. Its sessions are not recorded "
                 "until the integration is reloaded",
@@ -370,7 +378,7 @@ class WetDryManager:
         code = values.get(WetDryDp.STATUS)
         if phase is Phase.UNKNOWN and code is not None:
             self._log_once(
-                f"Unknown state of wet-dry vacuum {self._short}: code {code}"
+                "Unknown state of wet-dry vacuum %s: code %s", self._short, code
             )
         if phase is None or (self.phase_since is not None and phase is self.last_phase):
             return
@@ -427,26 +435,31 @@ class WetDryManager:
             self.store.upsert(rows)
         except Exception as err:  # the state is still followed
             self._log_once(
-                f"Sessions of wet-dry vacuum {self._short} not stored: "
-                f"{type(err).__name__}"
+                "Sessions of wet-dry vacuum %s not stored: %s",
+                self._short,
+                type(err).__name__,
             )
 
     def _notify(self, *, in_callback: bool = False) -> None:
-        self._in_callback = in_callback
+        # A listener may make this tell the listeners again, still inside the callback.
+        outer = self._in_callback
+        self._in_callback = outer or in_callback
         for listener in tuple(self._listeners):
             try:
                 listener()
             except Exception as err:  # the others are told
                 self._log_once(
-                    f"A listener of wet-dry vacuum {self._short} failed: "
-                    f"{type(err).__name__}"
+                    "A listener of wet-dry vacuum %s failed: %s",
+                    self._short,
+                    type(err).__name__,
                 )
-        self._in_callback = False
+        self._in_callback = outer
 
-    def _log_once(self, line: str) -> None:
-        if line not in self._told:
-            self._told.add(line)
-            _LOGGER.debug("%s", line)
+    def _log_once(self, message: str, *args: object) -> None:
+        """Log a debug line once for each of its arguments."""
+        if (message, args) not in self._told:
+            self._told.add((message, args))
+            _LOGGER.debug(message, *args)
 
     def _follow_core(self) -> None:
         """Follow the states of core's entities of the vacuum, those there are now.

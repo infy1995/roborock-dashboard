@@ -16,6 +16,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+from roborock.exceptions import RoborockException
 
 from custom_components.roborock_dashboard.const import (
     CONF_HISTORY_KEYS,
@@ -44,6 +45,7 @@ from tests.integration.test_setup import (
     _setup_that_fails,
 )
 from tests.integration.test_wet_dry_source import push
+from tests.sim.core import subscribe_unmocked
 from tests.wet_dry_helpers import washer_coordinator, wet_dry_coordinator
 
 DUID = "made-up-device-ABCD"
@@ -286,7 +288,7 @@ async def test_a_vacuum_whose_turn_comes_after_core_unloaded_is_skipped(
     async def unload_core(callback: Any) -> Any:
         # As Home Assistant does at the end of an unload.
         object.__delattr__(core, "runtime_data")
-        return await first.channel._subscribe(callback)
+        return await subscribe_unmocked(first.channel, callback)
 
     first.channel.subscribe.side_effect = unload_core
     await _setup_ours(hass)
@@ -296,6 +298,59 @@ async def test_a_vacuum_whose_turn_comes_after_core_unloaded_is_skipped(
     )
     assert second.channel.subscribers == []
     assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
+
+
+async def test_a_vacuum_whose_turn_comes_while_core_unloads_is_skipped(
+    hass: HomeAssistant, make_roborock_entry: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    first, second = wet_dry_coordinator(DUID), wet_dry_coordinator("b-WXYZ")
+    core = make_roborock_entry([first, second])
+
+    async def begin_unload(callback: Any) -> Any:
+        # Home Assistant runs the unload callbacks before it drops runtime_data.
+        core.mock_state(hass, ConfigEntryState.UNLOAD_IN_PROGRESS)
+        return await subscribe_unmocked(first.channel, callback)
+
+    first.channel.subscribe.side_effect = begin_unload
+    await _setup_ours(hass)
+    assert (
+        f"Core entry {core.entry_id} unloaded meanwhile; wet-dry vacuum ...WXYZ "
+        "not attached" in caplog.text
+    )
+    assert second.channel.subscribers == []
+    assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
+
+
+async def test_a_subscription_that_fails_as_core_unloads_is_no_warning(
+    hass: HomeAssistant, make_roborock_entry: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    vacuum = wet_dry_coordinator(DUID)
+    core = make_roborock_entry([vacuum])
+
+    async def unload_and_fail(callback: Any) -> Any:
+        core.mock_state(hass, ConfigEntryState.UNLOAD_IN_PROGRESS)
+        await core._async_process_on_unload(hass)
+        raise RoborockException("made-up-text")
+
+    vacuum.channel.subscribe.side_effect = unload_and_fail
+    with patch.object(hass.config_entries, "async_schedule_reload"):
+        await _setup_ours(hass)
+    assert (
+        "Wet-dry vacuum ...ABCD not heard: RoborockException, as it was stopped "
+        "meanwhile" in caplog.text
+    )
+    assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
+
+
+async def test_a_vacuum_announced_while_core_is_still_setting_up_is_attached(
+    hass: HomeAssistant, make_roborock_entry: Any
+) -> None:
+    core = make_roborock_entry([])
+    await _setup_ours(hass)
+    core.mock_state(hass, ConfigEntryState.SETUP_IN_PROGRESS)
+    _announce(hass, core, wet_dry_coordinator(DUID))
+    await hass.async_block_till_done()
+    assert _duids(hass) == [DUID]
 
 
 @pytest.mark.parametrize("where", ["__init__", "async_start"])

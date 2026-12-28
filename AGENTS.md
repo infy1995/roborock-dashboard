@@ -620,7 +620,7 @@ state of a board says so (FRONTEND rule 10).
   after Home Assistant lost its connection to the cloud: never as a card opens, after the vacuum was offline
   (core's next poll brings its state) or to a model whose modes we do not know. Without an answer it goes again at a later message,
   3 tries in all, and no query goes less than 10 minutes after the one before, also after another lost connection:
-  one that is due waits for a later message. One that is not confirmed as sent is a try too,
+  one that is due waits for a later message. A reload counts as a start and begins anew, also these 10 minutes. One that is not confirmed as sent is a try too,
   as it may have gone out. It is published and not waited for, as an answer that
   does not come would else count as a timeout, three of which restart that connection. No listener is
   added to core's coordinator, as that would make core poll the vacuum: the states of core's entities are

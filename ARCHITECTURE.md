@@ -2669,7 +2669,7 @@ client yet.
   for a basic model. It goes at the first message while it is due, in a task of its own. A message with a data point
   that the vacuum does not send by itself (`_ANSWERS`) answers it, also after a try that was not confirmed as
   sent. Else it goes again at a later message, `WET_DRY_QUERY_TRIES` times in all. There are at least
-  `WET_DRY_QUERY_SECONDS` between any two tries, also when another lost connection made a new query due. For a product without any of `_ANSWERS` one that is confirmed as sent is enough.
+  `WET_DRY_QUERY_SECONDS` between any two tries, also when another lost connection made a new query due; a reload counts as a start and begins anew. For a product without any of `_ANSWERS` one that is confirmed as sent is enough.
 - A session is stored as it begins, ends, pauses and goes on; its other changes at most every
   `WET_DRY_OPEN_SAVE_SECONDS`, judged at messages. The file is read once per manager.
 - When it cannot listen, `async_start` raises nothing: the manager stays, ends the open session and shows what is stored.

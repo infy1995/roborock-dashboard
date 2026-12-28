@@ -29,7 +29,9 @@ To work on the project, see [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 This deletes what the integration keeps for every vacuum: the clean history,
 the saved obstacle photos (favorites too), the kept maps of past cleans with
-their layers, and the figures kept per clean. Your
+their layers, the figures kept per clean, and the sessions of the wet-dry vacuums:
+when each cleaned, washed its brush and dried, with its settings and battery, no
+ids or names (they are kept from the first start, though no card shows them yet). Your
 vacuums, the core Roborock integration and its entities stay as they are.
 
 A few things stay behind:
@@ -41,7 +43,8 @@ A few things stay behind:
   error) stays with its files; the debug log says so.
 - A copy of any file of the integration that Home Assistant could not read, if
   there is one: its name ends in `.corrupt` and a time. It can be the history,
-  the photo index, the map index or the figures per clean (see
+  the photo index, the map index, the figures per clean or the sessions of a
+  wet-dry vacuum (see
   [Clean history](entities.md#clean-history)).
 - The copies in backups made before you deleted the integration.
 - The dashboard resource of the card. See

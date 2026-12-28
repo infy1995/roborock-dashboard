@@ -25,6 +25,8 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from pytest_homeassistant.common import MockConfigEntry
 from roborock.data import HomeData, HomeDataRoom
 from roborock.devices import device_manager
+from roborock.roborock_message import RoborockMessage
+from roborock.testing.channel import FakeChannel
 from roborock.testing.cloud import DEFAULT_USER_DATA
 
 from custom_components.roborock_dashboard.const import DOMAIN
@@ -47,8 +49,27 @@ SEAMS: tuple[str, ...] = (
 CORE_VERSION = (1, 2)
 
 
+# The private members of the library's ``FakeChannel`` that the helpers below use.
+CHANNEL_MEMBERS: tuple[str, ...] = ("_is_connected", "_subscribe")
+
+
+def mark_connected(channel: FakeChannel) -> None:
+    """Make a channel connected, without the wait of its own ``connect``."""
+    channel._is_connected = True
+
+
+async def subscribe_unmocked(
+    channel: FakeChannel, callback: Callable[[RoborockMessage], None]
+) -> Callable[[], None]:
+    """Subscribe from inside a side effect of the channel's mocked ``subscribe``."""
+    return await channel._subscribe(callback)
+
+
 def check_seams() -> None:
     """Fail naming the seam that python-roborock no longer has."""
+    channel = FakeChannel()
+    for name in CHANNEL_MEMBERS:
+        assert hasattr(channel, name), f"FakeChannel.{name} is gone, which tests use"
     for name in SEAMS:
         assert hasattr(device_manager, name), (
             f"roborock.devices.device_manager.{name} is gone: the simulated "

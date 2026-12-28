@@ -40,7 +40,7 @@ from custom_components.roborock_dashboard.manager import async_get_managers
 from custom_components.roborock_dashboard.parsing.timers import CleanTimer
 from custom_components.roborock_dashboard.source import RobotTimeout
 from tests.sim.commands import CONTROL_WRITES, READ_ONLY, WRITES, check_received
-from tests.sim.core import SEAMS, Simulated, SimulatedWebApi
+from tests.sim.core import SEAMS, Simulated, SimulatedWebApi, check_seams
 from tests.sim.house import OFFICE
 from tests.sim.script import RoomSettings, Script
 from tests.sim.vacuum import SIMULATOR_MEMBERS, SimulatedVacuum
@@ -178,6 +178,7 @@ async def test_a_silent_read_of_a_schedule_is_silent_on_both_connections(
 
 
 def test_seams_exist() -> None:
+    check_seams()
     missing = [name for name in SEAMS if not hasattr(device_manager, name)]
     assert missing == [], (
         f"roborock.devices.device_manager has no {', '.join(missing)}: the "

@@ -11,6 +11,8 @@ from homeassistant.components.roborock.coordinator import (
 from roborock.devices.traits.a01 import DyadApi
 from roborock.testing.channel import FakeChannel
 
+from tests.sim.core import mark_connected
+
 WET_DRY_MODEL = "roborock.wetdryvac.a194"
 
 
@@ -20,7 +22,7 @@ def wet_dry_coordinator(duid: str, *, model: str = WET_DRY_MODEL) -> Mock:
     Its api is the library's own; ``channel`` is where the vacuum speaks.
     """
     channel = FakeChannel()
-    channel._is_connected = True
+    mark_connected(channel)
     channel.health_manager = Mock(on_timeout=AsyncMock(), on_success=AsyncMock())
     api = DyadApi(channel)  # type: ignore[arg-type]
     product = SimpleNamespace(model=model, supported_schema_ids=set())

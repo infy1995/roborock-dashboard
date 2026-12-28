@@ -947,6 +947,31 @@ async def test_a_listener_can_stop_the_manager_at_a_notice(
     source.unsubscribe.assert_called_once_with()
 
 
+async def test_a_stop_after_a_nested_notice_waits_for_the_callback(
+    hass: HomeAssistant, manager: WetDryManager, source: FakeSource
+) -> None:
+    """A listener looks, which tells the listeners again, from inside the callback."""
+    looked: list[bool] = []
+
+    def look() -> None:
+        if not looked:
+            looked.append(True)
+            source.is_connected = False
+            manager.look()
+
+    def stop() -> None:
+        if looked and not manager.stopped:
+            hass.async_create_task(manager.async_stop())
+
+    manager.add_listener(look)
+    manager.add_listener(stop)
+    source.says({201: 1})
+    assert manager.stopped
+    source.unsubscribe.assert_not_called()
+    await settle(hass)
+    source.unsubscribe.assert_called_once_with()
+
+
 async def test_a_cancelled_stop_loses_nothing(
     hass: HomeAssistant,
     hass_storage: dict[str, Any],

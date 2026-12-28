@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Coroutine, Iterable
 from functools import partial
-from typing import Any
+from typing import Any, Final
 
 from homeassistant.config_entries import (
     SIGNAL_CONFIG_ENTRY_CHANGED,
@@ -61,6 +61,11 @@ from .wet_dry_manager import WET_DRY_MANAGERS, WetDryManager
 from .wet_dry_store import async_delete_wet_dry_sessions
 
 _LOGGER = logging.getLogger(__name__)
+# The states of a core entry whose connection closes or is closed.
+_UNLOADING: Final = (
+    ConfigEntryState.UNLOAD_IN_PROGRESS,
+    ConfigEntryState.NOT_LOADED,
+)
 
 type DashboardConfigEntry = ConfigEntry[list[VacuumManager]]
 
@@ -277,8 +282,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: DashboardConfigEntry) ->
         Never raises: the robots work whatever happens here.
         """
         manager: WetDryManager | None = None
-        if read_attr(core_entry, "runtime_data") is None:
-            # Core unloaded while another vacuum was attached; its unload reloads us.
+        # Home Assistant runs the unload callbacks, and may wait for tasks, before it
+        # drops runtime_data. A core that still sets up announces its devices too.
+        if core_entry.state in _UNLOADING or (
+            read_attr(core_entry, "runtime_data") is None
+        ):
+            # Core unloads or unloaded while another vacuum was attached; its unload
+            # reloads us.
             _LOGGER.debug(
                 "Core entry %s unloaded meanwhile; wet-dry vacuum %s not attached",
                 core_entry.entry_id,
