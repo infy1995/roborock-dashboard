@@ -188,7 +188,7 @@ def an_entity_of_core(hass: HomeAssistant, name: str = "status") -> str:
 async def test_a_clean_a_self_clean_and_a_drying_are_stored(
     manager: WetDryManager, source: FakeSource, freezer: FrozenDateTimeFactory
 ) -> None:
-    source.says({201: 3, 209: 100})
+    source.says({201: 3, 209: 100, 235: 2})
     for seconds, values in (
         (60, {205: 1, 206: 3, 207: 2}),
         (0, {201: 1}),

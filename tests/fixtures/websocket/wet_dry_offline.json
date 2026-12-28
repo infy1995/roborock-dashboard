@@ -24,8 +24,8 @@
   },
   "mode": {
     "mode": 1,
-    "suction": 1,
-    "water": 1
+    "suction": 3,
+    "water": 3
   },
   "program": {
     "temperature": 3,
@@ -65,8 +65,8 @@
       "start_unknown": false,
       "end_unknown": true,
       "mode": 1,
-      "suction": 1,
-      "water": 1,
+      "suction": 3,
+      "water": 3,
       "temperature": null,
       "intensity": null,
       "drying": null,
@@ -85,8 +85,8 @@
         "start_unknown": false,
         "end_unknown": false,
         "mode": 1,
-        "suction": 1,
-        "water": 1,
+        "suction": 3,
+        "water": 3,
         "temperature": null,
         "intensity": null,
         "drying": null,

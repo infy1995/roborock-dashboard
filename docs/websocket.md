@@ -2190,10 +2190,10 @@ Times are Unix times in seconds, by the clock of Home Assistant. What is not kno
 | `phase_since` | integer or null | Since when it is in `phase` without a gap; null while not `fresh`. |
 | `battery` | object or null | `level` in percent, and `at`, when that came; null for a value that core had at the start. |
 | `error` | object or null | `code`, 0 for none, and `at`, when that came. |
-| `mode` | object or null | The mode set for cleaning: `mode` (1 auto, 2 max, 3 sponge, 4 eco, 5 hot water, 6 steam, any other is unknown), `suction` (1 to 3 or more, by the model) and `water`. Null suction or water: not known, or not to be chosen in this mode (only auto has both, and sponge a suction). Null for a `basic` model. |
-| `program` | object or null | The stored settings of the dock, for the next runs: `temperature` of the self-clean, `intensity` of it (3 is smart) and `drying`, see below. |
+| `mode` | object or null | The mode set for cleaning: `mode` (1 auto, 2 max, 3 sponge, 4 eco, 5 hot water, 6 steam, any other is unknown), `suction` and `water`, see the codes below. Null suction or water: not known, or not to be chosen in this mode (only auto has both, and sponge a suction). Null for a `basic` model. |
+| `program` | object or null | The stored settings of the dock, for the next runs: `temperature` and `intensity` of the self-clean, see the codes below, and `drying`, see there too. |
 | `run` | object or null | The self-clean or the drying that goes on, also a paused one, see below. |
-| `dry` | object or null | How the last drying ended: `kind` and `at`. `dried`: complete, and on the dock since. `last_complete`: complete, but not all that came after it was seen. `stopped`: seen to stop before that, at `percent` (null in the others). `until`: it is over, nobody knows whether it was complete, as always with a vacuum that did not say that it tells the percent of a drying. Null without one, during a drying or a self-clean, and when a complete one was followed by something that wets the brush. |
+| `dry` | object or null | How the last drying ended: `kind` and `at`. `dried`: complete, and on the dock since. `last_complete`: complete, but not all that came after it was seen. `stopped`: seen to stop before that, at `percent` (null in the others). `until`: it is over, nobody knows whether it was complete, as always when the vacuum did not say during that drying that it tells the percent. Null without one, during a drying or a self-clean, and when a complete one was followed by something that wets the brush. |
 | `self_clean` | object or null | That the last clean had no self-clean: `kind` is `none`, or `unseen` when there may have been one in a gap. To be said only from the time `from` on, which may lie ahead for `none`; `unseen` is said at once, without a look at `from`, which is the time of the gap. |
 | `parts` | list | The parts that wear, those whose use is known: `key` (`filter`, `brush`), `left_hours` of `life_hours`, and `percent` left. Both are rounded up. |
 | `session` | object or null | The clean, self-clean or drying that goes on, as below, with a null `end`. A clean that is off the dock goes on until the vacuum does something else, or for 10 minutes. |
@@ -2202,6 +2202,15 @@ Times are Unix times in seconds, by the clock of Home Assistant. What is not kno
 
 `drying` is how a drying is called: `kind` is `fast`, `quiet`, `turbo`, `deep`, or `minutes` with the number in `minutes`
 (else null). It is null when the code is not known, and for a `basic` model.
+
+The other codes, for every place in which they stand (compared with the app plugin; an unknown one is given as it came):
+
+| Field | Codes |
+| --- | --- |
+| `suction` | 2 gentle, or eco with `eco_suction`; 3 standard; 4 turbo. The vacuum's own list goes from 1 to 6, but the app offers only these three. |
+| `water` | 1 off, 2 low, 3 medium, 4 high. |
+| `temperature` | 1 room temperature, 2 warm, 3 high, 4 steam. Which of them can be chosen depends on the model. |
+| `intensity` | 1 standard, 2 deep, 3 smart (the vacuum chooses by the dirt). |
 
 `run`:
 
@@ -2214,7 +2223,9 @@ Times are Unix times in seconds, by the clock of Home Assistant. What is not kno
 | `at` | integer or null | When the message came that `percent` and `minutes_left` rest on; null without both. |
 | `drying` | object or null | The mode of this drying, which may differ from the one in `program` after a change meanwhile. When the vacuum did not tell the mode of the run, it is the stored setting at its start. |
 
-`minutes_left` is that of the time `at`, and other messages bring no new one. To show how long it still takes, count on from there:
+`minutes_left` is that of the time `at`, not of this message. It may also appear, vanish or change its source, with another `at` and `estimate`, when the
+vacuum tells whether it gives the percent or the time (after a start that may come some seconds into the drying). So
+take the two from the same message, always the newest. To show how long it still takes, count on from there:
 `minutes_left` less the whole minutes in (the time now, counted from `now`) - `at`, never less than 1 while the drying goes on. `percent` is not
 counted on.
 
@@ -2229,7 +2240,7 @@ A session (`session`, `clean` and each of `steps`):
 | `mode`, `suction`, `water` | integer or null | Of a clean, as in `mode` above. |
 | `temperature`, `intensity` | integer or null | Of a self-clean, as in `program`. |
 | `drying` | object or null | Of a drying, as in `run`: also here it may be the stored setting. |
-| `percent` | integer or null | Of a drying: the last percent it told; null unless the vacuum said that it tells the percent. |
+| `percent` | integer or null | Of a drying: the last percent it told; null unless the vacuum said, by the end of that drying, that it tells the percent. |
 | `complete` | boolean or null | Of a drying: whether it went to its end; null while it goes on and when nobody can tell. |
 
 To show the time worked of a `session` that goes on, add the time since the last message, but only while it works:

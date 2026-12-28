@@ -24,8 +24,8 @@
   },
   "mode": {
     "mode": 1,
-    "suction": 1,
-    "water": 1
+    "suction": 3,
+    "water": 3
   },
   "program": {
     "temperature": 3,
@@ -40,11 +40,11 @@
     "percent": 42,
     "minutes_left": 3,
     "estimate": true,
+    "at": 1796672126,
     "drying": {
       "kind": "fast",
       "minutes": null
-    },
-    "at": 1796672126
+    }
   },
   "dry": null,
   "self_clean": null,
@@ -90,8 +90,8 @@
       "start_unknown": false,
       "end_unknown": false,
       "mode": 1,
-      "suction": 1,
-      "water": 1,
+      "suction": 3,
+      "water": 3,
       "temperature": null,
       "intensity": null,
       "drying": null,

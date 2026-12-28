@@ -119,6 +119,8 @@ def _use(script: WetDryScript, seconds: int = 60) -> None:
 
 
 def _docked(script: WetDryScript) -> None:
+    # Gentle, with much water; the next clean is standard, with medium water.
+    script.vacuum.status.update({206: 2, 207: 4})
     _use(script)
     script.tick(3600)
     script.vacuum.status.update({206: 3, 207: 3})
@@ -563,14 +565,14 @@ async def test_the_time_worked_of_a_clean_with_a_pause_can_be_counted_on(
 @pytest.mark.parametrize(
     ("model", "told", "mode"),
     [
-        ("a194", {205: 1, 206: 3, 207: 2, 244: 1}, (1, 3, 2)),
+        ("a194", {205: 1, 206: 3, 207: 2, 244: 4}, (1, 3, 2)),
         # The sponge has a suction of its own, the other modes have fixed ones.
-        ("a194", {205: 3, 206: 3, 207: 2, 244: 1}, (3, 1, None)),
-        ("a194", {205: 6, 206: 3, 207: 2, 244: 1}, (6, None, None)),
+        ("a194", {205: 3, 206: 3, 207: 2, 244: 4}, (3, 4, None)),
+        ("a194", {205: 6, 206: 3, 207: 2, 244: 4}, (6, None, None)),
         # A mode that nobody knows is told by its code.
-        ("a194", {205: 99, 206: 3, 207: 2, 244: 1}, (99, None, None)),
-        ("a56", {205: 1, 206: 3, 207: 2, 244: 1}, (1, None, None)),
-        ("a999", {205: 1, 206: 3, 207: 2, 244: 1}, None),
+        ("a194", {205: 99, 206: 3, 207: 2, 244: 4}, (99, None, None)),
+        ("a56", {205: 1, 206: 3, 207: 2, 244: 4}, (1, None, None)),
+        ("a999", {205: 1, 206: 3, 207: 2, 244: 4}, None),
     ],
 )
 async def test_the_mode_has_what_can_be_chosen_in_it(
@@ -717,12 +719,72 @@ async def test_a_percent_of_a_drying_counts_only_where_the_vacuum_tells_it(
     until = {"kind": "until", "at": manager.docked_since, "percent": None}
     assert wet_dry_payload(manager)["dry"] == until
     assert outcomes() == [(None, None)]
-    # It is stored as it came, and counts once the vacuum says what it tells.
-    assert manager.store.rows()[-1].percent == percent
+    assert manager.store.rows()[-1].percent is None
+    # It was not known in that drying, so what the vacuum says later changes nothing.
     vacuum.push({235: 2})
-    assert outcomes() == [(percent, percent == 100)]
-    kind = "dried" if percent == 100 else "stopped"
-    assert wet_dry_payload(manager)["dry"]["kind"] == kind
+    assert wet_dry_payload(manager)["dry"] == until
+    assert outcomes() == [(None, None)]
+
+
+@pytest.mark.parametrize("cleaned", [False, True])
+async def test_a_complete_drying_stays_complete_through_a_reload(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    cleaned: bool,
+) -> None:
+    """Also while the vacuum sleeps and answers no query."""
+    vacuum = SimulatedWetDry()
+    home, manager = await _awake(hass, set_up, vacuum)
+    script = WetDryScript(vacuum, freezer)
+    _use(script)
+    ended = manager.docked_since
+    if cleaned:
+        script.tick(3600)
+        script.clean(60)
+        script.leave_cleaning()
+        script.tick(700)
+    vacuum.online(False)
+
+    def said() -> tuple[Any, Any, bool]:
+        payload = wet_dry_payload(_manager(hass))
+        chain = payload["earlier"][0] if cleaned else payload["last"]
+        step = chain["steps"][-1]
+        return payload["dry"], step["percent"], step["complete"]
+
+    dry = {"kind": "last_complete", "at": ended, "percent": None}
+    expected = (None if cleaned else dry, 100, True)
+    assert said() == expected
+    assert await hass.config_entries.async_reload(home.entry.entry_id)
+    assert _manager(hass) is not manager
+    assert WetDryDp.FEATURE_INFO not in _manager(hass).values
+    assert said() == expected
+
+
+async def test_a_drying_under_way_at_the_start(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUpWetDry
+) -> None:
+    """The answer that tells of the percent comes a few seconds after the percent."""
+    vacuum = SimulatedWetDry()
+    await set_up([vacuum])
+    vacuum.silent = True
+    manager = _manager(hass)
+    script = WetDryScript(vacuum, freezer)
+    vacuum.push({200: 1, 201: 10, 272: 5})
+    vacuum.push({247: 42})
+
+    def percents() -> tuple[int | None, int | None]:
+        payload = wet_dry_payload(manager)
+        return payload["session"]["percent"], payload["run"]["percent"]
+
+    assert percents() == (None, None)
+    script.tick(4)
+    vacuum.push({235: 2})
+    assert percents() == (42, 42)
+    script.tick(60)
+    vacuum.push({200: 0, 201: 3})
+    dry = wet_dry_payload(manager)["dry"]
+    assert (dry["kind"], dry["percent"]) == ("stopped", 42)
 
 
 def _row(kind: SessionKind, start: int, *, end_unknown: bool = False) -> Session:

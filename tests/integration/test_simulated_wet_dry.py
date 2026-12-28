@@ -162,8 +162,8 @@ async def test_a_clean_a_self_clean_and_a_drying(
         battery_start=100,
         battery_end=95,
         mode=1,
-        suction=1,
-        water=1,
+        suction=3,
+        water=3,
     )
     self_clean = Session(
         SessionKind.SELF_CLEAN,
@@ -290,6 +290,8 @@ async def test_a_reload_of_core_during_a_drying_gives_two_rows(
     for percent in range(60, 101):
         script.tick(3)
         vacuum.push({247: percent})
+    # As in the answer to our query, which this one keeps back.
+    vacuum.push({235: 2})
     script.end_drying()
     [first, second] = after.store.rows()
     assert first == old

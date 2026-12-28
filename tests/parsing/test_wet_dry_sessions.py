@@ -32,9 +32,12 @@ def _feed(tracker: SessionTracker, *steps: Step, wall: int = T0) -> list[Session
 
 
 def _docked() -> SessionTracker:
-    """A tracker that saw the vacuum on its dock, so that starts are known."""
+    """A tracker that saw the vacuum on its dock, so that starts are known.
+
+    The vacuum said that it tells the percent of a drying (235).
+    """
     tracker = SessionTracker(pause=PAUSE)
-    assert _feed(tracker, (0, {201: 3})) == []
+    assert _feed(tracker, (0, {201: 3, 235: 2})) == []
     return tracker
 
 
@@ -701,6 +704,52 @@ def test_a_stopped_drying_keeps_its_last_percent() -> None:
     (row,) = _closed(rows)
     assert row.percent == 4
     assert row.percent < WET_DRY_DRIED_PERCENT
+
+
+@pytest.mark.parametrize(
+    ("steps", "percent"),
+    [
+        # Never told, or that it tells the time instead.
+        ([(100, {201: 10, 247: 0}), (200, {247: 42})], None),
+        ([(50, {235: 0}), (100, {201: 10}), (200, {247: 100})], None),
+        # Told later: what came before counts from then on, also at the very end.
+        ([(100, {201: 10}), (200, {247: 42}), (205, {209: 90}), (210, {235: 2})], 42),
+        ([(100, {201: 10}), (200, {235: 2, 247: 42})], 42),
+        ([(100, {201: 10}), (200, {235: 2}), (210, {247: 42})], 42),
+        ([(100, {201: 10}), (200, {247: 42}), (300, {235: 2, 201: 3})], 42),
+        ([(100, {201: 10}), (200, {247: 42}), (300, {235: 2, 201: 1})], 42),
+        # Known since before a gap.
+        ([(50, {235: 2}), None, (100, {201: 10}), (200, {247: 42})], 42),
+        # Another run told it.
+        (
+            [
+                (50, {201: 10, 247: 90}),
+                (100, {201: 3}),
+                (200, {201: 10}),
+                (210, {235: 2}),
+            ],
+            None,
+        ),
+    ],
+)
+def test_a_percent_counts_only_where_the_vacuum_says_that_it_tells_one(
+    steps: list[Step | None], percent: int | None
+) -> None:
+    tracker = SessionTracker(pause=PAUSE)
+    rows: list[Session] = []
+    for step in steps:
+        rows += tracker.gap() if step is None else _feed(tracker, step)
+    rows += _feed(tracker, (400, {201: 3}))
+    drying = [row for row in _closed(rows) if row.kind is SessionKind.DRYING][-1]
+    assert drying.percent == percent
+
+
+def test_a_drying_that_is_over_gets_no_percent_later() -> None:
+    tracker = SessionTracker(pause=PAUSE)
+    _feed(tracker, (100, {201: 10, 247: 0}), (200, {247: 100}))
+    [row] = _feed(tracker, (300, {201: 3}))
+    assert row.percent is None
+    assert _feed(tracker, (310, {235: 2})) == []
 
 
 def test_percent_of_the_run_before_is_not_taken() -> None:
