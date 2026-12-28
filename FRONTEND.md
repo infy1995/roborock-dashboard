@@ -434,13 +434,15 @@ Checking) and does not renumber this rule as 6. -->
    stops on a line, as the clock is the time).
 12. **Reuse the components.** Every part of the card is built from the shared
     blocks: `ui/blocks.tsx` (tiles, rows, parts, cleans, the days of a list
-    `DayGroups`, `IconButton`, `FigureList`: things by their name with a figure at the right and small lines under it),
+    `DayGroups`, `IconButton`, `FigureList`: things by their name with a figure at the right and small lines under it, and
+    `PartLine`, the inside of the row of a part; a row that opens nothing has no layout of its own yet),
+    the head of a card `Header` (`ui/header.tsx`) with its battery `Battery` (`ui/battery.tsx`),
     `Section`, `PanelLayout`, `Icon`, `Timeline`, `MapPicture`, the one photo
     viewer `MediaViewer` with the one `Picture` of the card
     (`ui/media-viewer.tsx`: no other `<img>` of a photo in `ui/` or the panels; the
     map's own `MapPicture` has the only other), the one modal
     `ModalDialog` (`ui/dialog.tsx`: no other `<dialog>` in `ui/` or the panels), the one list of
-    warnings and notices `WarningList` (`ui/warnings.tsx`, with `TabNotices` for the notices above
+    warnings and notices `WarningList` (`ui/warnings.tsx`, one row of it `WarningRow`, with `TabNotices` for the notices above
     the zones of a tab), the way back of what opens in place of a list on a phone `Back` (`ui/back.tsx`), the row of a
     thing that opens and has a switch of its own `EntryRow` (`ui/setting-list.tsx`), the question before
     what cannot be undone `Question` (`ui/question.tsx`: a part's counter, Delete of a schedule, and in the photo viewer Delete and the
@@ -465,6 +467,10 @@ Checking) and does not renumber this rule as 6. -->
     both use, never copied. A panel has no CSS of its own that repeats the
     styles of a shared block. A new shared block comes with its tests and a
     coverage tier of its own in `card/vite.config.ts`.
+    What every card is made in lives apart from the card of the robot: the element Home Assistant
+    talks to (`CardElement`, `card/frame.tsx`), the head, and whether the columns scroll on
+    their own (`useFixed`, `ui/fixed.ts`). A card is registered once, by `registerCard`
+    (`card/register.ts`), also when Home Assistant loads the resource twice.
 
 ## Content
 

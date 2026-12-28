@@ -62,6 +62,12 @@ export default defineConfig(({ command }) => ({
         // What turns the payloads into what the card shows.
         'src/format/**': CRITICAL,
         'src/card/config.ts': CRITICAL,
+        // The element every card is, its entry in the card picker, and the head and the height they share.
+        'src/card/frame.tsx': CRITICAL,
+        'src/card/register.ts': CRITICAL,
+        'src/ui/header.tsx': CRITICAL,
+        'src/ui/battery.tsx': CRITICAL,
+        'src/ui/fixed.ts': CRITICAL,
         // The pins of a map and the focus that stays with them.
         'src/ui/obstacles.tsx': CRITICAL,
         // The rooms Clean sends to the robot, and what clears them.
