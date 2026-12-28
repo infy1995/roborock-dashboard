@@ -119,7 +119,7 @@ def _use(script: WetDryScript, seconds: int = 60) -> None:
 
 
 def _docked(script: WetDryScript) -> None:
-    # Gentle, with much water; the next clean is standard, with medium water.
+    # Eco, with much water; the next clean is standard, with medium water.
     script.vacuum.status.update({206: 2, 207: 4})
     _use(script)
     script.tick(3600)
