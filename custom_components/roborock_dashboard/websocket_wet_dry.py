@@ -74,9 +74,6 @@ _SELF_CLEAN_PHASES: Final = frozenset({Phase.SELF_CLEANING, Phase.SELF_CLEAN_PAU
 
 # How many cleans before the last one are given.
 _EARLIER: Final = 3
-# The newest sessions that a payload is worked out of, far more than those cleans
-# have: a file holds up to ``WET_DRY_ROWS_MAX``, and a drying tells news every 3 s.
-_SESSIONS: Final = 200
 
 # The parts, by the name the card knows them by.
 _PARTS: Final[Mapping[str, WetDryDp]] = {
@@ -150,32 +147,49 @@ def _program_payload(manager: WetDryManager) -> dict[str, Any] | None:
     return program if told else None
 
 
-def _run_payload(manager: WetDryManager) -> dict[str, Any] | None:
+def _dried_percent(manager: WetDryManager) -> int | None:
+    """The percent from which a drying is complete; ``None`` where no percent counts.
+
+    The only place that judges it: a vacuum that does not say that it tells the percent
+    may still send a number, which the sessions keep as it came.
+    """
+    feature_info = manager.values.get(WetDryDp.FEATURE_INFO)
+    told = shows_percent(None if feature_info is None else feature_info.value)
+    return WET_DRY_DRIED_PERCENT if told else None
+
+
+def _run_payload(
+    manager: WetDryManager, dried_percent: int | None
+) -> dict[str, Any] | None:
     """The self-clean or the drying that goes on."""
     session, features = manager.session, manager.features
     if session is None or session.kind is SessionKind.CLEAN:
         return None
-    run = _numbers(manager.run_values)
-    left = None
+    run, left = manager.run_values, None
     if session.kind is SessionKind.DRYING:
-        feature_info = _numbers(manager.values).get(WetDryDp.FEATURE_INFO)
-        told = run.get(WetDryDp.DRYING_RATE)
-        percent = told if shows_percent(feature_info) else None
+        # What the rest is worked out of, with the time at which it came.
+        source = None if dried_percent is None else run.get(WetDryDp.DRYING_RATE)
+        percent = None if source is None else source.value
+        countdown = run.get(WetDryDp.DRY_COUNTDOWN)
         left = minutes_left(
             features,
-            feature_info=feature_info,
-            countdown=run.get(WetDryDp.DRY_COUNTDOWN),
+            feature_info=_numbers(manager.values).get(WetDryDp.FEATURE_INFO),
+            countdown=None if countdown is None else countdown.value,
             percent=percent,
             drying=session.drying,
         )
+        if source is None and left is not None:
+            source = countdown
     else:
-        percent = run.get(WetDryDp.SELF_CLEAN_PROGRESS)
+        source = run.get(WetDryDp.SELF_CLEAN_PROGRESS)
+        percent = None if source is None else source.value
     minutes, estimate = (None, False) if left is None else left
     return {
         "kind": session.kind.value,
         "percent": percent,
         "minutes_left": minutes,
         "estimate": estimate,
+        "at": None if source is None else source.at,
         "drying": _drying(features, session.drying),
     }
 
@@ -200,7 +214,9 @@ def _parts_payload(manager: WetDryManager) -> list[dict[str, Any]]:
     return parts
 
 
-def _session_payload(session: Session, features: WetDryFeatures) -> dict[str, Any]:
+def _session_payload(
+    session: Session, features: WetDryFeatures, dried_percent: int | None
+) -> dict[str, Any]:
     return {
         "kind": session.kind.value,
         "start": session.start,
@@ -212,15 +228,19 @@ def _session_payload(session: Session, features: WetDryFeatures) -> dict[str, An
         "temperature": session.temperature if features.program else None,
         "intensity": session.intensity if features.program else None,
         "drying": _drying(features, session.drying),
-        "percent": session.percent,
-        "complete": is_complete(session, WET_DRY_DRIED_PERCENT),
+        "percent": None if dried_percent is None else session.percent,
+        "complete": is_complete(session, dried_percent),
     }
 
 
-def _chain_payload(chain: CleanChain, features: WetDryFeatures) -> dict[str, Any]:
+def _chain_payload(
+    chain: CleanChain, features: WetDryFeatures, dried_percent: int | None
+) -> dict[str, Any]:
     return {
-        "clean": _session_payload(chain.clean, features),
-        "steps": [_session_payload(step, features) for step in chain.steps],
+        "clean": _session_payload(chain.clean, features, dried_percent),
+        "steps": [
+            _session_payload(step, features, dried_percent) for step in chain.steps
+        ],
     }
 
 
@@ -240,11 +260,10 @@ class _Said:
     gap: bool
 
 
-def _say(manager: WetDryManager) -> _Said:
+def _say(manager: WetDryManager, dried_percent: int | None) -> _Said:
     """Ask ``parsing/wet_dry_view.py``; the only place that does so for the sessions."""
     # In the order they were recorded, and the open one as it is now, not as stored.
     sessions = [row for row in manager.store.rows() if row.end is not None]
-    sessions = sessions[-_SESSIONS:]
     if manager.session is not None:
         sessions.append(manager.session)
     dry = None
@@ -255,7 +274,7 @@ def _say(manager: WetDryManager) -> _Said:
             gap=manager.gap,
             docked_since=manager.docked_since,
             wet=manager.wet,
-            dried_percent=WET_DRY_DRIED_PERCENT,
+            dried_percent=dried_percent,
             short=WET_DRY_SHORT_SECONDS,
         )
     cleans = chains(
@@ -290,7 +309,8 @@ def wet_dry_payload(manager: WetDryManager | None) -> dict[str, Any]:
     if manager is None or manager.stopped:
         return {"state": "waiting"}
     features, values, open_ = manager.features, manager.values, manager.session
-    said = _say(manager)
+    dried_percent = _dried_percent(manager)
+    said = _say(manager, dried_percent)
     dry, self_clean, cleans = said.dry, said.self_clean, said.cleans
     # While a clean goes on, the one before it is not the last one.
     last = None
@@ -317,13 +337,18 @@ def wet_dry_payload(manager: WetDryManager | None) -> dict[str, Any]:
         "error": _told("code", values.get(WetDryDp.ERROR)),
         "mode": _mode_payload(manager),
         "program": _program_payload(manager),
-        "run": _run_payload(manager),
+        "run": _run_payload(manager, dried_percent),
         "dry": dry and {"kind": dry.kind, "at": dry.at, "percent": dry.percent},
         "self_clean": self_clean and {"kind": self_clean[0], "from": self_clean[1]},
         "parts": _parts_payload(manager),
-        "session": None if open_ is None else _session_payload(open_, features),
-        "last": None if last is None else _chain_payload(last, features),
-        "earlier": [_chain_payload(chain, features) for chain in cleans[:_EARLIER]],
+        "session": None
+        if open_ is None
+        else _session_payload(open_, features, dried_percent),
+        "last": None if last is None else _chain_payload(last, features, dried_percent),
+        "earlier": [
+            _chain_payload(chain, features, dried_percent)
+            for chain in cleans[:_EARLIER]
+        ],
     }
 
 

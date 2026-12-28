@@ -26,7 +26,7 @@
   "program": null,
   "run": null,
   "dry": {
-    "kind": "dried",
+    "kind": "until",
     "at": 1796672303,
     "percent": null
   },
@@ -93,8 +93,8 @@
         "temperature": null,
         "intensity": null,
         "drying": null,
-        "percent": 100,
-        "complete": true
+        "percent": null,
+        "complete": null
       }
     ]
   },

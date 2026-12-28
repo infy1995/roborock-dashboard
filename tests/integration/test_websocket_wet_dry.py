@@ -23,6 +23,10 @@ from roborock.exceptions import RoborockException
 from custom_components.roborock_dashboard import websocket_wet_dry
 from custom_components.roborock_dashboard.entity import async_get_core_device
 from custom_components.roborock_dashboard.parsing.wet_dry import WetDryDp
+from custom_components.roborock_dashboard.parsing.wet_dry_sessions import (
+    Session,
+    SessionKind,
+)
 from custom_components.roborock_dashboard.websocket_wet_dry import wet_dry_payload
 from custom_components.roborock_dashboard.wet_dry_manager import (
     WetDryManager,
@@ -617,13 +621,16 @@ async def test_how_far_a_drying_is(
     vacuum.push({272: 5})
     vacuum.push({200: 1, 201: 10})
     vacuum.push({247: 40, 237: 12})
-    found = wet_dry_payload(manager)["run"]
     percent, minutes, estimate, name = run
+    # What tells nothing has no time.
+    at = None if percent is None and minutes is None else manager.last_seen
+    found = wet_dry_payload(manager)["run"]
     assert found == {
         "kind": "drying",
         "percent": percent,
         "minutes_left": minutes,
         "estimate": estimate,
+        "at": at,
         "drying": name and {"kind": name, "minutes": None},
     }
 
@@ -636,9 +643,122 @@ async def test_a_self_clean_that_tells_its_percent(
     vacuum.push({200: 1, 201: 4})
     run = {"kind": "self_clean", "minutes_left": None, "estimate": False}
     found = wet_dry_payload(manager)["run"]
-    assert found == run | {"percent": None, "drying": None}
+    assert found == run | {"percent": None, "at": None, "drying": None}
     vacuum.push({251: 35})
-    assert wet_dry_payload(manager)["run"]["percent"] == 35
+    found = wet_dry_payload(manager)["run"]
+    assert (found["percent"], found["at"]) == (35, manager.last_seen)
+
+
+@pytest.mark.parametrize(
+    ("told", "minutes"),
+    [({235: 0, 237: 120}, 120), ({235: 2, 247: 40, 237: 120}, 3)],
+)
+async def test_the_time_left_is_that_of_the_message_that_told_it(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    told: dict[int, int],
+    minutes: int,
+) -> None:
+    """As docs/websocket.md says how to count on from it."""
+    vacuum = SimulatedWetDry()
+    await set_up([vacuum])
+    vacuum.silent = True
+    manager = _manager(hass)
+    script = WetDryScript(vacuum, freezer)
+    vacuum.push({200: 1, 201: 10, 272: 5})
+    vacuum.push(told)
+    at = manager.last_seen
+    for level in (50, 60, 70):
+        script.tick(60)
+        vacuum.push({209: level})
+    # The time left is told beside a percent, but nothing rests on it.
+    if 247 in told:
+        vacuum.push({237: 119})
+    payload = wet_dry_payload(manager)
+    assert (payload["run"]["minutes_left"], payload["run"]["at"]) == (minutes, at)
+    assert payload["now"] - payload["run"]["at"] == 180
+
+
+@pytest.mark.parametrize("feature_info", [0, None])
+@pytest.mark.parametrize("percent", [0, 42, 100])
+async def test_a_percent_of_a_drying_counts_only_where_the_vacuum_tells_it(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    feature_info: int | None,
+    percent: int,
+) -> None:
+    vacuum = SimulatedWetDry()
+    await set_up([vacuum])
+    vacuum.silent = True
+    manager = _manager(hass)
+    script = WetDryScript(vacuum, freezer)
+    if feature_info is not None:
+        vacuum.push({235: feature_info})
+    vacuum.push({200: 1, 201: 1})
+    script.tick(60)
+    vacuum.push({200: 0, 201: 3})
+
+    def outcomes() -> list[tuple[int | None, bool | None]]:
+        payload = wet_dry_payload(manager)
+        dryings = [*payload["last"]["steps"], payload["session"] or {}]
+        return [
+            (drying["percent"], drying["complete"])
+            for drying in dryings
+            if drying.get("kind") == "drying"
+        ]
+
+    vacuum.push({200: 1, 201: 10, 272: 5})
+    vacuum.push({247: percent, 237: 12})
+    script.tick(60)
+    assert outcomes() == [(None, None)] * 2
+    vacuum.push({200: 0, 201: 3})
+    until = {"kind": "until", "at": manager.docked_since, "percent": None}
+    assert wet_dry_payload(manager)["dry"] == until
+    assert outcomes() == [(None, None)]
+    # It is stored as it came, and counts once the vacuum says what it tells.
+    assert manager.store.rows()[-1].percent == percent
+    vacuum.push({235: 2})
+    assert outcomes() == [(percent, percent == 100)]
+    kind = "dried" if percent == 100 else "stopped"
+    assert wet_dry_payload(manager)["dry"]["kind"] == kind
+
+
+def _row(kind: SessionKind, start: int, *, end_unknown: bool = False) -> Session:
+    end = start + 60
+    return Session(kind, start, end, 60, end, end_unknown=end_unknown)
+
+
+async def test_the_last_clean_of_many(hass: HomeAssistant, set_up: SetUpWetDry) -> None:
+    await set_up([SimulatedWetDry()])
+    manager = _manager(hass)
+    manager.store.upsert(
+        [_row(SessionKind.CLEAN, 1_000_000 + 1000 * n) for n in range(1000)]
+    )
+    payload = wet_dry_payload(manager)
+    assert payload["last"]["clean"]["start"] == 1_999_000
+    starts = [chain["clean"]["start"] for chain in payload["earlier"]]
+    assert starts == [1_998_000, 1_997_000, 1_996_000]
+
+
+async def test_a_clean_before_many_dryings_that_were_cut_off(
+    hass: HomeAssistant, set_up: SetUpWetDry
+) -> None:
+    await set_up([SimulatedWetDry()])
+    manager = _manager(hass)
+    manager.store.upsert(
+        [
+            _row(SessionKind.CLEAN, 1_000_000),
+            *(
+                _row(SessionKind.DRYING, 1_000_100 + 100 * n, end_unknown=True)
+                for n in range(201)
+            ),
+        ]
+    )
+    last = wet_dry_payload(manager)["last"]
+    assert last["clean"]["start"] == 1_000_000
+    assert len(last["steps"]) == 201
 
 
 async def test_no_drying_is_told_while_the_dock_cleans_the_brush(

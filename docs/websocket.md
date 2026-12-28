@@ -2193,7 +2193,7 @@ Times are Unix times in seconds, by the clock of Home Assistant. What is not kno
 | `mode` | object or null | The mode set for cleaning: `mode` (1 auto, 2 max, 3 sponge, 4 eco, 5 hot water, 6 steam, any other is unknown), `suction` (1 to 3 or more, by the model) and `water`. Null suction or water: not known, or not to be chosen in this mode (only auto has both, and sponge a suction). Null for a `basic` model. |
 | `program` | object or null | The stored settings of the dock, for the next runs: `temperature` of the self-clean, `intensity` of it (3 is smart) and `drying`, see below. |
 | `run` | object or null | The self-clean or the drying that goes on, also a paused one, see below. |
-| `dry` | object or null | How the last drying ended: `kind` and `at`. `dried`: complete, and on the dock since. `last_complete`: complete, but not all that came after it was seen. `stopped`: seen to stop before that, at `percent` (null in the others). `until`: it is over, nobody knows whether it was complete. Null without one, during a drying or a self-clean, and when a complete one was followed by something that wets the brush. |
+| `dry` | object or null | How the last drying ended: `kind` and `at`. `dried`: complete, and on the dock since. `last_complete`: complete, but not all that came after it was seen. `stopped`: seen to stop before that, at `percent` (null in the others). `until`: it is over, nobody knows whether it was complete, as always with a vacuum that did not say that it tells the percent of a drying. Null without one, during a drying or a self-clean, and when a complete one was followed by something that wets the brush. |
 | `self_clean` | object or null | That the last clean had no self-clean: `kind` is `none`, or `unseen` when there may have been one in a gap. To be said only from the time `from` on, which may lie ahead for `none`; `unseen` holds at once, from the gap on. |
 | `parts` | list | The parts that wear, those whose use is known: `key` (`filter`, `brush`), `left_hours` of `life_hours`, and `percent` left. Both are rounded up. |
 | `session` | object or null | The clean, self-clean or drying that goes on, as below, with a null `end`. A clean that is off the dock goes on until the vacuum does something else, or for 10 minutes. |
@@ -2211,7 +2211,12 @@ Times are Unix times in seconds, by the clock of Home Assistant. What is not kno
 | `percent` | integer or null | How far it is. Of a drying only when the vacuum says that it tells the percent. No self-clean of the vacuum this was tried on (an F25 Ultra) told one. |
 | `minutes_left` | integer or null | How long a drying still takes; `estimate` says whether that is worked out from the percent (only for a fast drying of some models) and not told by the vacuum. |
 | `estimate` | boolean | See `minutes_left`; false without one. |
-| `drying` | object or null | The mode of this drying, which may differ from the one in `program` after a change meanwhile. |
+| `at` | integer or null | When the message came that `percent` and `minutes_left` rest on; null without both. |
+| `drying` | object or null | The mode of this drying, which may differ from the one in `program` after a change meanwhile. When the vacuum did not tell the mode of the run, it is the stored setting at its start. |
+
+`minutes_left` is that of the time `at`, and other messages bring no new one. To show how long it still takes, count on from there:
+`minutes_left` less the whole minutes in (the time now, counted from `now`) - `at`, never less than 1 while the drying goes on. `percent` is not
+counted on.
 
 A session (`session`, `clean` and each of `steps`):
 
@@ -2223,8 +2228,8 @@ A session (`session`, `clean` and each of `steps`):
 | `start_unknown`, `end_unknown` | boolean | Its start or end was not seen, so it took at least `seconds`. |
 | `mode`, `suction`, `water` | integer or null | Of a clean, as in `mode` above. |
 | `temperature`, `intensity` | integer or null | Of a self-clean, as in `program`. |
-| `drying` | object or null | Of a drying, as above. |
-| `percent` | integer or null | Of a drying: the last percent it told. |
+| `drying` | object or null | Of a drying, as in `run`: also here it may be the stored setting. |
+| `percent` | integer or null | Of a drying: the last percent it told; null unless the vacuum said that it tells the percent. |
 | `complete` | boolean or null | Of a drying: whether it went to its end; null while it goes on and when nobody can tell. |
 
 To show the time worked of a `session` that goes on, add the time since the last message, but only while it works:
@@ -2233,7 +2238,11 @@ To show the time worked of a `session` that goes on, add the time since the last
 - while it is paused (`off_dock` or `self_clean_paused`): `seconds`.
 
 Do not count from `start` or `phase_since`: the first has the pauses in it, the second only the time since the last one.
-A session shorter than 30 seconds is stored but not given in `last` and `earlier`.
+A session shorter than 30 seconds is stored but not given in `last` and `earlier` when both its start and its end were seen. With
+`start_unknown` or `end_unknown` it is given, as it may have taken longer.
+
+When the stored sessions cannot be read, the state looks like that of a vacuum without sessions (`last` null and `earlier` empty), and no new one
+is stored. Only the debug log tells (`file unreadable, left as it is`).
 
 ## Errors
 

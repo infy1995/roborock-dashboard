@@ -43,7 +43,8 @@
     "drying": {
       "kind": "fast",
       "minutes": null
-    }
+    },
+    "at": 1796672126
   },
   "dry": null,
   "self_clean": null,

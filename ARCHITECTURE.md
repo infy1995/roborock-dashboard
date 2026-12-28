@@ -2696,10 +2696,13 @@ sent to the vacuum.
 - A change is sent when the payload differs from the last one in more than `now`. The listener runs inside a
   callback of the library: a payload that fails is logged by its type, and the next change is tried again.
 - `_say` is the one place that asks `parsing/wet_dry_view.py` about the sessions: the rows in the order in which they were
-  recorded, only the newest 200 (`_SESSIONS`), and the open one as the manager has it, not as it was stored.
+  recorded, all of them, and the open one as the manager has it, not as it was stored.
   What happened outside of a session (the last gap, a wet brush, a self-clean, also one seen only as it was paused) comes
   as a `Moment` of the manager: its time, and the session recorded last by then. So all goes by that order, never by the
   wall clock, which may be set back.
+- The percent of a drying counts only where the vacuum says that it tells one (bit 1 of 235). `_dried_percent` is the one
+  place that judges it, for `run`, `dry` and every session: without it nobody knows whether a drying was complete. The
+  store keeps the number as it came, so an old drying is told in full once the vacuum has said it.
 - The payload has only what the model has: no mode, suction, water or program where the app shows none, and no
   number of a data point. A setting that comes from the open session (`run`) may differ from the stored one (`program`).
 
