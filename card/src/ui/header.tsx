@@ -13,7 +13,7 @@ export function Header({
   pill: ComponentChildren;
   /** What stands at the right end; its box is left out without it. */
   end?: ComponentChildren;
-  /** What stands under the name and the state. */
+  /** What comes after all these; the stylesheet gives it no place yet. */
   below?: ComponentChildren;
 }) {
   return (

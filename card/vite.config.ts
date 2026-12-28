@@ -66,6 +66,7 @@ export default defineConfig(({ command }) => ({
         'src/card/frame.tsx': CRITICAL,
         'src/card/register.ts': CRITICAL,
         'src/ui/header.tsx': CRITICAL,
+        'src/ui/battery.tsx': CRITICAL,
         'src/ui/fixed.ts': CRITICAL,
         // The pins of a map and the focus that stays with them.
         'src/ui/obstacles.tsx': CRITICAL,

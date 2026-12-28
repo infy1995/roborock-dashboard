@@ -435,7 +435,7 @@ Checking) and does not renumber this rule as 6. -->
 12. **Reuse the components.** Every part of the card is built from the shared
     blocks: `ui/blocks.tsx` (tiles, rows, parts, cleans, the days of a list
     `DayGroups`, `IconButton`, `FigureList`: things by their name with a figure at the right and small lines under it, and
-    `PartLine`, the inside of the row of a part, for one that opens nothing),
+    `PartLine`, the inside of the row of a part; a row that opens nothing has no layout of its own yet),
     the head of a card `Header` (`ui/header.tsx`) with its battery `Battery` (`ui/battery.tsx`),
     `Section`, `PanelLayout`, `Icon`, `Timeline`, `MapPicture`, the one photo
     viewer `MediaViewer` with the one `Picture` of the card
