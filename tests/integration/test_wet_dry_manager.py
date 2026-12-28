@@ -262,6 +262,7 @@ async def test_asks_once_at_the_first_message(
     assert source.queries == []
     await settle(hass)
     assert source.queries == [list(features_of(MODEL).query)]
+    assert manager.queries_sent == 1
     source.says(ANSWER)
     source.says({239: 1, 242: 3})
     for _ in range(4):
@@ -488,6 +489,7 @@ async def test_a_query_not_confirmed_as_sent_is_a_try(
     source.says({209: 90})
     await settle(hass)
     assert len(source.queries) == 1
+    assert manager.queries_sent == 0
     freezer.tick(10 * MINUTES)
     source.says({209: 90})
     await settle(hass)
@@ -879,7 +881,7 @@ async def test_a_vacuum_that_cannot_be_heard_leaves_a_manager(
     manager.look()
     [row] = rows(manager)
     assert row.end_unknown is True
-    assert (manager.fresh, manager.stopped) == (False, False)
+    assert (manager.fresh, manager.stopped, manager.listening) == (False,) * 3
     told = [r for r in caplog.records if "cannot be heard" in r.getMessage()]
     assert [(r.levelno, r.getMessage()) for r in told] == [
         (

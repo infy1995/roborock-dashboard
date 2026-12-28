@@ -24,6 +24,7 @@ from homeassistant.core import (
 )
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.util.hass_dict import HassKey
 
 from .const import (
     DOMAIN,
@@ -44,6 +45,12 @@ from .util import short_id
 from .wet_dry_store import WetDrySessionStore
 
 _LOGGER = logging.getLogger(__name__)
+
+# The managers of each entry of this integration, by its id. Its ``runtime_data`` is the
+# list of the robots only.
+WET_DRY_MANAGERS: HassKey[dict[str, list[WetDryManager]]] = HassKey(
+    f"{DOMAIN}_wet_dry_managers"
+)
 
 # What tells that the query was answered: the vacuum does not send these by itself.
 # Not the drying mode (225), which it sends as it is put on its dock.
@@ -133,6 +140,8 @@ class WetDryManager:
         # When the last phase began that made the brush wet.
         self.wet_since: int | None = None
         self.stopped = False
+        # The queries that were confirmed as sent, since the start.
+        self.queries_sent = 0
 
         self._started = False
         self._tracker = SessionTracker(pause=WET_DRY_PAUSE_SECONDS)
@@ -172,6 +181,11 @@ class WetDryManager:
     def session(self) -> Session | None:
         """The session that goes on, with what the last message told."""
         return self._tracker.open
+
+    @property
+    def listening(self) -> bool:
+        """Whether it gets the messages of the vacuum."""
+        return self._unlisten is not None
 
     def add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
         """Call ``listener`` at each change; returns how to remove it again."""
@@ -482,7 +496,19 @@ class WetDryManager:
 
     async def _async_ask(self, ask: _Ask) -> None:
         sent = await self._source.async_query(self._query)
+        if sent:
+            self.queries_sent += 1
         # A product without a data point that tells the answer: that it went out is all
         # there is to know.
         if sent and not self._answers and self._ask is ask:
             self._ask = None
+
+
+def async_get_wet_dry_managers(hass: HomeAssistant) -> list[WetDryManager]:
+    """Return the managers of all loaded entries of this integration."""
+    managers = hass.data.get(WET_DRY_MANAGERS, {})
+    return [
+        manager
+        for entry in hass.config_entries.async_loaded_entries(DOMAIN)
+        for manager in managers.get(entry.entry_id, [])
+    ]

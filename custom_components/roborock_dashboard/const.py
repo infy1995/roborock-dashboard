@@ -78,6 +78,8 @@ PHOTO_MAX_GONE = 2000
 PHOTO_URL_HOURS = 24
 # Entry data: the vacuum hashes with saved photos, to expire and delete them.
 CONF_PHOTO_KEYS = "photo_keys"
+# Entry data: the vacuum hashes of the wet-dry vacuums, to delete their sessions.
+CONF_WET_DRY_KEYS = "wet_dry_keys"
 CONF_SAVE_PHOTOS = "save_obstacle_photos"
 CONF_KEEP_PAST_MAPS = "keep_past_maps"
 CONF_CHANGE_DEVICE_SETTINGS = "change_device_settings"
@@ -222,6 +224,8 @@ SIGNAL_COORDINATOR_ADDED = "roborock_coordinator_added_{}"
 # Dispatched by the setup once a manager exists for a vacuum, formatted with
 # our config entry id; the entity platforms add the entities for it.
 SIGNAL_MANAGER_ADDED = f"{DOMAIN}_manager_added_{{}}"
+# As above, for the manager of a wet-dry vacuum.
+SIGNAL_WET_DRY_ADDED = f"{DOMAIN}_wet_dry_added_{{}}"
 
 # Version of the past map indexes. As above: another version is left untouched.
 PAST_MAP_STORAGE_VERSION = 1

@@ -29,7 +29,9 @@ rules:
       and the integration brings one forward itself once per clean, at the
       core update that shows the dock done while core still reports the clean.
       Core schedules its next poll from such a refresh, so it replaces a poll
-      instead of adding one.
+      instead of adding one. We do not poll a wet-dry vacuum but listen to it
+      and ask it once after a start or a lost connection (at most 3 tries, at
+      least 10 min apart).
   brands:
     status: done
     comment: The icons and logos are in the brand folder of the integration.
@@ -70,7 +72,8 @@ rules:
   has-entity-name: done
   runtime-data:
     status: done
-    comment: DashboardConfigEntry holds the managers of the vacuums.
+    comment: DashboardConfigEntry holds the managers of the robots; those of the
+      wet-dry vacuums are in hass.data by the id of the entry, dropped as it unloads.
   test-before-configure:
     status: done
     comment: The flow aborts when the core Roborock integration is not set up.

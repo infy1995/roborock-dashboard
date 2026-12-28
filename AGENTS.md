@@ -626,10 +626,13 @@ state of a board says so (FRONTEND rule 10).
   followed instead, to see a lost connection. No value of a data point goes into the log but the code of a
   state that we do not know, and none above 9999 is passed on.
 - The cleans, self-cleans and dryings of a wet-dry vacuum are kept for good
-  (`roborock_dashboard.wet_dry_sessions.<hash>`), worked out of its messages, as it keeps none itself.
+  (`roborock_dashboard.wet_dry_sessions.<hash>`), worked out of its messages, as it keeps none itself,
+  and deleted only with the integration.
   What may have been missed is told as not known: after a start, a lost connection or an offline
   notice (a gap) the open one ends with an unknown end, and what goes on after it is a new one with an
   unknown start.
+- Nothing of a wet-dry vacuum may stop or fail the setup, the entities, the unload or the removal of the robots, and a
+  home with only a wet-dry vacuum works without one: what the setup does for a robot may not assume that there is one.
 - No polling timers of our own: work is triggered by core's updates (the
   exceptions are single waits: one after a user's action, below, the 2 s before the
   read-back of a change of the camera, the 1 s or 5 s before that of a schedule and the
@@ -948,7 +951,8 @@ state of a board says so (FRONTEND rule 10).
   contains the full device id (`duid`) and must not be changed.
 - The diagnostics download holds counts, flags and states only (the model, the
   version, the robot's state, the kind of job in flight; of the schedules how many
-  there are and whether they and their zone were read): no device ids (vacuums
+  there are and whether they and their zone were read; of a wet-dry vacuum whether we hear it, whether it is
+  online, its state and how many queries were sent and sessions kept): no device ids (vacuums
   by hash prefix and `short_id`), record ids or times, names, photo uids, links
   or bytes, and no id, time, day, room or zone of a schedule; an error only by its
   type. The log keeps to the same for the schedules.

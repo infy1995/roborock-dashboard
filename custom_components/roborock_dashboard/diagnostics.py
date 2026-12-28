@@ -34,6 +34,7 @@ from .options import (
 )
 from .photo_store import vacuum_hash
 from .util import short_id
+from .wet_dry_manager import WET_DRY_MANAGERS, WetDryManager
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -83,6 +84,10 @@ async def async_get_config_entry_diagnostics(
             vacuum_hash(manager.duid)[:6]: _vacuum(hass, manager)
             for manager in managers
         },
+        "wet_dry": {
+            vacuum_hash(manager.duid)[:6]: _wet_dry(manager)
+            for manager in hass.data.get(WET_DRY_MANAGERS, {}).get(entry.entry_id, [])
+        },
     }
     return async_redact_data(diagnostics, TO_REDACT)
 
@@ -113,7 +118,36 @@ def _vacuum(hass: HomeAssistant, manager: VacuumManager) -> dict[str, Any]:
     }
 
 
-def _part(manager: VacuumManager, name: str, read: Callable[[], Any]) -> Any:
+def _wet_dry(manager: WetDryManager) -> dict[str, Any]:
+    """Return what is known of one wet-dry vacuum: no time, no value but its phase."""
+    readers: dict[str, Callable[[], Any]] = {
+        "model": lambda: manager.model,
+        "basic": lambda: manager.features.basic,
+        # False: the start could not subscribe, so no message comes until a reload.
+        "listening": lambda: manager.listening,
+        "online": lambda: manager.online,
+        "fresh": lambda: manager.fresh,
+        "phase": lambda: manager.phase,
+        "queries_sent": lambda: manager.queries_sent,
+        "sessions": lambda: _sessions(manager),
+    }
+    return {
+        "short_id": short_id(manager.duid),
+        **{name: _part(manager, name, read) for name, read in readers.items()},
+    }
+
+
+def _sessions(manager: WetDryManager) -> dict[str, Any]:
+    store = manager.store
+    return {
+        "readable": store.readable,
+        "count": store.count if store.readable else None,
+    }
+
+
+def _part(
+    manager: VacuumManager | WetDryManager, name: str, read: Callable[[], Any]
+) -> Any:
     """Return what ``read`` gives, or the type of its error; never raise."""
     try:
         return read()

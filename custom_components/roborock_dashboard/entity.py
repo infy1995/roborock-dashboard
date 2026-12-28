@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from abc import abstractmethod
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
@@ -12,12 +13,15 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from . import DashboardConfigEntry
 from .const import DOMAIN, ROBOROCK_DOMAIN, SIGNAL_MANAGER_ADDED
 from .live import LiveClean
 from .manager import VacuumManager
 from .parsing import CleanTimelineEvent
 from .util import short_id
+
+if TYPE_CHECKING:
+    # The package itself imports this module, by way of the wet-dry manager.
+    from . import DashboardConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 

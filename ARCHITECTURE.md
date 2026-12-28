@@ -14,7 +14,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 
 | Module | What it does |
 | --- | --- |
-| `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo and past map views once, attaches a manager to every V1 coordinator of every core Roborock entry (existing and announced later) and stops it with the entry, also when the setup fails or is cancelled (`async_on_unload`), retries while no core entry is loaded (and shows a repair issue while none is set up or all are disabled), reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map and layer stores, and deletes the histories, photos, maps, layers and clean rows when the integration is removed. |
+| `__init__.py` | Setup and unload. Registers the card, the websocket commands and the photo and past map views once, attaches a manager to every V1 coordinator and to every one of a wet-dry vacuum of every core Roborock entry (existing and announced later; see [Attaching](#attaching)) and stops it with the entry, also when the setup fails or is cancelled (`async_on_unload`), retries while no core entry is loaded (and shows a repair issue while none is set up or all are disabled), reloads when a core entry unloads or the options change, loads and prunes the saved photos of every vacuum it noted and loads its past map and layer stores, and deletes the histories, photos, maps, layers, clean rows and wet-dry sessions when the integration is removed. |
 | `manager.py` | `VacuumManager`, one per vacuum: follows core's coordinator, schedules timeline, record and photo requests, including those a user asks for (a record, or the photo of an obstacle on the map, `async_obstacle_photo`), asks core once after a clean, and after the vacuum saved its map, for a refresh of its current map (see [Live clean](#live-clean)), runs core's own refresh of the vacuum on a client's request (`async_refresh_state`, see [Writes to the vacuum](#writes-to-the-vacuum)) and once per clean when the dock is done (`_schedule_core_refresh`, see [Live clean](#live-clean)), and notifies its listeners of the live state. It also reads and keeps the map of each finished clean, in the background and for a user's open of a record (`async_past_map`, see [Maps of past cleans](#maps-of-past-cleans)). It holds the vacuum's `PastMapStore` (`past_maps`) and `LayerStore` (`layers`): it prunes both to the history's records at the start, keeps the layers of a kept map from the same answer and reads them back once for a map kept without them, and flushes both and tells the history's change listeners of a kept map. It also holds the vacuum's `CleanRowStore` (`clean_rows`) and keeps it up in the background (`_request_rows_sync`, see [Clean rows storage](#clean-rows-storage)). It also reads the settings of the vacuum and the dock that core does not have, for a client (`async_read_device_settings`), holds what our controls set of them, tells whether a clean runs (`task_running`) and keeps what is learned of a robot once per run (`ROBOT_RUNS`; see [Settings of the vacuum and the dock](#settings-of-the-vacuum-and-the-dock)). It reads the schedules of the vacuum for a client (`async_read_schedules`) and around a control of one (`async_find_timer`, `async_timer_ids`, `async_robot_now`), and takes what a control found (`note_timer`, `note_timer_ids`, `doubt_schedules`, for a save also `note_save` and `forget_save`; `schedule_entry` shows it in the answer; see [Schedules of the vacuum](#schedules-of-the-vacuum)). It says which job of its own the dock does (`_follow_dock_task`, see [Live clean](#live-clean)) and watches one that we started (`note_dock_action`, see [Jobs of the dock](#jobs-of-the-dock)). |
 | `photos.py` | `PhotoCollector`, one per vacuum: which obstacle photo of the current map is asked next (`next_job`, sending nothing), running that one request and keeping the answer (`async_run`), the request of a tap (`async_tap`), the pictures held in memory, expiring old photos, the photo failures counted for the Home Assistant run, and the vacuum's pause of photo and map requests as the requests and core's map show it (`may_send`, `note_timeout`, `note_answer`, `observe_core_map`). |
 | `patrol_photos.py` | `PatrolPhotos`, one per vacuum: the request for the photos of one place of a recorded patrol, its failures, and the pictures in memory, those of one patrol ([The photos of a patrol](#the-photos-of-a-patrol)). |
@@ -40,7 +40,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `clean_rows.py` | One row of figures per finished clean (`CleanRow`): `build_row` works it out of a record, its timeline, its kept map and its layer file, `merge_rows` fills a known row in without losing a value, `to_json` and `from_json` store it, and `CleanRowStore` keeps the rows of one vacuum for good in a `RowStore` (see [Clean rows storage](#clean-rows-storage)). |
 | `row_store.py` | `RowStore`, rows with a key in one file of a Home Assistant store: the load that leaves a file it cannot read as it is, the upsert with a limit, the delayed save, the flush that reads the file back, and the change listeners. What a row is, and how it is written, read and merged, its caller gives; the check of a stored number (`is_int`) and of a row that the load would refuse (`why_unloadable`) are there for them. |
 | `wet_dry_store.py` | `WetDrySessionStore`, the cleans, self-cleans and dryings of one wet-dry vacuum kept for good in a `RowStore`, and `async_delete_wet_dry_sessions` (see [Wet-dry sessions storage](#wet-dry-sessions-storage)). |
-| `wet_dry_manager.py` | `WetDryManager`, one per wet-dry vacuum: its state out of its messages (the last value of each data point with the time it came, the phase and since when, the values of the current run), the gaps in which messages may have been missed, the sessions that it hands to the store, and the one query with its tries (see [Following a wet-dry vacuum](#following-a-wet-dry-vacuum)). It is not attached to the integration yet. |
+| `wet_dry_manager.py` | `WetDryManager`, one per wet-dry vacuum: its state out of its messages (the last value of each data point with the time it came, the phase and since when, the values of the current run), the gaps in which messages may have been missed, the sessions that it hands to the store, and the one query with its tries (see [Following a wet-dry vacuum](#following-a-wet-dry-vacuum)). Also `WET_DRY_MANAGERS`, the managers by the id of our entry, and `async_get_wet_dry_managers`, those of the loaded entries. |
 | `statistics.py` | What the rows come to, as pure functions: the weeks and months (`periods`), the most frequent obstacles and errors of the last 30 days (`ranked_obstacles`, `ranked_errors`), the cleaning per day (`pace`) and per map how often and when each room was cleaned (`map_stats`, see [Statistics of the rooms](#statistics-of-the-rooms)). The days of each room of the current map come from the same rules (`room_past`, for `room_advice.py`). `statistics_view` puts them all together for one day (`StatisticsView`). A day is one of the zone the caller names; what is not known is `None`, never 0. No request, no Home Assistant import |
 | `room_advice.py` | The settings suggested for each room, as pure functions: `past_clean` takes from a record and its timeline what the rule needs, `room_advice` gives for each room the settings of three goals with their reasons, and its time (see [Suggested settings of each room](#suggested-settings-of-each-room)). No request, no log, no Home Assistant import |
 | `layer_store.py` | `LayerStore`, the layers kept of the past cleans of one vacuum and patrols (the plan, the route and where it mopped, see `parsing/map_layers.py`): one gzip file per record, no index, never overwritten, files that an interrupted write left deleted at the load, pruning by the records the history holds, and the deletion of all of a vacuum's layers. |
@@ -60,7 +60,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `config_flow.py` | The confirm-only config flow and the options flow. |
 | `const.py` | Domain, option names, defaults and limits, timing constants and signal names. |
 | `util.py` | `short_id`, the form in which device ids appear in logs. |
-| `diagnostics.py` | The diagnostics Home Assistant offers for download, in every state in which it offers them (also while it retries, without managers): the version, the options as `options.py` reads them, the states of core's Roborock entries and, per vacuum under the first characters of its hash (and its `short_id`), the model, the source's features and the flags and counts of the live clean, the history, the photos, the past maps and their layers, the clean rows, how many weeks and months their statistics have, how many of our reads of the settings of the vacuum and the dock have a value or failed, how many schedules there are and whether they were read, and the manager's `job_in_flight`. A store that cannot be read gives no count. No ids, times, names, uids, links or bytes; each part of a vacuum that fails gives only its error type, and `async_redact_data` is a second guard. |
+| `diagnostics.py` | The diagnostics Home Assistant offers for download, in every state in which it offers them (also while it retries, without managers): the version, the options as `options.py` reads them, the states of core's Roborock entries and, per vacuum under the first characters of its hash (and its `short_id`), the model, the source's features and the flags and counts of the live clean, the history, the photos, the past maps and their layers, the clean rows, how many weeks and months their statistics have, how many of our reads of the settings of the vacuum and the dock have a value or failed, how many schedules there are and whether they were read, and the manager's `job_in_flight`. A wet-dry vacuum has a list of its own (`wet_dry`): the model and whether its modes are known, whether we get its messages at all (`listening`), whether it is online, its state and whether that is sure, how many queries were sent and how many sessions are kept. A store that cannot be read gives no count. No ids, times, names, uids, links or bytes; each part of a vacuum that fails gives only its error type, and `async_redact_data` is a second guard. |
 | `parsing/__init__.py` | The public names of the parsing package, the map parser's (`split_map_file`, `decode_map` and their records) among them. |
 | `parsing/enums.py` | Timeline event types, payload field numbers and change sources; unlisted codes become `unknown`. |
 | `parsing/models.py` | Timeline models: `CleanTimelineEvent`, `CleanTimeline` and `TimelinePage`. |
@@ -1230,6 +1230,18 @@ later, and creates a manager per V1 coordinator. It then announces the manager
 on its own signal, which the entity platforms and open websocket subscriptions
 listen to. Those of the setup are announced together once the entry is loaded: before that
 the commands find no vacuum, so a client that asks right after the push would get none.
+
+A wet-dry vacuum is one of `runtime_data.a01` of core whose device has a `dyad` (the washing machines are in the
+same list). `attach_wet_dry` gives it a `WetDryManager`, after the robots of the setup. It never raises: a failure
+is one warning, and the robots, their entities and the removal go on. Its managers are in
+`hass.data[WET_DRY_MANAGERS]` by the id of our entry, as `entry.runtime_data` is the list of the robots, and are
+announced on a signal of their own (`SIGNAL_WET_DRY_ADDED`), also only once the entry is loaded. A home may have
+only wet-dry vacuums: `runtime_data` is empty then, and a reload of core reloads us all the same.
+
+As core unloads, `reload_this_entry` schedules our reload and stops the wet-dry managers at once. Home Assistant
+runs what was registered last first, so our listener is gone before core closes the connection. After an unload of
+ours that failed the managers stay in `WET_DRY_MANAGERS`, so that the removal stops them before it deletes files.
+The hashes of the vacuums are noted under `wet_dry_keys` of the entry, not with those of the robots.
 
 ### Live clean
 
@@ -2603,7 +2615,7 @@ one per vacuum, loaded by the setup as `_LAYER_STORES` and given to the manager)
 ## Listening to a wet-dry vacuum
 
 `WetDrySource` in `source.py` is the only part that touches core's `DyadApi`. It takes core's coordinator
-of the vacuum (one of `runtime_data.a01` whose device has a `dyad`). `WetDryManager` uses it (below).
+of the vacuum (see [Attaching](#attaching)). `WetDryManager` uses it (below).
 
 - `async_listen` subscribes to the channel of the api, a private attribute of the library (`_channel`,
   pinned in `tests/integration/test_core_compat.py`), as the library drops what it does not know and gives the rest as
@@ -2632,7 +2644,8 @@ of the vacuum (one of `runtime_data.a01` whose device has a `dyad`). `WetDryMana
 
 `WetDryManager` in `wet_dry_manager.py` follows one wet-dry vacuum. It has no timer and no listener on core's
 coordinator: all is judged at a message, at a changed state of core's entities of the vacuum, and when a
-card asks (`look`, which sends nothing). Setup and unload do not use it yet.
+card asks (`look`, which sends nothing). The setup attaches it (see [Attaching](#attaching)); no command shows it to a
+client yet.
 
 - A message: the connection first, then the values (`Known`: a value and when it came), the sessions
   (`SessionTracker`), the store, the listeners, and last the query. A message without values counts too.
@@ -2655,9 +2668,9 @@ card asks (`look`, which sends nothing). Setup and unload do not use it yet.
 - A session is stored as it begins, ends, pauses and goes on; its other changes at most every
   `WET_DRY_OPEN_SAVE_SECONDS`, judged at messages. The file is read once per manager.
 - When it cannot listen, `async_start` raises nothing: the manager stays, ends the open session and shows what is stored.
-  It does not try again before the next reload, and a warning says so.
+  It does not try again before the next reload, and a warning and the diagnostics (`listening`) say so.
 - `async_stop` stops listening before anything else, cancels the query, writes the open session as it is and
-  tells the listeners (`stopped`). Setup must call it before core closes its own listener where it can.
+  tells the listeners (`stopped`). It may be called again, but not from a listener.
 - After a start core's battery and parts are shown without a time (`Known.at` is `None`), and
   `last_seen` is that of core's last message, else that of the newest stored session.
 
@@ -2665,8 +2678,8 @@ card asks (`look`, which sends nothing). Setup and unload do not use it yet.
 
 `wet_dry_store.py` keeps the sessions of a wet-dry vacuum (`Session`, see
 `parsing/wet_dry_sessions.py`), which the vacuum itself does not keep.
-`WetDryManager` fills it. The removal of its file with the integration is not
-there yet.
+`WetDryManager` fills it. `async_remove_entry` deletes the file of every vacuum noted
+in the entry (`async_delete_wet_dry_sessions`), also of one that core no longer has.
 
 - The file is a `RowStore` in a Home Assistant `Store`
   (`roborock_dashboard.wet_dry_sessions.<vacuum hash>`, version
