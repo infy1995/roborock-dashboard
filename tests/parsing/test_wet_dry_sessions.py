@@ -399,12 +399,12 @@ def test_a_mode_from_before_a_gap_is_no_change() -> None:
     _feed(tracker, (50, {205: 1, 206: 2, 207: 2}))
     tracker.gap()
     _feed(tracker, (90, {201: 3}), (100, {201: 1}))
-    _feed(tracker, (101, {205: 2, 206: 4}))
-    assert tracker.open == _clean(100, 101, 1, end=None, mode=2, suction=4)
+    _feed(tracker, (111, {205: 2, 206: 4}))
+    assert tracker.open == _clean(100, 111, 11, end=None, mode=2, suction=4)
     # The next one is a change.
-    _feed(tracker, (110, {206: 3}))
+    _feed(tracker, (120, {206: 3}))
     assert tracker.open == _clean(
-        100, 110, 10, end=None, mode=2, suction=3, changed=True
+        100, 120, 20, end=None, mode=2, suction=3, changed=True
     )
 
 
@@ -412,7 +412,7 @@ def test_a_mode_from_before_a_gap_in_the_clean_is_no_change() -> None:
     tracker = _docked()
     _feed(tracker, (100, {201: 1, 205: 1}))
     tracker.gap()
-    _feed(tracker, (200, {201: 1}), (201, {205: 2}))
+    _feed(tracker, (200, {201: 1}), (211, {205: 2}))
     assert tracker.open is not None
     assert (tracker.open.mode, tracker.open.changed) == (2, False)
 
@@ -448,9 +448,27 @@ def test_a_mode_that_comes_with_the_start_is_no_change() -> None:
     tracker = _docked()
     _feed(tracker, (50, {205: 1, 206: 2}), (100, {201: 1, 205: 2, 206: 4}))
     assert tracker.open == _clean(100, 100, 0, end=None, mode=2, suction=4)
-    _feed(tracker, (110, {205: 1}))
+    _feed(tracker, (111, {205: 1}))
     assert tracker.open is not None
     assert tracker.open.changed
+
+
+@pytest.mark.parametrize("seconds", [100, 110])
+def test_what_comes_right_after_the_start_is_the_mode_of_the_clean(
+    seconds: int,
+) -> None:
+    """The vacuum may tell the status first, then the mode it began in."""
+    tracker = _docked()
+    _feed(tracker, (50, {205: 1, 206: 2, 207: 2}), (100, {201: 1}))
+    _feed(tracker, (seconds, {205: 1, 206: 4}), (seconds, {207: 3}))
+    ran = seconds - 100
+    row = _clean(100, seconds, ran, end=None, mode=1, suction=4, water=3)
+    assert tracker.open == row
+    _feed(tracker, (seconds, {205: 6}))
+    assert tracker.open == replace(row, mode=6, water=None)
+    # Later it is a change.
+    _feed(tracker, (111, {205: 1}))
+    assert tracker.open == replace(row, last=T0 + 111, seconds=11, changed=True)
 
 
 def _ends_a_clean(status: int) -> None:
@@ -495,6 +513,57 @@ def test_a_paused_self_clean_stays_one_row() -> None:
             battery_end=90,
         )
     ]
+
+
+def test_settings_changed_in_a_self_clean_are_for_the_next_one() -> None:
+    tracker = _docked()
+    _feed(tracker, (50, {242: 3, 223: 1}), (100, {201: 4}))
+    rows = _feed(tracker, (150, {242: 4, 223: 2}), (200, {201: 3}))
+    assert rows == [
+        _dock_run(
+            SessionKind.SELF_CLEAN,
+            100,
+            200,
+            temperature=3,
+            intensity=1,
+            from_setting=True,
+        )
+    ]
+    (row,) = _feed(tracker, (300, {201: 4}))
+    assert (row.temperature, row.intensity) == (4, 2)
+
+
+def test_a_setting_changed_in_a_drying_is_for_the_next_one() -> None:
+    tracker = _docked()
+    _feed(tracker, (50, {225: 22}), (100, {201: 10}), (150, {225: 5}))
+    assert _mode_of(tracker, "drying") == (22, True)
+    (_, row) = _feed(tracker, (200, {201: 3}), (300, {201: 10}))
+    assert row.drying == 5
+
+
+def test_settings_right_after_the_start_are_those_of_the_run() -> None:
+    tracker = _docked()
+    _feed(tracker, (50, {242: 3, 223: 1, 225: 22}), (100, {201: 4}))
+    _feed(tracker, (110, {242: 4, 223: 2}))
+    assert tracker.open is not None
+    assert (tracker.open.temperature, tracker.open.intensity) == (4, 2)
+    _feed(tracker, (200, {201: 10}), (210, {225: 5}))
+    assert _mode_of(tracker, "drying") == (5, True)
+
+
+def test_a_late_answer_fills_the_settings_that_a_run_lacks() -> None:
+    """It comes in several messages, each with a part of them."""
+    tracker = _docked()
+    _feed(tracker, (100, {201: 4}), (150, {223: 1}))
+    assert tracker.open is not None
+    assert (tracker.open.temperature, tracker.open.intensity) == (None, 1)
+    _feed(tracker, (151, {239: 1, 242: 3}))
+    assert (tracker.open.temperature, tracker.open.intensity) == (3, 3)
+    # Now all are known, and what comes next was changed.
+    _feed(tracker, (160, {223: 2, 239: 0, 242: 4}))
+    assert (tracker.open.temperature, tracker.open.intensity) == (3, 3)
+    _feed(tracker, (200, {201: 10}), (250, {225: 22}), (260, {225: 5}))
+    assert _mode_of(tracker, "drying") == (22, True)
 
 
 def test_a_start_alone_resumes_a_paused_self_clean() -> None:
@@ -838,7 +907,7 @@ def test_a_mode_received_in_the_clean_before_counts(pause: list[Step]) -> None:
         *pause,
         (200, {201: 3}),
         (300, {201: 1}),
-        (301, {205: 2}),
+        (311, {205: 2}),
         (400, {201: 3}),
     )
     end = 150 if pause else 200
