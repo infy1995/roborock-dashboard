@@ -84,7 +84,10 @@ jobs:
         run: ruff format --check .
       - name: Tests with coverage
         if: steps.decide.outputs.release_needed == 'true'
-        run: python -m pytest --cov --cov-report=term-missing --cov-report=json
+        # One process for each of the runner's 4 cores, as in ci.yml.
+        run: >-
+          python -m pytest -n 4 --dist worksteal
+          --cov --cov-report=term-missing --cov-report=json
       - name: Coverage minimums
         if: steps.decide.outputs.release_needed == 'true'
         run: python scripts/check_coverage.py coverage.json
