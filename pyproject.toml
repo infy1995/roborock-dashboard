@@ -101,6 +101,7 @@ modules = [
   "custom_components/roborock_dashboard/parsing/wet_dry.py",
   "custom_components/roborock_dashboard/parsing/wet_dry_models.py",
   "custom_components/roborock_dashboard/parsing/wet_dry_sessions.py",
+  "custom_components/roborock_dashboard/parsing/wet_dry_view.py",
   # The history, its file, and the order of its requests to the robot.
   "custom_components/roborock_dashboard/history.py",
   "custom_components/roborock_dashboard/history_file.py",
