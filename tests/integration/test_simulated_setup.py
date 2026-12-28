@@ -27,7 +27,7 @@ from roborock.devices import device_manager
 from roborock.exceptions import RoborockException
 from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.roborock_typing import RoborockCommand
-from roborock.testing import V1VacuumSimulator
+from roborock.testing import DyadSimulator, V1VacuumSimulator
 
 from custom_components.roborock_dashboard import control
 from custom_components.roborock_dashboard.control import (
@@ -45,6 +45,7 @@ from tests.sim.house import OFFICE
 from tests.sim.script import RoomSettings, Script
 from tests.sim.vacuum import SIMULATOR_MEMBERS, SimulatedVacuum
 from tests.sim.websocket import within
+from tests.sim.wet_dry import WET_DRY_MEMBERS
 
 pytestmark = pytest.mark.timeout(30)
 
@@ -186,6 +187,11 @@ def test_seams_exist() -> None:
     absent = [name for name in SIMULATOR_MEMBERS if not hasattr(simulator, name)]
     assert absent == [], (
         f"V1VacuumSimulator has no {', '.join(absent)}, which tests/sim uses"
+    )
+    dyad = DyadSimulator()
+    absent = [name for name in WET_DRY_MEMBERS if not hasattr(dyad, name)]
+    assert absent == [], (
+        f"DyadSimulator has no {', '.join(absent)}, which tests/sim uses"
     )
 
 

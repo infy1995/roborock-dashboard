@@ -3485,7 +3485,12 @@ receive (the read-only ones and the allowed writes: core's on a user's tap,
 and ours, taken from the allowlist of `control.py`; `get_status` is also ours),
 and `tests/sim/core.py` replaces only `create_v1_channel` and
 `create_web_api_wrapper` of `roborock.devices.device_manager`, sets core's
-entry up unchanged and ours on top. `tests/sim/house.py` is the made-up house:
+entry up unchanged and ours on top. For wet-dry vacuums, with a robot beside them or without,
+`setup_simulated_wet_dry` there replaces `create_mqtt_channel` too: `tests/sim/wet_dry.py` extends the library's
+`DyadSimulator` (`SimulatedWetDry`, which records every query and all else that is published to it) and plays the
+messages of a clean, a self-clean and a drying in the order of the real one (`WetDryScript`);
+`tests/integration/test_simulated_wet_dry.py` uses it.
+`tests/sim/house.py` is the made-up house:
 seven rooms, the dock, the obstacles (most with a photo, placed for the cases
 of the card's pins: three close together, one at the top edge, one at the
 right edge, one that moves) and the map file of a moment of a clean;

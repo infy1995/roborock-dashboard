@@ -228,6 +228,11 @@ websocket client before the clock moves by hours: its access token expires.
 The `simulated_start` fixture moves the start back, for a test that plays hours
 and wants to end by the frozen instant.
 
+A wet-dry vacuum has a setup of its own, `setup_simulated_wet_dry` (`tests/sim/core.py`), with or without a robot
+beside it. `SimulatedWetDry.push` sends values as the vacuum does, `WetDryScript` plays whole runs (each step moves
+the clock), and `until` waits for what they set off. A test asserts on `queries` that core's polls and our one query
+are all that went out.
+
 #### Scenario snapshots
 
 `card/demo/scenarios/` holds what the integration sends in the scenarios of
