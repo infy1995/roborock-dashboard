@@ -536,7 +536,7 @@ async function openForCornerPin(page: Page, view: 'card' | 'panel') {
       options?: ElementDefinitionOptions,
     ) => {
       if (name === 'roborock-dashboard-card') {
-        const own = Object.getOwnPropertyDescriptor(constructor.prototype, 'hass')!;
+        const own = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(constructor.prototype), 'hass')!;
         Object.defineProperty(constructor.prototype, 'hass', {
           ...own,
           set(this: HTMLElement, hass: { connection: Record<string, unknown> }) {

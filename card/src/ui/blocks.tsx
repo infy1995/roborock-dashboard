@@ -210,12 +210,54 @@ export const partLook = (key: PartKey, tray: boolean): { name: MessageKey; icon:
 export const isCleaned = (part: PartKey) => part === 'sensor' || part === 'strainer';
 
 /**
- * A part as the maintenance screen of the Roborock app shows it: its icon, its
- * name with the hours left of its life below (the hours used, once it is due), the share
- * left (or that it is due) on the right, then the bar. Without a share it says "no data" there and has
- * no bar; in a unit that is not one of a time, Home Assistant's words of the time left stand below its name. A part with little left says so
- * on a line of its own under the hours, or under the name without them. The row is a button with a chevron that opens and
- * closes what stands under it (`children`).
+ * What a row of a part (the class `part`, with `due` or `soon`) holds: its icon, its name with
+ * a line of detail and that it is due soon below, the share left (or that it is due) on the right,
+ * then the bar, which it has only with a share.
+ */
+export function PartLine({
+  icon,
+  name,
+  detail,
+  soon,
+  due,
+  share,
+  left,
+  children,
+}: {
+  icon: IconName;
+  name: string;
+  /** The hours left or used. */
+  detail: string | null;
+  /** The words of a part with little left. */
+  soon: string | null;
+  due: boolean;
+  /** The words at the right: the share left, what a due part asks for, or that nothing is known. */
+  share: string;
+  /** The share left, from 0 to 1; null when it is not known. */
+  left: number | null;
+  /** What stands between the share and the bar, as a chevron. */
+  children?: ComponentChildren;
+}) {
+  return (
+    <>
+      <Icon name={icon} size={20} />
+      <span class="part-text">
+        <span class="part-name">{name}</span>
+        {detail !== null && <span class="part-used">{detail}</span>}
+        {soon !== null && <span class="part-soon">{soon}</span>}
+      </span>
+      <span class={due ? 'part-left replace' : left === null ? 'part-left unknown' : 'part-left'}>{share}</span>
+      {children}
+      {left !== null && <span class="part-bar" aria-hidden="true" style={{ '--left': String(left) }} />}
+    </>
+  );
+}
+
+/**
+ * A part as the maintenance screen of the Roborock app shows it (`PartLine`): the hours left of its
+ * life (the hours used, once it is due) and the share left. Without a share it says "no data" there;
+ * in a unit that is not one of a time, Home Assistant's words of the time left stand below its name.
+ * The row is a button with a chevron that opens and closes what stands under it (`children`).
  */
 export function PartRow({
   part,
@@ -248,7 +290,7 @@ export function PartRow({
   const { name, icon } = partLook(part.key, tray);
   // Rounded up as the share is, to six places first (a duration in days is not exact).
   const hoursLeft = (used: number) => Math.min(part.life, Math.ceil(Number((part.hoursLeft ?? part.life - used).toFixed(6))));
-  const left = part.overdue
+  const share = part.overdue
     ? t(cleaned ? 'part.clean' : 'part.replace')
     : part.percent === null
       ? t('statistics.no_data')
@@ -273,17 +315,17 @@ export function PartRow({
         aria-busy={waiting || undefined}
         onClick={() => !disabled && onToggle()}
       >
-        <Icon name={icon} size={20} />
-        <span class="part-text">
-          <span class="part-name">{t(name)}</span>
-          {detail !== null && <span class="part-used">{detail}</span>}
-          {part.soon && <span class="part-soon">{t(cleaned ? 'part.clean_soon' : 'part.replace_soon')}</span>}
-        </span>
-        <span class={part.overdue ? 'part-left replace' : part.percent === null ? 'part-left unknown' : 'part-left'}>{left}</span>
-        {waiting ? <Spinner size={20} /> : <Icon name={expanded ? 'collapse' : 'next'} size={20} />}
-        {part.left !== null && (
-          <span class="part-bar" aria-hidden="true" style={{ '--left': String(part.left) }} />
-        )}
+        <PartLine
+          icon={icon}
+          name={t(name)}
+          detail={detail}
+          soon={part.soon ? t(cleaned ? 'part.clean_soon' : 'part.replace_soon') : null}
+          due={part.overdue}
+          share={share}
+          left={part.left}
+        >
+          {waiting ? <Spinner size={20} /> : <Icon name={expanded ? 'collapse' : 'next'} size={20} />}
+        </PartLine>
       </button>
       {children}
     </li>

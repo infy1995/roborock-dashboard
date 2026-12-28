@@ -7,6 +7,7 @@ import type { Warning } from '../data/facts';
 import { adviceKey } from '../format/advice';
 import type { Translate } from '../i18n';
 import { Icon } from './icon';
+import type { IconName } from './icons';
 import { Section } from './section';
 
 function warningText(warning: Warning, t: Translate): string {
@@ -34,6 +35,19 @@ export function TabNotices({ notices, more, quiet, t }: { notices: readonly stri
   );
 }
 
+/** One warning of a list, with its icon and, on a line of its own, the advice. */
+export function WarningRow({ icon, text, advice }: { icon: IconName; text: string; advice?: string }) {
+  return (
+    <li class={advice ? 'advised' : undefined}>
+      <Icon name={icon} size={20} />
+      <span>
+        {text}
+        {advice && <span class="warning-advice">{advice}</span>}
+      </span>
+    </li>
+  );
+}
+
 /** The warnings, each with its advice where it has one, then the notices; each with its icon. */
 export function WarningList({
   warnings,
@@ -57,13 +71,12 @@ export function WarningList({
         const text = warningText(warning, t);
         const advice = adviceKey(warning);
         return (
-          <li key={text} class={advice ? 'advised' : undefined}>
-            <Icon name={'low' in warning ? 'lowBattery' : 'warning'} size={20} />
-            <span>
-              {text}
-              {advice && <span class="warning-advice">{t(advice)}</span>}
-            </span>
-          </li>
+          <WarningRow
+            key={text}
+            icon={'low' in warning ? 'lowBattery' : 'warning'}
+            text={text}
+            advice={advice ? t(advice) : undefined}
+          />
         );
       })}
       {notices.map((text, index) => (

@@ -9,6 +9,7 @@ import {
   FactList,
   FigureList,
   IconButton,
+  PartLine,
   PartRow,
   RecordRow,
   ResultMark,
@@ -237,6 +238,19 @@ describe('PartRow', () => {
   it('speaks Polish', async () => {
     const root = await show({}, pl);
     expect(root.querySelector('.part-used')!.textContent).toBe('zostało 108 z 150 h');
+  });
+});
+
+describe('PartLine', () => {
+  it('has no bar without a share, and its words are marked as not known', async () => {
+    const root = await mount(
+      <PartLine icon="filter" name="Filter" detail={null} soon={null} due={false} share="no data" left={null}>
+        <i />
+      </PartLine>,
+    );
+    expect([...root.children].map((child) => child.getAttribute('class'))).toEqual(['icon', 'part-text', 'part-left unknown', null]);
+    expect(texts(root, '.part-text > span')).toEqual(['Filter']);
+    expect(root.querySelector('.part-left')!.textContent).toBe('no data');
   });
 });
 
