@@ -69,7 +69,7 @@ controls: false  # optional: hides all vacuum controls
 [![Open your Home Assistant instance and open a repository inside the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=infy1995&repository=roborock-dashboard&category=integration)
 
 Retention, obstacle photos and kept maps are set in **Configure** on the integration (defaults: 30 past cleans,
-photos not saved, maps of past cleans kept; saved photos stay for 7 days).
+photos not saved, maps kept, saved photos for 7 days). Cleans of a wet-dry vacuum stay until you remove the integration.
 
 ## Requirements
 

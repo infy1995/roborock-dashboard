@@ -110,6 +110,8 @@ describe('the states of a wet-dry vacuum', () => {
     const root = await shown(bare);
     expect(root.querySelector('.this-clean')).not.toBeNull();
     expect(root.querySelector('.this-clean-headline, .stat')).toBeNull();
+    // With no start either there is nothing to say.
+    expect((await shown({ ...bare, session: { ...bare.session, start_unknown: true } })).querySelector('.this-clean')).toBeNull();
     const one = await shown({ ...cleaning, session: { ...cleaning.session, water: null } });
     expect(texts(one, '.stat')).toHaveLength(1);
   });

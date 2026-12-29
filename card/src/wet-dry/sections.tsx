@@ -94,6 +94,8 @@ export function ThisCleanSection({ state, now, t }: Shown) {
   const mode = modeName(session.mode, t);
   const suction = state.model.adjustable ? suctionText(session.suction, state.model, t) : null;
   const water = state.model.adjustable ? waterText(session.water, t) : null;
+  // A title without a time or a row under it would say nothing.
+  if (session.start_unknown && [mode, time, suction, water].every((text) => text === null)) return null;
   return (
     <Section class="this-clean" icon="currentClean" title={thisCleanTitle(session, t)}>
       {(mode !== null || time !== null) && (

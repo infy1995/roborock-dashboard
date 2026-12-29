@@ -59,13 +59,15 @@ describe('the demo of the card for wet-dry vacuums', () => {
   });
 
   it('comes back after a lost connection', async () => {
-    const { fake, root } = await open('wet-dry-docked');
+    const { fake, root } = await open('wet-dry-cleaning');
     const back = vi.fn();
     fake.loseConnection(back);
     await vi.advanceTimersByTimeAsync(6000);
     expect(back).toHaveBeenCalled();
+    expect(texts(root, '.header-end')[0]).toBe('Battery 72%');
     fake.next();
     await vi.advanceTimersByTimeAsync(100);
-    expect(texts(root, '.state-pill')).toEqual(['Docked']);
+    // A new frame, not the text from before.
+    expect(texts(root, '.header-end')[0]).toBe('Battery 71%');
   });
 });
