@@ -5,6 +5,8 @@ import docked from '../../../tests/fixtures/websocket/wet_dry_docked.json';
 import drying from '../../../tests/fixtures/websocket/wet_dry_drying.json';
 import offline from '../../../tests/fixtures/websocket/wet_dry_offline.json';
 import { createTranslator } from '../i18n';
+import { act } from 'preact/test-utils';
+import { onTestFinished } from 'vitest';
 import { fakeConnection, fakeHass, mount, settle, stubWidth, texts } from '../testing/fake-hass';
 import { WetDryShell } from './panel';
 
@@ -175,6 +177,93 @@ describe('the timeline of a clean that goes on', () => {
   });
 });
 
+describe('the column of the timeline', () => {
+  const AT = cleaning.session.start;
+  const paused = (count: number) => ({
+    ...cleaning,
+    session: {
+      ...cleaning.session,
+      pauses: Array.from({ length: count }, (_, index) => ({ start: AT + 10 * index, end: AT + 10 * index + 5 })),
+    },
+  });
+
+  /** The column of the cleans scrolls on its own; the timeline ends `end()` px down its content. */
+  function stubScroll(end: () => number) {
+    let top = 0;
+    const set = vi.fn((value: number) => {
+      top = value;
+    });
+    const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+    Object.defineProperty(Element.prototype, 'scrollTop', { configurable: true, get: () => top, set });
+    onTestFinished(() => {
+      if (descriptor) {
+        Object.defineProperty(Element.prototype, 'scrollTop', descriptor);
+      } else {
+        delete (Element.prototype as { scrollTop?: number }).scrollTop;
+      }
+    });
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(1000);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(200);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const bottom = this.matches('.wet-dry-timeline') ? end() - top : 0;
+      return { top: 0, bottom, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0 } as DOMRect;
+    });
+    const real = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((found, pseudo) =>
+      found.matches('.zone-details') ? ({ overflowY: 'auto' } as CSSStyleDeclaration) : real.call(window, found, pseudo),
+    );
+    return {
+      set,
+      /** The user scrolls there. */
+      async to(root: ParentNode, place: number) {
+        top = place;
+        await act(() => {
+          root.querySelector('.zone-details')!.dispatchEvent(new Event('scroll'));
+        });
+      },
+    };
+  }
+
+  it.each([MEDIUM, WIDE])('follows the newest step until the user scrolls away, at %i', async (width) => {
+    let end = 600;
+    const box = stubScroll(() => end);
+    stubWidth(width);
+    const fake = fakeConnection();
+    const root = await mount(<WetDryShell hass={fakeHass({ connection: fake.connection })} device={DEVICE} panel={false} t={createTranslator('en')} />);
+    const send = (raw: object) => settle(() => fake.subscriptions[0].send(raw));
+    await send(paused(1));
+    // To the end of the timeline, not to the cleans before below it.
+    expect(box.set.mock.calls).toEqual([[400]]);
+    end = 700;
+    await send(paused(2));
+    expect(box.set.mock.calls).toEqual([[400], [500]]);
+    await box.to(root, 50);
+    end = 800;
+    await send(paused(3));
+    expect(box.set).toHaveBeenCalledTimes(2);
+    await box.to(root, 600);
+    end = 900;
+    await send(paused(4));
+    expect(box.set).toHaveBeenLastCalledWith(700);
+    // The clean is over: the last clean comes without moving the column.
+    box.set.mockClear();
+    await send(docked);
+    expect(box.set).not.toHaveBeenCalled();
+  });
+
+  it('keeps the timeline as it is between a medium and a wide card', async () => {
+    const width = stubWidth(WIDE);
+    const fake = fakeConnection();
+    const root = await mount(<WetDryShell hass={fakeHass({ connection: fake.connection })} device={DEVICE} panel={false} t={createTranslator('en')} />);
+    await settle(() => fake.subscriptions[0].send(cleaning));
+    const timeline = root.querySelector('.wet-dry-timeline');
+    for (const next of [MEDIUM, WIDE]) {
+      await width.set(next);
+      expect(root.querySelector('.wet-dry-timeline')).toBe(timeline);
+    }
+  });
+});
+
 describe('a vacuum that sleeps in a pause of its clean', () => {
   it.each(['off_dock', null])('keeps This clean and the timeline under "No connection", with the phase %s', async (phase) => {
     const root = await shown({ ...asleep, phase });
@@ -220,12 +309,12 @@ describe('the last clean', () => {
 
   it('is paused with a time under a minute in seconds only where it has a pause or a lifting', async () => {
     const { clean } = docked.last;
-    const short = { ...clean, seconds: 40, lifted: null, pauses: [] };
+    const short = { ...clean, end: clean.start + 40, seconds: 40, lifted: null, pauses: [] };
     const labels = async (changes: object) =>
       texts(section(await shown({ ...docked, last: { clean: { ...short, ...changes }, steps: [] } }), 'Last clean')!, '.step-label');
     expect(await labels({})).toEqual(['Clean, 1 min']);
     expect(await labels({ lifted: short.start - 5 })).toEqual(['Lifted off the dock', expect.stringMatching(/^Cleaning, /)]);
-    expect(await labels({ end: short.start + 40, pauses: [{ start: short.start + 20, end: short.start + 30 }] })).toEqual([
+    expect(await labels({ pauses: [{ start: short.start + 20, end: short.start + 30 }] })).toEqual([
       'Cleaning, 20 s',
       'Paused, 10 s',
       'Cleaning, 10 s',
@@ -356,13 +445,13 @@ describe('the zones', () => {
   });
 
   it('are two on a medium card', async () => {
-    expect(zones(await shown(docked, MEDIUM))).toEqual([['wet-dry-drawing', 'Dock', PARTS], ['Clean', 'Last clean', 'Earlier'], []]);
+    expect(zones(await shown(docked, MEDIUM))).toEqual([['wet-dry-drawing', 'Dock', PARTS], [], ['Clean', 'Last clean', 'Earlier']]);
   });
 
   it('are three on a wide one, with the cleans before also during a clean', async () => {
     expect(zones(await shown(docked, WIDE))).toEqual([['Clean', PARTS], ['wet-dry-drawing', 'Dock'], ['Last clean', 'Earlier']]);
     expect(zones(await shown(cleaning, WIDE))).toEqual([[PARTS], ['wet-dry-drawing', expect.stringMatching(/^This clean/)], ['Timeline', 'Earlier']]);
-    expect(zones(await shown(cleaning, MEDIUM))).toEqual([['wet-dry-drawing', expect.stringMatching(/^This clean/), PARTS], ['Timeline', 'Earlier'], []]);
+    expect(zones(await shown(cleaning, MEDIUM))).toEqual([['wet-dry-drawing', expect.stringMatching(/^This clean/), PARTS], [], ['Timeline', 'Earlier']]);
     expect(zones(await shown(cleaning, PHONE))[0].slice(1, 3)).toEqual([expect.stringMatching(/^This clean/), 'Timeline']);
   });
 

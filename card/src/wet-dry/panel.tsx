@@ -2,7 +2,7 @@
 // zones of a panel. It only shows what the integration tells: nothing in it can be tapped,
 // and nothing is asked of the vacuum. Its times are worked out as it is drawn, which Home
 // Assistant has it do at every change of a state, and the integration at every message.
-import { useRef } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import type { Hass } from '../data/hass';
 import { serverNow, useWetDry, type WetDryState } from '../data/wet-dry';
 import { noticeText, phaseLabel, seenLine } from '../format/wet-dry';
@@ -15,6 +15,7 @@ import { ErrorNotice, Notice } from '../ui/notice';
 import { PanelLayout } from '../ui/panel-layout';
 import { sayOnChange } from '../ui/said';
 import { ShellFrame } from '../ui/shell-frame';
+import { forClean, type StickMemory, useStickToEnd } from '../ui/stick';
 import { WetDryDrawing } from './drawing';
 import { isAway, sceneOf } from './scene';
 import {
@@ -67,21 +68,42 @@ export function WetDryPanel({ state, now, t, language, form, memory }: PanelProp
       {scene.main === 'clean' && <ThisCleanSection {...shown} />}
     </>
   );
+  // The column of the timeline stays at its newest step, as Details of a robot's "Now" does:
+  // to the end of the timeline, not to the cleans before below it, and only while a clean
+  // goes on, so that the last clean that then takes its place moves nothing.
+  const details = useRef<HTMLDivElement>(null);
+  const [atEnd] = useState<StickMemory>(() => ({ current: true }));
+  const going = scene.main === 'clean' ? state.session! : null;
+  if (going) {
+    forClean(atEnd, going.start);
+  }
+  useStickToEnd(
+    details,
+    going ? JSON.stringify([form, going.lifted, going.pauses]) : '',
+    going !== null,
+    atEnd,
+    () => details.current!.querySelector(':scope > .wet-dry-timeline'),
+  );
   const mode = scene.mode && <ModeSection {...shown} />;
   const timeline = scene.main === 'clean' && <TimelineSection {...shown} />;
   const last = scene.last && <LastCleanSection {...shown} />;
   const parts = <PartsSection {...shown} />;
   const earlier = <EarlierSection {...shown} />;
+  // The timeline and the cleans stand in Details on both widths with columns, so that
+  // nothing of them is drawn anew between the two; the empty place of the mode, which a
+  // wide card has in List, keeps them where they are in it.
   const zones =
     form === 'wide'
-      ? { list: [mode, parts], stage: main, details: [timeline, last, earlier] }
+      ? { list: [mode, parts], stage: main, details: [false, timeline, last, earlier] }
       : form === 'medium'
-        ? { list: [main, parts], stage: [mode, timeline, last, earlier], details: null }
+        ? { list: [main, parts], stage: null, details: [mode, timeline, last, earlier] }
         : { list: [main, timeline, mode, last, parts], stage: null, details: null };
   // The column of the cleans is named after what stands at its top.
-  const cleans = timeline ? 'details.timeline' : 'now.last_clean';
-  const [first, second, third] =
-    form === 'wide' ? (['region.clean', 'tiles.station', cleans] as const) : (['tiles.station', cleans, null] as const);
+  const cleans = t(timeline ? 'details.timeline' : 'now.last_clean');
+  const scroll =
+    form === 'wide'
+      ? { list: t('region.clean'), stage: t('tiles.station'), details: cleans }
+      : { list: t('tiles.station'), details: cleans };
   return (
     <PanelLayout
       name="wet-dry"
@@ -90,7 +112,8 @@ export function WetDryPanel({ state, now, t, language, form, memory }: PanelProp
       full={form === 'wide'}
       equal
       memory={memory}
-      scroll={{ list: t(first), stage: t(second), details: third === null ? undefined : t(third) }}
+      detailsRef={details}
+      scroll={scroll}
       {...zones}
     />
   );

@@ -73,6 +73,24 @@ for (const [width, wanted] of [
   });
 }
 
+test('keeps the newest step of a high timeline in view in a panel view', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = await openDemo(page, { state: 'wet-dry-off-dock', view: 'panel' });
+  await doubleText(card);
+  // A column of another height, as the window changes: the text alone moves no box.
+  await page.setViewportSize({ width: 1440, height: 660 });
+  await expect
+    .poll(() =>
+      card.evaluate((host) => {
+        const column = host.shadowRoot!.querySelector('.zone-details')!;
+        const timeline = column.querySelector('.wet-dry-timeline')!;
+        const under = timeline.getBoundingClientRect().bottom - column.getBoundingClientRect().bottom;
+        return [column.scrollTop > 0, under <= 1];
+      }),
+    )
+    .toEqual([true, true]);
+});
+
 test('gives its columns the height of a panel view of any wide width', { tag: '@desktop' }, async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1100, height: 900 });
   const card = await openDemo(page, { state: 'wet-dry-docked', view: 'panel' });

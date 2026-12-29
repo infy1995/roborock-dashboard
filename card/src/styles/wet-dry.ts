@@ -136,9 +136,9 @@ export const WET_DRY_STYLES = `
 }
 .medium .zones.zones-wet-dry {
   grid-template: auto / repeat(2, minmax(0, 1fr));
-  grid-template-areas: "list stage";
+  grid-template-areas: "list details";
 }
-.medium .zones-wet-dry > .zone-details {
+.medium .zones-wet-dry > .zone-stage {
   display: none;
 }
 /* In a panel view each column scrolls on its own, as those of the statistics. */

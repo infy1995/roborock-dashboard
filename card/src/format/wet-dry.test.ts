@@ -597,7 +597,7 @@ describe('cleanSteps', () => {
   });
 
   it('gives no cleaning a length below nothing', () => {
-    const over = session({ end: AT + 100, pauses: [pause(-10, 135)] });
+    const over = session({ end: AT + 100, seconds: 0, pauses: [pause(-10, 135)] });
     expect(cleanSteps(over, AT, null).map(({ kind, seconds }) => [kind, seconds])).toEqual([
       ['cleaning', 0], ['pause', 145], ['cleaning', 0],
     ]);
@@ -610,6 +610,21 @@ describe('cleanSteps', () => {
       step('pause', AT + 120, 15),
       step('cleaning', AT + 135, 165),
     ]);
+  });
+
+  it('gives the cleaning of a clean that is over no length where the clocks disagree', () => {
+    const lengths = (seconds: number | null) =>
+      cleanSteps(session({ end: AT + 615, seconds, pauses: [pause(120, 135)] }), AT, null).map((one) => one.seconds);
+    // The steps add up to 600 s by the wall clock.
+    for (const seconds of [540, 600, 660, null]) {
+      expect(lengths(seconds)).toEqual([120, 15, 480]);
+    }
+    for (const seconds of [539, 661]) {
+      expect(lengths(seconds)).toEqual([null, 15, null]);
+    }
+    // One that goes on is counted by the time worked, which is no second clock to compare with.
+    const open = session({ end: null, seconds: 30, pauses: [pause(120, 135)] });
+    expect(cleanSteps(open, AT + 615, 30).map((one) => one.seconds)).toEqual([120, 15, 480]);
   });
 
   it('marks only the first step of a start and the last of an end that nobody saw', () => {

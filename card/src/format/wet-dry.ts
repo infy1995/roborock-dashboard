@@ -334,12 +334,16 @@ export interface CleanStep {
   endUnknown: boolean;
 }
 
+/** Above this, in seconds, the two clocks of a clean disagree; less is what messages take to come. */
+const CLOCKS_APART = 60;
+
 /**
  * The steps of a clean, the oldest first: the lifting where it was seen, then the cleaning and
  * the pauses in turn. An open clean goes on in its last step: a pause up to `now`, a cleaning
  * with what of the `worked` time the ones before it left, or by the clock where those took more.
  * A clean that is over ends at its end, so a pause without one is dropped. No step is shorter
- * than nothing.
+ * than nothing. The steps of a clean that is over are timed by the wall clock and its worked
+ * time by one that nobody sets: where the two disagree, its cleaning steps have no length.
  */
 export function cleanSteps(clean: WetDrySession, now: number, worked: number | null): CleanStep[] {
   const open = clean.end === null;
@@ -366,6 +370,13 @@ export function cleanSteps(clean: WetDrySession, now: number, worked: number | n
   if (!paused) {
     const left = worked === null || worked >= cleaned ? worked && worked - cleaned : Math.max(0, now - from);
     steps.push(step('cleaning', from, open ? left : Math.max(0, clean.end! - from), open));
+  }
+  if (!open && clean.seconds !== null) {
+    const cleanings = steps.filter((one) => one.kind === 'cleaning');
+    const total = cleanings.reduce((sum, one) => sum + one.seconds!, 0);
+    if (Math.abs(total - clean.seconds) > CLOCKS_APART) {
+      cleanings.forEach((one) => (one.seconds = null));
+    }
   }
   steps[0]!.startUnknown = clean.start_unknown;
   steps.at(-1)!.endUnknown = clean.end_unknown;
