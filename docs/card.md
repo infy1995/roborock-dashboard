@@ -1737,7 +1737,8 @@ device: 0123456789abcdef0123456789abcdef
   drying.
 - **This clean**, while the vacuum cleans: since when, the mode, the time worked, and suction and water on a model where
   you can choose them.
-- **Clean**: the mode that is set on the vacuum.
+- **Clean**: the mode that is set on the vacuum. Not shown while it self-cleans, dries or is used by hand, nor in a
+  state that the card does not know.
 - **Last clean**: its day, time and length, and its steps: the clean, then the self-cleans and dryings that followed
   it, each within 2 hours of the step before. "No self-clean" shows once the vacuum has been on its dock for 3 minutes
   without one, "Self-clean not known" when one could have been missed. A clean, self-clean or drying that was seen from
@@ -1773,7 +1774,8 @@ shows nothing from before. It records also while no card is open.
 
 A clean can be missed or cut short: while Home Assistant or the integration is not running, while the vacuum or Home
 Assistant has no connection. The card then says "Last recorded clean" where a newer one may have been missed, and "end
-unknown" or "at least" where only a part was seen. Known limits:
+unknown" or "at least" where only a part was seen.
+The time of a clean whose start was missed is that of the first message of it. Known limits:
 
 - A loss of Home Assistant's connection to the cloud of less than about 2 minutes can pass unseen, as can any while all
   entities of the core Roborock integration for this vacuum are disabled. An end may then be recorded late.
