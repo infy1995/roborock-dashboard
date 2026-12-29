@@ -1732,6 +1732,14 @@ no mode and no dock program.
 
 To add it, choose the vacuum in the editor, or give its `device` in YAML (see [Adding it](#adding-it)).
 
+On its dock after a clean, wide layout:
+
+![Wet-dry vacuum on its dock, wide layout](images/card-wet-dry-wide-light.png)
+
+In a pause of a clean, on a phone:
+
+![Wet-dry vacuum in a pause of a clean, on a phone](images/card-wet-dry-phone-light.png)
+
 ### What it shows
 
 - **The head**: the name of the device, its state (Docked, Cleaning, Paused, Off the dock, Self-cleaning, Self-clean paused,

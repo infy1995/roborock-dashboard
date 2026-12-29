@@ -9,13 +9,18 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-29
+
 ### Added
 
-- **The card now also shows Roborock wet-dry vacuums** (read-only for now): what the vacuum does, its last cleans
-  with their pauses, drying, parts and errors. Add "Roborock Dashboard" from the card picker and choose the vacuum; the card fits itself to
-  it. Nothing changes for the cards you already have, and nothing on the wet-dry vacuum is changed. Cleans are
-  recorded from the installation or update on, and one can be missed while there is no connection. Only the F25 Ultra was
-  tried on a real device.
+- **The card now also shows Roborock wet-dry vacuums** (read-only for now): what the vacuum does, a timeline of the
+  clean with its pauses, the last cleans with self-clean and drying, the parts and errors. Add "Roborock Dashboard" from
+  the card picker and choose the vacuum; the card fits itself to it. Nothing changes for the cards you already have, and
+  nothing on the wet-dry vacuum is changed.
+
+  Good to know: cleans are recorded from this version on, as the vacuum keeps no list of them, and one can be
+  missed while there is no connection. Only the F25 Ultra was tried on a real device; if another model shows something
+  wrong, please open an issue. More in the [card guide](https://github.com/infy1995/roborock-dashboard/blob/main/docs/card.md#wet-dry-vacuums).
 
 ## [0.22.1] - 2026-12-27
 
