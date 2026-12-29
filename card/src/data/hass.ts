@@ -85,6 +85,18 @@ export function findVacuum(hass: Hass): string | undefined {
   )?.entity_id;
 }
 
+/**
+ * The vacuum entity that core's Roborock integration has on a device; core makes
+ * none for a wet-dry vacuum. It reads the whole registry, so keep the result
+ * while `entities` is the same.
+ */
+export function vacuumOfDevice(entities: Hass['entities'], deviceId: string): string | undefined {
+  return Object.values(entities).find(
+    ({ entity_id, platform, device_id }) =>
+      device_id === deviceId && platform === 'roborock' && entity_id.startsWith('vacuum.'),
+  )?.entity_id;
+}
+
 const DOMAIN = 'roborock_dashboard';
 
 /**

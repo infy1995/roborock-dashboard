@@ -105,7 +105,7 @@ export async function openDemo(
   for (const [name, value] of Object.entries(wanted)) {
     await expect(page.locator(`#${name}`)).toHaveValue(value);
   }
-  const card = page.locator(wanted.state.startsWith('wet-dry-') ? 'roborock-dashboard-wet-dry-card' : 'roborock-dashboard-card');
+  const card = page.locator('roborock-dashboard-card');
   if (wait) {
     await ready(card);
   }

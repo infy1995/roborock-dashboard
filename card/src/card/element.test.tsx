@@ -1,4 +1,7 @@
+import commands from '../../../tests/fixtures/websocket/commands.json';
 import recorded from '../../../tests/fixtures/websocket/live_active.json';
+import wetDry from '../../../tests/fixtures/websocket/wet_dry_docked.json';
+import type { Hass } from '../data/hass';
 import {
   fakeConnection,
   fakeHass,
@@ -8,6 +11,7 @@ import {
   texts,
   VACUUM,
 } from '../testing/fake-hass';
+import { WET_DRY_STYLES } from '../styles/wet-dry';
 import { CARD_TYPE, RoborockDashboardCard } from './element';
 
 /** Without a drawing of the map: core's picture is shown. */
@@ -331,8 +335,170 @@ describe('element', () => {
     expect(element.shadowRoot!.querySelector('.shell')!.className).toBe('shell medium fixed');
   });
 
-  it('has an editor form and a stub config', () => {
-    expect(RoborockDashboardCard.getConfigForm().schema[0].name).toBe('entity');
-    expect(RoborockDashboardCard.getStubConfig(fakeHass())).toEqual({ entity: VACUUM });
+  it('has an editor form and a stub config', async () => {
+    expect(RoborockDashboardCard.getConfigForm().schema.map(({ name }) => name)).toEqual(['device', 'entity', 'controls', 'room_colors']);
+    expect(await RoborockDashboardCard.getStubConfig(fakeHass())).toEqual({ entity: VACUUM });
+  });
+});
+
+describe('the vacuum of a device', () => {
+  const DEVICE = commands.wet_dry.requests.subscribe_wet_dry.device_id;
+  const byDevice = { type: `custom:${CARD_TYPE}`, device: DEVICE };
+  let fake: ReturnType<typeof fakeConnection>;
+  /** A `hass` in which the device has these entities. */
+  const hassWith = (entities: Hass['entities'] = {}, more: Partial<Hass> = {}) =>
+    fakeHass({ connection: fake.connection, entities, ...more });
+  const ofDevice = (entity_id: string, platform = 'roborock', device_id = DEVICE): Hass['entities'] => ({
+    [entity_id]: { entity_id, platform, device_id },
+  });
+  const sent = () => fake.subscriptions.map(({ message }) => message as { entity_id?: string; device_id?: string });
+  const said = (root: ParentNode) => texts(root, '.notice')[0];
+  const styled = (root: ShadowRoot) => root.querySelector('style')!.textContent!.includes(WET_DRY_STYLES);
+  const shownAs = 'roborock-dashboard-card: the chosen device is shown as: %s';
+
+  beforeEach(() => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    stubWidth(390);
+    fake = fakeConnection();
+  });
+  afterEach(async () => {
+    await settle(() => document.body.replaceChildren());
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('is shown as a robot, by the vacuum entity of the device', async () => {
+    const { root } = await add(byDevice, hassWith(ofDevice(VACUUM)));
+    expect(sent().map(({ entity_id }) => entity_id)).toEqual([VACUUM, VACUUM]);
+    expect(root.querySelector('.name')?.textContent).toBe('Robot');
+    expect(texts(root, 'nav button')).toContain('History');
+    expect(styled(root)).toBe(false);
+    expect(console.debug).toHaveBeenCalledWith(shownAs, 'a robot');
+  });
+
+  it.each([
+    ['nothing', {}],
+    ['another domain', ofDevice('sensor.battery')],
+    ['another platform', ofDevice(VACUUM, 'demo')],
+    ['another device', ofDevice(VACUUM, 'roborock', 'other')],
+  ])('is shown as a wet-dry vacuum where the device has %s', async (_what, entities) => {
+    const { root } = await add(byDevice, hassWith(entities as Hass['entities']));
+    expect(sent()).toEqual([expect.objectContaining({ device_id: DEVICE })]);
+    expect(root.querySelector('nav')).toBeNull();
+    expect(styled(root)).toBe(true);
+    expect(console.debug).toHaveBeenCalledWith(shownAs, 'a wet-dry vacuum');
+  });
+
+  it('gives way to the entity', async () => {
+    const { root } = await add({ ...byDevice, entity: 'vacuum.gone' }, hassWith(ofDevice(VACUUM)));
+    expect(said(root)).toBe('vacuum.gone was not found. Choose another vacuum in the card editor.');
+    expect(sent()).toEqual([]);
+  });
+
+  it('is looked for in the registry once, not at every change of a state', async () => {
+    let scans = 0;
+    const entities = new Proxy(ofDevice('sensor.battery'), {
+      ownKeys: (target) => {
+        scans += 1;
+        return Reflect.ownKeys(target);
+      },
+    });
+    const { element } = await add(byDevice, hassWith(entities));
+    await settle(() => (element.hass = hassWith(entities)));
+    const settled = scans;
+    expect(settled).toBeGreaterThan(0);
+    await settle(() => (element.hass = hassWith(entities)));
+    expect(scans).toBe(settled);
+  });
+
+  it('follows the registry: a robot once its vacuum entity is there', async () => {
+    const { element, root } = await add(byDevice, hassWith({}));
+    await settle(() => fake.subscriptions[0].accept());
+    await settle(() => (element.hass = hassWith(ofDevice(VACUUM))));
+    expect(root.querySelector('nav')).not.toBeNull();
+    expect(fake.subscriptions[0].unsubscribe).toHaveBeenCalled();
+  });
+
+  it.each([[{}], [{ device: '' }], [{ device: 7 }]])('is asked for with %o, and nothing else', async (config) => {
+    const { root } = await add({ type: byDevice.type, ...config }, hassWith());
+    expect(said(root)).toBe('Choose a vacuum in the card editor.');
+    expect(sent()).toEqual([]);
+  });
+
+  it('starts afresh from a robot to a wet-dry vacuum and back', async () => {
+    const hass = hassWith(ofDevice(VACUUM, 'roborock', 'robot-device'));
+    const { element, root } = await add({ ...byDevice, device: 'robot-device' }, hass);
+    const accept = () => settle(() => fake.subscriptions.forEach((subscription) => subscription.accept()));
+    const ended = () => fake.subscriptions.map((subscription) => subscription.unsubscribe.mock.calls.length);
+    await accept();
+    expect(ended()).toEqual([0, 0]);
+
+    await settle(() => element.setConfig(byDevice));
+    await accept();
+    expect(ended()).toEqual([1, 1, 0]);
+    expect(sent()[2]).toMatchObject({ device_id: DEVICE });
+    expect(styled(root)).toBe(true);
+    await settle(() => fake.subscriptions[2].send(wetDry));
+    expect(texts(root, '.state-pill')).toEqual(['Docked']);
+
+    await settle(() => element.setConfig({ ...byDevice, device: 'robot-device' }));
+    expect(ended()).toEqual([1, 1, 1, 0, 0]);
+    expect(styled(root)).toBe(false);
+    expect(root.querySelector('nav')).not.toBeNull();
+  });
+
+  it('starts afresh for another wet-dry vacuum', async () => {
+    const { element, root } = await add(byDevice, hassWith());
+    await settle(() => fake.subscriptions[0].accept());
+    await settle(() => fake.subscriptions[0].send(wetDry));
+    await settle(() => element.setConfig({ ...byDevice, device: 'other' }));
+    expect(sent().map(({ device_id }) => device_id)).toEqual([DEVICE, 'other']);
+    expect(said(root)).toBe('Loading…');
+    expect(fake.subscriptions[0].unsubscribe).toHaveBeenCalled();
+  });
+
+  it('shows a wet-dry vacuum by the name the user gave it, else by its own', async () => {
+    const named = (device: object) => hassWith({}, { devices: { [DEVICE]: { identifiers: [], ...device } } });
+    const { element, root } = await add(byDevice, named({ name: 'F25 Ultra', name_by_user: 'Mop' }));
+    expect(texts(root, 'header .name')[0]).toBe('Mop');
+    await settle(() => (element.hass = named({ name: 'F25 Ultra', name_by_user: null })));
+    expect(texts(root, 'header .name')[0]).toBe('F25 Ultra');
+    await settle(() => (element.hass = named({})));
+    expect(texts(root, 'header .name')[0]).toBe('Wet-dry vacuum');
+  });
+
+  it('says that it loads, then that it waits for the vacuum, and heals by itself', async () => {
+    const { root } = await add(byDevice, hassWith());
+    expect(said(root)).toBe('Loading…');
+    await settle(() => fake.subscriptions[0].send(commands.wet_dry.waiting));
+    expect(said(root)).toMatch(/^Waiting for/);
+    await settle(() => fake.subscriptions[0].send(wetDry));
+    expect(said(root)).toBeUndefined();
+    expect(texts(root, '.state-pill')).toEqual(['Docked']);
+    // The vacuum went away under the open card.
+    await settle(() => fake.subscriptions[0].send(commands.wet_dry.waiting));
+    expect(said(root)).toMatch(/^Waiting for/);
+  });
+
+  it.each([
+    ['not_wet_dry', /cannot show this device/],
+    ['not_found', /was not found/],
+    ['unknown_command', /integration/i],
+    ['forbidden', /forbidden/],
+  ])('says why there is nothing to show of a wet-dry vacuum: %s', async (code, words) => {
+    const { root } = await add(byDevice, hassWith());
+    await settle(() => fake.subscriptions[0].reject({ code }));
+    expect(said(root)).toMatch(words);
+    expect(root.querySelector('.panel button')).toBeNull();
+  });
+
+  it('subscribes to a wet-dry vacuum again after Home Assistant was reloaded', async () => {
+    const { root } = await add(byDevice, hassWith());
+    await settle(() => fake.subscriptions[0].send(wetDry));
+    await settle(() => fake.lose());
+    await settle(() => fake.reconnect());
+    expect(fake.subscriptions).toHaveLength(2);
+    await settle(() => fake.subscriptions[1].send({ ...wetDry, phase: 'scheduled', code: 12 }));
+    expect(texts(root, '.state-pill')).toEqual(['Scheduled']);
   });
 });

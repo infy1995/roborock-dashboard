@@ -1,4 +1,4 @@
-// The custom element around a card: what Home Assistant tells it (the
+// The custom element around the card: what Home Assistant tells it (the
 // configuration, `hass`, where the card is), the attribute of the dark theme, and
 // drawing into its shadow root only while it is on the page. What it draws, and
 // what a card does besides as it comes and goes, is its own.
