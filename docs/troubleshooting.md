@@ -206,7 +206,7 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Sessions of wet-dry vacuum ...ABCD not stored: <error type>` | The integration failed to store a session; the state is still followed. Logged once per type. |
 | `A listener of wet-dry vacuum ...ABCD failed: <error type>` | The state changed, but a part of the integration that shows it failed. Logged once per type. |
 | `Card of wet-dry vacuum ...ABCD: ready` / `waiting` / `no payload, <error type>` | An open card of this vacuum gets its state, or waits: the core Roborock integration has not set the vacuum up (yet), or one of the two integrations is being loaded again. With `no payload` the state could not be put together; the next change is tried again. Logged on change, for each open card. |
-| `roborock_dashboard/subscribe_wet_dry of ...ABCD refused: <code>` | The device chosen for the card is not a wet-dry vacuum (`not_wet_dry`), or is no device of the core Roborock integration (`not_found`, with `***` for the vacuum). |
+| `roborock_dashboard/subscribe_wet_dry of ...ABCD refused: <code>` | The device chosen for the card was taken for a wet-dry vacuum, as it has no vacuum entity, but is none (`not_wet_dry`: also a robot whose vacuum entity is disabled, a dock or a washing machine), or is no device of the core Roborock integration (`not_found`, with `***` for the vacuum). |
 | `Wet-dry vacuum ...ABCD is of a model without known modes: <model>` (info) | The integration does not know this model, or the app does not offer it: its state, battery, errors, parts and sessions are followed, but not its mode and dock program. |
 | `Wet-dry vacuum ...ABCD cannot be heard: <error type>. Its sessions are not recorded until the integration is reloaded` (warning) | Listening to the vacuum failed at the start. What was stored before stays. Reload the integration. |
 | `Wet-dry vacuum ...ABCD not heard: <error type>, as it was stopped meanwhile` | Listening failed after the vacuum was let go, as when the core Roborock integration unloads. Nothing to do. |
@@ -517,7 +517,8 @@ tools). The messages marked as debug appear only if the console shows the
 | Message | Meaning |
 | --- | --- |
 | `Roborock Dashboard card <version>` | Which build of the card the browser loaded. |
-| `roborock-dashboard-card: the wet-dry vacuum: <state>` (debug) | What the [card for wet-dry vacuums](card.md#the-card-for-wet-dry-vacuums) shows, when it changes: a state (`not of now` while it is not the current one), `waiting`, `loading` or a failed request. |
+| `roborock-dashboard-card: the chosen device is shown as: <a robot or a wet-dry vacuum>` (debug) | For a card set up with `device`: a device with a vacuum entity of the core Roborock integration is a robot, any other is taken for a wet-dry vacuum. |
+| `roborock-dashboard-card: the wet-dry vacuum: <state>` (debug) | What the card shows of a [wet-dry vacuum](card.md#wet-dry-vacuums), when it changes: a state (`not of now` while it is not the current one), `waiting`, `loading` or a failed request. |
 | `roborock-dashboard-card: wet-dry vacuum, unknown <field>: <word>` (debug) | The integration sent a word that this build of the card does not know; reload the browser page after an update. |
 | `roborock-dashboard-card: already in the card picker` (debug) | The card was loaded a second time; it keeps its one entry in the card picker. |
 | `roborock-dashboard-card: <command> failed: <code>` (debug) | A [websocket](websocket.md#errors) command was rejected; the card says that the data is not there. `unknown_command` means the integration is not loaded, `connection_lost` that the connection to Home Assistant was lost (not a refusal); for these two the card says that it waits and asks again by itself, except for `roborock_dashboard/record_map`: there the card shows today's map of the floor instead and does not ask again on the same connection (a new connection asks once more). A refused change of favorites or delete of a photo is logged here too: the card then says that the change could not be saved, with its code, `not_found` too (see its own line below). So is a refused [photo of an obstacle](websocket.md#roborock_dashboardobstacle_photo) (`roborock_dashboard/obstacle_photo`): the view then says why there is no photo. |
@@ -718,12 +719,16 @@ tools). The messages marked as debug appear only if the console shows the
 
 ## Common checks
 
-**The wet-dry card says "Waiting for the vacuum."** Either the core Roborock integration has not set the vacuum up (yet),
+**The card of a wet-dry vacuum says "Waiting for the vacuum."** Either the core Roborock integration has not set the vacuum up (yet),
 or nothing was ever heard from it. Check that the core integration is loaded and shows the vacuum, then look in the debug
 log for `Attached wet-dry coordinator`, `Listening to wet-dry vacuum`, `cannot be heard` or `not attached` (a warning;
 reload the integration), and `Card of wet-dry vacuum ...: waiting` or `ready`. A vacuum that sleeps sends nothing: put it
 on its dock. The `Query of wet-dry vacuum` lines say whether it answered. What each line means is in the table of
 [log messages](#log-messages-to-look-for).
+
+**The card says that it cannot show this device.** A card set up with `device` shows a robot only while its vacuum
+entity of the core Roborock integration is enabled: enable it in Home Assistant, on the page of the device. A dock or a
+washing machine cannot be shown: choose a vacuum in the card editor.
 
 **Setup stops with a message.** Set up the core Roborock integration first. Only
 one configuration of Roborock Dashboard is possible.

@@ -139,13 +139,13 @@ rules:
     comment: docs/automations.md.
   docs-known-limitations:
     status: done
-    comment: docs/entities.md, Between cleans, restarts and limitations; for wet-dry vacuums docs/card.md, The card for wet-dry vacuums.
+    comment: docs/entities.md, Between cleans, restarts and limitations; for wet-dry vacuums docs/card.md, Wet-dry vacuums.
   docs-supported-devices:
     status: done
-    comment: README, Requirements, docs/entities.md, Robot support, and docs/card.md, The card for wet-dry vacuums.
+    comment: README, Requirements, docs/entities.md, Robot support, and docs/card.md, Wet-dry vacuums.
   docs-supported-functions:
     status: done
-    comment: docs/entities.md, and docs/card.md for the card of wet-dry vacuums.
+    comment: docs/entities.md, and docs/card.md for what the card shows of wet-dry vacuums.
   docs-troubleshooting:
     status: done
     comment: docs/troubleshooting.md.

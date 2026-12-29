@@ -1031,9 +1031,9 @@ guard.
 | [system](system.html) | Card system | 1440 wide | none | now |
 | [system-light](system-light.html) | Card system, light theme only | 1440 wide | none | now |
 
-## The card for wet-dry vacuums
+## Wet-dry vacuums
 
-The second card of the integration, for wet-dry vacuums, in its first, read-only form: no tabs and no buttons. A row that will open
+What the card shows of a wet-dry vacuum, in its first, read-only form: no tabs and no buttons. A row that will open
 something in a later release only shows its value: no chevron, a neutral icon. The drawing stands in the place of the map; it is on the
 dock or on the floor only while that is known, and grey without either when there is no connection. The names on them are
 names of models, the data is invented.
