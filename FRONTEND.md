@@ -209,7 +209,10 @@ does today.
 
 ### The card for wet-dry vacuums
 
-The second card (`card/src/wet-dry/`) keeps the rules of this file, and has besides:
+The second card (`card/src/wet-dry/`) keeps the numbered rules of this file; what this file says of the map, the tabs
+and the controls is of the robot's card. It differs in three points: it words the states of its vacuum itself (see
+Content); a value that is not known has no row or words, not a dash, and a section without a row is left out; and an
+unknown state or mode shows its number. It has besides:
 
 - It only shows: no button, link or chevron, no tab, no command and no service. A row that will open
   something later is plain text with a neutral icon.
@@ -523,7 +526,8 @@ Checking) and does not renumber this rule as 6. -->
 - Texts live in the card's translations, in English and Polish, the same keys in
   both. States of the vacuum are worded by Home Assistant, errors by the card
   (`error.*`, `dock_error.*`; Home Assistant's words only for a name the card
-  lacks).
+  lacks). The card for wet-dry vacuums is the exception: it words the states of
+  its vacuum itself (`wet_dry.phase.*`), as core lacks some of them.
 - Plain wording: short, no codes except with an error. The English texts use the
   words of the Roborock app where it has one; the Polish ones say the same
   naturally and clearly (what the thing is, what happened), without copying the

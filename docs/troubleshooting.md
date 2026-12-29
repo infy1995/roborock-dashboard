@@ -517,6 +517,8 @@ tools). The messages marked as debug appear only if the console shows the
 | Message | Meaning |
 | --- | --- |
 | `Roborock Dashboard card <version>` | Which build of the card the browser loaded. |
+| `roborock-dashboard-card: the wet-dry vacuum: <state>` (debug) | What the [card for wet-dry vacuums](card.md#the-card-for-wet-dry-vacuums) shows, when it changes: a state (`not of now` while it is not the current one), `waiting`, `loading` or a failed request. |
+| `roborock-dashboard-card: wet-dry vacuum, unknown <field>: <word>` (debug) | The integration sent a word that this build of the card does not know; reload the browser page after an update. |
 | `roborock-dashboard-card: already in the card picker` (debug) | The card was loaded a second time; it keeps its one entry in the card picker. |
 | `roborock-dashboard-card: <command> failed: <code>` (debug) | A [websocket](websocket.md#errors) command was rejected; the card says that the data is not there. `unknown_command` means the integration is not loaded, `connection_lost` that the connection to Home Assistant was lost (not a refusal); for these two the card says that it waits and asks again by itself, except for `roborock_dashboard/record_map`: there the card shows today's map of the floor instead and does not ask again on the same connection (a new connection asks once more). A refused change of favorites or delete of a photo is logged here too: the card then says that the change could not be saved, with its code, `not_found` too (see its own line below). So is a refused [photo of an obstacle](websocket.md#roborock_dashboardobstacle_photo) (`roborock_dashboard/obstacle_photo`): the view then says why there is no photo. |
 | `roborock-dashboard-card: control <button>: calling vacuum.<service>` (debug) | A tap of Clean in an error or Resume (`start`; not of a clean that stayed on the dock), Pause or To the dock and End and go to the dock (`return_to_base`) called core's service. The card logs no entity id. |
@@ -716,6 +718,13 @@ tools). The messages marked as debug appear only if the console shows the
 
 ## Common checks
 
+**The wet-dry card says "Waiting for the vacuum."** Either the core Roborock integration has not set the vacuum up (yet),
+or nothing was ever heard from it. Check that the core integration is loaded and shows the vacuum, then look in the debug
+log for `Attached wet-dry coordinator`, `Listening to wet-dry vacuum`, `cannot be heard` or `not attached` (a warning;
+reload the integration), and `Card of wet-dry vacuum ...: waiting` or `ready`. A vacuum that sleeps sends nothing: put it
+on its dock. The `Query of wet-dry vacuum` lines say whether it answered. What each line means is in the table of
+[log messages](#log-messages-to-look-for).
+
 **Setup stops with a message.** Set up the core Roborock integration first. Only
 one configuration of Roborock Dashboard is possible.
 
@@ -728,7 +737,8 @@ example at startup), no repair is shown. The repair also appears when you
 remove or disable the last core Roborock entry while Roborock Dashboard runs. It goes away when a core entry is loaded again.
 
 **No entities.** Check that the core Roborock integration is loaded and works,
-and that the vacuum uses the Roborock V1 protocol. The entities are on the
+and that the vacuum uses the Roborock V1 protocol (a wet-dry vacuum gets no
+entities). The entities are on the
 vacuum's device page; "Live timeline events" is listed under diagnostics.
 
 **No "Clean finished" event after a clean.** It comes only once the record was
