@@ -109,7 +109,7 @@ export function WetDryShell({ hass, device, panel, t }: { hass: Hass; device: st
   return (
     <ShellFrame form={form} full={full} fixed={fixed} frameRef={frame}>
       <Header
-        name={deviceName(hass, device) ?? t('wet_dry.device')}
+        name={deviceName(hass, device) ?? t('editor.vacuum')}
         pill={state && pillOf(state, t)}
         end={state?.battery && <Battery level={state.battery.level} charging={false} t={t} />}
         below={seen}

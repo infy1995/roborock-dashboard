@@ -262,8 +262,8 @@ with a step that arrives, long clean, map of a past clean, a clean added to the
 history, no map, obstacle photos and obstacles on the map serve the
 [scenario snapshots](#scenario-snapshots): what the integration sent on the
 simulated vacuum, with its times moved so that they are as old now as they were
-when recorded (`card/demo/scenarios.ts`). So do all states of a wet-dry vacuum, which show its
-own card (`card/demo/wet-dry.ts`). "Next update" steps to the next frame.
+when recorded (`card/demo/scenarios.ts`). So do all states of a wet-dry vacuum
+(`card/demo/wet-dry.ts`). "Next update" steps to the next frame.
 A request that a snapshot lacks is reported as an error. The other states, among
 them those with a failing request or a refused change of a photo, are made from
 `tests/fixtures/websocket/` and a past clean of the snapshots. No state refuses

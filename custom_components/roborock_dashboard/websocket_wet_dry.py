@@ -363,7 +363,7 @@ def ws_wet_dry_devices(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Send the Home Assistant devices of the wet-dry vacuums, for the card's editor."""
+    """Send the Home Assistant devices of the wet-dry vacuums, for the card picker."""
     found = [
         async_get_core_device(hass, manager.duid)
         for manager in async_get_wet_dry_managers(hass)

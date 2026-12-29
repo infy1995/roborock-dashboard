@@ -1139,7 +1139,6 @@
   "schedule.admins_only": "Only a Home Assistant administrator can change the schedule.",
   "schedule.admins_patrol": "Only a Home Assistant administrator can turn a patrol on.",
   "schedule.admins_other": "Only a Home Assistant administrator can turn this on.",
-  "wet_dry.device": "Wet-dry vacuum",
   "wet_dry.phase.cleaning": "Cleaning",
   "wet_dry.phase.off_dock": "Off the dock",
   "wet_dry.phase.self_cleaning": "Self-cleaning",

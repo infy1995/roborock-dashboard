@@ -88,8 +88,8 @@ Settings: the settings of the dock, the carpets, the floors, the vacuum and its 
 
 Add "Roborock Dashboard" from the card picker, or as a manual card, and choose
 the vacuum in the card editor. The editor's field "Vacuum" lists the devices of the
-core Roborock integration, robots and wet-dry vacuums; the card says so if it cannot
-show the chosen one. A card from the picker starts with the first robot, or without
+core Roborock integration, also docks and washing machines: choose a robot or a
+wet-dry vacuum. The card says so if it cannot show the chosen one. A card from the picker starts with the first robot, or without
 one with the first wet-dry vacuum. In YAML, a robot by its vacuum entity:
 
 ```yaml

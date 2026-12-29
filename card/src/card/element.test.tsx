@@ -464,7 +464,7 @@ describe('the vacuum of a device', () => {
     await settle(() => (element.hass = named({ name: 'F25 Ultra', name_by_user: null })));
     expect(texts(root, 'header .name')[0]).toBe('F25 Ultra');
     await settle(() => (element.hass = named({})));
-    expect(texts(root, 'header .name')[0]).toBe('Wet-dry vacuum');
+    expect(texts(root, 'header .name')[0]).toBe('Vacuum');
   });
 
   it('says that it loads, then that it waits for the vacuum, and heals by itself', async () => {

@@ -210,8 +210,8 @@ does today.
 ### Wet-dry vacuums
 
 The one card shows a robot or a wet-dry vacuum: with `entity`, or a `device` that has a vacuum entity of core, the
-robot; with any other `device` the wet-dry vacuum. The view of the latter (`card/src/wet-dry/`) keeps the numbered rules of this file; what this file says of the map, the tabs
-and the controls is of the robot's card. It differs in three points: it words the states of its vacuum itself (see
+robot; with any other `device` the wet-dry vacuum. The view of the latter (`card/src/wet-dry/`) keeps the numbered rules
+of this file; what this file says of the map, the tabs and the controls is of the view of a robot. It differs in three points: it words the states of its vacuum itself (see
 Content); a value that is not known has no row or words, not a dash, and a section without a row is left out; and an
 unknown state or mode shows its number. It has besides:
 

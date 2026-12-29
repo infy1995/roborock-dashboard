@@ -1139,7 +1139,6 @@
   "schedule.admins_only": "Harmonogram może zmieniać tylko administrator Home Assistanta.",
   "schedule.admins_patrol": "Patrol może włączyć tylko administrator Home Assistanta.",
   "schedule.admins_other": "To może włączyć tylko administrator Home Assistanta.",
-  "wet_dry.device": "Odkurzacz na mokro",
   "wet_dry.phase.cleaning": "Sprzątanie",
   "wet_dry.phase.off_dock": "Poza stacją",
   "wet_dry.phase.self_cleaning": "Samoczyszczenie",
