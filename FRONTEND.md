@@ -207,10 +207,11 @@ does today.
   The layer a zoom transforms has `will-change` only during a gesture (a drag, a pinch, a
   turn of the wheel): kept, the enlarged picture would be drawn blurred.
 
-### The card for wet-dry vacuums
+### Wet-dry vacuums
 
-The second card (`card/src/wet-dry/`) keeps the numbered rules of this file; what this file says of the map, the tabs
-and the controls is of the robot's card. It differs in three points: it words the states of its vacuum itself (see
+The one card shows a robot or a wet-dry vacuum: with `entity`, or a `device` that has a vacuum entity of core, the
+robot; with any other `device` the wet-dry vacuum. The view of the latter (`card/src/wet-dry/`) keeps the numbered rules
+of this file; what this file says of the map, the tabs and the controls is of the view of a robot. It differs in three points: it words the states of its vacuum itself (see
 Content); a value that is not known has no row or words, not a dash, and a section without a row is left out; and an
 unknown state or mode shows its number. It has besides:
 
@@ -490,9 +491,9 @@ Checking) and does not renumber this rule as 6. -->
     both use, never copied. A panel has no CSS of its own that repeats the
     styles of a shared block. A new shared block comes with its tests and a
     coverage tier of its own in `card/vite.config.ts`.
-    What every card is made in lives apart from the card of the robot: the element Home Assistant
-    talks to (`CardElement`, `card/frame.tsx`), the box, the head with the pill, and whether the columns scroll on
-    their own (`useFixed`, `ui/fixed.ts`): the robot's card and that for wet-dry vacuums both use them. A card is registered once, by `registerCard`
+    What Home Assistant tells the card lives apart from what it draws: its element
+    (`CardElement`, `card/frame.tsx`). The box, the head with the pill, and whether the columns scroll on
+    their own (`useFixed`, `ui/fixed.ts`) serve the view of a robot and that of a wet-dry vacuum alike. The card is registered once, by `registerCard`
     (`card/register.ts`), also when Home Assistant loads the resource twice.
 
 ## Content
@@ -526,7 +527,7 @@ Checking) and does not renumber this rule as 6. -->
 - Texts live in the card's translations, in English and Polish, the same keys in
   both. States of the vacuum are worded by Home Assistant, errors by the card
   (`error.*`, `dock_error.*`; Home Assistant's words only for a name the card
-  lacks). The card for wet-dry vacuums is the exception: it words the states of
+  lacks). A wet-dry vacuum is the exception: the card words the states of
   its vacuum itself (`wet_dry.phase.*`), as core lacks some of them.
 - Plain wording: short, no codes except with an error. The English texts use the
   words of the Roborock app where it has one; the Polish ones say the same
@@ -1603,7 +1604,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   `card/e2e/settings.spec.ts` holds the columns of Settings at each form, its groups and
   a switch, `card/e2e/schedule.spec.ts` the columns of Schedule, its way back,
   Save at the bottom of a phone and of a medium card, rooms by touch, the form by keyboard and the two targets of a row on a phone, and the focus of the question of Delete.
-  `card/e2e/wet-dry.spec.ts` holds the order of the sections of the card for wet-dry vacuums at three widths, its columns in a panel view and its head and Dock with a text twice as large.
+  `card/e2e/wet-dry.spec.ts` holds the order of the sections of the view of a wet-dry vacuum at three widths, its columns in a panel view and its head and Dock with a text twice as large.
 - `scripts/wsl_mockup_guard.sh` (rule 10) puts each board beside the demo; it
   does not fail on a difference, so whoever runs it looks at the pictures. Which demo
   state, panel and width belong to each board is in the table of the boards'

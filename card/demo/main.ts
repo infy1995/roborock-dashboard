@@ -1,9 +1,8 @@
-// The demo page: the real card elements with a fake `hass`, and a few switches. The state
-// chooses the card: that of the robot or that of a wet-dry vacuum.
+// The demo page: the real card element with a fake `hass`, and a few switches. The state
+// chooses the vacuum: a robot or a wet-dry vacuum.
 // Not part of the card bundle; see CONTRIBUTING.md.
 import '../src/main';
 import { CARD_TYPE, type RoborockDashboardCard } from '../src/card/element';
-import { WET_DRY_CARD_TYPE, type RoborockWetDryCard } from '../src/wet-dry/element';
 import { createFakeHass, SCENARIOS, type Scenario } from './fake-hass';
 import { createFakeWetDry, isWetDry, WET_DRY_DEVICE, WET_DRY_SCENARIOS } from './wet-dry';
 
@@ -80,7 +79,7 @@ for (const [name, select] of Object.entries(switches)) {
 
 type Fake = ReturnType<typeof createFakeHass> | ReturnType<typeof createFakeWetDry>;
 let fake: Fake;
-let card: RoborockDashboardCard | RoborockWetDryCard;
+let card: RoborockDashboardCard;
 
 function applyLook(): void {
   for (const [name, value] of Object.entries(THEMES[switches.theme.value])) {
@@ -111,7 +110,7 @@ const hassOf = (connection: Fake) => ({
 const configOf = () =>
   'entityId' in fake
     ? { type: `custom:${CARD_TYPE}`, entity: fake.entityId, room_colors: switches.colors.value }
-    : { type: `custom:${WET_DRY_CARD_TYPE}`, device: WET_DRY_DEVICE };
+    : { type: `custom:${CARD_TYPE}`, device: WET_DRY_DEVICE };
 
 /** A new card and a new connection: each state starts afresh. */
 function start(): void {
@@ -136,7 +135,7 @@ function start(): void {
   log.textContent = '';
   lose.disabled = false;
   next.disabled = false;
-  card = document.createElement('entityId' in fake ? CARD_TYPE : WET_DRY_CARD_TYPE) as typeof card;
+  card = document.createElement(CARD_TYPE) as typeof card;
   card.setConfig(configOf());
   card.layout = layout();
   card.hass = hassOf(fake);

@@ -632,7 +632,9 @@ state of a board says so (FRONTEND rule 10).
   The payload has facts and codes, never the number of a data point, a device id of Roborock, a name or a link,
   and what is not known is null. A change in it may come from inside a callback of the library, so the
   subscription never raises, stops the manager or lets go of the vacuum there.
-- The card for wet-dry vacuums (`custom:roborock-dashboard-wet-dry-card`) only shows: it sends these two commands,
+- There is one card (`custom:roborock-dashboard-card`). It takes a robot by `entity` or any vacuum by `device`
+  (`entity` wins), and shows a device as a robot only when core has a vacuum entity on it, decided from the registry
+  alone, without a request. Of a wet-dry vacuum it only shows: it sends these two commands,
   calls no service and offers no control. A control on it needs the owner's yes, as any new write does.
 - The cleans, self-cleans and dryings of a wet-dry vacuum are kept for good
   (`roborock_dashboard.wet_dry_sessions.<hash>`), worked out of its messages, as it keeps none itself,

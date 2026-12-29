@@ -376,12 +376,11 @@ export const partName = (key: WetDryPart['key'], t: Translate): string => t(key 
 
 const NOTICES: Readonly<Record<string, MessageKey>> = {
   waiting: 'wet_dry.waiting',
-  no_device: 'wet_dry.no_device',
   not_found: 'wet_dry.not_found',
   not_wet_dry: 'wet_dry.not_wet_dry',
 };
 
-/** Why there is no vacuum to show, by the code of the refusal, `waiting` or `no_device`; null for any other. */
+/** Why there is no vacuum to show, by the code of the refusal or `waiting`; null for any other. */
 export function noticeText(code: string, t: Translate): string | null {
   return Object.hasOwn(NOTICES, code) ? t(NOTICES[code]!) : null;
 }

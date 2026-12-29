@@ -1,12 +1,12 @@
-// The card for wet-dry vacuums on every recorded state of the demo.
+// The card of a wet-dry vacuum on every recorded state of the demo.
 import '../src/main';
 import { stubWidth, texts } from '../src/testing/fake-hass';
-import { WET_DRY_CARD_TYPE, type RoborockWetDryCard } from '../src/wet-dry/element';
+import { CARD_TYPE, type RoborockDashboardCard } from '../src/card/element';
 import { createFakeWetDry, RECORDED_WET_DRY, WET_DRY_DEVICE, WET_DRY_SCENARIOS, type WetDryScenario } from './wet-dry';
 
 const NOW = Date.parse('2027-03-04T19:30:00Z');
 
-describe('the demo of the card for wet-dry vacuums', () => {
+describe('the demo of the card of a wet-dry vacuum', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW });
     vi.spyOn(console, 'debug').mockImplementation(() => {});
@@ -21,8 +21,8 @@ describe('the demo of the card for wet-dry vacuums', () => {
 
   async function open(scenario: WetDryScenario) {
     const fake = createFakeWetDry(scenario, () => {});
-    const card = document.createElement(WET_DRY_CARD_TYPE) as RoborockWetDryCard;
-    card.setConfig({ type: WET_DRY_CARD_TYPE, device: WET_DRY_DEVICE });
+    const card = document.createElement(CARD_TYPE) as RoborockDashboardCard;
+    card.setConfig({ type: CARD_TYPE, device: WET_DRY_DEVICE });
     card.hass = fake.hass('en');
     document.body.append(card);
     await vi.advanceTimersByTimeAsync(100);

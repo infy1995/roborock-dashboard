@@ -6,8 +6,8 @@
 
 A Home Assistant custom integration and dashboard card for your Roborock
 vacuums, built on the core Roborock integration. It adds the clean history and the live clean timeline as entities, plus
-a card with **Now**, **Schedule**, **History**, **Photos** and **Settings** views, and a second, read-only card for
-wet-dry vacuums. There is no account or connection of its own.
+a card with **Now**, **Schedule**, **History**, **Photos** and **Settings** views. The same card shows wet-dry vacuums
+too, in a view of their own that only shows. There is no account or connection of its own.
 
 <table align="center"><tr>
 <td valign="top"><img alt="The Now view in the wide layout during a clean: chosen rooms on the map, the controls, the buttons of the clean, the timeline and the cleans before" src="docs/images/card-now-wide-dark.png" width="640"></td>
@@ -41,7 +41,7 @@ wet-dry vacuums. There is no account or connection of its own.
   the bin, wash the mop, or send the vacuum back to cleaning.
 - **Entities for automations.** Events for a finished clean and for each step of
   a live clean, a sensor for the latest step and, off at first, three dock settings.
-- **Wet-dry vacuums.** Their own card shows what the vacuum does, its last cleans, drying, parts and errors.
+- **Wet-dry vacuums.** The same card shows what the vacuum does, its last cleans, drying, parts and errors.
 
 ## Safe to try
 
@@ -57,8 +57,8 @@ stay in your Home Assistant. To use the card for watching only, set `controls: f
 2. Download **Roborock Dashboard**, then go to **Settings > Devices & services >
    Add integration** and choose it. A first download needs no restart; after an
    update Home Assistant may ask for one.
-3. Add the card from the card picker, or in YAML (`controls` is optional). For a wet-dry vacuum pick
-   "Roborock Dashboard: wet-dry vacuum" (`custom:roborock-dashboard-wet-dry-card`) and choose the `device` in its editor.
+3. Add the card from the card picker and choose your vacuum, or add it in YAML. A wet-dry vacuum is given by
+   `device`, the id of its device, instead of `entity`.
 
 ```yaml
 type: custom:roborock-dashboard-card
@@ -75,9 +75,9 @@ photos not saved, maps kept, saved photos for 7 days). Cleans of a wet-dry vacuu
 
 - Home Assistant 2026.12 or newer.
 - The core Roborock integration, set up.
-- For the robot card and the entities, a vacuum that uses the Roborock V1 protocol. The live timeline needs support
+- For a robot in the card and for the entities, a vacuum that uses the Roborock V1 protocol. The live timeline needs support
   from the robot; it is verified on a Roborock Saros 10R only.
-- For the wet-dry card, a Roborock wet-dry vacuum (A01 protocol, "Dyad"); only the F25 Ultra was tried on a real one.
+- For a wet-dry vacuum in the card, a Roborock wet-dry vacuum (A01 protocol, "Dyad"); only the F25 Ultra was tried on a real one.
 
 ## Privacy
 
@@ -85,7 +85,7 @@ The integration reads core's data and, over core's own connection, asks the robo
 live timeline and the records. Clean history and, if enabled, obstacle photos (camera pictures of your home) and maps of
 past cleans and patrols (with the robot's route, where it mopped and where it found dirt) are kept in Home Assistant and
 its backups. So are a row of figures per clean and, from the first start, each clean, self-clean and drying of a wet-dry
-vacuum: its times, settings and battery (its card shows the last ones). The photos of a patrol are shown when you ask
+vacuum: its times, settings and battery (the card shows the last ones). The photos of a patrol are shown when you ask
 for them and not kept. No token or credential is stored, and no service of its own is contacted.
 
 ## Documentation

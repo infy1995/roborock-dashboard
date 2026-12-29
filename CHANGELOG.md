@@ -11,8 +11,9 @@ changes bump the minor version.
 
 ### Added
 
-- **New card for Roborock wet-dry vacuums** (read-only for now): what the vacuum does, its last cleans, drying, parts
-  and errors. Add "Roborock Dashboard: wet-dry vacuum" from the card picker. Nothing on the vacuum is changed. Cleans are
+- **The card now also shows Roborock wet-dry vacuums** (read-only for now): what the vacuum does, its last cleans,
+  drying, parts and errors. Add "Roborock Dashboard" from the card picker and choose the vacuum; the card fits itself to
+  it. Nothing changes for the cards you already have, and nothing on the wet-dry vacuum is changed. Cleans are
   recorded from the installation or update on, and one can be missed while there is no connection. Only the F25 Ultra was
   tried on a real device.
 

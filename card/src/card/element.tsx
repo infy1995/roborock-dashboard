@@ -1,7 +1,11 @@
-import { vacuumView, type Hass, type HassConnection } from '../data/hass';
+import { useMemo, useRef } from 'preact/hooks';
+import { vacuumOfDevice, vacuumView, type Hass, type HassConnection } from '../data/hass';
 import { createTranslator } from '../i18n';
 import { STYLES } from '../styles/styles';
+import { WET_DRY_STYLES } from '../styles/wet-dry';
 import { Notice } from '../ui/notice';
+import { sayOnChange } from '../ui/said';
+import { WetDryShell } from '../wet-dry/panel';
 import { configForm, parseConfig, stubConfig, type CardConfig } from './config';
 import { CardElement, type Where } from './frame';
 import { PANELS } from './panels';
@@ -57,13 +61,30 @@ function Card({
   preview: boolean;
 }) {
   const t = createTranslator(hass.language);
-  const { entity, controls } = config;
+  const { device, controls } = config;
+  // The entity of the configuration wins over its device.
+  const chosen = config.entity ? undefined : device;
+  const found = useMemo(
+    () => (chosen ? vacuumOfDevice(hass.entities, chosen) : undefined),
+    [hass.entities, chosen],
+  );
+  const entity = config.entity ?? found;
+  // A device without a vacuum entity of core is taken for a wet-dry vacuum: nothing is asked to decide it.
+  const wetDry = entity ? undefined : device;
+  const said = useRef({}).current;
+  sayOnChange(
+    said,
+    'roborock-dashboard-card: the chosen device is shown as: %s',
+    chosen ? (found ? 'a robot' : 'a wet-dry vacuum') : null,
+  );
   const vacuum = entity ? vacuumView(hass, entity) : null;
   return (
     <>
-      <style>{STYLES}</style>
+      <style>{wetDry ? STYLES + WET_DRY_STYLES : STYLES}</style>
       <ha-card>
-        {!entity ? (
+        {wetDry ? (
+          <WetDryShell hass={hass} device={wetDry} panel={panel} t={t} />
+        ) : !entity ? (
           <Notice>{t('notice.choose_vacuum')}</Notice>
         ) : !vacuum ? (
           <Notice alert>{t('notice.entity_missing', { entity })}</Notice>
@@ -88,7 +109,7 @@ function Card({
   );
 }
 
-/** The card of a robot. */
+/** The card of a vacuum: of a robot, or of a wet-dry vacuum, which only shows. */
 export class RoborockDashboardCard extends CardElement<CardConfig> {
   /** What the card keeps of its map, also while it is detached. */
   private readonly memory = newCardMemory();

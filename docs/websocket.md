@@ -2157,7 +2157,7 @@ Without a drawing:
 ```
 
 Returns `{"devices": [...]}`: the ids that Home Assistant gave to the devices of the wet-dry vacuums which the
-integration follows now, for the editor of a card. The list is empty while the integration is not loaded or when there are none.
+integration follows now, for a card added from the card picker. The list is empty while the integration is not loaded or when there are none.
 
 ## `roborock_dashboard/subscribe_wet_dry`
 

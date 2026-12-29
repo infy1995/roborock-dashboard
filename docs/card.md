@@ -1,9 +1,9 @@
 # Dashboard card
 
-This page is about the card for robot vacuums, but for one section on the second card,
-[for wet-dry vacuums](#the-card-for-wet-dry-vacuums).
+One card, "Roborock Dashboard", shows one vacuum and fits itself to it. This page is about what it shows of a robot
+vacuum, but for one section on [wet-dry vacuums](#wet-dry-vacuums).
 
-The card shows one vacuum: its name and battery level, a "Now" panel with the
+Of a robot the card shows: its name and battery level, a "Now" panel with the
 current clean or the last one, for a vacuum that keeps its own schedule a
 "Schedule" panel with it, a "History" panel with the past cleans, for a
 vacuum with obstacle photos a "Photos" panel with the saved ones and a "Settings" panel
@@ -87,17 +87,32 @@ Settings: the settings of the dock, the carpets, the floors, the vacuum and its 
 ## Adding it
 
 Add "Roborock Dashboard" from the card picker, or as a manual card, and choose
-the vacuum in the card editor. The editor offers the vacuums of the core
-Roborock integration; a card from the picker starts with the first of them. In
-YAML:
+the vacuum in the card editor. The editor's field "Vacuum" lists the devices of the
+core Roborock integration, also docks and washing machines: choose a robot or a
+wet-dry vacuum. The card says so if it cannot show the chosen one. A card from the picker starts with the first robot, or without
+one with the first wet-dry vacuum. In YAML, a robot by its vacuum entity:
 
 ```yaml
 type: custom:roborock-dashboard-card
 entity: vacuum.my_vacuum
 ```
 
-`entity` is the one setting you need. A card added with an earlier version has
-none and asks you to choose a vacuum. `controls: false` hides every control of the vacuum (see
+and any vacuum, also a wet-dry one, by the id of its device in Home Assistant, which
+the editor fills in:
+
+```yaml
+type: custom:roborock-dashboard-card
+device: 0123456789abcdef0123456789abcdef
+```
+
+One of `entity` and `device` is the setting you need; with both, `entity` counts, and
+with neither the card asks you to choose a vacuum. A device with a vacuum entity of the
+core integration is shown as a robot, any other as a wet-dry vacuum. So a robot whose
+vacuum entity is disabled cannot be shown. A card that has `entity` shows that field in
+the editor; clear it to choose from the list of all vacuums. Cards you already have work
+as before.
+
+The next two settings are for robots only. `controls: false` hides every control of the vacuum (see
 [Controls](#controls)); saved photos can still be starred and deleted. The card
 editor has the same switch, "Show the controls".
 
@@ -1703,27 +1718,19 @@ arrow keys.
 Elsewhere the page scrolls as usual: in other views, in the card editor, in a
 narrower card and in a lower window.
 
-## The card for wet-dry vacuums
+## Wet-dry vacuums
 
-A second card shows a Roborock wet-dry vacuum (A01 protocol, "Dyad"). It only shows: it has no buttons, nothing on the
-vacuum is changed, and no command can be sent from it. The integration itself asks the vacuum once for values that it
-does not tell by itself, after a start of the integration and after Home Assistant lost its connection to the Roborock
-cloud. Without an answer it tries again later, three times in all. A model without known modes (below) is not asked.
+Of a Roborock wet-dry vacuum (A01 protocol, "Dyad") the card only shows: it has no buttons, nothing on the vacuum is
+changed, and no command can be sent from it. `controls` and `room_colors` do nothing there. The integration itself asks
+the vacuum once for values that it does not tell by itself, after a start of the integration and after Home Assistant
+lost its connection to the Roborock cloud. Without an answer it tries again later, three times in all. A model without
+known modes (below) is not asked.
 
 Only the F25 Ultra was tried on a real device. Other wet-dry models follow the Roborock app's own table of what each has
 (compared with the app plugin). For a model that the table does not know, or that the app does not offer, the card shows
 no mode and no dock program.
 
-Add "Roborock Dashboard: wet-dry vacuum" from the card picker and choose the vacuum in the editor. The editor lists all
-devices of the core Roborock integration; the card says so if the chosen one is not a wet-dry vacuum. A card from the
-picker starts with the first wet-dry vacuum. In YAML:
-
-```yaml
-type: custom:roborock-dashboard-wet-dry-card
-device: 0123456789abcdef0123456789abcdef
-```
-
-`device` is the only setting: the id of the vacuum's device in Home Assistant, which the editor fills in.
+To add it, choose the vacuum in the editor, or give its `device` in YAML (see [Adding it](#adding-it)).
 
 ### What it shows
 
@@ -1749,7 +1756,7 @@ device: 0123456789abcdef0123456789abcdef
   "Replace".
 
 A phone shows one column, a card of medium width two, a wide one three. In a [panel view](#panel-view) the columns can
-scroll on their own, as those of the robot's card.
+scroll on their own, as those of a robot.
 
 How the drying ended is told only as far as it was seen: "Dried" (complete, and on the dock since), "Last drying:
 complete", "Drying stopped" (with the percent where the vacuum tells it) or "Was drying until" (nobody knows whether it
@@ -1786,7 +1793,7 @@ The time of a clean whose start was missed is that of the first message of it. K
 ## Texts and values
 
 - The card is in Polish if Home Assistant is, otherwise in English. The state of
-  the vacuum is worded as Home Assistant words it. The card for wet-dry vacuums
+  the vacuum is worded as Home Assistant words it. Of a wet-dry vacuum the card
   words the states itself, as Home Assistant has no words for some of them.
 - Colours, fonts and the roundness of the frames come from your theme, in light
   and dark.
@@ -1815,7 +1822,7 @@ writes to the browser console.
 
 ## How it is registered
 
-You do not have to add a resource yourself. The integration serves both cards, in one file, at
+You do not have to add a resource yourself. The integration serves the card as one file, at
 `/roborock_dashboard/roborock-dashboard-card.js` (a JavaScript module) and
 registers it automatically:
 

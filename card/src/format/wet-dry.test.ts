@@ -493,14 +493,14 @@ describe('the other words', () => {
   });
 
   it('say why there is nothing to show', () => {
-    expect(both((t) => noticeText('not_wet_dry', t))).toEqual(['This is not a wet-dry vacuum.', 'To nie jest odkurzacz na mokro.']);
-    expect(both((t) => noticeText('waiting', t))).toEqual(['Waiting for the vacuum.', 'Czekam na wiadomość od odkurzacza.']);
-    expect(both((t) => noticeText('no_device', t))).toEqual([
-      'Choose a wet-dry vacuum in the card editor.', 'Wybierz odkurzacz na mokro w edytorze karty.',
+    expect(both((t) => noticeText('not_wet_dry', t))).toEqual([
+      'The card cannot show this device. Choose a vacuum in the card editor. A robot vacuum needs its vacuum entity enabled in Home Assistant.',
+      'Karta nie może pokazać tego urządzenia. Wybierz odkurzacz w edytorze karty. Robot musi mieć włączoną w Home Assistancie encję odkurzacza.',
     ]);
+    expect(both((t) => noticeText('waiting', t))).toEqual(['Waiting for the vacuum.', 'Czekam na wiadomość od odkurzacza.']);
     expect(both((t) => noticeText('not_found', t))).toEqual([
-      'This device was not found in the Roborock integration. Choose a wet-dry vacuum in the card editor.',
-      'Nie znaleziono tego urządzenia w integracji Roborock. Wybierz odkurzacz na mokro w edytorze karty.',
+      'This device was not found in the Roborock integration. Choose a vacuum in the card editor.',
+      'Nie znaleziono tego urządzenia w integracji Roborock. Wybierz odkurzacz w edytorze karty.',
     ]);
     expect(noticeText('unknown_command', en)).toBeNull();
     expect(both((t) => [t('wet_dry.no_clean'), t('wet_dry.program')])).toEqual([
