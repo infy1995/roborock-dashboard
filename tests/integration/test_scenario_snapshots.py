@@ -3,7 +3,8 @@
 Each scenario of `tests.sim.scenarios` is played on the simulated vacuum and
 compared with `card/demo/scenarios/<name>/`. A change of what the integration
 sends, or of core's map picture, fails here; `scripts/wsl_snapshots.sh` runs
-these tests with `ROBOROCK_UPDATE_SNAPSHOTS=1`, which writes the folders.
+these tests with `ROBOROCK_UPDATE_SNAPSHOTS=1`, which writes the folders. Those of
+`tests.sim.wet_dry_scenarios` are played on the simulated wet-dry vacuum.
 """
 
 from __future__ import annotations
@@ -28,8 +29,13 @@ from custom_components.roborock_dashboard.const import (
     CLEAN_ROWS_STORAGE_VERSION,
     DOMAIN,
 )
+from custom_components.roborock_dashboard.entity import async_get_core_device
+from custom_components.roborock_dashboard.parsing.wet_dry import WetDryDp
 from custom_components.roborock_dashboard.photo_store import vacuum_hash
-from tests.sim.core import FROZEN_AT, Simulated
+from custom_components.roborock_dashboard.wet_dry_manager import (
+    async_get_wet_dry_managers,
+)
+from tests.sim.core import FROZEN_AT, SetUpWetDry, Simulated, until
 from tests.sim.scenarios import INSTANT, SCENARIOS, Scenario, read_schedules
 from tests.sim.script import Script
 from tests.sim.snapshot import (
@@ -43,6 +49,10 @@ from tests.sim.snapshot import (
     write,
 )
 from tests.sim.vacuum import SimulatedVacuum
+from tests.sim.websocket import within
+from tests.sim.wet_dry import SimulatedWetDry, WetDryScript
+from tests.sim.wet_dry_scenarios import INSTANT as WET_DRY_INSTANT
+from tests.sim.wet_dry_scenarios import WET_DRY_SCENARIOS, WetDrySnapshot
 
 UPDATE = os.environ.get("ROBOROCK_UPDATE_SNAPSHOTS") == "1"
 
@@ -126,14 +136,70 @@ async def test_snapshot_is_current(  # noqa: PLR0913, PLR0917 - fixtures
     assert found is None, f"{found}\n{REGENERATE}"
 
 
+@pytest.mark.timeout(60)
+@pytest.mark.parametrize("name", list(WET_DRY_SCENARIOS))
+async def test_wet_dry_snapshot_is_current(  # noqa: PLR0913, PLR0917 - fixtures
+    hass: HomeAssistant,
+    name: str,
+    set_up: SetUpWetDry,
+    freezer: FrozenDateTimeFactory,
+    hass_ws_client: Any,
+    hass_access_token: str,
+) -> None:
+    scenario = WET_DRY_SCENARIOS[name]
+    refresh = hass.auth.async_validate_access_token(hass_access_token)
+    assert refresh is not None
+    vacuum = SimulatedWetDry(scenario.model)
+    vacuum.status.update(scenario.status)
+    home = await set_up([vacuum])
+    (manager,) = async_get_wet_dry_managers(hass)
+    await within(
+        home.coordinator(vacuum.duid).async_refresh(), lambda: "a poll of core"
+    )
+    if not manager.features.basic:
+        await until(
+            lambda: manager.values.get(WetDryDp.FEATURE_INFO) is not None,
+            "the answer to our query",
+        )
+    device = async_get_core_device(hass, vacuum.duid)
+    assert device is not None
+
+    script = WetDryScript(vacuum, freezer)
+    snapshot = WetDrySnapshot(vacuum=scenario.name)
+    for index, steps in enumerate((scenario.build, *scenario.then)):
+        steps(script)
+        if index == 0:
+            assert datetime.now(WET_DRY_INSTANT.tzinfo) == WET_DRY_INSTANT
+        await hass.async_block_till_done()
+        # The clock moved past the life of the token of an earlier client.
+        client = await hass_ws_client(
+            hass, access_token=hass.auth.async_create_access_token(refresh)
+        )
+        await client.send_json_auto_id(
+            {"type": f"{DOMAIN}/subscribe_wet_dry", "device_id": device.id}
+        )
+        answer = await within(client.receive_json(), lambda: "the answer")
+        assert answer["success"], answer
+        message = await within(client.receive_json(), lambda: "the first message")
+        snapshot.frames.append(message["event"])
+        await client.close()
+
+    directory = SCENARIOS_DIR / name
+    if UPDATE:
+        write(directory, snapshot)
+    found = difference(directory, snapshot)
+    assert found is None, f"{found}\n{REGENERATE}"
+
+
 def test_snapshots_have_no_strays() -> None:
     """Every file of the scenarios' folder is of a scenario, named in its frames."""
+    names = {*SCENARIOS, *WET_DRY_SCENARIOS}
     if UPDATE:
         for path in SCENARIOS_DIR.iterdir():
-            if path.is_dir() and path.name not in SCENARIOS:
+            if path.is_dir() and path.name not in names:
                 shutil.rmtree(path)
-    assert {p.name for p in SCENARIOS_DIR.iterdir()} == {"README.md", *SCENARIOS}
-    for name in SCENARIOS:
+    assert {p.name for p in SCENARIOS_DIR.iterdir()} == {"README.md", *names}
+    for name in sorted(names):
         directory = SCENARIOS_DIR / name
         frames = (directory / FRAMES).read_text(encoding="utf-8")
         unnamed = [

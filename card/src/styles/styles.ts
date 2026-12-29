@@ -243,6 +243,16 @@ header {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The line under all these, as wide as the card: when a vacuum that is away was seen. */
+.header-below {
+  flex-basis: 100%;
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+:is(.narrow, .split) header > .header-below {
+  grid-area: 3 / 1 / auto / span 2;
+  margin-top: 4px;
+}
 :is(.narrow, .split) header > .header-end {
   grid-area: 1 / 2;
   min-height: 40px;
@@ -2131,8 +2141,12 @@ dialog > .viewer {
 .part[aria-disabled='true'] {
   cursor: default;
 }
-.part > .icon:last-of-type {
+.part > .icon ~ .icon {
   grid-column: 4;
+}
+/* A row that opens nothing is no button, and has no place for a chevron. */
+li.part {
+  grid-template-columns: 24px minmax(0, 1fr) auto;
 }
 /* In a narrow card the word of a part that is due stands beside its name alone, so that
    the hours used have the line under both and do not wrap. */

@@ -37,6 +37,9 @@ add [obstacle photos](photos.md) to favorites and remove them,
 with saving on, [selecting an obstacle on the map](photos.md#a-photo-from-the-map)
 saves its photo.
 
+A wet-dry vacuum gets no entities from this integration. It has a
+[card of its own](card.md#the-card-for-wet-dry-vacuums); the entities of the core Roborock integration stay.
+
 If core has not registered the vacuum's device yet, the entities are added as
 soon as it does.
 

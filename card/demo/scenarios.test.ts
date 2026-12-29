@@ -23,7 +23,7 @@ interface RawFrame {
   events?: { request: object }[];
   replies?: { request: object }[];
 }
-const RAW = import.meta.glob<{ instant: string; frames: RawFrame[] }>('./scenarios/*/frames.json', {
+const RAW = import.meta.glob<{ instant: string; frames: RawFrame[] }>(['./scenarios/*/frames.json', '!./scenarios/wet-dry-*/frames.json'], {
   eager: true,
   import: 'default',
 });

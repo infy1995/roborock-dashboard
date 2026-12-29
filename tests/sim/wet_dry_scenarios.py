@@ -1,0 +1,281 @@
+"""The scenarios of the card demo for wet-dry vacuums, played on a simulated one.
+
+Each sets the messages of a day or two in the order of the real vacuum and ends at
+`INSTANT`: its first frame. `WetDrySnapshot` holds what the card gets of it: the folder
+of the scenario in `card/demo/scenarios/`, written and compared by
+`tests/sim/snapshot.py`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Any
+
+from tests.sim.core import FROZEN_AT
+from tests.sim.snapshot import ABOUT, Snapshot
+from tests.sim.wet_dry import MODEL, WetDryScript
+
+# Two days after a home is set up, at the same time of day: room for the cleans before.
+INSTANT = datetime.fromisoformat(FROZEN_AT) + timedelta(days=2)
+
+# Data points, as in `WetDryDp`.
+_STATUS, _MODE, _BATTERY, _FILTER, _BRUSH, _ERROR = 201, 205, 209, 214, 215, 216
+_DRYING, _FEATURES, _COUNTDOWN, _DRYING_NOW = 225, 235, 237, 272
+_SMART, _TEMPERATURE, _STEAM = 239, 242, 4
+_HOT_WATER, _NO_CLEAN_WATER = 5, 20002
+
+type Steps = Callable[[WetDryScript], None]
+
+
+def _status(filter_hours: int, brush_hours: int) -> dict[int, int]:
+    """What is left of the parts, and a smart self-clean with steam."""
+    return {
+        _FILTER: (100 - filter_hours) * 60,
+        _BRUSH: (100 - brush_hours) * 60,
+        _SMART: 1,
+        _TEMPERATURE: _STEAM,
+    }
+
+
+@dataclass(frozen=True)
+class WetDryScenario:
+    """A vacuum, what it told before the first frame and what between two frames."""
+
+    build: Steps
+    then: tuple[Steps, ...] = ()
+    model: str = MODEL
+    # As the user of Home Assistant has it.
+    name: str = "F25 Ultra"
+    # What the vacuum holds from the start, besides what every simulated one does.
+    status: Mapping[int, int] = field(
+        # Minutes of use: 59 h and 12 h are left.
+        default_factory=lambda: _status(59, 12)
+    )
+
+
+@dataclass
+class WetDrySnapshot(Snapshot):
+    """What the card gets of a wet-dry vacuum: its frames are the payloads."""
+
+    def data(self) -> dict[str, Any]:
+        return {
+            "about": ABOUT,
+            "instant": INSTANT.isoformat(),
+            "vacuum": self.vacuum,
+            "frames": self.frames,
+        }
+
+
+def _at(script: WetDryScript, day: int, time: str) -> None:
+    """Move on to a time of a day; 0 is that of the first frame."""
+    clock = datetime.strptime(time, "%H:%M").time()
+    script.freezer.move_to(
+        datetime.combine(
+            INSTANT.date() + timedelta(days=day), clock, tzinfo=INSTANT.tzinfo
+        )
+    )
+
+
+def _use(script: WetDryScript, minutes: int, mode: int = 1) -> None:
+    """A clean, the self-clean and the drying after it, and a full battery again."""
+    script.vacuum.status[_MODE] = mode
+    script.clean(minutes * 60)
+    script.leave_cleaning()
+    script.tick(8)
+    script.dock()
+    script.self_clean(130)
+    script.dry()
+    script.end_drying()
+    script.vacuum.status[_MODE] = 1
+    script.tell_settings({_BATTERY: 100})
+
+
+def _before(script: WetDryScript) -> None:
+    """The cleans of yesterday."""
+    _at(script, -1, "08:40")
+    _use(script, 6)
+    _at(script, -1, "17:05")
+    _use(script, 11, _HOT_WATER)
+
+
+def _end(script: WetDryScript) -> None:
+    script.freezer.move_to(INSTANT)
+
+
+def _docked(script: WetDryScript) -> None:
+    _before(script)
+    _at(script, 0, "18:22")
+    _use(script, 14)
+    _end(script)
+
+
+def _start_cleaning(script: WetDryScript) -> None:
+    _before(script)
+    _at(script, 0, "19:20")
+    script.clean(9 * 60)
+    script.tick(20)
+    script.vacuum.push({_BATTERY: 72})
+
+
+def _cleaning(script: WetDryScript) -> None:
+    _start_cleaning(script)
+    _end(script)
+
+
+def _off_dock(script: WetDryScript) -> None:
+    _start_cleaning(script)
+    script.leave_cleaning()
+    _end(script)
+
+
+def _no_connection(script: WetDryScript) -> None:
+    _before(script)
+    _at(script, 0, "18:22")
+    script.clean(9 * 60)
+    script.vacuum.push({_BATTERY: 71})
+    script.vacuum.online(False)
+    _end(script)
+
+
+def _not_told(script: WetDryScript) -> None:
+    """It slept and is there again, but did not tell its state yet."""
+    _before(script)
+    _at(script, 0, "18:22")
+    _use(script, 14)
+    script.vacuum.online(False)
+    script.tick(1800)
+    script.vacuum.online(True)
+    _end(script)
+
+
+def _after_break(script: WetDryScript) -> None:
+    """The same, once it told that it is docked."""
+    _not_told(script)
+    script.vacuum.push({200: 0, _STATUS: 3})
+
+
+def _self_clean(script: WetDryScript) -> None:
+    _before(script)
+    _at(script, 0, "19:14")
+    script.clean(13 * 60)
+    script.leave_cleaning()
+    script.tick(8)
+    script.dock()
+    script.vacuum.push({_BATTERY: 58})
+    script.self_clean(110)
+    _end(script)
+
+
+def _drying(script: WetDryScript) -> None:
+    _before(script)
+    _at(script, 0, "19:11")
+    script.clean(14 * 60)
+    script.leave_cleaning()
+    script.tick(8)
+    script.dock()
+    script.self_clean(130)
+    script.dry(42)
+    script.vacuum.push({_BATTERY: 65})
+    _end(script)
+
+
+def _error(script: WetDryScript) -> None:
+    _before(script)
+    _at(script, 0, "19:14")
+    script.clean(13 * 60)
+    script.leave_cleaning()
+    script.tick(8)
+    script.dock()
+    script.vacuum.push({_BATTERY: 58})
+    script.self_clean(60)
+    script.vacuum.push({_STATUS: 13, _ERROR: _NO_CLEAN_WATER})
+    _end(script)
+
+
+def _no_self_clean(script: WetDryScript) -> None:
+    """Put on the dock, where nothing began for some minutes."""
+    _before(script)
+    _at(script, 0, "18:22")
+    script.clean(14 * 60)
+    script.leave_cleaning()
+    script.tick(8)
+    script.dock()
+    script.vacuum.push({200: 0, _STATUS: 3, _BATTERY: 80})
+    _end(script)
+
+
+def _self_clean_unknown(script: WetDryScript) -> None:
+    """Off the network right after the clean: a self-clean may have been missed."""
+    _before(script)
+    _at(script, 0, "18:22")
+    script.clean(14 * 60)
+    script.leave_cleaning()
+    script.tick(8)
+    script.vacuum.online(False)
+    script.tick(1200)
+    script.vacuum.online(True)
+    script.vacuum.push({200: 0, _STATUS: 3, _BATTERY: 96})
+    _end(script)
+
+
+def _timed_drying(script: WetDryScript) -> None:
+    """A model with the modes alone, which tells the time a drying takes."""
+    _at(script, 0, "18:29")
+    script.clean(16 * 60)
+    script.leave_cleaning()
+    script.tick(8)
+    script.dock()
+    script.self_clean(130)
+    script.vacuum.push({200: 1, _STATUS: 10, _DRYING_NOW: 120, _COUNTDOWN: 120})
+    _end(script)
+    script.vacuum.push({_BATTERY: 88, _COUNTDOWN: 80})
+
+
+def _by_hand(script: WetDryScript) -> None:
+    _at(script, 0, "18:22")
+    _use(script, 14)
+    script.vacuum.push({_BATTERY: 70, 200: 1, _STATUS: 14})
+    _end(script)
+
+
+def _go_on(script: WetDryScript) -> None:
+    """Clean for 20 more seconds."""
+    script.tick(20)
+    script.vacuum.push({_BATTERY: 71})
+
+
+WET_DRY_SCENARIOS: dict[str, WetDryScenario] = {
+    "wet-dry-docked": WetDryScenario(_docked),
+    "wet-dry-cleaning": WetDryScenario(_cleaning, (_go_on,)),
+    "wet-dry-off-dock": WetDryScenario(_off_dock),
+    "wet-dry-self-clean": WetDryScenario(_self_clean),
+    "wet-dry-drying": WetDryScenario(_drying),
+    "wet-dry-after-break": WetDryScenario(_after_break),
+    "wet-dry-not-told": WetDryScenario(_not_told),
+    "wet-dry-no-connection": WetDryScenario(_no_connection),
+    "wet-dry-error": WetDryScenario(_error),
+    "wet-dry-no-clean": WetDryScenario(_end, status=_status(100, 100)),
+    "wet-dry-no-self-clean": WetDryScenario(_no_self_clean),
+    "wet-dry-self-clean-unknown": WetDryScenario(_self_clean_unknown),
+    # Without suction and water to choose, and a drying by the hours.
+    "wet-dry-timed": WetDryScenario(
+        _timed_drying,
+        model="roborock.wdv.a56",
+        name="Dyad Pro",
+        status=_status(80, 64) | {_DRYING: 120, _FEATURES: 0},
+    ),
+    "wet-dry-unknown-model": WetDryScenario(
+        _docked,
+        model="roborock.wetdryvac.a999",
+        name="Wet-dry vacuum",
+        status=_status(59, 64),
+    ),
+    "wet-dry-by-hand": WetDryScenario(
+        _by_hand,
+        model="roborock.wdv.a56",
+        name="Dyad Pro Combo",
+        status=_status(80, 64),
+    ),
+}

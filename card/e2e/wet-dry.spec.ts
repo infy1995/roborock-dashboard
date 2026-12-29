@@ -1,0 +1,104 @@
+// The card for wet-dry vacuums on a phone, a medium and a wide card: which section stands
+// where on the screen, and nothing beyond its edges; the columns of a panel view, and a
+// text twice as large.
+import type { Locator } from '@playwright/test';
+import { expect, openDemo, shot, test } from './card';
+
+/** The columns of the card from left to right, each with what it shows from top to bottom. */
+const columns = (card: Locator): Promise<string[][]> =>
+  card.evaluate((host) => {
+    const found = new Map<number, { top: number; name: string }[]>();
+    for (const block of host.shadowRoot!.querySelectorAll('.panel section, .wet-dry-drawing')) {
+      const { left, top, height } = block.getBoundingClientRect();
+      if (height > 0) {
+        const name = block.querySelector('.section-title')?.textContent ?? (block.getAttribute('aria-label') || 'drawing');
+        found.set(Math.round(left), [...(found.get(Math.round(left)) ?? []), { top, name }]);
+      }
+    }
+    return [...found]
+      .sort(([one], [other]) => one - other)
+      .map(([, blocks]) => blocks.sort((one, other) => one.top - other.top).map(({ name }) => name));
+  });
+
+for (const [width, state, wanted] of [
+  // The error is over the drawing, as on every width.
+  [390, 'wet-dry-error', [['Warnings', 'drawing', 'Dock', 'Last clean', 'Parts']]],
+  [900, 'wet-dry-docked', [['drawing', 'Dock', 'Parts'], ['Clean', 'Last clean', 'Earlier']]],
+  [1440, 'wet-dry-docked', [['Clean', 'Parts'], ['drawing', 'Dock'], ['Last clean', 'Earlier']]],
+] as const) {
+  test(`has its sections in the order of the boards, ${width} wide`, { tag: '@desktop' }, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 1000 });
+    const card = await openDemo(page, { state });
+    expect(await columns(card)).toEqual(wanted);
+    const sideways = await card.evaluate((host) =>
+      [host, ...host.shadowRoot!.querySelectorAll('*:not(.visually-hidden)')]
+        .filter((element) => element.scrollWidth > element.clientWidth + 1 && getComputedStyle(element).display !== 'inline')
+        .map((element) => element.className || element.tagName),
+    );
+    expect(sideways).toEqual([]);
+    await shot(card, testInfo, `wet-dry-${width}`);
+  });
+}
+
+/** Text of twice its size, as a phone set to 200% shows it. */
+const doubleText = (card: Locator) =>
+  card.evaluate((host) => {
+    const all = [...host.shadowRoot!.querySelectorAll<HTMLElement>('*:not(style, svg, svg *)')];
+    const sizes = all.map((element) => {
+      const { fontSize, lineHeight } = getComputedStyle(element);
+      return [parseFloat(fontSize), parseFloat(lineHeight)];
+    });
+    all.forEach((element, index) => {
+      const [font, line] = sizes[index];
+      element.style.fontSize = `${font * 2}px`;
+      if (!Number.isNaN(line)) {
+        element.style.lineHeight = `${line * 2}px`;
+      }
+    });
+  });
+
+test('gives its columns the height of a panel view of any wide width', { tag: '@desktop' }, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1100, height: 900 });
+  const card = await openDemo(page, { state: 'wet-dry-docked', view: 'panel' });
+  const { zones, heights } = await card.evaluate((host) => {
+    const box = host.shadowRoot!.querySelector('.zones')!;
+    return { zones: box.clientHeight, heights: [...box.children].map((column) => Math.round(column.getBoundingClientRect().height)) };
+  });
+  expect(zones).toBeGreaterThan(700);
+  expect(heights).toEqual([zones, zones, zones]);
+  await shot(card, testInfo, 'wet-dry-panel-1100');
+});
+
+test('keeps when it was seen above the drawing, however many lines that takes', { tag: '@desktop' }, async ({ page }) => {
+  // The vacuum was seen yesterday, which is the longest line.
+  await page.clock.setFixedTime(new Date('2026-12-10T00:20:00Z'));
+  await page.setViewportSize({ width: 320, height: 900 });
+  const card = await openDemo(page, { state: 'wet-dry-not-told', lang: 'pl' });
+  await doubleText(card);
+  const seen = card.locator('.header-below');
+  await expect(seen).toContainText('wczoraj');
+  const line = (await seen.boundingBox())!;
+  const header = (await card.locator('header').boundingBox())!;
+  expect(line.height).toBeGreaterThan(40);
+  expect(header.y + header.height).toBeGreaterThanOrEqual(line.y + line.height - 0.5);
+});
+
+test('breaks the rows of the dock between words with a large text', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const card = await openDemo(page, { state: 'wet-dry-drying', lang: 'pl' });
+  await doubleText(card);
+  const broken = await card.locator('.wet-dry-station dt, .wet-dry-station dd').evaluateAll((cells) =>
+    cells.flatMap((cell) => {
+      const text = cell.firstChild as Text;
+      const words = [...text.data.matchAll(/\S+/g)].filter(({ index, 0: word }) => {
+        const range = document.createRange();
+        range.setStart(text, index);
+        range.setEnd(text, index + word.length);
+        // A word on two lines has two boxes.
+        return range.getClientRects().length > 1;
+      });
+      return [...words.map(([word]) => word), ...(cell.scrollWidth > cell.clientWidth + 1 ? ['too wide'] : [])];
+    }),
+  );
+  expect(broken).toEqual([]);
+});

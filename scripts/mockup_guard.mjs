@@ -169,7 +169,7 @@ async function renderBoard(browser, boardsDir, board) {
 
 /** The images of the card in view have loaded: the map, a photo. */
 const imagesLoaded = () => {
-  const host = document.querySelector('roborock-dashboard-card');
+  const host = document.querySelector('#stage > *');
   if (!host?.shadowRoot) {
     return false;
   }
@@ -234,7 +234,7 @@ async function renderDemo(browser, demoUrl, shot, theme, width, height) {
     // A card of its own width needs no rule for it: the demo writes the width of
     // its address (100%) into the inline style of `#stage`, which wins over any
     // style sheet, so the viewport (width + 2 * PAGE_PADDING) sets the width.
-    const card = page.locator('roborock-dashboard-card');
+    const card = page.locator('#stage > *');
     await card.locator(TAB_READY.Now).waitFor({ timeout: TIMEOUT });
     // The demo keeps its default for a value it does not have and writes what it
     // applied back into the address (applyLook of card/demo/main.ts): a value

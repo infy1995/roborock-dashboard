@@ -5,9 +5,9 @@
 **See what your Roborock is doing right now, what it did before, and control it from the same card.**
 
 A Home Assistant custom integration and dashboard card for your Roborock
-vacuums, built on the core Roborock integration. It adds the clean history and
-the live clean timeline as entities, plus a card with **Now**, **Schedule**,
-**History**, **Photos** and **Settings** views. There is no account or connection of its own.
+vacuums, built on the core Roborock integration. It adds the clean history and the live clean timeline as entities, plus
+a card with **Now**, **Schedule**, **History**, **Photos** and **Settings** views, and a second, read-only card for
+wet-dry vacuums. There is no account or connection of its own.
 
 <table align="center"><tr>
 <td valign="top"><img alt="The Now view in the wide layout during a clean: chosen rooms on the map, the controls, the buttons of the clean, the timeline and the cleans before" src="docs/images/card-now-wide-dark.png" width="640"></td>
@@ -41,15 +41,14 @@ the live clean timeline as entities, plus a card with **Now**, **Schedule**,
   the bin, wash the mop, or send the vacuum back to cleaning.
 - **Entities for automations.** Events for a finished clean and for each step of
   a live clean, a sensor for the latest step and, off at first, three dock settings.
+- **Wet-dry vacuums.** Their own card shows what the vacuum does, its last cleans, drying, parts and errors.
 
 ## Safe to try
 
-The integration changes something on a vacuum only when a signed-in user taps a
-control or your automation changes one of its three dock settings, and only what its
-allowlist holds. By itself, on a timer, a reload or a retry, it changes nothing. It uses
-core's connection, so there is no second login and no credential of its own. History,
-photos and maps stay in your Home Assistant. To use the card for watching only, set
-`controls: false` and all controls are hidden.
+The integration changes something on a vacuum only when a signed-in user taps a control or your automation changes one
+of its three dock settings, and only what its allowlist holds. By itself, on a timer, a reload or a retry, it changes
+nothing. It uses core's connection, so there is no second login and no credential of its own. History, photos and maps
+stay in your Home Assistant. To use the card for watching only, set `controls: false` and all controls are hidden.
 
 ## Get started
 
@@ -58,7 +57,8 @@ photos and maps stay in your Home Assistant. To use the card for watching only, 
 2. Download **Roborock Dashboard**, then go to **Settings > Devices & services >
    Add integration** and choose it. A first download needs no restart; after an
    update Home Assistant may ask for one.
-3. Add the card from the card picker, or in YAML (`controls` is optional):
+3. Add the card from the card picker, or in YAML (`controls` is optional). For a wet-dry vacuum pick
+   "Roborock Dashboard: wet-dry vacuum" (`custom:roborock-dashboard-wet-dry-card`) and choose the `device` in its editor.
 
 ```yaml
 type: custom:roborock-dashboard-card
@@ -68,16 +68,16 @@ controls: false  # optional: hides all vacuum controls
 
 [![Open your Home Assistant instance and open a repository inside the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=infy1995&repository=roborock-dashboard&category=integration)
 
-Retention, obstacle photos and kept maps are set in **Configure** on the
-integration (defaults: 30 past cleans, photos not saved, maps of past cleans kept;
-saved photos stay for 7 days).
+Retention, obstacle photos and kept maps are set in **Configure** on the integration (defaults: 30 past cleans,
+photos not saved, maps kept, saved photos for 7 days). Cleans of a wet-dry vacuum stay until you remove the integration.
 
 ## Requirements
 
 - Home Assistant 2026.12 or newer.
 - The core Roborock integration, set up.
-- A vacuum that uses the Roborock V1 protocol. The live timeline needs support
+- For the robot card and the entities, a vacuum that uses the Roborock V1 protocol. The live timeline needs support
   from the robot; it is verified on a Roborock Saros 10R only.
+- For the wet-dry card, a Roborock wet-dry vacuum (A01 protocol, "Dyad"); only the F25 Ultra was tried on a real one.
 
 ## Privacy
 
@@ -85,8 +85,8 @@ The integration reads core's data and, over core's own connection, asks the robo
 live timeline and the records. Clean history and, if enabled, obstacle photos (camera pictures of your home) and maps of
 past cleans and patrols (with the robot's route, where it mopped and where it found dirt) are kept in Home Assistant and
 its backups. So are a row of figures per clean and, from the first start, each clean, self-clean and drying of a wet-dry
-vacuum: its times, settings and battery (no card shows them yet). The photos of a patrol are shown when you ask for them
-and not kept. No token or credential is stored, and no service of its own is contacted.
+vacuum: its times, settings and battery (its card shows the last ones). The photos of a patrol are shown when you ask
+for them and not kept. No token or credential is stored, and no service of its own is contacted.
 
 ## Documentation
 
@@ -100,8 +100,8 @@ and not kept. No token or credential is stored, and no service of its own is con
 
 ## Support
 
-Open an issue at <https://github.com/infy1995/roborock-dashboard/issues>; see
-[how to report a problem](https://github.com/infy1995/roborock-dashboard/blob/main/docs/troubleshooting.md#reporting-a-problem).
+Open an issue at <https://github.com/infy1995/roborock-dashboard/issues>; see [how to report a
+problem](https://github.com/infy1995/roborock-dashboard/blob/main/docs/troubleshooting.md#reporting-a-problem).
 For security reports see
 [SECURITY.md](https://github.com/infy1995/roborock-dashboard/blob/main/SECURITY.md).
 

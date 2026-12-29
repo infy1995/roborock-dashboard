@@ -2,7 +2,10 @@
 
 What the integration sends on the simulated vacuum, recorded for the card's demo,
 e2e and mockup guard: one folder per scenario of `tests/sim/scenarios.py`, with
-`frames.json` and the pictures it names.
+`frames.json` and the pictures it names. The folders `wet-dry-*` are those of
+`tests/sim/wet_dry_scenarios.py`, of a simulated wet-dry vacuum: their frames are
+what `subscribe_wet_dry` sends, `vacuum` is a made-up name of the device, and they
+have no pictures, entities or replies.
 
 The folders are generated; do not edit them. Regenerate them after a change of
 what the integration sends or of core's map picture:

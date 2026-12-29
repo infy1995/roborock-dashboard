@@ -27,17 +27,18 @@ import { cleanTarget, stateLabel } from '../format/labels';
 import type { Translate } from '../i18n';
 import { modelOf, newModelMemory, type ModelMemory } from '../map/model';
 import { Battery } from '../ui/battery';
-import { Chip, IconButton } from '../ui/blocks';
+import { IconButton } from '../ui/blocks';
 import { useFixed } from '../ui/fixed';
 import { useFocusFallback } from '../ui/focus';
 import type { LegendMemory } from '../ui/dirty-places';
 import { useForm, useTall } from '../ui/form';
-import { Header } from '../ui/header';
+import { Header, StatePill } from '../ui/header';
 import { Icon } from '../ui/icon';
 import type { ShapeMemory } from '../ui/map-picture';
 import { choiceTarget, roomsLabel, useRoomChoice, useStartingRooms, type RoomChoice } from '../ui/room-choice';
 import { useRoomReset } from '../ui/room-reset';
 import { Section } from '../ui/section';
+import { ShellFrame } from '../ui/shell-frame';
 import { useTapGuard } from '../ui/taps';
 import { WarningList } from '../ui/warnings';
 import { useVisible } from '../ui/visible';
@@ -726,14 +727,15 @@ export function Shell(props: {
   const Panel = tabs.find((panel) => panel.id === position.panel)!.component;
 
   return (
-    <div class={`shell ${form}${full ? ' full' : ''}${fixed ? ' fixed' : ''}`} ref={wrapper}>
+    <ShellFrame form={form} full={full} fixed={fixed} frameRef={wrapper}>
       <Header
         name={props.name}
         pill={
-          <Chip class="state-pill" tone={label.work ? 'primary' : toneOf(props.state)}
-            dot={props.state === 'docked' && !label.work ? 'success' : true} title={pillText}>
-            <span class="pill-text">{pillText}</span>
-          </Chip>
+          <StatePill
+            text={pillText}
+            tone={label.work ? 'primary' : toneOf(props.state)}
+            dot={props.state === 'docked' && !label.work ? 'success' : true}
+          />
         }
         end={
           (findShown || live.status === 'ready') && (
@@ -779,6 +781,6 @@ export function Shell(props: {
           preview={!!props.preview}
         />
       </div>
-    </div>
+    </ShellFrame>
   );
 }

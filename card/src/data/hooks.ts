@@ -15,7 +15,7 @@ import {
   subscribePhotos,
   type Handlers,
 } from './client';
-import { partsUp, watchedEntities, type Hass } from './hass';
+import { entitiesOfDevice, partsUp, watchedEntities, type Hass } from './hass';
 import type {
   HistoryPayload,
   LivePayload,
@@ -51,9 +51,14 @@ interface Signals {
   arrivals: number;
 }
 
+/** What the data is about in Home Assistant: a vacuum by its entity, or a device. */
+export type Target = string | { device: string };
+
 /** Counts what may call for asking again. No timers: only events and `hass`. */
-function useSignals(hass: Hass, entityId: string): Signals {
+function useSignals(hass: Hass, target: Target): Signals {
   const { connection } = hass;
+  const byDevice = typeof target !== 'string';
+  const id = byDevice ? target.device : target;
   const [reconnects, setReconnects] = useState(0);
   useEffect(() => {
     const ready = () => setReconnects((count) => count + 1);
@@ -61,8 +66,8 @@ function useSignals(hass: Hass, entityId: string): Signals {
     return () => connection.removeEventListener('ready', ready);
   }, [connection]);
   const watched = useMemo(
-    () => watchedEntities(hass.entities, entityId),
-    [hass.entities, entityId],
+    () => (byDevice ? entitiesOfDevice : watchedEntities)(hass.entities, id),
+    [hass.entities, byDevice, id],
   );
   const parts = partsUp(hass, watched);
   const seen = useRef({ parts, arrivals: 0 });
@@ -132,11 +137,11 @@ function rejection<T>(value: Answer<T>): string | undefined {
  * left out. A rejected request for a larger detail keeps the data of the smaller
  * one and reports the code as `moreError`.
  */
-export function useLoadable<T>(hass: Hass, entityId: string, request: Request<T>): Loadable<T> {
+export function useLoadable<T>(hass: Hass, target: Target, request: Request<T>): Loadable<T> {
   const { connection } = hass;
   const { command, subject, detail, standing, wanted = true, retries = 0 } = request;
   const { retryCause = 'the user asked' } = request;
-  const signals = useSignals(hass, entityId);
+  const signals = useSignals(hass, target);
   const [attempt, setAttempt] = useState(0);
   const [held, setHeld] = useState<Held<T> | null>(null);
   // The signals as they were when the latest request was sent.

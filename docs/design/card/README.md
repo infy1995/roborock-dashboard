@@ -1040,13 +1040,16 @@ names of models, the data is invented.
 
 | Board | Title | Size | States | Stage |
 | --- | --- | --- | --- | --- |
-| [wet-dry-now-phone](wet-dry-now-phone.html) | Wet-dry vacuum, Now on a phone | 1672 wide (four cards of 390) | docked, cleaning, self-clean, drying | redesign |
-| [wet-dry-now-states-phone](wet-dry-now-states-phone.html) | Wet-dry vacuum, the other states of Now on a phone | 1672 wide (eight cards of 390) | off the dock, after a break in the data, no connection, an error, no clean recorded, a series without suction and water, an unknown model, a hand vacuum | redesign |
-| [wet-dry-docked-wide](wet-dry-docked-wide.html) | Wet-dry vacuum docked, wide | 1440 wide | docked | redesign |
-| [wet-dry-cleaning-wide](wet-dry-cleaning-wide.html) | Wet-dry vacuum cleaning, wide | 1440 wide | cleaning | redesign |
-| [wet-dry-docked-medium](wet-dry-docked-medium.html) | Wet-dry vacuum docked, medium layout | 900 wide | docked | redesign |
+| [wet-dry-now-phone](wet-dry-now-phone.html) | Wet-dry vacuum, Now on a phone | 1672 wide (four cards of 390) | docked, cleaning, self-clean, drying | now |
+| [wet-dry-now-states-phone](wet-dry-now-states-phone.html) | Wet-dry vacuum, the other states of Now on a phone | 1672 wide (eight cards of 390) | off the dock, after a break in the data, no connection, an error, no clean recorded, a series without suction and water, an unknown model, a hand vacuum | now |
+| [wet-dry-docked-wide](wet-dry-docked-wide.html) | Wet-dry vacuum docked, wide | 1440 wide | docked | now |
+| [wet-dry-cleaning-wide](wet-dry-cleaning-wide.html) | Wet-dry vacuum cleaning, wide | 1440 wide | cleaning | now |
+| [wet-dry-docked-medium](wet-dry-docked-medium.html) | Wet-dry vacuum docked, medium layout | 900 wide | docked | now |
 
-They have no demo state yet; it comes with the card.
+The guard shows the demo states `wet-dry-*` beside them. Three states have no board: the vacuum came back after a break and did not tell
+its state yet (`wet-dry-not-told`: grey, without a pill, with the line of when it was seen), a clean without a self-clean
+(`wet-dry-no-self-clean`) and one after which nobody knows (`wet-dry-self-clean-unknown`), both a line under the steps of the last
+clean. The card writes a day and its time as that of the robot does, with a comma ("Today, 18:22").
 
 ## The photo boards
 

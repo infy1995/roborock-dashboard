@@ -517,6 +517,8 @@ tools). The messages marked as debug appear only if the console shows the
 | Message | Meaning |
 | --- | --- |
 | `Roborock Dashboard card <version>` | Which build of the card the browser loaded. |
+| `roborock-dashboard-card: the wet-dry vacuum: <state>` (debug) | What the [card for wet-dry vacuums](card.md#the-card-for-wet-dry-vacuums) shows, when it changes: a state (`not of now` while it is not the current one), `waiting`, `loading` or a failed request. |
+| `roborock-dashboard-card: wet-dry vacuum, unknown <field>: <word>` (debug) | The integration sent a word that this build of the card does not know; reload the browser page after an update. |
 | `roborock-dashboard-card: already in the card picker` (debug) | The card was loaded a second time; it keeps its one entry in the card picker. |
 | `roborock-dashboard-card: <command> failed: <code>` (debug) | A [websocket](websocket.md#errors) command was rejected; the card says that the data is not there. `unknown_command` means the integration is not loaded, `connection_lost` that the connection to Home Assistant was lost (not a refusal); for these two the card says that it waits and asks again by itself, except for `roborock_dashboard/record_map`: there the card shows today's map of the floor instead and does not ask again on the same connection (a new connection asks once more). A refused change of favorites or delete of a photo is logged here too: the card then says that the change could not be saved, with its code, `not_found` too (see its own line below). So is a refused [photo of an obstacle](websocket.md#roborock_dashboardobstacle_photo) (`roborock_dashboard/obstacle_photo`): the view then says why there is no photo. |
 | `roborock-dashboard-card: control <button>: calling vacuum.<service>` (debug) | A tap of Clean in an error or Resume (`start`; not of a clean that stayed on the dock), Pause or To the dock and End and go to the dock (`return_to_base`) called core's service. The card logs no entity id. |
@@ -603,7 +605,7 @@ tools). The messages marked as debug appear only if the console shows the
 | `roborock-dashboard-card: the card has the <form> form` (debug) | The card chose its layout by the width of its content, logged when it changes: `narrow` (below 560 px, as it starts), `split` (from 560), `medium` (from 700) or `wide` (from 1000), see [Where things stand](card.md#where-things-stand) and [History](card.md#beside-each-other). |
 | `roborock-dashboard-card: three columns: <on or off>` (debug) | A `wide` card of at least 1300 px of content has the three columns of "Now" (`on`), and gave them up below 1276 px (`off`); logged when it changes. |
 | `roborock-dashboard-card: <panel> details: <cramped or not cramped>` (debug) | In a panel view, whether the right column of "Now" (`now`) scrolls as a whole (`cramped`: its timeline or last clean does not get 10 rem of steps there, or without steps its own height, for example in a low window or with a large text) or only its list of steps does (`not cramped`). In History (`history`), in three columns of a panel view with a clean shown, whether its heading and facts moved from under the map into the third column above the timeline, which then scrolls as a whole (`cramped`: the map would get less than its least height with them under it, which is 16 rem, or the height of the line that stands in its place where the history has no map frame, for example in a window about 700 px high; a large text may let the map give way below 16 rem, down to 55% of the room, so that Details keeps a usable height), or stand under the map with the timeline alone beside them (`not cramped`). The decision uses measured heights and is one way: going `cramped` happens at the height where the map would get less than that, coming back needs about 150 px more height (the two are not the same line, so the panel does not flip at the edge), and opening another clean measures again; nothing is logged while the clean's record loads. Logged when it changes, for each vacuum. |
-| `roborock-dashboard-card: <panel> zones: <one column, side column, two columns or three columns>` (debug) | A panel laid out its three zones (`now`, `history`, `statistics`, `photos`, `settings`); logged when the placement changes, for each vacuum, not again when the tab is opened again: one column on a phone, a side column on a medium or wide card, three columns from 1300 px of content; Settings, whose two columns are equal, logs two columns on a medium and a wide card. |
+| `roborock-dashboard-card: <panel> zones: <one column, side column, two columns or three columns>` (debug) | A panel laid out its three zones (`now`, `history`, `statistics`, `photos`, `settings`, and `wet-dry` for the card for wet-dry vacuums); logged when the placement changes, for each vacuum, not again when the tab is opened again: one column on a phone, a side column on a medium or wide card, three columns from 1300 px of content; Settings, whose two columns are equal, logs two columns on a medium and a wide card, and the card for wet-dry vacuums two on a medium and three on any wide one. |
 | `roborock-dashboard-card: history shows the <cleans/patrols/statistics>` (debug) | What the switch of [History](card.md#history) has chosen, said when there is a switch and on a change. |
 | `roborock-dashboard-card: recorded patrols: <shown/none/not readable/not there (<code>)>` (debug) | Whether [Recorded patrols](card.md#patrols) stands above the patrols of History, on a change, never a figure. The reasons are those of the statistics, two rows below. |
 | `roborock-dashboard-card: statistics beside the cleans over time: <sections>` (debug) | Which other sections of the [statistics](card.md#statistics) stand there, on a change: `rooms`, `obstacles`, `errors`, `parts`. One that does not says why, as `no rooms (no room known)`, `no obstacles (none seen)`, `no errors (too few cleans)` or `no parts (no pace yet)`. |
@@ -716,6 +718,13 @@ tools). The messages marked as debug appear only if the console shows the
 
 ## Common checks
 
+**The wet-dry card says "Waiting for the vacuum."** Either the core Roborock integration has not set the vacuum up (yet),
+or nothing was ever heard from it. Check that the core integration is loaded and shows the vacuum, then look in the debug
+log for `Attached wet-dry coordinator`, `Listening to wet-dry vacuum`, `cannot be heard` or `not attached` (a warning;
+reload the integration), and `Card of wet-dry vacuum ...: waiting` or `ready`. A vacuum that sleeps sends nothing: put it
+on its dock. The `Query of wet-dry vacuum` lines say whether it answered. What each line means is in the table of
+[log messages](#log-messages-to-look-for).
+
 **Setup stops with a message.** Set up the core Roborock integration first. Only
 one configuration of Roborock Dashboard is possible.
 
@@ -728,7 +737,8 @@ example at startup), no repair is shown. The repair also appears when you
 remove or disable the last core Roborock entry while Roborock Dashboard runs. It goes away when a core entry is loaded again.
 
 **No entities.** Check that the core Roborock integration is loaded and works,
-and that the vacuum uses the Roborock V1 protocol. The entities are on the
+and that the vacuum uses the Roborock V1 protocol (a wet-dry vacuum gets no
+entities). The entities are on the
 vacuum's device page; "Live timeline events" is listed under diagnostics.
 
 **No "Clean finished" event after a clean.** It comes only once the record was
