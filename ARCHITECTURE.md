@@ -2662,11 +2662,12 @@ card asks (`look`, which sends nothing). The setup attaches it (see [Attaching](
   connection of Home Assistant to the cloud. It ends the open session with an unknown end, but for a
   clean off the dock, whose last exit from cleaning was seen, and the state
   is not `fresh` until a status comes, by itself or by core's poll. The values stay. Silence is no gap.
-- An offline notice off the dock (`_go_offline`) is a sleep and no gap: the vacuum was left alone for 5 minutes, and nothing
-  happens to it before it wakes. The open clean and the lift are kept and `gap` is not moved, so nothing is said to have been
+- An offline notice off the dock (`_go_offline`) is taken for a sleep and is no gap: the vacuum was left alone for 5 minutes, and nothing
+  happens to a vacuum asleep before it wakes. The open clean and the lift are kept and `gap` is not moved, so nothing is said to have been
   missed after the clean; only the state is not `fresh`. Settings and the battery from before count as old, as after a gap. A gap
   in the sleep ends the clean at its last exit. Known limit: the status after waking may be lost and come with core's next
-  poll, about a minute later, so a short stay on the dock in between passes unseen.
+  poll, about a minute later, so a short stay on the dock in between passes unseen. A second one: a lost Wi-Fi off the dock
+  sends the same notice, so a self-clean, a drying or a clean before it is back is missed, and `gap` does not say so.
 - The library does not tell a lost connection, so `is_connected` is read at each message, at `look` and when an
   entity of core changes: core makes its entities unavailable after about 2 minutes of failed polls. One gap is
   noted until the next message. Known limit: a loss of less than about 2 minutes, or any while all of core's

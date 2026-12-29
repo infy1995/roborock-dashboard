@@ -2187,7 +2187,7 @@ Times are Unix times in seconds, by the clock of Home Assistant. What is not kno
 | `gap` | boolean | Whether there was a gap after the clean of `last`, so there may have been a newer one that nobody saw. |
 | `phase` | string or null | What the vacuum does: `docked`, `cleaning`, `off_dock`, `self_cleaning`, `self_clean_paused`, `drying`, `scheduled`, `handheld`, `combo` or `unknown`. Null after a start until it tells. |
 | `code` | integer or null | The code of the last state it told, to show with `unknown`. |
-| `phase_since` | integer or null | Since when it is in `phase` without a gap; null while not `fresh`. |
+| `phase_since` | integer or null | Since when it is in `phase` without a gap or a sleep; null while not `fresh`. |
 | `battery` | object or null | `level` in percent, and `at`, when that came; null for a value that core had at the start. |
 | `error` | object or null | `code`, 0 for none, and `at`, when that came. |
 | `mode` | object or null | The mode set for cleaning: `mode` (1 auto, 2 max, 3 sponge, 4 eco, 5 hot water, 6 steam, any other is unknown), `suction` and `water`, see the codes below. Null suction or water: not known, or not to be chosen in this mode (only auto has both, and sponge a suction). Null for a `basic` model. |

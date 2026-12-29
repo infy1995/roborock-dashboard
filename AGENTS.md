@@ -650,6 +650,8 @@ state of a board says so (FRONTEND rule 10).
   status, and that one tells whether it goes on or ended at its last exit. Nothing is asked for it. A lost
   connection of Home Assistant, a start or a reload in that sleep is a gap as ever. Known limit: the status after the sleep
   may come a minute late (with core's poll), so docked and lifted again within it may go unseen: two cleans are then one.
+  A second one: a lost Wi-Fi in a pause sends the same notice as the sleep, so what the vacuum did until it came back (a
+  self-clean, a drying, another clean) is missed without a word of it, and a self-clean may be said to be missing.
 - Nothing of a wet-dry vacuum may stop or fail the setup, the entities, the unload or the removal of the robots, and a
   home with only a wet-dry vacuum works without one: what the setup does for a robot may not assume that there is one.
 - No polling timers of our own: work is triggered by core's updates (the

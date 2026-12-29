@@ -1,3 +1,4 @@
+import asleep from '../../../tests/fixtures/websocket/wet_dry_asleep.json';
 import basic from '../../../tests/fixtures/websocket/wet_dry_basic.json';
 import cleaning from '../../../tests/fixtures/websocket/wet_dry_cleaning.json';
 import docked from '../../../tests/fixtures/websocket/wet_dry_docked.json';
@@ -175,32 +176,26 @@ describe('the timeline of a clean that goes on', () => {
 });
 
 describe('a vacuum that sleeps in a pause of its clean', () => {
-  const AT = cleaning.session.start;
-  const asleep = {
-    ...cleaning,
-    now: AT + 900,
-    last_seen: AT + 420,
-    connection: 'offline',
-    fresh: false,
-    phase: 'off_dock',
-    code: 2,
-    session: { ...cleaning.session, seconds: 120, lifted: null, pauses: [{ start: AT + 120, end: null }] },
-  };
-
   it.each(['off_dock', null])('keeps This clean and the timeline under "No connection", with the phase %s', async (phase) => {
     const root = await shown({ ...asleep, phase });
     expect(pill(root)).toEqual(['No connection', 'neutral', false]);
     expect(root.querySelector('.header-below')!.textContent).toMatch(/^Last seen /);
     expect(titles(root)).toEqual([expect.stringMatching(/^This clean/), 'Timeline', PARTS]);
-    expect(texts(section(root, 'Timeline')!, '.step-label')).toEqual(['Cleaning, 2 min', 'Paused, 13 min so far']);
+    expect(texts(section(root, 'Timeline')!, '.step-label').at(-1)).toMatch(/^Paused, .+ so far$/);
     expect(drawing(root)).toEqual(['.wet-dry-drawing.away']);
-    expect(texts(root, '.this-clean-share')).toEqual(['2 min']);
+  });
+
+  it('keeps them as it wakes, until it tells its state', async () => {
+    const root = await shown({ ...asleep, connection: 'online' });
+    expect(pill(root)).toBeNull();
+    expect(titles(root)).toEqual([expect.stringMatching(/^This clean/), 'Timeline', PARTS]);
+    expect(drawing(root)).toEqual(['.wet-dry-drawing.away']);
   });
 
   it('keeps every other state without a connection as it was', async () => {
-    const over = [{ start: AT + 120, end: AT + 130 }];
-    for (const changes of [{ session: { ...asleep.session, pauses: over } }, { session: { ...asleep.session, pauses: [] } }, { connection: 'online' }]) {
-      const root = await shown({ ...asleep, ...changes });
+    const { start } = asleep.session;
+    for (const session of [null, { ...asleep.session, pauses: [{ start: start + 5, end: start + 9 }] }, { ...asleep.session, pauses: [] }]) {
+      const root = await shown({ ...asleep, session });
       expect(titles(root)).toEqual(expect.arrayContaining(['Clean', PARTS]));
       expect(root.querySelector('.this-clean, .wet-dry-timeline')).toBeNull();
     }

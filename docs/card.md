@@ -1776,7 +1776,8 @@ remembered. An error from before is a plain row "Last error" with its time.
 
 A vacuum that goes to sleep in a pause of a clean does not end that clean: the head says "No connection", while "This
 clean" and the timeline stay, with the pause still going on. Put back on the dock or used again, the vacuum wakes and
-the clean ends or goes on.
+the clean ends or goes on. If it was the Wi-Fi that was lost in the pause, a self-clean or a drying of that time is not
+known here, and the card may say that there was no self-clean.
 
 After other breaks, such as a restart of Home Assistant or a lost connection to the Roborock cloud, the card looks the
 same but shows no state in the head, only the "Last seen" line, until the vacuum tells its state again. "Waiting for the vacuum." means that there is nothing to show yet; see

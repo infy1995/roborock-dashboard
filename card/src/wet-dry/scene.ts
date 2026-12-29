@@ -31,13 +31,13 @@ export const isAway = ({ fresh, phase }: Pick<WetDryState, 'fresh' | 'phase'>): 
 const drawn = (ground: Drawn['ground'], brush = false, air = false): Drawn => ({ ground, brush, air, away: false });
 
 /**
- * Whether the vacuum went offline by itself in a pause of its clean, as it does when it
- * sleeps: that clean stays open.
+ * Whether the vacuum sleeps in a pause of its clean, or is awake again and has not told its
+ * state yet: that clean stays open. Any other break leaves no clean open.
  */
-const isAsleep = ({ connection, session }: Pick<WetDryState, 'connection' | 'session'>): boolean =>
-  connection === 'offline' && session?.kind === 'clean' && session.pauses.at(-1)?.end === null;
+const isAsleep = ({ session }: Pick<WetDryState, 'session'>): boolean =>
+  session?.kind === 'clean' && session.pauses.at(-1)?.end === null;
 
-export function sceneOf(state: Pick<WetDryState, 'connection' | 'fresh' | 'phase' | 'session'>): Scene {
+export function sceneOf(state: Pick<WetDryState, 'fresh' | 'phase' | 'session'>): Scene {
   const { phase, session } = state;
   if (isAway(state)) {
     const asleep = isAsleep(state);
