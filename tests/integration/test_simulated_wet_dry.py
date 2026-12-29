@@ -135,8 +135,9 @@ async def test_a_clean_a_self_clean_and_a_drying(
     await _answered(manager)
     assert (manager.phase, _core_status(hass, home)) == (Phase.DOCKED, "charging")
 
-    begin = int(time.time())
     script = WetDryScript(vacuum, freezer)
+    script.lift(10)
+    begin = int(time.time())
     script.clean(60)
     script.leave_cleaning()
     assert manager.phase is Phase.OFF_DOCK
@@ -164,6 +165,8 @@ async def test_a_clean_a_self_clean_and_a_drying(
         mode=1,
         suction=3,
         water=3,
+        lifted=begin - 10,
+        pauses=((begin + 60, begin + 150),),
     )
     self_clean = Session(
         SessionKind.SELF_CLEAN,

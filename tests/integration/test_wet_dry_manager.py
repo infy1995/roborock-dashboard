@@ -805,30 +805,54 @@ async def test_a_pause_and_its_end_are_stored_at_once(
     source.says({201: 2})
     [row] = rows(manager)
     assert (row.paused, row.seconds) == (True, 10)
+    assert row.pauses == ((T0 + 10, None),)
     freezer.tick(5)
     source.says({201: 1})
     [row] = rows(manager)
     assert (row.paused, row.last) == (False, T0 + 15)
+    assert row.pauses == ((T0 + 10, T0 + 15),)
 
 
-async def test_the_limit_of_a_pause_is_judged_at_a_look(
+async def test_a_look_does_not_end_a_pause(
     manager: WetDryManager, source: FakeSource, freezer: FrozenDateTimeFactory
 ) -> None:
+    """Only the vacuum tells what becomes of it, or a lost connection."""
     source.says({201: 3})
     source.says({201: 1})
     source.says({201: 2})
     told = Mock()
     manager.add_listener(told)
-    freezer.tick(599)
+    freezer.tick(60 * MINUTES)
     manager.look()
     assert manager.session is not None
     told.assert_not_called()
-    freezer.tick(1)
+    source.is_connected = False
     manager.look()
     assert manager.session is None
     [row] = rows(manager)
-    assert (row.end, row.end_unknown) == (T0, False)
+    assert (row.end, row.end_unknown, row.pauses) == (T0, False, ())
     told.assert_called_once_with()
+
+
+async def test_a_restart_in_a_pause_ends_the_clean_at_its_last_exit(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    before = make_manager(hass, entry, source)
+    await before.async_start()
+    source.says({201: 3})
+    for status in (2, 1, 2, 1, 2):
+        freezer.tick(10)
+        source.says({201: status})
+    await before.async_stop()
+    again = make_manager(hass, entry, source)
+    await again.async_start()
+    [row] = rows(again)
+    assert (row.lifted, row.start, row.end) == (T0 + 10, T0 + 20, T0 + 50)
+    assert row.pauses == ((T0 + 30, T0 + 40),)
+    assert (row.paused, row.end_unknown) == (False, False)
 
 
 async def test_the_rows_are_written_after_the_delay(
@@ -1247,6 +1271,10 @@ async def test_the_log_tells_the_changes_and_no_values(
         source.says({201: 3, 205: SECRET})
     source.says({201: 1})
     source.says({201: 1})
+    for _ in range(2):
+        source.says({201: 2})
+        source.says({201: 2})
+        source.says({201: 1})
     source.is_online(False)
     source.is_online(False)
     source.is_connected = False
@@ -1264,8 +1292,10 @@ async def test_the_log_tells_the_changes_and_no_values(
         "Unknown state of wet-dry vacuum ...ABCD: code 98": 1,
         "Wet-dry vacuum ...ABCD: docked": 3,
         "Wet-dry vacuum ...ABCD: unknown": 2,
-        "Wet-dry vacuum ...ABCD: cleaning": 1,
+        "Wet-dry vacuum ...ABCD: cleaning": 3,
         "Session of wet-dry vacuum ...ABCD: clean began": 1,
+        "Session of wet-dry vacuum ...ABCD: clean paused": 2,
+        "Session of wet-dry vacuum ...ABCD: clean went on": 2,
         "Session of wet-dry vacuum ...ABCD: clean ended, end unknown": 1,
     }.items():
         assert caplog.messages.count(line) == count, line

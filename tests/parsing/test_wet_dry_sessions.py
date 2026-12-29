@@ -15,7 +15,6 @@ from custom_components.roborock_dashboard.parsing.wet_dry_sessions import (
     SessionTracker,
 )
 
-PAUSE = 600
 # The wall clock at tick 0.
 T0 = 1_800_000_000
 
@@ -36,7 +35,7 @@ def _docked() -> SessionTracker:
 
     The vacuum said that it tells the percent of a drying (235).
     """
-    tracker = SessionTracker(pause=PAUSE)
+    tracker = SessionTracker()
     assert _feed(tracker, (0, {201: 3, 235: 2})) == []
     return tracker
 
@@ -55,6 +54,13 @@ def _clean(start: int, last: int, seconds: int, **fields: object) -> Session:
         last=T0 + last,
     )
     return replace(row, **fields)  # type: ignore[arg-type]  # any field, by its name
+
+
+def _pauses(*pauses: tuple[int, int | None]) -> tuple[tuple[int, int | None], ...]:
+    """Pauses by the seconds since tick 0."""
+    return tuple(
+        (T0 + start, None if end is None else T0 + end) for start, end in pauses
+    )
 
 
 def _dock_run(kind: SessionKind, start: int, end: int, **fields: object) -> Session:
@@ -111,6 +117,7 @@ def test_a_normal_clean_with_self_clean_and_drying() -> None:
 
 
 def test_a_pause_goes_on() -> None:
+    """However long it was: here over ten minutes, with messages meanwhile."""
     tracker = _docked()
     rows = _feed(
         tracker,
@@ -120,25 +127,29 @@ def test_a_pause_goes_on() -> None:
     )
     # The battery is that of the last exit, until the clean goes on.
     paused = _clean(
-        100, 200, 100, end=None, paused=True, battery_start=90, battery_end=70
+        100,
+        200,
+        100,
+        end=None,
+        paused=True,
+        battery_start=90,
+        battery_end=70,
+        pauses=_pauses((200, None)),
     )
     assert tracker.open == paused
-    rows += _feed(tracker, (799, {201: 1}))
-    assert tracker.open == replace(paused, paused=False, last=T0 + 799, battery_end=65)
-    rows += _feed(tracker, (849, {201: 3}))
-    assert _closed(rows) == [_clean(100, 849, 150, battery_start=90, battery_end=65)]
-
-
-@pytest.mark.parametrize(
-    "message", [{201: 1}, {201: 2}, {201: 3}, {209: 50, 216: 7, 205: 3}]
-)
-def test_a_pause_past_the_limit_ends_at_the_last_exit(message: dict[int, int]) -> None:
-    """Also when the message is one without a status: its values are not the clean's."""
-    tracker = _docked()
-    rows = _feed(tracker, (100, {201: 1}), (200, {201: 2}), (800, message))
-    assert rows[1] == _clean(100, 200, 100)
-    again = message.get(201) == 1
-    assert rows[2:] == ([_clean(800, 800, 0, end=None)] if again else [])
+    rows += _feed(tracker, (900, {209: 65}), (5000, {201: 2}), (9000, {201: 1}))
+    went_on = replace(
+        paused,
+        paused=False,
+        last=T0 + 9000,
+        battery_end=65,
+        pauses=_pauses((200, 9000)),
+    )
+    assert tracker.open == went_on
+    rows += _feed(tracker, (9050, {201: 3}))
+    # One session: a row as it opened, and one as it ended.
+    assert len(rows) == 2
+    assert rows[1] == replace(went_on, end=T0 + 9050, last=T0 + 9050, seconds=150)
 
 
 def test_docked_straight_from_cleaning() -> None:
@@ -159,10 +170,15 @@ def test_a_second_stretch_moves_the_end() -> None:
         (250, {201: 1}),
         (400, {201: 2}),
         (420, {201: 2}),
+        (450, {201: 1}),
+        (470, {201: 2}),
         (500, {201: 3, 209: 50, 216: 5}),
     )
-    # Docked after a pause: the battery and the error came after the last exit.
-    assert _closed(rows) == [_clean(100, 400, 250)]
+    # Docked after a pause: the battery and the error came after the last exit, which
+    # was no pause but the end.
+    assert _closed(rows) == [
+        _clean(100, 470, 270, pauses=_pauses((200, 250), (400, 450)))
+    ]
 
 
 def test_offline_while_off_the_dock_is_a_known_end() -> None:
@@ -170,12 +186,26 @@ def test_offline_while_off_the_dock_is_a_known_end() -> None:
     _feed(tracker, (100, {201: 1}), (200, {201: 2}), (230, {209: 50}))
     assert tracker.gap() == [_clean(100, 200, 100)]
     assert tracker.open is None
+    # What goes on is another clean: the vacuum may have been docked meanwhile.
+    assert _feed(tracker, (260, {201: 2}), (300, {201: 1})) == [
+        _clean(300, 300, 0, end=None)
+    ]
 
 
 def test_offline_while_cleaning_is_an_unknown_end() -> None:
     tracker = _docked()
-    _feed(tracker, (100, {201: 1}), (170, {209: 50}))
-    assert tracker.gap() == [_clean(100, 170, 70, end_unknown=True, battery_end=50)]
+    _feed(tracker, (100, {201: 1}), (120, {201: 2}), (130, {201: 1}))
+    _feed(tracker, (170, {209: 50}))
+    assert tracker.gap() == [
+        _clean(
+            100,
+            170,
+            60,
+            end_unknown=True,
+            battery_end=50,
+            pauses=_pauses((120, 130)),
+        )
+    ]
     assert tracker.gap() == []
 
 
@@ -208,18 +238,18 @@ def test_a_gap_with_nothing_open_makes_the_next_start_unknown() -> None:
 
 
 def test_the_very_first_status_has_an_unknown_start() -> None:
-    (row,) = _feed(SessionTracker(pause=PAUSE), (100, {201: 1}))
+    (row,) = _feed(SessionTracker(), (100, {201: 1}))
     assert row == _clean(100, 100, 0, end=None, start_unknown=True)
 
 
 def test_a_self_clean_first_seen_paused_has_an_unknown_start() -> None:
     """It began before we listened; a drying after it is seen to start."""
-    tracker = SessionTracker(pause=PAUSE)
+    tracker = SessionTracker()
     assert _feed(tracker, (100, {201: 13})) == []
     (self_clean,) = _feed(tracker, (200, {201: 4}))
     assert self_clean.start_unknown
 
-    tracker = SessionTracker(pause=PAUSE)
+    tracker = SessionTracker()
     (drying,) = _feed(tracker, (100, {201: 13}), (200, {201: 9}))
     assert not drying.start_unknown
 
@@ -248,31 +278,23 @@ def test_a_row_from_disk(steps: list[Step], end: int, unknown: bool) -> None:
     stored = before.open
     assert stored is not None
 
-    tracker = SessionTracker(pause=PAUSE, open_=stored)
+    tracker = SessionTracker(open_=stored)
     # Nothing touches it before its owner says that there was a gap.
-    assert tracker.check(9000.0) == []
     assert _feed(tracker, (9000, {201: 3, 205: 3})) == []
     assert tracker.open == stored
     assert tracker.gap() == [
-        replace(stored, end=T0 + end, end_unknown=unknown, paused=False)
+        replace(
+            stored,
+            end=T0 + end,
+            end_unknown=unknown,
+            paused=False,
+            # Only one that did not end is left out.
+            pauses=_pauses((200, 300)) if end == 400 else (),
+        )
     ]
     # What came meanwhile was remembered, but it did not tell the start.
     (row,) = _feed(tracker, (9100, {201: 1}))
     assert (row.start_unknown, row.mode) == (True, 3)
-
-
-def test_check_ends_a_long_pause_without_a_message() -> None:
-    tracker = _docked()
-    assert tracker.check(50.0) == []
-    _feed(tracker, (100, {201: 1}))
-    assert tracker.check(5000.0) == []
-    _feed(tracker, (200, {201: 2}))
-    assert tracker.check(799.0) == []
-    assert tracker.check(800.0) == [_clean(100, 200, 100)]
-    assert tracker.open is None
-    assert tracker.check(900.0) == []
-    # Then a clean is a new one, and its start was seen.
-    assert _feed(tracker, (900, {201: 1})) == [_clean(900, 900, 0, end=None)]
 
 
 def test_an_answer_while_docked_tells_the_next_runs_their_modes() -> None:
@@ -504,8 +526,6 @@ def test_a_paused_self_clean_stays_one_row() -> None:
         battery_end=90,
     )
     assert tracker.open == replace(paused, end=None)
-    # The limit is that of a clean off the dock.
-    assert tracker.check(5000.0) == []
     rows += _feed(tracker, (5100, {201: 5}), (5150, {201: 3}))
     assert _closed(rows) == [
         _dock_run(
@@ -594,7 +614,7 @@ def test_a_start_alone_resumes_a_paused_self_clean() -> None:
 
 
 def test_a_start_alone_after_a_pause_first_seen_opens_a_self_clean() -> None:
-    tracker = SessionTracker(pause=PAUSE)
+    tracker = SessionTracker()
     (row,) = _feed(tracker, (100, {201: 13}), (200, {200: 1}))
     assert (row.kind, row.start) == (SessionKind.SELF_CLEAN, T0 + 200)
     assert row.start_unknown
@@ -619,7 +639,7 @@ def test_a_start_alone_after_a_gap_means_nothing() -> None:
     assert _feed(tracker, (300, {200: 1})) == []
     assert (tracker.phase, tracker.open) == (None, None)
     # Nor before the owner of a session from disk told of the gap.
-    tracker = SessionTracker(pause=PAUSE, open_=stored)
+    tracker = SessionTracker(open_=stored)
     assert _feed(tracker, (300, {200: 1})) == []
     assert (tracker.phase, tracker.open) == (None, stored)
 
@@ -664,7 +684,17 @@ def test_a_use_as_the_vacuum_tells_it() -> None:
         (820, {200: 0, 201: 3}),
     )
     assert _closed(rows) == [
-        _clean(40, 380, 240, battery_end=90, mode=1, suction=2, water=3),
+        _clean(
+            40,
+            380,
+            240,
+            battery_end=90,
+            mode=1,
+            suction=2,
+            water=3,
+            lifted=T0 + 30,
+            pauses=_pauses((200, 300)),
+        ),
         _dock_run(
             SessionKind.SELF_CLEAN,
             400,
@@ -735,7 +765,7 @@ def test_a_stopped_drying_keeps_its_last_percent() -> None:
 def test_a_percent_counts_only_where_the_vacuum_says_that_it_tells_one(
     steps: list[Step | None], percent: int | None
 ) -> None:
-    tracker = SessionTracker(pause=PAUSE)
+    tracker = SessionTracker()
     rows: list[Session] = []
     for step in steps:
         rows += tracker.gap() if step is None else _feed(tracker, step)
@@ -745,7 +775,7 @@ def test_a_percent_counts_only_where_the_vacuum_says_that_it_tells_one(
 
 
 def test_a_drying_that_is_over_gets_no_percent_later() -> None:
-    tracker = SessionTracker(pause=PAUSE)
+    tracker = SessionTracker()
     _feed(tracker, (100, {201: 10, 247: 0}), (200, {247: 100}))
     [row] = _feed(tracker, (300, {201: 3}))
     assert row.percent is None
@@ -823,8 +853,70 @@ def test_the_clock_goes_back_in_a_pause() -> None:
     _feed(tracker, (100, {201: 1}), (200, {201: 2}))
     assert _feed(tracker, (300, {201: 1}), wall=T0 - 3600) == []
     (row,) = tracker.gap()
-    assert (row.start, row.end, row.last) == (T0 + 100,) * 3
-    assert row.seconds == 100
+    # The pause has no time, and nothing of the clean is before it.
+    assert row == _clean(100, 200, 100, end_unknown=True, pauses=_pauses((200, 200)))
+
+
+def test_the_clock_goes_back_after_a_pause() -> None:
+    """The times stay in order, and the store takes the row."""
+    tracker = _docked()
+    _feed(tracker, (100, {201: 1}), (200, {201: 2}), (300, {201: 1}))
+    _feed(tracker, (400, {201: 2}), (450, {201: 1}), wall=T0 - 3600)
+    (row,) = _feed(tracker, (500, {201: 3}), wall=T0 - 3600)
+    assert row == _clean(100, 300, 250, pauses=_pauses((200, 300), (300, 300)))
+
+
+@pytest.mark.parametrize("status", [3, 10, 4, 13, 12])
+def test_a_clean_has_the_time_at_which_it_was_lifted(status: int) -> None:
+    """Off its dock, whatever it did there; told again it stays the first time."""
+    tracker = _docked()
+    _feed(tracker, (100, {201: status}), (150, {201: 2}), (170, {201: 2}))
+    # Nothing to store until it cleans.
+    assert tracker.open is None
+    (row,) = _feed(tracker, (900, {201: 1}))
+    assert row == _clean(900, 900, 0, end=None, lifted=T0 + 150)
+    # The next one was not lifted: it cleaned at once.
+    rows = _feed(tracker, (950, {201: 2}), (1000, {201: 3}), (1100, {201: 1}))
+    assert [row.lifted for row in rows] == [T0 + 150, None]
+
+
+@pytest.mark.parametrize("status", [14, 15, 99])
+def test_off_the_dock_from_elsewhere_is_no_lift(status: int) -> None:
+    tracker = _docked()
+    (row,) = _feed(tracker, (100, {201: status}), (150, {201: 2}), (200, {201: 1}))
+    assert row.lifted is None
+
+
+@pytest.mark.parametrize("status", [3, 14, 99, 4])
+def test_a_lift_is_forgotten_when_the_vacuum_does_anything_else(status: int) -> None:
+    tracker = _docked()
+    rows = _feed(
+        tracker, (100, {201: 2}), (150, {201: status}), (200, {201: 1}), (300, {201: 3})
+    )
+    assert all(row.lifted is None for row in rows)
+    # Lifted and put back alone is nothing to store.
+    if status == 3:
+        assert len(rows) == 2
+
+
+def test_a_lift_before_a_gap_is_not_of_the_clean_after_it() -> None:
+    tracker = _docked()
+    _feed(tracker, (100, {201: 2}))
+    assert tracker.gap() == []
+    (row,) = _feed(tracker, (150, {201: 2}), (200, {201: 1}))
+    assert (row.lifted, row.start_unknown) == (None, False)
+
+
+def test_a_lift_later_than_the_start_is_not_given() -> None:
+    """The clock was set back in between."""
+    tracker = _docked()
+    _feed(tracker, (100, {201: 2}))
+    (row,) = _feed(tracker, (200, {201: 1}), wall=T0 - 101)
+    assert row.lifted is None
+    # In the same second it is.
+    _feed(tracker, (300, {201: 3}), (400, {201: 2}))
+    (row,) = _feed(tracker, (400, {201: 1}))
+    assert row.lifted == row.start == T0 + 400
 
 
 def test_a_tick_that_goes_back_takes_no_time_away() -> None:
@@ -862,13 +954,6 @@ def test_the_first_error_of_the_session_stays() -> None:
     ]
 
 
-def test_check_counts_from_the_first_exit() -> None:
-    """The vacuum may tell again that it is off the dock."""
-    tracker = _docked()
-    _feed(tracker, (100, {201: 1}), (200, {201: 2}), (700, {201: 2}))
-    assert tracker.check(800.0) == [_clean(100, 200, 100)]
-
-
 _STARTED: Step = (100, {201: 1, 205: 1, 206: 1, 207: 1})
 _AUTO = _clean(100, 400, 300, mode=1, suction=1, water=1)
 
@@ -890,13 +975,20 @@ def test_a_mode_chosen_after_the_clean_is_not_its_own(pause: list[Step]) -> None
 
     waited = _docked()
     _feed(waited, _STARTED, *pause)
-    assert waited.check(1000.0) == [_AUTO]
+    assert waited.gap() == [_AUTO]
 
     # When the clean goes on, it does so in that mode.
     again = _docked()
-    _feed(again, _STARTED, *pause, (520, {201: 1}))
+    _feed(again, _STARTED, *pause, (5200, {201: 1}))
     assert again.open == _clean(
-        100, 520, 300, end=None, mode=2, suction=4, changed=True
+        100,
+        5200,
+        300,
+        end=None,
+        mode=2,
+        suction=4,
+        changed=True,
+        pauses=_pauses((400, 5200)),
     )
 
 
@@ -904,7 +996,9 @@ def test_a_mode_chosen_and_taken_back_in_a_pause_is_no_change() -> None:
     tracker = _docked()
     _feed(tracker, _STARTED, (400, {201: 2}), (410, {205: 2}))
     _feed(tracker, (420, {205: 1}), (430, {201: 1}))
-    assert tracker.open == replace(_AUTO, end=None, last=T0 + 430)
+    assert tracker.open == replace(
+        _AUTO, end=None, last=T0 + 430, pauses=_pauses((400, 430))
+    )
 
 
 def test_a_remembered_mode_changed_in_a_pause_is_a_change() -> None:
@@ -1015,7 +1109,7 @@ def test_sessions_of_a_kind_never_start_together() -> None:
 
 def test_a_session_after_one_from_disk_has_its_own_start() -> None:
     stored = _clean(100, 100, 0, end=None)
-    tracker = SessionTracker(pause=PAUSE, open_=stored)
+    tracker = SessionTracker(open_=stored)
     tracker.gap()
     (row,) = _feed(tracker, (100, {201: 1}))
     assert row.start == T0 + 101
@@ -1037,7 +1131,9 @@ def test_the_message_that_goes_on_wins_over_the_pause() -> None:
     tracker = _docked()
     _feed(tracker, _STARTED, (400, {201: 2}), (410, {205: 2}))
     _feed(tracker, (420, {201: 1, 205: 1}))
-    assert tracker.open == replace(_AUTO, end=None, last=T0 + 420)
+    assert tracker.open == replace(
+        _AUTO, end=None, last=T0 + 420, pauses=_pauses((400, 420))
+    )
 
 
 def test_a_gap_right_after_a_moved_start_keeps_the_end_behind_it() -> None:
@@ -1067,7 +1163,7 @@ def test_a_clock_set_back_to_an_earlier_start_gives_another_key() -> None:
 def test_no_start_of_a_stored_session_is_given_again() -> None:
     """After a restart with the clock set back it would replace the stored one."""
     starts = [(SessionKind.CLEAN, T0 + 100), (SessionKind.CLEAN, T0 + 101)]
-    tracker = SessionTracker(pause=PAUSE, starts=starts)
+    tracker = SessionTracker(starts=starts)
     (row,) = _feed(tracker, (100, {201: 1}))
     assert row.start == T0 + 102
     # One of another kind may.

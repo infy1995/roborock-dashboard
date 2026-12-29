@@ -78,10 +78,20 @@ def _at(script: WetDryScript, day: int, time: str) -> None:
     )
 
 
-def _use(script: WetDryScript, minutes: int, mode: int = 1) -> None:
-    """A clean, the self-clean and the drying after it, and a full battery again."""
+def _use(
+    script: WetDryScript, minutes: int, mode: int = 1, *, paused_after: int = 0
+) -> None:
+    """A clean, the self-clean and the drying after it, and a full battery again.
+
+    With ``paused_after`` the clean has a pause of a minute after so many minutes.
+    """
     script.vacuum.status[_MODE] = mode
-    script.clean(minutes * 60)
+    script.lift(8)
+    if paused_after:
+        script.clean(paused_after * 60)
+        script.leave_cleaning()
+        script.tick(60)
+    script.clean((minutes - paused_after) * 60)
     script.leave_cleaning()
     script.tick(8)
     script.dock()
@@ -107,14 +117,19 @@ def _end(script: WetDryScript) -> None:
 def _docked(script: WetDryScript) -> None:
     _before(script)
     _at(script, 0, "18:22")
-    _use(script, 14)
+    _use(script, 14, paused_after=8)
     _end(script)
 
 
 def _start_cleaning(script: WetDryScript) -> None:
+    """Nine minutes, with a pause of ten before the last five."""
     _before(script)
-    _at(script, 0, "19:20")
-    script.clean(9 * 60)
+    _at(script, 0, "19:10")
+    script.lift(20)
+    script.clean(4 * 60)
+    script.leave_cleaning()
+    script.tick(600)
+    script.clean(5 * 60)
     script.tick(20)
     script.vacuum.push({_BATTERY: 72})
 

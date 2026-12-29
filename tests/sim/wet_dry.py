@@ -188,6 +188,11 @@ class WetDryScript:
         values = {dp: self.vacuum.status[dp] for dp in (205, 206, 207)}
         self.vacuum.push({**values, **(more or {})})
 
+    def lift(self, seconds: int) -> None:
+        """Taken off the dock, some seconds before it cleans."""
+        self.vacuum.push({200: 0, 201: 2})
+        self.tick(seconds)
+
     def clean(self, seconds: int) -> None:
         """Start or go on, and clean; the battery is told about every 20 s."""
         self.tell_settings()

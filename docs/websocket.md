@@ -2196,7 +2196,7 @@ Times are Unix times in seconds, by the clock of Home Assistant. What is not kno
 | `dry` | object or null | How the last drying ended: `kind` and `at`. `dried`: complete, and on the dock since. `last_complete`: complete, but not all that came after it was seen. `stopped`: seen to stop before that, at `percent` (null in the others). `until`: it is over, nobody knows whether it was complete, as always when the vacuum did not say by the end of that drying that it tells the percent. Null without one, during a drying or a self-clean, and when a complete one was followed by something that wets the brush. |
 | `self_clean` | object or null | That the last clean had no self-clean: `kind` is `none`, or `unseen` when there may have been one in a gap. To be said only from the time `from` on, which may lie ahead for `none`; `unseen` is said at once, without a look at `from`, which is the time of the gap. |
 | `parts` | list | The parts that wear, those whose use is known: `key` (`filter`, `brush`), `left_hours` of `life_hours`, and `percent` left. Both are rounded up. |
-| `session` | object or null | The clean, self-clean or drying that goes on, as below, with a null `end`. A clean that is off the dock goes on until the vacuum does something else, or for 10 minutes. No timer watches these: the end shows with the next message of the vacuum, the next change of a core entity of it, or as a card subscribes. |
+| `session` | object or null | The clean, self-clean or drying that goes on, as below, with a null `end`. A clean that is off the dock is paused, however long that takes: it goes on when the vacuum cleans again and is over once it does anything else, as on its dock, or after a gap. It is an open clean with the `phase` `off_dock` until then. |
 | `last` | object or null | The last clean that is over: `clean`, and `steps`, the self-cleans and dryings that belong to it, the oldest first; the last of them may still go on. Null while a clean goes on. |
 | `earlier` | list | The cleans before that one, at most 3, the newest first, each as `last`. While a clean goes on they begin with the last one that is over. |
 
@@ -2237,6 +2237,8 @@ A session (`session`, `clean` and each of `steps`):
 | `start`, `end` | integer | When it began and ended; `end` is null while it goes on. |
 | `seconds` | integer | The time worked, without the pauses, up to the last message. |
 | `start_unknown`, `end_unknown` | boolean | Its start or end was not seen, so it took at least `seconds`. |
+| `lifted` | integer or null | Of a clean: when the vacuum was seen to leave its dock before it, never later than `start`. Null when that was not seen or it cleaned at once. |
+| `pauses` | list | Of a clean: its pauses off the dock, each with `start` and `end`, the oldest first and none before `start`; empty for a self-clean and a drying. `end` is null only in the last one of an open clean that is paused now. The time between the last cleaning and the dock is no pause: `end` of the clean is the last time it stopped cleaning. |
 | `mode`, `suction`, `water` | integer or null | Of a clean, as in `mode` above. |
 | `temperature`, `intensity` | integer or null | Of a self-clean, as in `program`. |
 | `drying` | object or null | Of a drying, as in `run`: also here it may be the stored setting. |

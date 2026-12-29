@@ -28,6 +28,8 @@ _LOGGER = logging.getLogger(__name__)
 
 # The order in which a row is stored.
 _FIELDS = tuple(field.name for field in fields(Session))
+# How many of them a row has that was stored before the pauses of a clean were kept.
+_FIELDS_WITHOUT_PAUSES = _FIELDS.index("lifted")
 _NUMBERS = frozenset({"start", "seconds", "last"})
 _FLAGS = frozenset(
     {"start_unknown", "end_unknown", "from_setting", "changed", "paused"}
@@ -36,7 +38,37 @@ _FLAGS = frozenset(
 
 def _to_json(row: Session) -> list[Any]:
     """Return the row as a JSON array of the fields of ``Session`` in their order."""
-    return [getattr(row, name) for name in _FIELDS]
+    named = {name: getattr(row, name) for name in _FIELDS}
+    named["pauses"] = [list(pause) for pause in row.pauses]
+    return list(named.values())
+
+
+def _pauses(
+    data: object, start: int, *, is_open: bool
+) -> tuple[tuple[int, int | None], ...]:
+    """Return the pauses of a stored row; raise ``ValueError`` for another shape.
+
+    They are in order, and only the last one of an open row may have no end.
+    """
+    if not isinstance(data, list):
+        raise ValueError("not pauses")
+    pauses: list[tuple[int, int | None]] = []
+    before: int | None = start
+    for pause in data:
+        # ``before`` is None after one without an end: nothing may follow it.
+        if not isinstance(pause, list) or len(pause) != 2 or before is None:  # noqa: PLR2004 - a start and an end
+            raise ValueError("not a pause")
+        begin, end = pause
+        if not is_int(begin) or begin < before:
+            raise ValueError("not a pause")
+        if end is None:
+            if not is_open:
+                raise ValueError("a pause without an end")
+        elif not is_int(end) or end < begin:
+            raise ValueError("not a pause")
+        pauses.append((begin, end))
+        before = end
+    return tuple(pauses)
 
 
 def _from_json(data: object) -> Session:
@@ -44,10 +76,15 @@ def _from_json(data: object) -> Session:
 
     The reasons are our own fixed words, as they are logged.
     """
-    if not isinstance(data, list) or len(data) != len(_FIELDS):
+    if not isinstance(data, list) or len(data) not in {
+        _FIELDS_WITHOUT_PAUSES,
+        len(_FIELDS),
+    }:
         raise ValueError("not a row")
-    named = dict(zip(_FIELDS, data, strict=True))
+    # A row without the last ones has their defaults.
+    named = dict(zip(_FIELDS, data, strict=False))
     kind = named.pop("kind")
+    pauses = named.pop("pauses", [])
     if kind not in tuple(SessionKind):
         raise ValueError("not a kind")
     for name, value in named.items():
@@ -59,6 +96,9 @@ def _from_json(data: object) -> Session:
             raise ValueError("not a number")
     if named["end"] is not None and named["end"] < named["start"]:
         raise ValueError("ends before it starts")
+    if named.get("lifted") is not None and named["lifted"] > named["start"]:
+        raise ValueError("lifted after it starts")
+    named["pauses"] = _pauses(pauses, named["start"], is_open=named["end"] is None)
     return Session(SessionKind(kind), **named)
 
 

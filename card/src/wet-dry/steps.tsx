@@ -1,27 +1,79 @@
-// The steps of a clean of a wet-dry vacuum down a line, the oldest on top: the clean, then
-// the self-cleans and the dryings that belong to it. In the look of the robot's timeline.
+// The steps of a clean of a wet-dry vacuum down a line, the oldest on top: the clean with its
+// pauses, then the self-cleans and the dryings that belong to it. In the look of the robot's
+// timeline.
 import type { WetDrySession } from '../data/wet-dry';
 import { formatTime, isoOf } from '../format/dates';
-import { stepLabel } from '../format/wet-dry';
+import { cleanStepLabel, cleanSteps, modeName, stepLabel, type CleanStep, type Labelled } from '../format/wet-dry';
 import type { Translate } from '../i18n';
 import { Icon } from '../ui/icon';
 import type { IconName } from '../ui/icons';
 
-const STEP_ICONS: Record<WetDrySession['kind'], IconName> = { clean: 'cleaning', self_clean: 'mopWash', drying: 'mopDry' };
+interface Row extends Labelled {
+  key: string;
+  /** Null for a start that nobody saw, which is no time to give. */
+  time: number | null;
+  icon: IconName;
+  /** A cleaning, which the line tints as a start. */
+  cleans: boolean;
+}
 
-export function WetDrySteps({ steps, t }: { steps: readonly WetDrySession[]; t: Translate }) {
+const STEP_ICONS: Record<WetDrySession['kind'] | CleanStep['kind'], IconName> = {
+  clean: 'cleaning', self_clean: 'mopWash', drying: 'mopDry', lifted: 'station', cleaning: 'cleaning', pause: 'pause',
+};
+
+const rowOf = (kind: keyof typeof STEP_ICONS, start: number, startUnknown: boolean, said: Labelled): Row => ({
+  key: `${kind}-${start}`,
+  time: startUnknown ? null : start,
+  icon: STEP_ICONS[kind],
+  cleans: kind === 'clean' || kind === 'cleaning',
+  ...said,
+});
+
+/**
+ * A clean that goes on, or one that was lifted off the dock or paused, by its parts; any
+ * other session in one row. A clean that is over says its mode, and that its end is not
+ * known; one that goes on tells its mode in "This clean".
+ */
+function rowsOf(session: WetDrySession, now: number, worked: number | null, t: Translate): Row[] {
+  const { kind, end, lifted, pauses } = session;
+  const open = end === null;
+  if (kind !== 'clean' || (!open && lifted === null && pauses.length === 0)) {
+    return [rowOf(kind, session.start, session.start_unknown, stepLabel(session, t))];
+  }
+  const steps = cleanSteps(session, now, worked);
+  const first = steps.find((step) => step.kind === 'cleaning');
+  return steps.map((step) => {
+    const mode = step === first && !open ? modeName(session.mode, t) : null;
+    const unknown = step.endUnknown ? t('wet_dry.end_unknown') : null;
+    const value = [mode, unknown].filter((part) => part !== null).join(', ') || null;
+    return rowOf(step.kind, step.start, step.startUnknown, { label: cleanStepLabel(step, t), value });
+  });
+}
+
+export function WetDrySteps({
+  steps,
+  now,
+  worked = null,
+  t,
+}: {
+  steps: readonly WetDrySession[];
+  /** The time at Home Assistant, in Unix seconds. */
+  now: number;
+  /** The time worked of a clean that goes on. */
+  worked?: number | null;
+  t: Translate;
+}) {
   return (
     <ol class="timeline wet-dry-steps">
-      {steps.map((step) => {
-        const { label, value } = stepLabel(step, t);
-        return (
-          <li key={`${step.kind}-${step.start}`}>
+      {steps
+        .flatMap((session) => rowsOf(session, now, worked, t))
+        .map(({ key, time, icon, cleans, label, value }) => (
+          <li key={key}>
             <div class="step big">
-              {/* The start that nobody saw is no time to give. */}
-              {step.start_unknown ? <span /> : <time dateTime={isoOf(step.start)!}>{formatTime(step.start)}</time>}
+              {time === null ? <span /> : <time dateTime={isoOf(time)!}>{formatTime(time)}</time>}
               <span class="marker" aria-hidden="true">
-                <span class={step.kind === 'clean' ? 'node start' : 'node other'}>
-                  <Icon name={STEP_ICONS[step.kind]} size={16} />
+                <span class={cleans ? 'node start' : 'node other'}>
+                  <Icon name={icon} size={16} />
                 </span>
               </span>
               <span class="text">
@@ -30,8 +82,7 @@ export function WetDrySteps({ steps, t }: { steps: readonly WetDrySession[]; t: 
               </span>
             </div>
           </li>
-        );
-      })}
+        ))}
     </ol>
   );
 }

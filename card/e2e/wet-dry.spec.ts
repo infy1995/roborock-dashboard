@@ -20,6 +20,9 @@ const columns = (card: Locator): Promise<string[][]> =>
       .map(([, blocks]) => blocks.sort((one, other) => one.top - other.top).map(({ name }) => name));
   });
 
+/** The title of the clean that goes on, which names when it began. */
+const THIS_CLEAN = expect.stringMatching(/^This clean, since /);
+
 for (const [width, state, wanted] of [
   // The error is over the drawing, as on every width.
   [390, 'wet-dry-error', [['Warnings', 'drawing', 'Dock', 'Last clean', 'Parts']]],
@@ -56,6 +59,19 @@ const doubleText = (card: Locator) =>
       }
     });
   });
+
+for (const [width, wanted] of [
+  [390, [['drawing', THIS_CLEAN, 'Timeline', 'Parts']]],
+  [900, [['drawing', THIS_CLEAN, 'Parts'], ['Timeline', 'Earlier']]],
+  [1440, [['Parts'], ['drawing', THIS_CLEAN], ['Timeline', 'Earlier']]],
+] as const) {
+  test(`has the timeline of a clean that goes on in its place, ${width} wide`, { tag: '@desktop' }, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 1000 });
+    const card = await openDemo(page, { state: 'wet-dry-cleaning' });
+    expect(await columns(card)).toEqual(wanted);
+    await shot(card, testInfo, `wet-dry-cleaning-${width}`);
+  });
+}
 
 test('gives its columns the height of a panel view of any wide width', { tag: '@desktop' }, async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1100, height: 900 });

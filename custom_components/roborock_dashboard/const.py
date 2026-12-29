@@ -253,10 +253,8 @@ WET_DRY_ROWS_MAX = 10_000
 # How long a change of the sessions waits before it is written.
 WET_DRY_ROWS_SAVE_DELAY = 10
 
-# The limits of the sessions of a wet-dry vacuum, in seconds. A clean that is off
-# the dock for less than this goes on.
-WET_DRY_PAUSE_SECONDS = 600
-# A clean shorter than this is a short one.
+# The limits of the sessions of a wet-dry vacuum, in seconds. A clean shorter than
+# this is a short one.
 WET_DRY_SHORT_SECONDS = 30
 # The most time between two sessions that follow one another in one use.
 WET_DRY_CHAIN_SECONDS = 7200

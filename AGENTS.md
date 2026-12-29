@@ -639,9 +639,14 @@ state of a board says so (FRONTEND rule 10).
 - The cleans, self-cleans and dryings of a wet-dry vacuum are kept for good
   (`roborock_dashboard.wet_dry_sessions.<hash>`), worked out of its messages, as it keeps none itself,
   and deleted only with the integration.
+  One clean goes on while the vacuum is off its dock, however long its pauses are, and ends at its last exit
+  from cleaning once the vacuum does anything else. Its row keeps the pauses and when the vacuum was seen to
+  leave the dock; its time is that of the cleaning alone. Lifted and put back without cleaning stores nothing.
   What may have been missed is told as not known: after a start, a lost connection or an offline
   notice (a gap) the open one ends with an unknown end, but for a clean off the dock, whose last exit from
-  cleaning was seen and is its end; what goes on after a gap is a new one with an unknown start.
+  cleaning was seen and is its end; what goes on after a gap is a new one with an unknown start, unless that
+  start was seen. Known limit: a vacuum that goes offline in a pause off the dock (seen after about 5
+  minutes) and then goes on gives two cleans, as it may have been docked meanwhile.
 - Nothing of a wet-dry vacuum may stop or fail the setup, the entities, the unload or the removal of the robots, and a
   home with only a wet-dry vacuum works without one: what the setup does for a robot may not assume that there is one.
 - No polling timers of our own: work is triggered by core's updates (the

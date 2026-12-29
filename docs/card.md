@@ -1734,7 +1734,7 @@ To add it, choose the vacuum in the editor, or give its `device` in YAML (see [A
 
 ### What it shows
 
-- **The head**: the name of the device, its state (Docked, Cleaning, Off the dock, Self-cleaning, Self-clean paused,
+- **The head**: the name of the device, its state (Docked, Cleaning, Paused, Off the dock, Self-cleaning, Self-clean paused,
   Docked · drying, Scheduled, Handheld vacuuming, Combo mode) and its battery level. It does not show whether the vacuum
   charges. A state that the card does not know shows with its number.
 - **Warnings**: the error of the vacuum and, for the errors that the card knows, what to do.
@@ -1744,13 +1744,17 @@ To add it, choose the vacuum in the editor, or give its `device` in YAML (see [A
   drying.
 - **This clean**, while the vacuum cleans: since when, the mode, the time worked, and suction and water on a model where
   you can choose them.
+- **Timeline**, while a clean goes on: when the vacuum was lifted off the dock (where that was seen), then the cleaning
+  and the pauses in turn, each with its time and how long it took. A pause is a time off the dock without cleaning; the
+  head says "Paused" then, and "Off the dock" when no clean is open. The time worked in **This clean** does not count the
+  pauses.
 - **Clean**: the mode that is set on the vacuum. Not shown while it self-cleans, dries or is used by hand, nor in a
   state that the card does not know.
-- **Last clean**: its day, time and length, and its steps: the clean, then the self-cleans and dryings that followed
+- **Last clean**: its day, time and length, and its steps: the clean, with its lifting and pauses as in Timeline, then the self-cleans and dryings that followed
   it, each within 2 hours of the step before. "No self-clean" shows once the vacuum has been on its dock for 3 minutes
   without one, "Self-clean not known" when one could have been missed. A clean, self-clean or drying that was seen from
-  start to end and took under 30 seconds is left out. A clean that stops off the dock is still the same one when it
-  goes on within 10 minutes.
+  start to end and took under 30 seconds is left out. A clean that stops off the dock is still the same one for as
+  long as the vacuum does not go back to the dock and the connection holds. The last time off the dock before that is its end, not a pause.
 - **Earlier**, on wider cards only: up to three cleans before that one.
 - **Parts**: the filter and the roller, the hours left of 100 and the percent. From 20% it says "Replace soon", at 0%
   "Replace".

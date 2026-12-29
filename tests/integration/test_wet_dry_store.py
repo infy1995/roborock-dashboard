@@ -52,6 +52,8 @@ OPEN = Session(
     percent=8,
     changed=True,
     paused=True,
+    lifted=START - 10,
+    pauses=((START + 60, START + 90), (START + 150, None)),
 )
 CLEAN = Session(
     SessionKind.CLEAN,
@@ -64,6 +66,8 @@ CLEAN = Session(
     mode=1,
     suction=2,
     water=3,
+    lifted=START - 8,
+    pauses=((START + 100, START + 160),),
 )
 SELF_CLEAN = Session(
     SessionKind.SELF_CLEAN,
@@ -105,15 +109,16 @@ async def loaded(hass: HomeAssistant) -> WetDrySessionStore:
 # The format of the file, written out: a change of it needs a new version.
 CLEAN_JSON = (
     '["clean",1800000000,1800000600,540,1800000600,false,false,90,70,null,'
-    "1,2,3,null,null,null,false,null,false,false]"
+    "1,2,3,null,null,null,false,null,false,false,"
+    "1799999992,[[1800000100,1800000160]]]"
 )
 SELF_CLEAN_JSON = (
     '["self_clean",1800000700,1800000900,200,1800000900,false,false,null,null,'
-    "null,null,null,null,2,3,null,true,null,false,false]"
+    "null,null,null,null,2,3,null,true,null,false,false,null,[]]"
 )
 DRYING_JSON = (
     '["drying",1800001000,1800008200,7200,1800008200,false,true,null,null,null,'
-    "null,null,null,null,null,1,false,55,false,false]"
+    "null,null,null,null,null,1,false,55,false,false,null,[]]"
 )
 
 
@@ -147,10 +152,32 @@ async def test_an_open_and_a_closed_row_are_read_back_with_every_field(
     assert kept.kind is SessionKind.CLEAN
 
 
+@pytest.mark.parametrize("end", [CLEAN.end, None])
+async def test_a_row_without_the_pauses_is_read(
+    hass: HomeAssistant, hass_storage: dict[str, Any], end: int | None
+) -> None:
+    """One that was stored before a row had them, also an open paused one."""
+    old = replace(CLEAN, end=end, paused=end is None, lifted=None, pauses=())
+    row = json.loads(CLEAN_JSON)[:20]
+    row[2], row[19] = end, end is None
+    seed(hass_storage, {"rows": [json.dumps(row), DRYING_JSON]})
+
+    store = await loaded(hass)
+
+    assert store.rows() == [old, DRYING]
+
+
 async def test_the_newer_row_of_a_session_wins_whole(hass: HomeAssistant) -> None:
     store = await loaded(hass)
     store.upsert([OPEN])
-    newer = replace(OPEN, end=OPEN.last, error=None, percent=None, paused=False)
+    newer = replace(
+        OPEN,
+        end=OPEN.last,
+        error=None,
+        percent=None,
+        paused=False,
+        pauses=OPEN.pauses[:1],
+    )
 
     assert store.upsert([newer]) == (0, 1)
 
@@ -195,7 +222,7 @@ async def test_the_rows_stay_in_the_order_they_were_recorded(
     hass: HomeAssistant,
 ) -> None:
     store = await loaded(hass)
-    later = replace(CLEAN, start=START - 3600, end=None)
+    later = replace(CLEAN, start=START - 3600, end=None, lifted=None, pauses=())
     store.upsert([DRYING, later])
     ended = replace(later, end=later.start + 60)
     store.upsert([ended])
@@ -210,11 +237,12 @@ async def test_the_rows_stay_in_the_order_they_were_recorded(
 
 async def test_only_the_sessions_recorded_last_are_kept(hass: HomeAssistant) -> None:
     store = await loaded(hass)
-    rows = [replace(OPEN, start=START + number) for number in range(WET_DRY_ROWS_MAX)]
+    row = replace(OPEN, pauses=())
+    rows = [replace(row, start=START + number) for number in range(WET_DRY_ROWS_MAX)]
     store.upsert(rows)
 
     # Also with a start before all of them.
-    store.upsert([replace(OPEN, start=START - 1)])
+    store.upsert([replace(row, start=START - 1)])
 
     assert store.count == WET_DRY_ROWS_MAX
     assert store.get(rows[0].key) is None
@@ -236,6 +264,7 @@ def changed_json(position: int, value: Any) -> str:
         ({"rows": ["[1,"]}, 1),
         ({"rows": [json.dumps({"kind": "clean"})]}, 1),
         ({"rows": [json.dumps(json.loads(CLEAN_JSON)[:19])]}, 1),
+        ({"rows": [json.dumps(json.loads(CLEAN_JSON)[:21])]}, 1),
         ({"rows": [json.dumps([*json.loads(CLEAN_JSON), None])]}, 1),
         ({"rows": [changed_json(0, "mopping")]}, 1),
         ({"rows": [changed_json(0, 1)]}, 1),
@@ -249,6 +278,18 @@ def changed_json(position: int, value: Any) -> str:
         ({"rows": [changed_json(5, 0)]}, 1),
         ({"rows": [changed_json(9, False)]}, 1),
         ({"rows": [changed_json(19, None)]}, 1),
+        ({"rows": [changed_json(20, "1799999992")]}, 1),
+        ({"rows": [changed_json(20, START + 1)]}, 1),
+        ({"rows": [changed_json(21, None)]}, 1),
+        ({"rows": [changed_json(21, [START + 100])]}, 1),
+        ({"rows": [changed_json(21, [[START + 100]])]}, 1),
+        ({"rows": [changed_json(21, [[None, START + 100]])]}, 1),
+        ({"rows": [changed_json(21, [[START + 100, 1.5]])]}, 1),
+        ({"rows": [changed_json(21, [[START - 1, START + 100]])]}, 1),
+        ({"rows": [changed_json(21, [[START + 100, START + 99]])]}, 1),
+        ({"rows": [changed_json(21, [[START, START + 9], [START + 8, START + 9]])]}, 1),
+        # The clean is over, so its last pause has an end.
+        ({"rows": [changed_json(21, [[START + 100, None]])]}, 1),
     ],
 )
 async def test_a_file_that_is_not_ours_is_never_written(
@@ -283,6 +324,11 @@ async def test_a_file_that_is_not_ours_is_never_written(
         (replace(CLEAN, seconds=2**63), "not a number"),
         (replace(CLEAN, percent=-(2**64)), "not a number"),
         (replace(CLEAN, changed=cast(bool, 1)), "not a flag"),
+        (replace(CLEAN, lifted=START + 1), "lifted after it starts"),
+        (replace(CLEAN, pauses=((START, 2**63),)), "not a pause"),
+        (replace(CLEAN, pauses=OPEN.pauses), "a pause without an end"),
+        # Only the last one has none.
+        (replace(OPEN, pauses=((START, None), (START, START))), "not a pause"),
     ],
 )
 async def test_a_row_that_could_not_be_stored_is_skipped_and_logged(
@@ -306,7 +352,7 @@ async def test_a_session_that_ends_in_its_first_second_is_stored(
 ) -> None:
     store = await loaded(hass)
 
-    assert store.upsert([replace(CLEAN, end=CLEAN.start)]) == (1, 0)
+    assert store.upsert([replace(CLEAN, end=CLEAN.start, pauses=())]) == (1, 0)
 
 
 async def test_the_file_holds_no_device_id(

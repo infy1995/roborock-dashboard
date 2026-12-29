@@ -25,6 +25,7 @@ import {
   ModeSection,
   PartsSection,
   ThisCleanSection,
+  TimelineSection,
 } from './sections';
 
 /** The name of a device as its page of Home Assistant has it; null where the frontend does not know it. */
@@ -67,17 +68,20 @@ export function WetDryPanel({ state, now, t, language, form, memory }: PanelProp
     </>
   );
   const mode = scene.mode && <ModeSection {...shown} />;
+  const timeline = scene.main === 'clean' && <TimelineSection {...shown} />;
   const last = scene.last && <LastCleanSection {...shown} />;
   const parts = <PartsSection {...shown} />;
   const earlier = <EarlierSection {...shown} />;
   const zones =
     form === 'wide'
-      ? { list: [mode, parts], stage: main, details: [last, earlier] }
+      ? { list: [mode, parts], stage: main, details: [timeline, last, earlier] }
       : form === 'medium'
-        ? { list: [main, parts], stage: [mode, last, earlier], details: null }
-        : { list: [main, mode, last, parts], stage: null, details: null };
+        ? { list: [main, parts], stage: [mode, timeline, last, earlier], details: null }
+        : { list: [main, timeline, mode, last, parts], stage: null, details: null };
+  // The column of the cleans is named after what stands at its top.
+  const cleans = timeline ? 'details.timeline' : 'now.last_clean';
   const [first, second, third] =
-    form === 'wide' ? (['region.clean', 'tiles.station', 'now.last_clean'] as const) : (['tiles.station', 'now.last_clean', null] as const);
+    form === 'wide' ? (['region.clean', 'tiles.station', cleans] as const) : (['tiles.station', cleans, null] as const);
   return (
     <PanelLayout
       name="wet-dry"

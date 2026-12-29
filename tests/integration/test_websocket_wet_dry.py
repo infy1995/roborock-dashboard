@@ -130,7 +130,8 @@ def _docked(script: WetDryScript) -> None:
 
 def _cleaning(script: WetDryScript) -> None:
     _use(script)
-    script.tick(3600)
+    script.tick(3590)
+    script.lift(10)
     script.clean(60)
     script.leave_cleaning()
     script.tick(90)
@@ -439,25 +440,32 @@ async def test_opening_a_card_notes_a_lost_connection_once(
     vacuum.find_cloud()
 
 
-async def test_opening_a_card_ends_a_clean_that_is_off_the_dock_too_long(
+async def test_opening_a_card_in_a_long_pause_shows_the_clean_that_goes_on(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     set_up: SetUpWetDry,
     hass_ws_client: Any,
 ) -> None:
     vacuum = SimulatedWetDry()
-    await _awake(hass, set_up, vacuum)
+    _, manager = await _awake(hass, set_up, vacuum)
+    client = await hass_ws_client(hass)
     script = WetDryScript(vacuum, freezer)
     script.clean(60)
     script.leave_cleaning()
-    script.tick(599)
-    device_id = _device_id(hass)
-    going_on = await (await Card.open(await hass_ws_client(hass), device_id)).next()
-    assert (going_on["session"]["kind"], going_on["last"]) == ("clean", None)
-    script.tick(1)
-    over = await (await Card.open(await hass_ws_client(hass), device_id)).next()
-    assert over["session"] is None
-    assert over["last"]["clean"]["seconds"] == 60
+    left = manager.last_seen
+    assert left is not None
+    script.tick(1200)
+    card = await Card.open(client, _device_id(hass))
+    paused = await card.next()
+    assert (paused["phase"], paused["last"]) == ("off_dock", None)
+    assert paused["session"]["pauses"] == [{"start": left, "end": None}]
+    script.clean(0)
+    # The settings come first, in a message of their own.
+    told = [await card.next() for _ in range(2)]
+    assert [payload["phase"] for payload in told] == ["off_dock", "cleaning"]
+    session = told[1]["session"]
+    assert session["pauses"] == [{"start": left, "end": left + 1200}]
+    assert (session["seconds"], session["end"]) == (60, None)
 
 
 async def test_a_payload_that_fails_is_logged_and_heals(
