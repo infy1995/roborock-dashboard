@@ -1,5 +1,7 @@
 import manifest from '../../custom_components/roborock_dashboard/manifest.json' with { type: 'json' };
 
+const OURS = ['roborock-dashboard-card'];
+
 describe('main', () => {
   const info = vi.spyOn(console, 'info').mockImplementation(() => {});
 
@@ -21,15 +23,16 @@ describe('main', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('registers the custom element and its entry in the card picker', async () => {
+  it('registers the custom element and its one entry in the card picker', async () => {
     await import('./main');
 
     expect(customElements.get('roborock-dashboard-card')).toBeDefined();
     expect(window.customCards).toContainEqual({
       type: 'roborock-dashboard-card',
       name: 'Roborock Dashboard',
-      description: expect.any(String),
+      description: 'Dashboard for Roborock robot vacuums and wet-dry vacuums.',
     });
+    expect(window.customCards).toHaveLength(1);
     expect(info).toHaveBeenCalledWith('Roborock Dashboard card %s', manifest.version);
   });
 
@@ -37,7 +40,7 @@ describe('main', () => {
     window.customCards = [{ type: 'other', name: 'Other', description: '' }];
     await import('./main');
 
-    expect(window.customCards.map((c) => c.type)).toEqual(['other', 'roborock-dashboard-card']);
+    expect(window.customCards.map((c) => c.type)).toEqual(['other', ...OURS]);
   });
 
   it('can be loaded twice', async () => {
@@ -50,8 +53,8 @@ describe('main', () => {
 
     expect(customElements.get('roborock-dashboard-card')).toBe(first);
     expect(info).toHaveBeenCalledTimes(1);
-    expect(window.customCards!.map((c) => c.type)).toEqual(['other', 'roborock-dashboard-card']);
-    expect(debug.mock.calls).toEqual([['roborock-dashboard-card: already in the card picker']]);
+    expect(window.customCards!.map((c) => c.type)).toEqual(['other', ...OURS]);
+    expect(debug.mock.calls).toEqual(OURS.map((type) => [`${type}: already in the card picker`]));
     debug.mockRestore();
   });
 });

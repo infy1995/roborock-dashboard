@@ -68,6 +68,7 @@ import {
   mdiToolboxOutline,
   mdiTrafficCone,
   mdiTuneVariant,
+  mdiTuneVerticalVariant,
   mdiVacuum,
   mdiVacuumOutline,
   mdiVectorSquare,
@@ -179,6 +180,8 @@ export const ICONS = {
   // The cleaning settings of the Clean section: the mode, the suction, the mop
   // water (not a wash of the mop, `mopWash`), and the passes and the route.
   cleaningMode: mdiTuneVariant,
+  // The program of the dock of a wet-dry vacuum: its self-clean and its drying.
+  dockProgram: mdiTuneVerticalVariant,
   suction: mdiVacuumOutline,
   water: mdiWaterOutline,
   route: ownRoute,

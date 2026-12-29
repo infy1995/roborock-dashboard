@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import asdict
 from datetime import date
-from typing import Any, Final, get_args
+from typing import Any, Final, Protocol, get_args
 
 import probatio
 from homeassistant.components import websocket_api
@@ -1019,6 +1019,64 @@ async def ws_live(
         )
 
 
+class Followed(Protocol):
+    """A manager that a subscription follows, by the vacuum it is of."""
+
+    @property
+    def duid(self) -> str:
+        """The device id of the vacuum."""
+
+
+@callback
+def follow_manager[M: Followed](  # noqa: PLR0913 - whom to follow, and how, by name
+    hass: HomeAssistant,
+    manager: M | None,
+    *,
+    duid: str,
+    signal: str,
+    attach: Callable[[M, Callable[[], None]], Callable[[], None]],
+    send: Callable[[M], None],
+) -> Callable[[], None]:
+    """Call ``send`` at each change of a vacuum's manager; returns how to stop.
+
+    The listener moves to the manager that replaces this one after a reload
+    (options change, core entry reload), or that comes when there is none yet
+    (``None``): the setup announces it on ``signal``. ``send`` is called for that one at
+    once, but not for the one that is there now.
+    """
+    current = manager
+    remove_listener: Callable[[], None] | None = None
+
+    @callback
+    def push() -> None:
+        if current is not None:
+            send(current)
+
+    if manager is not None:
+        remove_listener = attach(manager, push)
+
+    @callback
+    def manager_added(added: M) -> None:
+        nonlocal current, remove_listener
+        if added.duid != duid or added is current:
+            return
+        if remove_listener is not None:
+            remove_listener()
+        current = added
+        remove_listener = attach(added, push)
+        push()
+
+    remove_dispatcher = async_dispatcher_connect(hass, signal, manager_added)
+
+    @callback
+    def stop() -> None:
+        remove_dispatcher()
+        if remove_listener is not None:
+            remove_listener()
+
+    return stop
+
+
 @callback
 def subscribe_manager(  # noqa: PLR0913 - what every subscription hands over, and one option
     hass: HomeAssistant,
@@ -1052,42 +1110,25 @@ def subscribe_manager(  # noqa: PLR0913 - what every subscription hands over, an
             )
             connection.send_error(msg_id, ERR_UNAVAILABLE, "Not available now")
             return
-    # The listener moves to the manager that replaces this one after a reload
-    # (options change, core entry reload): the same config entry announces it.
+
+    @callback
+    def send(current: VacuumManager) -> None:
+        connection.send_message(websocket_api.event_message(msg_id, payload(current)))
+
     # Limitation: a manager that stops and is not replaced does not tell its
     # listeners, so a subscriber then keeps its last payload until the card
     # resubscribes; the card should resubscribe when the connection drops.
-    current = manager
-
-    @callback
-    def push() -> None:
-        connection.send_message(websocket_api.event_message(msg_id, payload(current)))
-
-    remove_listener = attach(manager, push)
-
-    @callback
-    def manager_added(added: VacuumManager) -> None:
-        nonlocal current, remove_listener
-        if added.duid != manager.duid or added is current:
-            return
-        remove_listener()
-        current = added
-        remove_listener = attach(added, push)
-        push()
-
-    remove_dispatcher = async_dispatcher_connect(
-        hass, SIGNAL_MANAGER_ADDED.format(manager.entry.entry_id), manager_added
+    connection.subscriptions[msg_id] = follow_manager(
+        hass,
+        manager,
+        duid=manager.duid,
+        signal=SIGNAL_MANAGER_ADDED.format(manager.entry.entry_id),
+        attach=attach,
+        send=send,
     )
-
-    @callback
-    def unsubscribe() -> None:
-        remove_dispatcher()
-        remove_listener()
-
-    connection.subscriptions[msg_id] = unsubscribe
     connection.send_result(msg_id)
     if first is None:
-        push()
+        send(manager)
     else:
         connection.send_message(websocket_api.event_message(msg_id, first))
 

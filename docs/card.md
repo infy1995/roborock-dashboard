@@ -1,6 +1,9 @@
 # Dashboard card
 
-The card shows one vacuum: its name and battery level, a "Now" panel with the
+One card, "Roborock Dashboard", shows one vacuum and fits itself to it. This page is about what it shows of a robot
+vacuum, but for one section on [wet-dry vacuums](#wet-dry-vacuums).
+
+Of a robot the card shows: its name and battery level, a "Now" panel with the
 current clean or the last one, for a vacuum that keeps its own schedule a
 "Schedule" panel with it, a "History" panel with the past cleans, for a
 vacuum with obstacle photos a "Photos" panel with the saved ones and a "Settings" panel
@@ -84,17 +87,32 @@ Settings: the settings of the dock, the carpets, the floors, the vacuum and its 
 ## Adding it
 
 Add "Roborock Dashboard" from the card picker, or as a manual card, and choose
-the vacuum in the card editor. The editor offers the vacuums of the core
-Roborock integration; a card from the picker starts with the first of them. In
-YAML:
+the vacuum in the card editor. The editor's field "Vacuum" lists the devices of the
+core Roborock integration, also docks and washing machines: choose a robot or a
+wet-dry vacuum. The card says so if it cannot show the chosen one. A card from the picker starts with the first robot, or without
+one with the first wet-dry vacuum. In YAML, a robot by its vacuum entity:
 
 ```yaml
 type: custom:roborock-dashboard-card
 entity: vacuum.my_vacuum
 ```
 
-`entity` is the one setting you need. A card added with an earlier version has
-none and asks you to choose a vacuum. `controls: false` hides every control of the vacuum (see
+and any vacuum, also a wet-dry one, by the id of its device in Home Assistant, which
+the editor fills in:
+
+```yaml
+type: custom:roborock-dashboard-card
+device: 0123456789abcdef0123456789abcdef
+```
+
+One of `entity` and `device` is the setting you need; with both, `entity` counts, and
+with neither the card asks you to choose a vacuum. A device with a vacuum entity of the
+core integration is shown as a robot, any other as a wet-dry vacuum. So a robot whose
+vacuum entity is disabled cannot be shown. A card that has `entity` shows that field in
+the editor; clear it to choose from the list of all vacuums. Cards you already have work
+as before.
+
+The next two settings are for robots only. `controls: false` hides every control of the vacuum (see
 [Controls](#controls)); saved photos can still be starred and deleted. The card
 editor has the same switch, "Show the controls".
 
@@ -1700,10 +1718,101 @@ arrow keys.
 Elsewhere the page scrolls as usual: in other views, in the card editor, in a
 narrower card and in a lower window.
 
+## Wet-dry vacuums
+
+Of a Roborock wet-dry vacuum (A01 protocol, "Dyad") the card only shows: it has no buttons, nothing on the vacuum is
+changed, and no command can be sent from it. `controls` and `room_colors` do nothing there. The integration itself asks
+the vacuum once for values that it does not tell by itself, after a start of the integration and after Home Assistant
+lost its connection to the Roborock cloud. Without an answer it tries again later, three times in all. A model without
+known modes (below) is not asked.
+
+Only the F25 Ultra was tried on a real device. Other wet-dry models follow the Roborock app's own table of what each has
+(compared with the app plugin). For a model that the table does not know, or that the app does not offer, the card shows
+no mode and no dock program.
+
+To add it, choose the vacuum in the editor, or give its `device` in YAML (see [Adding it](#adding-it)).
+
+On its dock after a clean, wide layout:
+
+![Wet-dry vacuum on its dock, wide layout](images/card-wet-dry-wide-light.png)
+
+In a pause of a clean, on a phone:
+
+![Wet-dry vacuum in a pause of a clean, on a phone](images/card-wet-dry-phone-light.png)
+
+### What it shows
+
+- **The head**: the name of the device, its state (Docked, Cleaning, Paused, Off the dock, Self-cleaning, Self-clean paused,
+  Docked · drying, Scheduled, Handheld vacuuming, Combo mode) and its battery level. It does not show whether the vacuum
+  charges. A state that the card does not know shows with its number.
+- **Warnings**: the error of the vacuum and, for the errors that the card knows, what to do.
+- **A drawing** of the vacuum, on its dock or on the floor where that is known.
+- **Dock**: how long the self-clean has run, or how far the drying is, else how the last drying ended. Below it the
+  dock program: the water and strength of the self-clean and the kind of drying. The program is not shown during a
+  drying.
+- **This clean**, while the vacuum cleans: since when, the mode, the time worked, and suction and water on a model where
+  you can choose them.
+- **Timeline**, while a clean goes on: when the vacuum was lifted off the dock (where that was seen), then the cleaning
+  and the pauses in turn, each with its time and how long it took. A pause is a time off the dock without cleaning; the
+  head says "Paused" then, and "Off the dock" when no clean is open. The time worked in **This clean** does not count the
+  pauses.
+- **Clean**: the mode that is set on the vacuum. Not shown while it self-cleans, dries or is used by hand, nor in a
+  state that the card does not know.
+- **Last clean**: its day, time and length, and its steps: the clean, with its lifting and pauses as in Timeline, then the self-cleans and dryings that followed
+  it, each within 2 hours of the step before. "No self-clean" shows once the vacuum has been on its dock for 3 minutes
+  without one, "Self-clean not known" when one could have been missed. A clean, self-clean or drying that was seen from
+  start to end and took under 30 seconds is left out. A clean that stops off the dock is still the same one for as
+  long as the vacuum does nothing else off the dock or on it, also while it sleeps in a pause, and Home Assistant keeps
+  its connection and is not restarted. The last time off the dock before the dock is its end, not a pause.
+- **Earlier**, on wider cards only: up to three cleans before that one.
+- **Parts**: the filter and the roller, the hours left of 100 and the percent. From 20% it says "Replace soon", at 0%
+  "Replace".
+
+A phone shows one column, a card of medium width two, a wide one three. In a [panel view](#panel-view) the columns can
+scroll on their own, as those of a robot.
+
+How the drying ended is told only as far as it was seen: "Dried" (complete, and on the dock since), "Last drying:
+complete", "Drying stopped" (with the percent where the vacuum tells it) or "Was drying until" (nobody knows whether it
+was complete). A vacuum lifted off its dock and put back after a complete drying shows "Last drying: complete".
+
+### No connection
+
+"No connection" means that the vacuum said it went offline. That happens when it sleeps, usually about 5 minutes after it
+was taken off its dock and left alone, and when it loses Wi-Fi; the card cannot tell these apart. The drawing turns grey,
+a line under the name says when the vacuum was last seen, and the mode, the dock program and the past cleans stay as
+remembered. An error from before is a plain row "Last error" with its time.
+
+A vacuum that goes to sleep in a pause of a clean does not end that clean: the head says "No connection", while "This
+clean" and the timeline stay, with the pause still going on. Put back on the dock or used again, the vacuum wakes and
+the clean ends or goes on. If it was the Wi-Fi that was lost in the pause, a self-clean or a drying of that time is not
+known here, and the card may say that there was no self-clean.
+
+After other breaks, such as a restart of Home Assistant or a lost connection to the Roborock cloud, the card looks the
+same but shows no state in the head, only the "Last seen" line, until the vacuum tells its state again. "Waiting for the vacuum." means that there is nothing to show yet; see
+[Troubleshooting](troubleshooting.md#common-checks).
+
+### What is recorded
+
+The vacuum keeps no list of its cleans. The integration records each clean, self-clean and drying from the messages of
+the vacuum, so recording starts when the integration is installed, or updated to a version that records, and the card
+shows nothing from before. It records also while no card is open.
+
+A clean can be missed or cut short: while Home Assistant or the integration is not running, while the vacuum or Home
+Assistant has no connection. The card then says "Last recorded clean" where a newer one may have been missed, and "end
+unknown" or "at least" where only a part was seen.
+The time of a clean whose start was missed is that of the first message of it. Known limits:
+
+- A loss of Home Assistant's connection to the cloud of less than about 2 minutes can pass unseen, as can any while all
+  entities of the core Roborock integration for this vacuum are disabled. An end may then be recorded late.
+- With all those entities disabled, core does not ask the vacuum for its state, so after a sleep it shows only at the
+  next change.
+- After a restart the mode and the dock program are unknown until the vacuum sends them or answers.
+
 ## Texts and values
 
 - The card is in Polish if Home Assistant is, otherwise in English. The state of
-  the vacuum is worded as Home Assistant words it.
+  the vacuum is worded as Home Assistant words it. Of a wet-dry vacuum the card
+  words the states itself, as Home Assistant has no words for some of them.
 - Colours, fonts and the roundness of the frames come from your theme, in light
   and dark.
 - Room names of the current clean come from the current map of the vacuum, those
@@ -1731,7 +1840,7 @@ writes to the browser console.
 
 ## How it is registered
 
-You do not have to add a resource yourself. The integration serves the card at
+You do not have to add a resource yourself. The integration serves the card as one file, at
 `/roborock_dashboard/roborock-dashboard-card.js` (a JavaScript module) and
 registers it automatically:
 

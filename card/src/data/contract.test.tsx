@@ -20,6 +20,11 @@ import photos from '../../../tests/fixtures/websocket/photos.json';
 import record from '../../../tests/fixtures/websocket/record.json';
 import roomAdvice from '../../../tests/fixtures/websocket/room_advice.json';
 import statistics from '../../../tests/fixtures/websocket/statistics.json';
+import wetDryBasic from '../../../tests/fixtures/websocket/wet_dry_basic.json';
+import wetDryCleaning from '../../../tests/fixtures/websocket/wet_dry_cleaning.json';
+import wetDryDocked from '../../../tests/fixtures/websocket/wet_dry_docked.json';
+import wetDryDrying from '../../../tests/fixtures/websocket/wet_dry_drying.json';
+import wetDryOffline from '../../../tests/fixtures/websocket/wet_dry_offline.json';
 import { reasonText } from '../format/room-advice';
 import { createTranslator } from '../i18n';
 import { fakeConnection, fakeHass, mount, settle, VACUUM } from '../testing/fake-hass';
@@ -59,6 +64,7 @@ import { GOALS, ROOM_ADVICE } from './room-advice';
 import { requestRoomSettings } from './room-settings';
 import { READ_CLEANING, readCleaning, settingCall, type CleaningRead } from './settings';
 import { usePastMap, type PastMapView } from './hooks';
+import { listWetDry, parseWetDry, subscribeWetDry } from './wet-dry';
 import type {
   HistoryPayload,
   CleanOrderAnswer,
@@ -319,6 +325,24 @@ describe('the requests', () => {
     expect(debug.mock.calls).toEqual([
       ['roborock-dashboard-card: %s failed: %s', 'roborock_dashboard/patrol_photos', code],
     ]);
+  });
+});
+
+describe('the card of a wet-dry vacuum', () => {
+  const examples = { wetDryBasic, wetDryCleaning, wetDryDocked, wetDryDrying, wetDryOffline };
+
+  it.each(Object.entries(examples))('takes all of the example %s as it is', (_, example) => {
+    expect(parseWetDry(example, 5)).toEqual({ ...example, received: 5 });
+  });
+
+  it('asks as the integration expects', async () => {
+    const { subscribe_wet_dry: subscribing, wet_dry_devices: listing } = commands.wet_dry.requests;
+    const fake = fakeConnection();
+    subscribeWetDry(fake.connection, subscribing.device_id, { data: vi.fn(), error: vi.fn() });
+    expect(fake.subscriptions.map(({ message }) => message)).toEqual([subscribing]);
+    const callWS = vi.fn(() => Promise.resolve({ devices: [subscribing.device_id] }));
+    expect(await listWetDry(fakeHass({ callWS: callWS as never }))).toEqual([subscribing.device_id]);
+    expect(callWS.mock.calls).toEqual([[listing]]);
   });
 });
 

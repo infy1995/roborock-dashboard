@@ -207,6 +207,40 @@ does today.
   The layer a zoom transforms has `will-change` only during a gesture (a drag, a pinch, a
   turn of the wheel): kept, the enlarged picture would be drawn blurred.
 
+### Wet-dry vacuums
+
+The one card shows a robot or a wet-dry vacuum: with `entity`, or a `device` that has a vacuum entity of core, the
+robot; with any other `device` the wet-dry vacuum. The view of the latter (`card/src/wet-dry/`) keeps the numbered rules
+of this file; what this file says of the map, the tabs and the controls is of the view of a robot. It differs in three points: it words the states of its vacuum itself (see
+Content); a value that is not known has no row or words, not a dash, and a section without a row is left out; and an
+unknown state or mode shows its number. It has besides:
+
+- It only shows: no button, link or chevron, no tab, no command and no service. A row that will open
+  something later is plain text with a neutral icon.
+- The drawing of the vacuum (`WetDryDrawing`) has the place of the map. It stands on its dock or on the floor only
+  while that is known; the brush is in the primary colour while it works, with air beside it while it dries.
+- What each state shows is one table in code, `sceneOf` of `card/src/wet-dry/scene.ts`. While the state is not that of
+  now (no connection, or a break until the vacuum tells its state) the drawing is grey and without the dock
+  and the floor, there is no clean that goes on, no counter and no bar, and an error is a plain row of
+  Dock with its time; the mode and the dock program stay, as remembered. A small line under the name says when the vacuum was last seen.
+  One exception: a vacuum that went offline in a pause of a clean sleeps, and that clean goes on. This clean and Timeline
+  stay, with the pause "so far", instead of Dock, Clean and Last clean, also as it wakes until it tells its state; the head,
+  the line and the drawing are those of any state that is not of now.
+- One order on a phone: the warning, the drawing, Dock or This clean, Timeline, Clean, Last clean, Parts. On a medium card
+  two equal columns: the drawing, Dock or This clean and Parts, then Clean, Timeline, Last clean and Earlier. On a wide one
+  three: Clean and Parts, the drawing with Dock or This clean, then Timeline, Last clean and Earlier. Earlier is not on a
+  phone. Timeline stands only while a clean goes on, so never together with Last clean. Its column on a medium and a
+  wide card follows the newest step until the user scrolls away, as Details of a robot's Now, and nothing in it is drawn
+  anew between the two widths.
+- A clean is shown by its steps where it was lifted off the dock or paused, and while it goes on: "Lifted off the dock"
+  (where it was seen), then "Cleaning" and "Paused" in turn, each with its length, in seconds below a minute, the last
+  one of an open clean "so far". A clean that is over without either is one step, as a self-clean or a drying. The mode is
+  on the first cleaning of a clean that is over; one that goes on tells it in This clean. Off the dock in an open clean
+  the pill says "Paused", else "Off the dock".
+- Last clean lists the steps that are over; the one that goes on is told by Dock. That there was no self-clean, or that
+  nobody knows, is a line under its steps, said only once it is so.
+- Its times are worked out when the card is drawn, at every update of Home Assistant, as those of the robot: nothing in it ticks.
+
 ## Look
 
 3. **One section.** Every section of every panel, present and future, is the
@@ -434,13 +468,16 @@ Checking) and does not renumber this rule as 6. -->
    stops on a line, as the clock is the time).
 12. **Reuse the components.** Every part of the card is built from the shared
     blocks: `ui/blocks.tsx` (tiles, rows, parts, cleans, the days of a list
-    `DayGroups`, `IconButton`, `FigureList`: things by their name with a figure at the right and small lines under it),
+    `DayGroups`, `IconButton`, `FigureList`: things by their name with a figure at the right and small lines under it, and
+    `PartLine`, the inside of the row of a part, a button with a chevron or an `li` that opens nothing),
+    the box of a card with the classes of its layout `ShellFrame` (`ui/shell-frame.tsx`), its head `Header` with the
+    state in a pill `StatePill` (`ui/header.tsx`) and the battery `Battery` (`ui/battery.tsx`),
     `Section`, `PanelLayout`, `Icon`, `Timeline`, `MapPicture`, the one photo
     viewer `MediaViewer` with the one `Picture` of the card
     (`ui/media-viewer.tsx`: no other `<img>` of a photo in `ui/` or the panels; the
     map's own `MapPicture` has the only other), the one modal
     `ModalDialog` (`ui/dialog.tsx`: no other `<dialog>` in `ui/` or the panels), the one list of
-    warnings and notices `WarningList` (`ui/warnings.tsx`, with `TabNotices` for the notices above
+    warnings and notices `WarningList` (`ui/warnings.tsx`, one row of it `WarningRow`, with `TabNotices` for the notices above
     the zones of a tab), the way back of what opens in place of a list on a phone `Back` (`ui/back.tsx`), the row of a
     thing that opens and has a switch of its own `EntryRow` (`ui/setting-list.tsx`), the question before
     what cannot be undone `Question` (`ui/question.tsx`: a part's counter, Delete of a schedule, and in the photo viewer Delete and the
@@ -465,6 +502,10 @@ Checking) and does not renumber this rule as 6. -->
     both use, never copied. A panel has no CSS of its own that repeats the
     styles of a shared block. A new shared block comes with its tests and a
     coverage tier of its own in `card/vite.config.ts`.
+    What Home Assistant tells the card lives apart from what it draws: its element
+    (`CardElement`, `card/frame.tsx`). The box, the head with the pill, and whether the columns scroll on
+    their own (`useFixed`, `ui/fixed.ts`) serve the view of a robot and that of a wet-dry vacuum alike. The card is registered once, by `registerCard`
+    (`card/register.ts`), also when Home Assistant loads the resource twice.
 
 ## Content
 
@@ -497,7 +538,8 @@ Checking) and does not renumber this rule as 6. -->
 - Texts live in the card's translations, in English and Polish, the same keys in
   both. States of the vacuum are worded by Home Assistant, errors by the card
   (`error.*`, `dock_error.*`; Home Assistant's words only for a name the card
-  lacks).
+  lacks). A wet-dry vacuum is the exception: the card words the states of
+  its vacuum itself (`wet_dry.phase.*`), as core lacks some of them.
 - Plain wording: short, no codes except with an error. The English texts use the
   words of the Roborock app where it has one; the Polish ones say the same
   naturally and clearly (what the thing is, what happened), without copying the
@@ -1573,6 +1615,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   `card/e2e/settings.spec.ts` holds the columns of Settings at each form, its groups and
   a switch, `card/e2e/schedule.spec.ts` the columns of Schedule, its way back,
   Save at the bottom of a phone and of a medium card, rooms by touch, the form by keyboard and the two targets of a row on a phone, and the focus of the question of Delete.
+  `card/e2e/wet-dry.spec.ts` holds the order of the sections of the view of a wet-dry vacuum at three widths, its columns in a panel view and its head and Dock with a text twice as large.
 - `scripts/wsl_mockup_guard.sh` (rule 10) puts each board beside the demo; it
   does not fail on a difference, so whoever runs it looks at the pictures. Which demo
   state, panel and width belong to each board is in the table of the boards'

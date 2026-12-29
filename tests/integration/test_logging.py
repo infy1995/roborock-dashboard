@@ -3,9 +3,6 @@ import logging
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from homeassistant.components.roborock.coordinator import (
-    RoborockDataUpdateCoordinatorA01,
-)
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
@@ -19,6 +16,7 @@ from custom_components.roborock_dashboard.util import short_id
 from tests.integration.test_setup import _announce, _coordinator, _setup_ours
 from tests.live_helpers import ACTIVE
 from tests.timeline_helpers import page
+from tests.wet_dry_helpers import washer_coordinator
 
 PACKAGE = "custom_components.roborock_dashboard"
 
@@ -81,13 +79,11 @@ async def test_late_coordinators_are_logged(
     core = make_roborock_entry([_coordinator("aaaa1111")])
     await _setup_ours(hass)
     _announce(hass, core, _coordinator("bbbb2222"))
-    _announce(
-        hass, core, _coordinator("cccc3333", kind=RoborockDataUpdateCoordinatorA01)
-    )
+    _announce(hass, core, washer_coordinator("cccc3333"))
     await hass.async_block_till_done()
     assert _debug(caplog, "announced a new V1 coordinator")
     assert _debug(caplog, "...2222")
-    assert _debug(caplog, "not V1, ignored")
+    assert _debug(caplog, "neither a V1 robot nor a wet-dry vacuum, ignored")
 
     _announce(hass, core, core.runtime_data.v1[0])
     await hass.async_block_till_done()

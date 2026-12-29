@@ -56,7 +56,11 @@ Roborock integration:
   paused because the robot did not answer (`pause_level`, the step from 0 to 3,
   and `pause_seconds_left`, both empty without a pause), whether the map
   requests of this vacuum are stopped for this run (`maps_stopped`), and whether
-  a saved photo still has its file (`has_saved`).
+  a saved photo still has its file (`has_saved`);
+- for each wet-dry vacuum (`wet_dry`), named the same way: its model and whether its modes are unknown (`basic`),
+  whether the integration gets its messages (`listening`; false when that failed at the start), whether it is
+  connected (`online`, empty until it speaks), its state (`phase`) and whether that is sure (`fresh`), how many
+  queries to it were confirmed as sent (`queries_sent`; one that was not may still have gone out), and whether its sessions could be read and how many there are (`sessions`).
 
 A store that could not be read is shown as not readable. The photos and the maps
 then show no count; the clean history keeps its count, which is the cleans read
@@ -110,8 +114,13 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Core Roborock entry loaded; deleting the repair issue` | A core Roborock entry is loaded, so the repair is removed. Not logged when Home Assistant had restored the issue as inactive after a restart. |
 | `Repair check after a core entry change failed: <error type>` | Checking the repair after a core Roborock entry was removed or changed failed; nothing else is affected. |
 | `Attached V1 coordinator ...ABCD of core entry <id>` | The integration picked up a vacuum. |
+| `Attached wet-dry coordinator ...ABCD of core entry <id>` | The integration picked up a wet-dry vacuum. |
+| `Wet-dry vacuum ...ABCD not attached: <error type>. Its sessions are not recorded until the integration is reloaded` (warning) | The integration failed to set up this wet-dry vacuum; the robots are not affected. Reload the integration. |
+| `Core entry <id> unloaded meanwhile; wet-dry vacuum ...ABCD not attached` | The core Roborock integration unloaded while this integration was being set up. It is set up again once core is loaded. |
+| `Wet-dry vacuum ...ABCD not stopped cleanly: <error type>`, `Manager for ...ABCD not stopped cleanly: <error type>` | Stopping a wet-dry vacuum (at an unload, a reload of core or the removal) or a robot (at the removal) failed; the rest went on. |
+| `Wet-dry sessions 3fa9c1: not deleted: <error type>` | The integration was removed, but the file of the sessions of this wet-dry vacuum could not be deleted. |
 | `Entry <id> loaded; announcing <n> manager(s)` | The setup is over: cards that were open before a reload get the state of their vacuum again. |
-| `Core entry <id> announced a <type> coordinator; not V1, ignored` | A device of core that does not use the V1 protocol; it gets no entities. |
+| `Core entry <id> announced a <type> coordinator; neither a V1 robot nor a wet-dry vacuum, ignored` | A device of core that this integration does not support, such as a washing machine. |
 | `Core entry <id> is not loaded (<state>); waiting for its coordinators` | One core entry is not loaded; its vacuums appear once it is. |
 | `Coordinator ...ABCD ready only after an unload; not announced` | This integration was unloaded or reloaded while it still loaded the files of a vacuum that core had just announced; the next setup has the vacuum. |
 | `Coordinator ...ABCD announced while unloading; skipping` | Core announced a vacuum while this integration was being unloaded; the next setup picks it up. |
@@ -183,6 +192,30 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Map of ...ABCD: refresh after a save of the map waits: <reason>` | It is due but waits: for a request in flight, as after a clean, for the refresh after the clean (`the refresh after the clean goes first`) or for core (`the vacuum is unavailable`). |
 | `Saves of the map are not followed: <reason>` | The `python-roborock` in use does not let the integration hear of a save of the map. A zone or wall changed while the vacuum rests then shows only with core's next read of the map, at the next clean or change of state. |
 | `Save of the map not noted: <error type>` | The integration failed to note such a message; the map shows the change with core's next read. |
+| `Listening to wet-dry vacuum ...ABCD` | The integration hears what this vacuum sends, over the connection of the core Roborock integration. |
+| `Wet-dry vacuum ...ABCD went offline` / `is online` | The vacuum lost its connection, usually about 5 minutes after it was taken off its dock and left alone, or it is back. Logged on change. |
+| `Query of wet-dry vacuum ...ABCD sent: <n> data points` | The integration asked the vacuum for values that it does not tell by itself. The answer is not waited for. |
+| `Query of wet-dry vacuum ...ABCD not sent: it has none of the data points` | Nothing went out, as the vacuum knows none of what would be asked. |
+| `Query of wet-dry vacuum ...ABCD not confirmed as sent: <error type>` | The connection did not confirm the query (`RoborockException`: usually no connection to the cloud, and the query may still go out; `RoborockUnsupportedFeature`: the `python-roborock` in use has no way for it). It counts as a try. |
+| `Query of wet-dry vacuum ...ABCD due: <reason>` | After `a start` or a loss of the connection of Home Assistant (`no connection to the cloud`) the vacuum is asked at its next message, but not less than 10 minutes after the query before. A reload counts as a start and begins anew, also these 10 minutes. |
+| `Query of wet-dry vacuum ...ABCD: 1 of at most 3` / `answered` / `given up: no answer to 3` | A try goes out, at least 10 minutes after the one before (a reload counts as a start and begins anew); its answer came; or none came. Without one the mode and the dock program stay unknown until the vacuum sends them. |
+| `Wet-dry vacuum ...ABCD asleep off its dock: no gap, its clean goes on` / `asleep off its dock: no gap` | The vacuum went offline while it was off its dock and not at work. The usual cause is sleep, about 5 minutes after it was left alone; a lost Wi-Fi off the dock gives the same line. A clean that was paused stays open, and the first state after the sleep tells whether it goes on or was over. Until then the state is not sure. |
+| `Gap of wet-dry vacuum ...ABCD: <reason>` | Messages may have been missed: `a start`, `it went offline` (at work or on its dock) or `no connection to the cloud`. A session that was open ends with an unknown end (a clean off the dock with the time it last stopped cleaning), and the state is not sure until the vacuum tells it again. |
+| `Wet-dry vacuum ...ABCD: <state>` | What the vacuum does, when it changes (`docked`, `cleaning`, `off_dock`, `self_cleaning`, `drying` and others). |
+| `Unknown state of wet-dry vacuum ...ABCD: code <number>` | The vacuum is in a state that the integration does not know. Logged once per code; please report it. |
+| `Session of wet-dry vacuum ...ABCD: clean began` / `clean ended` / `clean ended, end unknown` | A clean, a self-clean (`self_clean`) or a drying was seen to begin or to end. It is stored when the file of the sessions can be read. |
+| `Session of wet-dry vacuum ...ABCD: clean paused` / `clean went on` | The vacuum stopped cleaning off its dock, or cleans again: one clean, however long the pause was. When it is put on its dock or a gap comes instead, `clean ended` follows, and the clean ended where it was paused. A self-clean (`self_clean`) is told in the same way. |
+| `Sessions of wet-dry vacuum ...ABCD not stored: <error type>` | The integration failed to store a session; the state is still followed. Logged once per type. |
+| `A listener of wet-dry vacuum ...ABCD failed: <error type>` | The state changed, but a part of the integration that shows it failed. Logged once per type. |
+| `Card of wet-dry vacuum ...ABCD: ready` / `waiting` / `no payload, <error type>` | An open card of this vacuum gets its state, or waits: the core Roborock integration has not set the vacuum up (yet), or one of the two integrations is being loaded again. With `no payload` the state could not be put together; the next change is tried again. Logged on change, for each open card. |
+| `roborock_dashboard/subscribe_wet_dry of ...ABCD refused: <code>` | The device chosen for the card was taken for a wet-dry vacuum, as it has no vacuum entity, but is none (`not_wet_dry`: also a robot whose vacuum entity is disabled, a dock or a washing machine), or is no device of the core Roborock integration (`not_found`, with `***` for the vacuum). |
+| `Wet-dry vacuum ...ABCD is of a model without known modes: <model>` (info) | The integration does not know this model, or the app does not offer it: its state, battery, errors, parts and sessions are followed, but not its mode and dock program. |
+| `Wet-dry vacuum ...ABCD cannot be heard: <error type>. Its sessions are not recorded until the integration is reloaded` (warning) | Listening to the vacuum failed at the start. What was stored before stays. Reload the integration. |
+| `Wet-dry vacuum ...ABCD not heard: <error type>, as it was stopped meanwhile` | Listening failed after the vacuum was let go, as when the core Roborock integration unloads. Nothing to do. |
+| `Wet-dry sessions 3fa9c1: file unreadable, left as it is: <error type>` | The file of the sessions is of another version or damaged: it is left as it is, and nothing is stored in this run. |
+| `Message of wet-dry vacuum ...ABCD dropped: protocol <number>, <reason>` | A message was not used: it could not be read (an error type), or it is `not one we read`. Logged once per reason, never with what it held. |
+| `Message of wet-dry vacuum ...ABCD not taken in: <error type>` | The message was read, but the integration failed to use it; the next one is taken as usual. Logged once per type. |
+| `Wet-dry vacuum ...ABCD: the listener was not removed: <error type>` | On a stop the library refused to remove the listener. Nothing more is taken from it. |
 | `History of ...ABCD loaded: 20 records (store <file name>)` | The [clean history](entities.md#clean-history) was read at startup. |
 | `History of ...ABCD: new history, 20 listed records form the silent backlog` | A history was created; these cleans are not new. |
 | `History of ...ABCD: new history, the robot lists no cleans, the backlog is empty` | A history was created for a vacuum that has never cleaned (core read its clean summary: no cleans listed, a count of 0 and a total cleaning time of 0), so its first clean is new and fires "Clean finished". |
@@ -464,7 +497,7 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Past map not served: <reason>` | A request for the picture of a past clean's map was answered with "not found" (404): `not signed in` (no valid token or signature, such as a link older than 24 hours or from before a restart; it is not counted as a failed login), `unknown vacuum` (not loaded), `bad record id`, `record gone` (the history no longer holds that clean; its map is deleted at the next start), `no such map` (none is kept, or its file is gone) or the error type of reading the file. |
 | `record_map of <entity id> refused: record not in the history`, `record_map of <entity id> refused: <reason>` | A [request for the map of a clean](websocket.md#roborock_dashboardrecord_map) was answered with the error `not_found`, or with `busy` and a reason from the `Past map of ...ABCD: not requested` line above. Nothing was changed. |
 | `record_drawing of <entity id> refused: record not in the history` | The card asked for the drawing of a clean or patrol that the history does not hold any more. |
-| `Diagnostics of ...ABCD: <part> not read: <error type>` | Downloading the diagnostics could not read one part of a vacuum (`model`, `features`, `live`, `map_drawing`, `history`, `photos`, `past_maps`, `layers`, `clean_rows`, `statistics`, `device_settings`, `schedules` or `job_in_flight`); the file shows that part as `{"error": "<error type>"}` and has the rest. |
+| `Diagnostics of ...ABCD: <part> not read: <error type>` | Downloading the diagnostics could not read one part of a vacuum (`model`, `features`, `live`, `map_drawing`, `history`, `photos`, `past_maps`, `layers`, `clean_rows`, `statistics`, `device_settings`, `schedules` or `job_in_flight`, or of a wet-dry vacuum `model`, `basic`, `listening`, `online`, `fresh`, `phase`, `queries_sent` or `sessions`); the file shows that part as `{"error": "<error type>"}` and has the rest. |
 | `A clean history listener failed` | A subscriber of the history raised an error (logged with details, also without debug logging). |
 | `A clean history change listener failed` | A websocket subscriber of the history raised an error (logged with details, also without debug logging). |
 | `A live clean listener failed` | An entity or websocket subscriber raised an error (logged with details, also without debug logging). |
@@ -486,6 +519,9 @@ tools). The messages marked as debug appear only if the console shows the
 | Message | Meaning |
 | --- | --- |
 | `Roborock Dashboard card <version>` | Which build of the card the browser loaded. |
+| `roborock-dashboard-card: the chosen device is shown as: <a robot or a wet-dry vacuum>` (debug) | For a card set up with `device`: a device with a vacuum entity of the core Roborock integration is a robot, any other is taken for a wet-dry vacuum. |
+| `roborock-dashboard-card: the wet-dry vacuum: <state>` (debug) | What the card shows of a [wet-dry vacuum](card.md#wet-dry-vacuums), when it changes: a state (`not of now` while it is not the current one), `waiting`, `loading` or a failed request. |
+| `roborock-dashboard-card: wet-dry vacuum, unknown <field>: <word>` (debug) | The integration sent a word that this build of the card does not know; reload the browser page after an update. |
 | `roborock-dashboard-card: already in the card picker` (debug) | The card was loaded a second time; it keeps its one entry in the card picker. |
 | `roborock-dashboard-card: <command> failed: <code>` (debug) | A [websocket](websocket.md#errors) command was rejected; the card says that the data is not there. `unknown_command` means the integration is not loaded, `connection_lost` that the connection to Home Assistant was lost (not a refusal); for these two the card says that it waits and asks again by itself, except for `roborock_dashboard/record_map`: there the card shows today's map of the floor instead and does not ask again on the same connection (a new connection asks once more). A refused change of favorites or delete of a photo is logged here too: the card then says that the change could not be saved, with its code, `not_found` too (see its own line below). So is a refused [photo of an obstacle](websocket.md#roborock_dashboardobstacle_photo) (`roborock_dashboard/obstacle_photo`): the view then says why there is no photo. |
 | `roborock-dashboard-card: control <button>: calling vacuum.<service>` (debug) | A tap of Clean in an error or Resume (`start`; not of a clean that stayed on the dock), Pause or To the dock and End and go to the dock (`return_to_base`) called core's service. The card logs no entity id. |
@@ -572,7 +608,7 @@ tools). The messages marked as debug appear only if the console shows the
 | `roborock-dashboard-card: the card has the <form> form` (debug) | The card chose its layout by the width of its content, logged when it changes: `narrow` (below 560 px, as it starts), `split` (from 560), `medium` (from 700) or `wide` (from 1000), see [Where things stand](card.md#where-things-stand) and [History](card.md#beside-each-other). |
 | `roborock-dashboard-card: three columns: <on or off>` (debug) | A `wide` card of at least 1300 px of content has the three columns of "Now" (`on`), and gave them up below 1276 px (`off`); logged when it changes. |
 | `roborock-dashboard-card: <panel> details: <cramped or not cramped>` (debug) | In a panel view, whether the right column of "Now" (`now`) scrolls as a whole (`cramped`: its timeline or last clean does not get 10 rem of steps there, or without steps its own height, for example in a low window or with a large text) or only its list of steps does (`not cramped`). In History (`history`), in three columns of a panel view with a clean shown, whether its heading and facts moved from under the map into the third column above the timeline, which then scrolls as a whole (`cramped`: the map would get less than its least height with them under it, which is 16 rem, or the height of the line that stands in its place where the history has no map frame, for example in a window about 700 px high; a large text may let the map give way below 16 rem, down to 55% of the room, so that Details keeps a usable height), or stand under the map with the timeline alone beside them (`not cramped`). The decision uses measured heights and is one way: going `cramped` happens at the height where the map would get less than that, coming back needs about 150 px more height (the two are not the same line, so the panel does not flip at the edge), and opening another clean measures again; nothing is logged while the clean's record loads. Logged when it changes, for each vacuum. |
-| `roborock-dashboard-card: <panel> zones: <one column, side column, two columns or three columns>` (debug) | A panel laid out its three zones (`now`, `history`, `statistics`, `photos`, `settings`); logged when the placement changes, for each vacuum, not again when the tab is opened again: one column on a phone, a side column on a medium or wide card, three columns from 1300 px of content; Settings, whose two columns are equal, logs two columns on a medium and a wide card. |
+| `roborock-dashboard-card: <panel> zones: <one column, side column, two columns or three columns>` (debug) | A panel laid out its three zones (`now`, `history`, `statistics`, `photos`, `settings`, and `wet-dry` for a wet-dry vacuum); logged when the placement changes, for each vacuum, not again when the tab is opened again: one column on a phone, a side column on a medium or wide card, three columns from 1300 px of content; Settings, whose two columns are equal, logs two columns on a medium and a wide card, and the view of a wet-dry vacuum two on a medium and three on any wide one. |
 | `roborock-dashboard-card: history shows the <cleans/patrols/statistics>` (debug) | What the switch of [History](card.md#history) has chosen, said when there is a switch and on a change. |
 | `roborock-dashboard-card: recorded patrols: <shown/none/not readable/not there (<code>)>` (debug) | Whether [Recorded patrols](card.md#patrols) stands above the patrols of History, on a change, never a figure. The reasons are those of the statistics, two rows below. |
 | `roborock-dashboard-card: statistics beside the cleans over time: <sections>` (debug) | Which other sections of the [statistics](card.md#statistics) stand there, on a change: `rooms`, `obstacles`, `errors`, `parts`. One that does not says why, as `no rooms (no room known)`, `no obstacles (none seen)`, `no errors (too few cleans)` or `no parts (no pace yet)`. |
@@ -685,6 +721,18 @@ tools). The messages marked as debug appear only if the console shows the
 
 ## Common checks
 
+**The card of a wet-dry vacuum says "Waiting for the vacuum."** Either the core Roborock integration has not set the vacuum up (yet),
+or nothing was ever heard from it. Check that the core integration is loaded and shows the vacuum, then look in the debug
+log for `Attached wet-dry coordinator`, `Listening to wet-dry vacuum`, `cannot be heard` or `not attached` (a warning;
+reload the integration), and `Card of wet-dry vacuum ...: waiting` or `ready`. A vacuum that sleeps sends nothing: put it
+on its dock. The `Query of wet-dry vacuum` lines say whether it answered. What each line means is in the table of
+[log messages](#log-messages-to-look-for). A robot set up with `device` says the same when its
+vacuum entity is disabled and the core integration was not loaded as the card opened: enable that entity.
+
+**The card says that it cannot show this device.** A card set up with `device` shows a robot only while its vacuum
+entity of the core Roborock integration is enabled: enable it in Home Assistant, on the page of the device. A dock or a
+washing machine cannot be shown: choose a vacuum in the card editor.
+
 **Setup stops with a message.** Set up the core Roborock integration first. Only
 one configuration of Roborock Dashboard is possible.
 
@@ -697,7 +745,8 @@ example at startup), no repair is shown. The repair also appears when you
 remove or disable the last core Roborock entry while Roborock Dashboard runs. It goes away when a core entry is loaded again.
 
 **No entities.** Check that the core Roborock integration is loaded and works,
-and that the vacuum uses the Roborock V1 protocol. The entities are on the
+and that the vacuum uses the Roborock V1 protocol (a wet-dry vacuum gets no
+entities). The entities are on the
 vacuum's device page; "Live timeline events" is listed under diagnostics.
 
 **No "Clean finished" event after a clean.** It comes only once the record was

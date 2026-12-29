@@ -1,0 +1,230 @@
+"""A wet-dry vacuum (Roborock's A01 "Dyad" family) for the simulated tests.
+
+`SimulatedWetDry` is python-roborock's `DyadSimulator` with a model of ours, the data
+points that core and we ask for, and a record of all that was published to it. It
+answers as a real F25 Ultra was seen to: a long query in two messages, and none while
+it is offline or `silent`. `WetDryScript` plays its messages in the order of the real
+one, on the frozen clock. Every value is made up.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import Mapping
+from typing import Any
+
+from freezegun.api import FrozenDateTimeFactory
+from roborock.data import (
+    HomeDataDevice,
+    HomeDataProduct,
+    HomeDataProductSchema,
+    RoborockCategory,
+)
+from roborock.exceptions import RoborockException
+from roborock.protocols.a01_protocol import decode_rpc_response
+from roborock.roborock_message import RoborockDyadDataProtocol, RoborockMessage
+from roborock.testing.a01_simulator import DyadSimulator
+from roborock.testing.channel import FakeChannel
+from roborock.testing.simulator import DEFAULT_LOCAL_KEY
+
+DUID = "sim-wet-dry-0001"
+MODEL = "roborock.wdv.a194"
+
+# What core asks for at each of its polls, in its order.
+CORE_POLL = [201, 209, 214, 215, 216, 230]
+
+# The members of the library's simulator that this module uses or overrides: a library
+# update that drops one fails test_seams_exist with its name.
+WET_DRY_MEMBERS: tuple[str, ...] = (
+    "_handle_publish",
+    "close",
+    "connect",
+    "mqtt_channel",
+    "push_dps",
+    "status",
+)
+
+# What the stock simulator lacks: the use of the parts (minutes), and what we ask for.
+_STATUS: dict[int, int] = {
+    200: 0,
+    205: 1,
+    206: 3,
+    207: 3,
+    212: 1,
+    213: 1,
+    214: 100,
+    215: 100,
+    223: 1,
+    225: 5,
+    # The vacuum tells the percent of a drying.
+    235: 2,
+    237: 0,
+    239: 0,
+    242: 3,
+    244: 2,
+    247: 0,
+    271: 3,
+    272: 5,
+}
+# A longer answer comes in two messages.
+_ONE_MESSAGE = 6
+_ID_QUERY = int(RoborockDyadDataProtocol.ID_QUERY)
+_ONLINE_PROTOCOL = 500
+
+
+class SimulatedWetDry(DyadSimulator):
+    """A wet-dry vacuum that core's real code sets up."""
+
+    def __init__(self, model: str = MODEL, *, duid: str = DUID) -> None:
+        product = HomeDataProduct(
+            id=f"product-{duid}",
+            name="Roborock wet-dry vacuum",
+            model=model,
+            category=RoborockCategory.WET_DRY_VAC,
+            schema=[
+                HomeDataProductSchema(id=str(dp))
+                for dp in sorted({*_STATUS, *CORE_POLL, _ID_QUERY, 10005})
+            ],
+        )
+        super().__init__(
+            duid,
+            status=dict(_STATUS),  # type: ignore[arg-type]
+            product=product,
+            device_info=HomeDataDevice(
+                duid=duid,
+                name="Demo wet-dry vacuum",
+                local_key=DEFAULT_LOCAL_KEY,
+                product_id=product.id,
+                sn="SIM0000000002",
+                pv="A01",
+                fv="02.00.00",
+                online=True,
+            ),
+        )
+        # The data points of each query it got, in order, also of an unanswered one.
+        self.queries: list[list[int]] = []
+        # Anything else that was published to it: there must be nothing.
+        self.others: list[object] = []
+        # It hears a query, but does not answer.
+        self.silent = False
+
+    @property
+    def our_queries(self) -> list[list[int]]:
+        """The queries that are not core's polls."""
+        return [query for query in self.queries if query != CORE_POLL]
+
+    @property
+    def listeners(self) -> int:
+        """How many listen to its messages."""
+        return len(self.mqtt_channel.subscribers)
+
+    def push(self, values: Mapping[int, Any]) -> None:
+        """The vacuum tells some values, which it has from now on."""
+        self.status.update(values)
+        self.push_dps(dict(values))
+
+    def online(self, online: bool) -> None:
+        """The cloud tells whether the vacuum is connected; offline it is silent."""
+        self.silent = not online
+        self.mqtt_channel.notify_subscribers(
+            RoborockMessage(
+                protocol=_ONLINE_PROTOCOL,  # type: ignore[arg-type]
+                payload=json.dumps({"online": online}, separators=(",", ":")).encode(),
+            )
+        )
+
+    def lose_cloud(self) -> None:
+        """Home Assistant loses its connection: nothing goes out or comes in."""
+        self.close()
+        self.mqtt_channel.publish_side_effect = RoborockException("not connected")
+
+    def find_cloud(self) -> None:
+        """Home Assistant is connected again."""
+        self.connect()
+        self.mqtt_channel.publish_side_effect = None
+
+    async def _handle_publish(
+        self, message: RoborockMessage, channel: FakeChannel
+    ) -> None:
+        try:
+            published = decode_rpc_response(message)
+        except RoborockException as err:
+            self.others.append(type(err).__name__)
+            return
+        query = published.get(_ID_QUERY)
+        if set(published) != {_ID_QUERY} or not isinstance(query, list):
+            self.others.append(published)
+            return
+        self.queries.append(query)
+        if self.silent:
+            return
+        known = [dp for dp in query if dp in self.status]
+        half = len(known) if len(known) <= _ONE_MESSAGE else len(known) // 2
+        for part in (known[:half], known[half:]):
+            if part:
+                # Later, as over a network: never while the request is being sent.
+                asyncio.get_running_loop().call_soon(
+                    self.push_dps, {dp: self.status[dp] for dp in part}
+                )
+
+
+class WetDryScript:
+    """The messages of a clean, a self-clean and a drying, as an F25 Ultra sends them.
+
+    Each step moves the frozen clock and sends its messages at once; a test then waits
+    for what they set off.
+    """
+
+    def __init__(self, vacuum: SimulatedWetDry, freezer: FrozenDateTimeFactory) -> None:
+        self.vacuum = vacuum
+        self.freezer = freezer
+
+    def tick(self, seconds: float) -> None:
+        self.freezer.tick(seconds)
+
+    def tell_settings(self, more: Mapping[int, int] | None = None) -> None:
+        """The mode, the suction and the water, in a message of their own."""
+        values = {dp: self.vacuum.status[dp] for dp in (205, 206, 207)}
+        self.vacuum.push({**values, **(more or {})})
+
+    def lift(self, seconds: int) -> None:
+        """Taken off the dock, some seconds before it cleans."""
+        self.vacuum.push({200: 0, 201: 2})
+        self.tick(seconds)
+
+    def clean(self, seconds: int) -> None:
+        """Start or go on, and clean; the battery is told about every 20 s."""
+        self.tell_settings()
+        self.vacuum.push({200: 1, 201: 1})
+        for _ in range(seconds // 20):
+            self.tick(20)
+            self.vacuum.push({209: self.vacuum.status[209] - 1})
+        self.tick(seconds % 20)
+
+    def leave_cleaning(self) -> None:
+        """A pause and the end of a clean look alike."""
+        self.vacuum.push({200: 0, 201: 2})
+
+    def dock(self) -> None:
+        """Put on the dock: it tells the drying mode by itself."""
+        self.vacuum.push({225: self.vacuum.status[225]})
+
+    def self_clean(self, seconds: int) -> None:
+        self.vacuum.push({270: 0, 271: self.vacuum.status[242]})
+        self.vacuum.push({200: 1, 201: 4})
+        self.tick(seconds)
+
+    def dry(self, percent: int = 100) -> None:
+        """Dry up to a percent, 1 % each 3 s."""
+        self.vacuum.push({200: 1, 201: 10, 202: 3, 204: 2, 247: 0})
+        self.vacuum.push({272: self.vacuum.status[225]})
+        for told in range(1, percent + 1):
+            self.tick(3)
+            self.vacuum.push({247: told})
+
+    def end_drying(self) -> None:
+        """The settings come with the last percent again, then the end."""
+        self.tick(3)
+        self.tell_settings({247: self.vacuum.status[247]})
+        self.vacuum.push({200: 0, 201: 3})

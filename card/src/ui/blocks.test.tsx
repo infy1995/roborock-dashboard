@@ -9,12 +9,15 @@ import {
   FactList,
   FigureList,
   IconButton,
+  PartLine,
   PartRow,
   RecordRow,
   ResultMark,
   Stat,
   StatGrid,
 } from './blocks';
+import { STYLES } from '../styles/styles';
+import { Icon } from './icon';
 import { ICONS } from './icons';
 import { Section } from './section';
 
@@ -237,6 +240,30 @@ describe('PartRow', () => {
   it('speaks Polish', async () => {
     const root = await show({}, pl);
     expect(root.querySelector('.part-used')!.textContent).toBe('zostało 108 z 150 h');
+  });
+});
+
+describe('PartLine', () => {
+  it('has no bar without a share, and its words are marked as not known', async () => {
+    const root = await mount(
+      <PartLine icon="filter" name="Filter" detail={null} soon={null} due={false} share="no data" left={null}>
+        <i />
+      </PartLine>,
+    );
+    expect([...root.children].map((child) => child.getAttribute('class'))).toEqual(['icon', 'part-text', 'part-left unknown', null]);
+    expect(texts(root, '.part-text > span')).toEqual(['Filter']);
+    expect(root.querySelector('.part-left')!.textContent).toBe('no data');
+  });
+
+  it('has the place of a chevron only where it has one', async () => {
+    const line = <PartLine icon="filter" name="Filter" detail={null} soon={null} due={false} share="59%" left={0.59} />;
+    const root = await mount(<ul><li class="part">{line}</li><li><button class="part">{line}<Icon name="next" /></button></li></ul>);
+    // The rule that puts an icon into the fourth column, and that of a row without it.
+    const chevron = /\n([^\n{]+) \{\n {2}grid-column: 4;/.exec(STYLES)![1];
+    const plain = /\n([^\n{]+) \{\n {2}grid-template-columns: 24px minmax\(0, 1fr\) auto;/.exec(STYLES)![1];
+    const [row, button] = root.querySelectorAll('.part');
+    expect([...root.querySelectorAll(chevron)]).toEqual([button.lastElementChild]);
+    expect([row.matches(plain), button.matches(plain)]).toEqual([true, false]);
   });
 });
 

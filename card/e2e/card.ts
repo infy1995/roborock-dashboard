@@ -2,6 +2,7 @@
 // the card on it. Specs take `test` and `expect` from here.
 import { expect, test as base, type CDPSession, type Locator, type Page, type TestInfo } from '@playwright/test';
 import type { Scenario } from '../demo/fake-hass';
+import type { WetDryScenario } from '../demo/wet-dry';
 
 export { expect };
 
@@ -40,7 +41,8 @@ export async function touchSession(page: Page): Promise<CDPSession> {
 }
 
 interface DemoParams {
-  state: Scenario;
+  /** Of the robot, or of a wet-dry vacuum with its own card. */
+  state: Scenario | WetDryScenario;
   lang: 'en' | 'pl';
   theme: 'light' | 'dark';
   /** `panel`: the card as the panel view of Home Assistant gives it. */

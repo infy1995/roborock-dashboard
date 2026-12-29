@@ -1031,6 +1031,28 @@ guard.
 | [system](system.html) | Card system | 1440 wide | none | now |
 | [system-light](system-light.html) | Card system, light theme only | 1440 wide | none | now |
 
+## Wet-dry vacuums
+
+What the card shows of a wet-dry vacuum, in its first, read-only form: no tabs and no buttons. A row that will open
+something in a later release only shows its value: no chevron, a neutral icon. The drawing stands in the place of the map; it is on the
+dock or on the floor only while that is known, and grey without either when there is no connection. The names on them are
+names of models, the data is invented. While a clean goes on, its Timeline stands at the top of the column of the cleans (on a
+phone under This clean): when the vacuum was lifted off the dock, then the cleaning and the pauses in turn. Off the dock in an
+open clean the pill says "Paused". A vacuum that sleeps in a pause keeps This clean and the Timeline under "No connection". The last clean lists the same steps before its self-clean and drying.
+
+| Board | Title | Size | States | Stage |
+| --- | --- | --- | --- | --- |
+| [wet-dry-now-phone](wet-dry-now-phone.html) | Wet-dry vacuum, Now on a phone | 1672 wide (four cards of 390) | docked, cleaning, self-clean, drying | now |
+| [wet-dry-now-states-phone](wet-dry-now-states-phone.html) | Wet-dry vacuum, the other states of Now on a phone | 1672 wide (nine cards of 390) | paused off the dock, asleep in a pause, after a break in the data, no connection, an error, no clean recorded, a series without suction and water, an unknown model, a hand vacuum | now |
+| [wet-dry-docked-wide](wet-dry-docked-wide.html) | Wet-dry vacuum docked, wide | 1440 wide | docked | now |
+| [wet-dry-cleaning-wide](wet-dry-cleaning-wide.html) | Wet-dry vacuum cleaning, wide | 1440 wide | cleaning | now |
+| [wet-dry-docked-medium](wet-dry-docked-medium.html) | Wet-dry vacuum docked, medium layout | 900 wide | docked | now |
+
+The guard shows the demo states `wet-dry-*` beside them. Three states have no board: the vacuum came back after a break and did not tell
+its state yet (`wet-dry-not-told`: grey, without a pill, with the line of when it was seen), a clean without a self-clean
+(`wet-dry-no-self-clean`) and one after which nobody knows (`wet-dry-self-clean-unknown`), both a line under the steps of the last
+clean. The card writes a day and its time as that of the robot does, with a comma ("Today, 18:22").
+
 ## The photo boards
 
 The photos stand on the same three zones. List is one section, "Show": All and

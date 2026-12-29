@@ -37,6 +37,9 @@ add [obstacle photos](photos.md) to favorites and remove them,
 with saving on, [selecting an obstacle on the map](photos.md#a-photo-from-the-map)
 saves its photo.
 
+A wet-dry vacuum gets no entities from this integration. It has a
+[card](card.md#wet-dry-vacuums); the entities of the core Roborock integration stay.
+
 If core has not registered the vacuum's device yet, the entities are added as
 soon as it does.
 
@@ -584,6 +587,8 @@ Maps of past cleans:
   integration is removed. They are in `.storage/roborock_dashboard.cleans.<hash>`,
   so in the backups. An older version does not know these files either: after going
   back to one and removing the integration, delete them by hand.
+  The same goes for `.storage/roborock_dashboard.wet_dry_sessions.<hash>`, the cleans,
+  self-cleans and dryings of a wet-dry vacuum.
 
 ## Robot support
 

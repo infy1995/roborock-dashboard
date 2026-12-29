@@ -1,5 +1,5 @@
 {
-  "about": "The boards of this folder and the demo state each one is compared with; see README.md. Read by scripts/mockup_guard.mjs. stage: now (the card shows it), redesign (the approved target, being built; the card does not show it yet) or later (a later stage); later names the regions of a board that come in a later stage. width and height are the size of the board's root element; a height of null: as tall as its content. A demo shot: state (a scenario of card/demo/fake-hass.ts), view (card or panel), for a card view optionally width (the card's own width in px, as a desktop window with that card alone; window is then the window's height, 900 unless given) and optionally tab (the English name of a tab button), click (a Playwright selector clicked after the tab, or a list of selectors clicked in order, each waited for, with 600 ms between two clicks, past the 500 ms in which the viewer ignores a click right after it opened) and wait (a selector of the card that shows the shot is ready). demo is null for a board with no demo state; a phone board that shows two screens has two shots.",
+  "about": "The boards of this folder and the demo state each one is compared with; see README.md. Read by scripts/mockup_guard.mjs. stage: now (the card shows it), redesign (the approved target, being built; the card does not show it yet) or later (a later stage); later names the regions of a board that come in a later stage. width and height are the size of the board's root element; a height of null: as tall as its content. A demo shot: state (a scenario of card/demo/fake-hass.ts, or of card/demo/wet-dry.ts with its own card), view (card or panel), for a card view optionally width (the card's own width in px, as a desktop window with that card alone; window is then the window's height, 900 unless given) and optionally tab (the English name of a tab button), click (a Playwright selector clicked after the tab, or a list of selectors clicked in order, each waited for, with 600 ms between two clicks, past the 500 ms in which the viewer ignores a click right after it opened) and wait (a selector of the card that shows the shot is ready). demo is null for a board with no demo state; a phone board that shows two screens has two shots.",
   "boards": [
     {
       "file": "now-cleaning-wide.html",
@@ -1211,6 +1211,61 @@
       "stage": "now",
       "later": "Nothing: all is built.",
       "demo": null
+    },
+    {
+      "file": "wet-dry-now-phone.html",
+      "title": "Wet-dry vacuum, Now on a phone",
+      "width": 1672,
+      "height": null,
+      "stage": "now",
+      "demo": [
+        { "state": "wet-dry-docked", "view": "card" },
+        { "state": "wet-dry-cleaning", "view": "card" },
+        { "state": "wet-dry-self-clean", "view": "card" },
+        { "state": "wet-dry-drying", "view": "card" }
+      ]
+    },
+    {
+      "file": "wet-dry-now-states-phone.html",
+      "title": "Wet-dry vacuum, the other states of Now on a phone",
+      "width": 1672,
+      "height": null,
+      "stage": "now",
+      "demo": [
+        { "state": "wet-dry-off-dock", "view": "card" },
+        { "state": "wet-dry-asleep", "view": "card" },
+        { "state": "wet-dry-after-break", "view": "card" },
+        { "state": "wet-dry-no-connection", "view": "card" },
+        { "state": "wet-dry-error", "view": "card" },
+        { "state": "wet-dry-no-clean", "view": "card" },
+        { "state": "wet-dry-timed", "view": "card" },
+        { "state": "wet-dry-unknown-model", "view": "card" },
+        { "state": "wet-dry-by-hand", "view": "card" }
+      ]
+    },
+    {
+      "file": "wet-dry-docked-wide.html",
+      "title": "Wet-dry vacuum docked, wide",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "demo": [{ "state": "wet-dry-docked", "view": "card", "width": 1392 }]
+    },
+    {
+      "file": "wet-dry-cleaning-wide.html",
+      "title": "Wet-dry vacuum cleaning, wide",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "demo": [{ "state": "wet-dry-cleaning", "view": "card", "width": 1392 }]
+    },
+    {
+      "file": "wet-dry-docked-medium.html",
+      "title": "Wet-dry vacuum docked, medium layout",
+      "width": 900,
+      "height": null,
+      "stage": "now",
+      "demo": [{ "state": "wet-dry-docked", "view": "card", "width": 852 }]
     }
   ]
 }

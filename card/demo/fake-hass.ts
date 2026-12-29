@@ -221,7 +221,7 @@ function drawnPastMap(drawing: MapDrawingPayload): MapDrawingPayload {
 
 /** How long an answer takes, and how long a lost connection stays lost. */
 const ANSWER_MS = 150;
-const LOST_MS = 5000;
+export const LOST_MS = 5000;
 
 const VACUUM = 'vacuum.demo_robot';
 const OTHER = 'vacuum.other_brand';

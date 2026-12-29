@@ -63,8 +63,8 @@ arguments also checks the coverage minimums; a run of some tests only shows
 their coverage.
 
 The whole suite runs in several processes at once (`pytest-xdist`, which the test
-plugin installs), in CI and in `wsl_test.sh` (`WORKERS=0` for one process); the
-release runs it in one. Without the script add `-n auto` to `pytest`. So a test
+plugin installs), in CI, in the release and in `wsl_test.sh` (`WORKERS=0` for
+one process). Without the script add `-n auto` to `pytest`. So a test
 shares nothing with another one: no fixed port or path, and files only under
 `tmp_path`, which is also Home Assistant's configuration folder
 (`hass_config_dir` in `tests/conftest.py`). A test that waits for a thread or a
@@ -228,10 +228,15 @@ websocket client before the clock moves by hours: its access token expires.
 The `simulated_start` fixture moves the start back, for a test that plays hours
 and wants to end by the frozen instant.
 
+A wet-dry vacuum has a setup of its own, `setup_simulated_wet_dry` (`tests/sim/core.py`), with or without a robot
+beside it. `SimulatedWetDry.push` sends values as the vacuum does, `WetDryScript` plays whole runs (each step moves
+the clock), and `until` waits for what they set off. A test asserts on `queries` that core's polls and our one query
+are all that went out.
+
 #### Scenario snapshots
 
 `card/demo/scenarios/` holds what the integration sends in the scenarios of
-`tests/sim/scenarios.py`, frame by frame, for the card's demo (see its
+`tests/sim/scenarios.py` and `tests/sim/wet_dry_scenarios.py`, frame by frame, for the card's demo (see its
 [README](card/demo/scenarios/README.md)). The folders are generated, and
 `tests/integration/test_scenario_snapshots.py` fails while they differ from what
 the scenarios give now: the JSON by value, the pictures by their pixels. After
@@ -257,7 +262,8 @@ with a step that arrives, long clean, map of a past clean, a clean added to the
 history, no map, obstacle photos and obstacles on the map serve the
 [scenario snapshots](#scenario-snapshots): what the integration sent on the
 simulated vacuum, with its times moved so that they are as old now as they were
-when recorded (`card/demo/scenarios.ts`). "Next update" steps to the next frame.
+when recorded (`card/demo/scenarios.ts`). So do all states of a wet-dry vacuum
+(`card/demo/wet-dry.ts`). "Next update" steps to the next frame.
 A request that a snapshot lacks is reported as an error. The other states, among
 them those with a failing request or a refused change of a photo, are made from
 `tests/fixtures/websocket/` and a past clean of the snapshots. No state refuses
@@ -432,14 +438,16 @@ The critical modules are those where a bug costs most or shows least:
   `statistics.py` (a wrong figure looks like a right one).
 - Python, critical: setup and unload (`__init__.py`), the state of the robot
   and the request gates (`manager.py`, `live.py`, `map_bound.py`, `schedules.py`,
-  `activity.py`, `record_retries.py`, `options.py`), the entities that change a setting
+  `activity.py`, `record_retries.py`, `options.py`) and that of a wet-dry vacuum
+  (`wet_dry_manager.py`), the entities that change a setting
   of the dock (`select.py`), the one door to `python-roborock`
   (`source.py`), the parsers of what the robot sends (`parsing/`, among them
   `parsing/map_rooms.py`, the room grid and frame the card places rooms and
   zones by), the history
-  and its file (`history*.py`), the photos and their files (`photos.py`,
+  and its file (`history*.py`), the rows kept for good (`clean_rows.py`,
+  `row_store.py`, `wet_dry_store.py`), the photos and their files (`photos.py`,
   `photo_store.py`, `media_source.py`), the websocket commands
-  (`websocket.py`), and the scripts that gate pull requests and releases
+  (`websocket.py`, `websocket_wet_dry.py`), and the scripts that gate pull requests and releases
   (`scripts/check_*.py`).
 - Card: the websocket client and the hooks that hold the card's state
   (`src/data/`), the shapes and places of the drawn map (`src/map/`) and its

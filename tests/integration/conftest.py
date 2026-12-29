@@ -30,13 +30,23 @@ from custom_components.roborock_dashboard.const import CONF_SAVE_PHOTOS, DOMAIN
 from tests.live_helpers import IDLE, FakeCoordinator, FakeStatus, make_properties_api
 from tests.photo_robot import DUID, DUID_2, WALL, Robot, Setup
 from tests.sim.commands import check_received
-from tests.sim.core import FROZEN_AT, Simulated, setup_simulated
+from tests.sim.core import (
+    FROZEN_AT,
+    SetUpWetDry,
+    Simulated,
+    SimulatedWetDryHome,
+    pass_time,
+    setup_simulated,
+    setup_simulated_wet_dry,
+)
 from tests.sim.vacuum import SimulatedVacuum
 from tests.sim.websocket import NoHeartbeat, Subscription
 
 # The wall-clock limit of a test on the simulated vacuum: its clock is frozen,
 # so a request nobody answers would otherwise wait forever.
 SIMULATED_TIMEOUT = 30
+
+LOGGER = "custom_components.roborock_dashboard"
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -78,10 +88,24 @@ def simulated_start() -> str:
 
 
 @pytest.fixture
+def frozen_websocket(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let a websocket client live while a test moves the frozen clock."""
+    # aiohttp's access log reads the local time zone offset, which freezegun's
+    # frozen time lacks: each request the test client makes would log an
+    # "Error in logging" TypeError. Requests are not what these tests check.
+    monkeypatch.setattr(logging.getLogger("aiohttp.access"), "disabled", True)
+    # A step moves the clock by minutes, which would end every websocket for a
+    # missed heartbeat. This is aiohttp's own `web` module: the patch holds for
+    # the whole process until the test ends, and Home Assistant's websocket
+    # view reads it when a client connects.
+    monkeypatch.setattr(websocket_http.web, "WebSocketResponse", NoHeartbeat)
+
+
+@pytest.fixture
 async def simulated(  # noqa: PLR0913, PLR0917 - fixtures
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
-    monkeypatch: pytest.MonkeyPatch,
+    frozen_websocket: None,
     simulated_options: dict[str, Any],
     simulated_start: str,
     simulated_vacuum: SimulatedVacuum,
@@ -104,15 +128,6 @@ async def simulated(  # noqa: PLR0913, PLR0917 - fixtures
         "hass_config_dir must be the tmp_path of this test"
     )
     freezer.move_to(simulated_start)
-    # aiohttp's access log reads the local time zone offset, which freezegun's
-    # frozen time lacks: each request the test client makes would log an
-    # "Error in logging" TypeError. Requests are not what these tests check.
-    monkeypatch.setattr(logging.getLogger("aiohttp.access"), "disabled", True)
-    # A step moves the clock by minutes, which would end every websocket for a
-    # missed heartbeat. This is aiohttp's own `web` module: the patch holds for
-    # the whole process until the test ends, and Home Assistant's websocket
-    # view reads it when a client connects.
-    monkeypatch.setattr(websocket_http.web, "WebSocketResponse", NoHeartbeat)
     # Request ids come from a counter of python-roborock's that lives as long
     # as the process: start it anew, so that every test sees the same ids.
     roborock.util.counter_map.clear()
@@ -133,6 +148,45 @@ async def simulated(  # noqa: PLR0913, PLR0917 - fixtures
     finally:
         result.stop()
     check_received(result.vacuum)
+
+
+@pytest.fixture
+async def set_up(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    frozen_websocket: None,
+    caplog: pytest.LogCaptureFixture,
+) -> AsyncIterator[SetUpWetDry]:
+    """Set a home with wet-dry vacuums up, and maybe a robot.
+
+    At the end nothing else may have been published to anyone.
+    """
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    freezer.move_to(FROZEN_AT)
+    roborock.util.counter_map.clear()
+    homes: list[SimulatedWetDryHome] = []
+
+    async def start(*args: Any, **kwargs: Any) -> SimulatedWetDryHome:
+        home = await setup_simulated_wet_dry(hass, *args, **kwargs)
+        homes.append(home)
+        return home
+
+    yield start
+    for home in homes:
+        # As the `simulated` fixture: past the timeouts of a request still waiting.
+        await pass_time(hass, freezer, 60)
+        for entry in (home.entry, home.core_entry):
+            if entry.state is ConfigEntryState.LOADED:
+                await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+        home.stop()
+        ours = [r.getMessage() for r in caplog.records if r.name.startswith(LOGGER)]
+        for device in home.devices:
+            assert device.others == []
+            assert device.listeners == 0
+            assert not any(device.duid in line for line in ours)
+        if home.robot is not None:
+            check_received(home.robot)
 
 
 @pytest.fixture

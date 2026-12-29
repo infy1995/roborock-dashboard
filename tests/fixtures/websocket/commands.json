@@ -919,6 +919,22 @@
       }
     }
   },
+  "wet_dry": {
+    "requests": {
+      "wet_dry_devices": {
+        "type": "roborock_dashboard/wet_dry_devices"
+      },
+      "subscribe_wet_dry": {
+        "type": "roborock_dashboard/subscribe_wet_dry",
+        "device_id": "0123456789abcdef0123456789abcdef"
+      }
+    },
+    "errors": {
+      "wet_dry_devices": [],
+      "subscribe_wet_dry": ["not_found", "not_wet_dry"]
+    },
+    "waiting": { "state": "waiting" }
+  },
   "errors": {
     "control": [],
     "read_cleaning": [],

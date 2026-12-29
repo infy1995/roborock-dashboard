@@ -91,7 +91,7 @@ test('the built bundle shows a card', async ({ page }) => {
     CARD,
   );
   expect(listed, 'entries in the card picker').toEqual([
-    { type: CARD, name: 'Roborock Dashboard', description: 'Dashboard for Roborock vacuums.' },
+    { type: CARD, name: 'Roborock Dashboard', description: 'Dashboard for Roborock robot vacuums and wet-dry vacuums.' },
   ]);
   const labels = await page.evaluate((type) => {
     const element = customElements.get(type) as unknown as {
@@ -102,7 +102,7 @@ test('the built bundle shows a card', async ({ page }) => {
       return element.getConfigForm().computeLabel();
     });
   }, CARD);
-  expect(labels, 'label of the editor field').toEqual(['Vacuum', 'Robot']);
+  expect(labels, 'label of the editor field').toEqual(['Vacuum', 'Odkurzacz']);
   const { version } = json(`${INTEGRATION}/manifest.json`);
   // The argument, not the text: Playwright leaves the `%s` of the message in it.
   const said = info.find((message) => message.text().startsWith('Roborock Dashboard card '));

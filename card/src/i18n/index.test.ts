@@ -81,7 +81,7 @@ describe('i18n', () => {
     expect(createTranslator('en')('now.timeline_note', { time: '18:22' })).toBe('since 18:22, all steps');
     expect(t('now.room_in_progress', { room: 'Kuchnia' })).toBe('Kuchnia, w trakcie');
     expect(t('history.loading_older')).toBe('Wczytuję starsze sprzątania');
-    expect(t('notice.choose_vacuum')).toBe('Wybierz robota w edytorze karty.');
+    expect(t('notice.choose_vacuum')).toBe('Wybierz odkurzacz w edytorze karty.');
     expect(t('details.dust_emptying')).toBe('Opróżnianie pojemnika');
     expect(t('map.alt', { name: 'Parter' })).toBe('Mapa: Parter');
     expect(createTranslator('en')('map.alt', { name: 'Downstairs' })).toBe('Map: Downstairs');

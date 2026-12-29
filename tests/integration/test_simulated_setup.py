@@ -27,7 +27,7 @@ from roborock.devices import device_manager
 from roborock.exceptions import RoborockException
 from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.roborock_typing import RoborockCommand
-from roborock.testing import V1VacuumSimulator
+from roborock.testing import DyadSimulator, V1VacuumSimulator
 
 from custom_components.roborock_dashboard import control
 from custom_components.roborock_dashboard.control import (
@@ -40,11 +40,12 @@ from custom_components.roborock_dashboard.manager import async_get_managers
 from custom_components.roborock_dashboard.parsing.timers import CleanTimer
 from custom_components.roborock_dashboard.source import RobotTimeout
 from tests.sim.commands import CONTROL_WRITES, READ_ONLY, WRITES, check_received
-from tests.sim.core import SEAMS, Simulated, SimulatedWebApi
+from tests.sim.core import SEAMS, Simulated, SimulatedWebApi, check_seams
 from tests.sim.house import OFFICE
 from tests.sim.script import RoomSettings, Script
 from tests.sim.vacuum import SIMULATOR_MEMBERS, SimulatedVacuum
 from tests.sim.websocket import within
+from tests.sim.wet_dry import WET_DRY_MEMBERS
 
 pytestmark = pytest.mark.timeout(30)
 
@@ -177,6 +178,7 @@ async def test_a_silent_read_of_a_schedule_is_silent_on_both_connections(
 
 
 def test_seams_exist() -> None:
+    check_seams()
     missing = [name for name in SEAMS if not hasattr(device_manager, name)]
     assert missing == [], (
         f"roborock.devices.device_manager has no {', '.join(missing)}: the "
@@ -186,6 +188,11 @@ def test_seams_exist() -> None:
     absent = [name for name in SIMULATOR_MEMBERS if not hasattr(simulator, name)]
     assert absent == [], (
         f"V1VacuumSimulator has no {', '.join(absent)}, which tests/sim uses"
+    )
+    dyad = DyadSimulator()
+    absent = [name for name in WET_DRY_MEMBERS if not hasattr(dyad, name)]
+    assert absent == [], (
+        f"DyadSimulator has no {', '.join(absent)}, which tests/sim uses"
     )
 
 

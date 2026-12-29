@@ -11,7 +11,6 @@ from homeassistant.components.roborock.coordinator import (
     RoborockB01Q10UpdateCoordinator,
     RoborockCoordinators,
     RoborockDataUpdateCoordinator,
-    RoborockDataUpdateCoordinatorA01,
 )
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -33,6 +32,7 @@ from custom_components.roborock_dashboard.manager import (
 from custom_components.roborock_dashboard.photo_store import vacuum_hash
 from custom_components.roborock_dashboard.record_retries import FAILURES
 from tests.live_helpers import ACTIVE, FakeCoordinator, make_properties_api
+from tests.wet_dry_helpers import washer_coordinator
 
 
 def _coordinator(
@@ -91,7 +91,7 @@ async def test_only_v1_coordinators_are_used(
     make_roborock_entry(
         [
             _coordinator("a"),
-            _coordinator("wet_dry", kind=RoborockDataUpdateCoordinatorA01),
+            washer_coordinator("washer"),
             _coordinator("q7", kind=RoborockB01Q7UpdateCoordinator),
             _coordinator("q10", kind=RoborockB01Q10UpdateCoordinator),
         ]
@@ -355,8 +355,8 @@ async def test_late_coordinators_that_are_not_v1_are_ignored(
     core_entry = make_roborock_entry([])
     entry = await _setup_ours(hass)
 
+    _announce(hass, core_entry, washer_coordinator("washer"))
     for duid, kind in (
-        ("wet_dry", RoborockDataUpdateCoordinatorA01),
         ("q7", RoborockB01Q7UpdateCoordinator),
         ("q10", RoborockB01Q10UpdateCoordinator),
     ):
@@ -461,9 +461,7 @@ async def test_late_vacuum_makes_core_unload_reload_us(
 async def test_core_entry_without_vacuums_does_not_reload_us(
     hass: HomeAssistant, make_roborock_entry
 ) -> None:
-    core_entry = make_roborock_entry(
-        [_coordinator("wet_dry", kind=RoborockDataUpdateCoordinatorA01)]
-    )
+    core_entry = make_roborock_entry([washer_coordinator("washer")])
     entry = await _setup_ours(hass)
     for _ in range(3):
         assert await hass.config_entries.async_reload(entry.entry_id)

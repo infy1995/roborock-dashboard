@@ -1,9 +1,13 @@
-import { render } from 'preact';
-import { vacuumView, type Hass, type HassConnection } from '../data/hass';
+import { useMemo, useRef } from 'preact/hooks';
+import { vacuumOfDevice, vacuumView, type Hass, type HassConnection } from '../data/hass';
 import { createTranslator } from '../i18n';
 import { STYLES } from '../styles/styles';
+import { WET_DRY_STYLES } from '../styles/wet-dry';
 import { Notice } from '../ui/notice';
+import { sayOnChange } from '../ui/said';
+import { WetDryShell } from '../wet-dry/panel';
 import { configForm, parseConfig, stubConfig, type CardConfig } from './config';
+import { CardElement, type Where } from './frame';
 import { PANELS } from './panels';
 import { newCardMemory, Shell, type CardMemory } from './shell';
 
@@ -57,13 +61,30 @@ function Card({
   preview: boolean;
 }) {
   const t = createTranslator(hass.language);
-  const { entity, controls } = config;
+  const { device, controls } = config;
+  // The entity of the configuration wins over its device.
+  const chosen = config.entity ? undefined : device;
+  const found = useMemo(
+    () => (chosen ? vacuumOfDevice(hass.entities, chosen) : undefined),
+    [hass.entities, chosen],
+  );
+  const entity = config.entity ?? found;
+  // A device without a vacuum entity of core is taken for a wet-dry vacuum: nothing is asked to decide it.
+  const wetDry = entity ? undefined : device;
+  const said = useRef({}).current;
+  sayOnChange(
+    said,
+    'roborock-dashboard-card: the chosen device is shown as: %s',
+    chosen ? (found ? 'a robot' : 'a wet-dry vacuum') : null,
+  );
   const vacuum = entity ? vacuumView(hass, entity) : null;
   return (
     <>
-      <style>{STYLES}</style>
+      <style>{wetDry ? STYLES + WET_DRY_STYLES : STYLES}</style>
       <ha-card>
-        {!entity ? (
+        {wetDry ? (
+          <WetDryShell hass={hass} device={wetDry} panel={panel} t={t} />
+        ) : !entity ? (
           <Notice>{t('notice.choose_vacuum')}</Notice>
         ) : !vacuum ? (
           <Notice alert>{t('notice.entity_missing', { entity })}</Notice>
@@ -88,20 +109,14 @@ function Card({
   );
 }
 
-/** Custom element wrapper that Home Assistant's dashboard instantiates. */
-export class RoborockDashboardCard extends HTMLElement {
-  private config: CardConfig | null = null;
-  private _hass: Hass | null = null;
-  /** What Home Assistant's `hui-card` tells of where the card is. */
-  private _layout: string | undefined;
-  private _preview: boolean | undefined;
+/** The card of a vacuum: of a robot, or of a wet-dry vacuum, which only shows. */
+export class RoborockDashboardCard extends CardElement<CardConfig> {
   /** What the card keeps of its map, also while it is detached. */
   private readonly memory = newCardMemory();
   /** The `hass` the card was detached with, since when, and the losses then. */
   private away: { hass: Hass; since: number; losses: Losses; lost: number } | null = null;
   /** A `hass` kept for so long that no picture is asked for with it. */
   private outdated: Hass | null = null;
-  private readonly root = this.attachShadow({ mode: 'open' });
 
   static getConfigForm() {
     return configForm();
@@ -111,80 +126,49 @@ export class RoborockDashboardCard extends HTMLElement {
     return stubConfig(hass);
   }
 
-  setConfig(config: unknown): void {
-    this.config = parseConfig(config);
-    this.update();
-  }
-
-  set hass(hass: Hass) {
-    this._hass = hass;
-    this.update();
-  }
-
-  get hass(): Hass | null {
-    return this._hass;
-  }
-
-  /** `panel` in a panel view. */
-  set layout(value: string | undefined) {
-    this._layout = value;
-    this.update();
-  }
-
-  /** True while the card is shown in the card editor or picker. */
-  set preview(value: boolean | undefined) {
-    this._preview = value;
-    this.update();
-  }
-
   getCardSize(): number {
     return 6;
   }
 
-  connectedCallback(): void {
+  protected parse(config: unknown): CardConfig {
+    return parseConfig(config);
+  }
+
+  protected override attached(): void {
     const { away } = this;
     if (away) {
       // Lost while away: the states may be those of before.
       if (away.losses.lost !== away.lost) {
-        this.memory.stale = this._hass!.states;
+        this.memory.stale = this.hass!.states;
       }
       this.outdated = Date.now() - away.since > TOKEN_SAFE_MS ? away.hass : null;
     }
-    this.update();
   }
 
-  disconnectedCallback(): void {
-    const hass = this._hass;
+  protected override detached(): void {
+    const { hass } = this;
     if (hass) {
       const losses = lossesOf(hass.connection);
       // Left twice with the same `hass`: it is as old as the first time.
       const since = this.away?.hass === hass ? this.away.since : Date.now();
       this.away = { hass, since, losses, lost: losses.lost };
     }
-    // Unmounting ends the subscriptions.
-    render(null, this.root);
   }
 
-  private update(): void {
-    // The stylesheet picks its colours of text and icons by this (see `STYLES`).
-    this.toggleAttribute('dark', this._hass?.themes?.darkMode === true);
-    // And the colours of the rooms of the drawn map by this.
-    this.toggleAttribute('vivid', this.config?.room_colors === 'vivid');
-    // A detached card renders nothing, so it cannot subscribe and be forgotten.
-    if (this.isConnected && this.config && this._hass) {
-      // From the first time on, so that no loss is missed.
-      lossesOf(this._hass.connection);
-      render(
-        <Card
-          hass={this._hass}
-          config={this.config}
-          memory={this.memory}
-          held={this._hass === this.outdated}
-          panel={this._layout === 'panel' && !this._preview}
-          preview={!!this._preview}
-        />,
-        this.root,
-      );
-    }
+  protected draw(hass: Hass, config: CardConfig, { panel, preview }: Where) {
+    // The stylesheet picks the colours of the rooms of the drawn map by this.
+    this.toggleAttribute('vivid', config.room_colors === 'vivid');
+    // From the first time on, so that no loss is missed.
+    lossesOf(hass.connection);
+    return (
+      <Card
+        hass={hass}
+        config={config}
+        memory={this.memory}
+        held={hass === this.outdated}
+        panel={panel}
+        preview={preview}
+      />
+    );
   }
 }

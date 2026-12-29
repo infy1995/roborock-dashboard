@@ -43,7 +43,7 @@ export interface Hass {
     }
   >;
   /** The device registry, by device id. */
-  devices?: Record<string, { identifiers: [string, string][] } | undefined>;
+  devices?: Record<string, { identifiers: [string, string][]; name?: string | null; name_by_user?: string | null } | undefined>;
   /** `time_zone` is that of Home Assistant, by its name (`Europe/Warsaw`). */
   config: { components: string[]; time_zone?: string };
   language: string;
@@ -85,6 +85,18 @@ export function findVacuum(hass: Hass): string | undefined {
   )?.entity_id;
 }
 
+/**
+ * The vacuum entity that core's Roborock integration has on a device; core makes
+ * none for a wet-dry vacuum. It reads the whole registry, so keep the result
+ * while `entities` is the same.
+ */
+export function vacuumOfDevice(entities: Hass['entities'], deviceId: string): string | undefined {
+  return Object.values(entities).find(
+    ({ entity_id, platform, device_id }) =>
+      device_id === deviceId && platform === 'roborock' && entity_id.startsWith('vacuum.'),
+  )?.entity_id;
+}
+
 const DOMAIN = 'roborock_dashboard';
 
 /**
@@ -98,6 +110,11 @@ export function watchedEntities(entities: Hass['entities'], entityId: string): s
     ({ platform, device_id }) => platform === DOMAIN && device && device_id === device,
   );
   return [entityId, ...own.map((entry) => entry.entity_id)];
+}
+
+/** The entities of a device, whoever made them: what `watchedEntities` is for a card of a device. */
+export function entitiesOfDevice(entities: Hass['entities'], deviceId: string): string[] {
+  return Object.values(entities).flatMap(({ entity_id, device_id }) => (device_id === deviceId ? [entity_id] : []));
 }
 
 /**

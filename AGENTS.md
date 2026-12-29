@@ -401,8 +401,8 @@ state of a board says so (FRONTEND rule 10).
   They are not sent again over the local connection, as a second send after silence could
   undo a newer change.
 - Deleting the settings of all rooms (`reset_room_settings`), approved and compared the same
-  way; the command was tried on a robot (a Saros 10R), the Delete button of the card on the simulated vacuum
-  only: `set_customize_clean_mode` with `[]`, only on an administrator's (above)
+  way, and tried on a robot (a Saros 10R), also with the Delete button of the card:
+  `set_customize_clean_mode` with `[]`, only on an administrator's (above)
   tap confirmed in the card on a page of its own. It goes by the rules of a change of them (the
   robot waits, current map and grid, the table read right before is the one the user saw),
   and is refused while the robot is in custom mode or SmartPlan or may be (`not_offered`), judged by core's
@@ -613,6 +613,47 @@ state of a board says so (FRONTEND rule 10).
   card; besides these reads it is only the question whether the robot takes photos (below).
 - No second connection and no account or credentials of our own: reads and
   writes go over the core Roborock integration's objects.
+- A wet-dry vacuum is listened to (`WetDryManager` of `wet_dry_manager.py`), on the channel of core's `DyadApi` (`WetDrySource` of
+  `source.py`), over the MQTT connection that the robots of the account share. It is never written to: the
+  one thing ever sent is a query for data points, only those that the product has and none above
+  9999 (details of the network and the account). It goes at the first message of the vacuum after a start and
+  after Home Assistant lost its connection to the cloud: never as a card opens, after the vacuum was offline
+  (core's next poll brings its state) or to a model whose modes we do not know. Without an answer it goes again at a later message,
+  3 tries in all, and no query goes less than 10 minutes after the one before, also after another lost connection:
+  one that is due waits for a later message. A reload counts as a start and begins anew, also these 10 minutes. One that is not confirmed as sent is a try too,
+  as it may have gone out. It is published and not waited for, as an answer that
+  does not come would else count as a timeout, three of which restart that connection. No listener is
+  added to core's coordinator, as that would make core poll the vacuum: the states of core's entities are
+  followed instead, to see a lost connection. No value of a data point goes into the log but the code of a
+  state that we do not know, and none above 9999 is passed on.
+- Every signed-in user gets the state and the sessions of a wet-dry vacuum (`roborock_dashboard/subscribe_wet_dry`)
+  and the list of these vacuums (`roborock_dashboard/wet_dry_devices`), whatever the options say. Both only read what
+  Home Assistant holds: a card that opens has the limits judged (`WetDryManager.look`) and asks the vacuum nothing.
+  The payload has facts and codes, never the number of a data point, a device id of Roborock, a name or a link,
+  and what is not known is null. A change in it may come from inside a callback of the library, so the
+  subscription never raises, stops the manager or lets go of the vacuum there.
+- There is one card (`custom:roborock-dashboard-card`). It takes a robot by `entity` or any vacuum by `device`
+  (`entity` wins), and shows a device as a robot only when core has a vacuum entity on it, decided from the registry
+  alone, without a request. Of a wet-dry vacuum it only shows: it sends these two commands,
+  calls no service and offers no control. A control on it needs the owner's yes, as any new write does.
+- The cleans, self-cleans and dryings of a wet-dry vacuum are kept for good
+  (`roborock_dashboard.wet_dry_sessions.<hash>`), worked out of its messages, as it keeps none itself,
+  and deleted only with the integration.
+  One clean goes on while the vacuum is off its dock, however long its pauses are, and ends at its last exit
+  from cleaning once the vacuum does anything else. Its row keeps the pauses and when the vacuum was seen to
+  leave the dock; its time is that of the cleaning alone. Lifted and put back without cleaning stores nothing.
+  What may have been missed is told as not known: after a start, a lost connection or an offline
+  notice at work or on the dock (a gap) the open one ends with an unknown end, but for a clean off the dock, whose last exit from
+  cleaning was seen and is its end; what goes on after a gap is a new one with an unknown start, unless that
+  start was seen. The vacuum's own offline notice while it is off its dock and not at work is no gap: it fell asleep
+  (after 5 minutes unused), and using or docking it wakes it. The clean stays open, the state is not sure until the next
+  status, and that one tells whether it goes on or ended at its last exit. Nothing is asked for it. A lost
+  connection of Home Assistant, a start or a reload in that sleep is a gap as ever. Known limit: the status after the sleep
+  may come a minute late (with core's poll), so docked and lifted again within it may go unseen: two cleans are then one.
+  A second one: a lost Wi-Fi in a pause sends the same notice as the sleep, so what the vacuum did until it came back (a
+  self-clean, a drying, another clean) is missed without a word of it, and a self-clean may be said to be missing.
+- Nothing of a wet-dry vacuum may stop or fail the setup, the entities, the unload or the removal of the robots, and a
+  home with only a wet-dry vacuum works without one: what the setup does for a robot may not assume that there is one.
 - No polling timers of our own: work is triggered by core's updates (the
   exceptions are single waits: one after a user's action, below, the 2 s before the
   read-back of a change of the camera, the 1 s or 5 s before that of a schedule and the
@@ -931,7 +972,8 @@ state of a board says so (FRONTEND rule 10).
   contains the full device id (`duid`) and must not be changed.
 - The diagnostics download holds counts, flags and states only (the model, the
   version, the robot's state, the kind of job in flight; of the schedules how many
-  there are and whether they and their zone were read): no device ids (vacuums
+  there are and whether they and their zone were read; of a wet-dry vacuum whether we hear it, whether it is
+  online, its state and how many queries were sent and sessions kept): no device ids (vacuums
   by hash prefix and `short_id`), record ids or times, names, photo uids, links
   or bytes, and no id, time, day, room or zone of a schedule; an error only by its
   type. The log keeps to the same for the schedules.
@@ -951,11 +993,12 @@ state of a board says so (FRONTEND rule 10).
   from Home Assistant, follows the library's naming and types, and never logs or
   echoes payloads.
 - Private attributes of `python-roborock` are touched only in `source.py`, each
-  pinned in `test_core_compat.py`. There are two kinds now: those for the large photo
+  pinned in `test_core_compat.py`. There are three kinds now: those for the large photo
   go once the library joins its frames (its issue 991), and `_add_dps_listener` of its
   `PropertiesApi`, which tells of a save of the map, goes once the library hands out that push
-  publicly; without it the map is refreshed as before. The map of a past clean
-  is read through public attributes only.
+  publicly; without it the map is refreshed as before. The third, `_channel` of its `DyadApi`, on which
+  the source hears and asks a wet-dry vacuum, goes once core ships a library that gives the
+  state of these vacuums. The map of a past clean is read through public attributes only.
 - Private members of `roborock.testing` (the library's simulator) are used only
   in `tests/sim/`, without pins: `test_simulated_setup.py` fails naming the
   member or seam a library update removed.
@@ -972,10 +1015,11 @@ state of a board says so (FRONTEND rule 10).
   requires), remove old workarounds, and say in the changelog which version
   older installations stay on.
 - The copies of the Roborock app's setting rules in `parsing/clean_modes.py` (the
-  modes, the options per mode, the command each model takes) and
+  modes, the options per mode, the command each model takes),
   `parsing/device_settings.py` (which robot has a setting of the vacuum or the dock, its values and
-  its command) are the two exceptions to "raise the minimum instead of a
-  workaround": each goes when core ships a `python-roborock` with its rules.
+  its command) and `parsing/wet_dry_models.py` (what each wet-dry vacuum has) are the
+  three exceptions to "raise the minimum instead of a workaround": each goes when core
+  ships a `python-roborock` with its rules, the last one with these models.
 - `quality_scale.yaml` records the integration against Home Assistant's
   quality scale. A pull request that changes how a rule is met updates it; a
   rule is `exempt` only with a reason.

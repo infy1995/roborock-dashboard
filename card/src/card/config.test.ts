@@ -16,12 +16,29 @@ describe('config', () => {
     },
   );
 
-  it('offers a Roborock vacuum selector in the editor', () => {
+  it('reads the device of a vacuum, beside the entity too', () => {
+    expect(parseConfig({ type: 'x', device: 'one' })).toEqual({ type: 'x', device: 'one' });
+    expect(parseConfig({ type: 'x', entity: 'vacuum.robot', device: 'one' })).toEqual({
+      type: 'x',
+      entity: 'vacuum.robot',
+      device: 'one',
+    });
+    for (const device of ['', 7, null, undefined]) {
+      expect(parseConfig({ type: 'x', device })).toEqual({ type: 'x' });
+    }
+  });
+
+  it('offers in the editor the device while there is no entity, and the entity only while there is one', () => {
     expect(configForm().schema).toEqual([
       {
+        name: 'device',
+        selector: { device: { integration: 'roborock' } },
+        visible: { field: 'entity', operator: 'not_exists' },
+      },
+      {
         name: 'entity',
-        required: true,
         selector: { entity: { domain: 'vacuum', integration: 'roborock' } },
+        visible: { field: 'entity', operator: 'exists' },
       },
       { name: 'controls', selector: { boolean: {} } },
       {
@@ -35,13 +52,43 @@ describe('config', () => {
     const { computeLabel } = configForm();
     expect(computeLabel()).toBe('Vacuum');
     document.documentElement.lang = 'pl';
-    expect(computeLabel()).toBe('Robot');
+    expect(computeLabel()).toBe('Odkurzacz');
+    expect(computeLabel({ name: 'device' })).toBe('Odkurzacz');
     document.documentElement.lang = '';
   });
 
-  it('starts a new card with the first Roborock vacuum', () => {
-    expect(stubConfig(fakeHass())).toEqual({ entity: 'vacuum.robot' });
-    expect(stubConfig(fakeHass({ entities: {} }))).toEqual({});
+  it('says below the settings of a robot that they are of robots only', () => {
+    const { computeHelper } = configForm();
+    for (const name of ['controls', 'room_colors']) {
+      expect(computeHelper({ name })).toBe('Only for robot vacuums.');
+    }
+    for (const name of ['device', 'entity']) {
+      expect(computeHelper({ name })).toBeUndefined();
+    }
+    document.documentElement.lang = 'pl';
+    expect(computeHelper({ name: 'controls' })).toBe('Tylko dla robotów.');
+    document.documentElement.lang = '';
+  });
+
+  it('starts a new card with the device of the first robot, and asks nothing', async () => {
+    const callWS = vi.fn();
+    const hass = fakeHass({
+      callWS,
+      entities: { 'vacuum.robot': { entity_id: 'vacuum.robot', platform: 'roborock', device_id: 'robot' } },
+    });
+    expect(await stubConfig(hass)).toEqual({ device: 'robot' });
+    expect(callWS).not.toHaveBeenCalled();
+  });
+
+  it('starts a new card with the entity of a robot that has no device', async () => {
+    expect(await stubConfig(fakeHass())).toEqual({ entity: 'vacuum.robot' });
+  });
+
+  it('starts a new card without a robot with the first wet-dry vacuum, or with nothing', async () => {
+    const callWS = vi.fn().mockResolvedValueOnce({ devices: ['one', 'two'] }).mockResolvedValueOnce({ devices: [] });
+    const hass = fakeHass({ callWS, entities: {} });
+    expect(await stubConfig(hass)).toEqual({ device: 'one' });
+    expect(await stubConfig(hass)).toEqual({});
   });
 });
 
@@ -59,7 +106,7 @@ describe('the controls option', () => {
 
   it('is offered in the editor with a label in the language of the page', () => {
     const { schema, computeLabel } = configForm();
-    expect(schema[1]).toEqual({ name: 'controls', selector: { boolean: {} } });
+    expect(schema[2]).toEqual({ name: 'controls', selector: { boolean: {} } });
     expect(computeLabel({ name: 'controls' })).toBe('Show the controls');
     document.documentElement.lang = 'pl';
     expect(computeLabel({ name: 'controls' })).toBe('Pokaż przyciski sterowania');

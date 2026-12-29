@@ -1,5 +1,5 @@
 // The card of one vacuum: its name and battery, the tabs and the open panel.
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { useAddedArea } from '../data/added-area';
 import { deletePhoto, requestObstaclePhoto, requestPatrolPhotos, updatePhoto } from '../data/client';
 import { CLEAN_OVER_MS, awayFromPlace, cleanActions, taskEnd } from '../data/clean-actions';
@@ -24,19 +24,21 @@ import { useScheduleControls, useSchedules } from '../data/schedules';
 import { newMapViewMemory, useMapView, type MapViewMemory } from '../data/map-view';
 import { useStatistics } from '../data/statistics';
 import { cleanTarget, stateLabel } from '../format/labels';
-import { formatPercent } from '../format/values';
 import type { Translate } from '../i18n';
 import { modelOf, newModelMemory, type ModelMemory } from '../map/model';
-import { BatteryIcon, LOW_BATTERY } from '../ui/battery';
-import { Chip, IconButton } from '../ui/blocks';
+import { Battery } from '../ui/battery';
+import { IconButton } from '../ui/blocks';
+import { useFixed } from '../ui/fixed';
 import { useFocusFallback } from '../ui/focus';
 import type { LegendMemory } from '../ui/dirty-places';
 import { useForm, useTall } from '../ui/form';
+import { Header, StatePill } from '../ui/header';
 import { Icon } from '../ui/icon';
 import type { ShapeMemory } from '../ui/map-picture';
 import { choiceTarget, roomsLabel, useRoomChoice, useStartingRooms, type RoomChoice } from '../ui/room-choice';
 import { useRoomReset } from '../ui/room-reset';
 import { Section } from '../ui/section';
+import { ShellFrame } from '../ui/shell-frame';
 import { useTapGuard } from '../ui/taps';
 import { WarningList } from '../ui/warnings';
 import { useVisible } from '../ui/visible';
@@ -245,18 +247,7 @@ export function Shell(props: {
   useTapGuard(wrapper);
   const tall = useTall();
   // The card is then as high as the window, and its columns scroll on their own.
-  const fixed = !!props.panel && (form === 'medium' || form === 'wide') && tall;
-  const wasFixed = useRef(false);
-  useLayoutEffect(() => {
-    if (fixed !== wasFixed.current) {
-      wasFixed.current = fixed;
-      console.debug(
-        fixed
-          ? 'roborock-dashboard-card: the columns of the panel view scroll on their own'
-          : 'roborock-dashboard-card: the page scrolls',
-      );
-    }
-  }, [fixed]);
+  const fixed = useFixed(!!props.panel, form, tall);
   const latest = useRef(hass);
   latest.current = hass;
   // How often the connection was ready again or replaced. One that Home Assistant hands
@@ -736,31 +727,27 @@ export function Shell(props: {
   const Panel = tabs.find((panel) => panel.id === position.panel)!.component;
 
   return (
-    <div class={`shell ${form}${full ? ' full' : ''}${fixed ? ' fixed' : ''}`} ref={wrapper}>
-      <header>
-        <div class="name">{props.name}</div>
-        <Chip class="state-pill" tone={label.work ? 'primary' : toneOf(props.state)}
-          dot={props.state === 'docked' && !label.work ? 'success' : true} title={pillText}>
-          <span class="pill-text">{pillText}</span>
-        </Chip>
-        {(findShown || live.status === 'ready') && (
-          <div class="header-end">
-            {findShown && <FindButton find={find} t={t} />}
-            {live.status === 'ready' && (
-              <div
-                class={
-                  live.data.battery !== null && live.data.battery <= LOW_BATTERY ? 'battery low' : 'battery'
-                }
-              >
-                <BatteryIcon level={live.data.battery} charging={data.facts.charging === true} />
-                {/* The word is for assistive technology; the percent is what shows. */}
-                <span class="visually-hidden">{t('header.battery_label')} </span>
-                {formatPercent(live.data.battery)}
-              </div>
-            )}
-          </div>
-        )}
-      </header>
+    <ShellFrame form={form} full={full} fixed={fixed} frameRef={wrapper}>
+      <Header
+        name={props.name}
+        pill={
+          <StatePill
+            text={pillText}
+            tone={label.work ? 'primary' : toneOf(props.state)}
+            dot={props.state === 'docked' && !label.work ? 'success' : true}
+          />
+        }
+        end={
+          (findShown || live.status === 'ready') && (
+            <>
+              {findShown && <FindButton find={find} t={t} />}
+              {live.status === 'ready' && (
+                <Battery level={live.data.battery} charging={data.facts.charging === true} t={t} />
+              )}
+            </>
+          )
+        }
+      />
       <nav>
         {tabs.map(({ id, titleKey, icon }) => (
           <button
@@ -794,6 +781,6 @@ export function Shell(props: {
           preview={!!props.preview}
         />
       </div>
-    </div>
+    </ShellFrame>
   );
 }
