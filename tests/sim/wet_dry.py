@@ -206,7 +206,7 @@ class WetDryScript:
         self.vacuum.push({225: self.vacuum.status[225]})
 
     def self_clean(self, seconds: int) -> None:
-        self.vacuum.push({270: 0, 271: 3})
+        self.vacuum.push({270: 0, 271: self.vacuum.status[242]})
         self.vacuum.push({200: 1, 201: 4})
         self.tick(seconds)
 

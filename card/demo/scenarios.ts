@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 // The loader of the recorded scenarios (scenarios/, see its README): what the
-// integration sent on the simulated vacuum, moved to the demo's time.
+// integration sent on the simulated vacuum, moved to the demo's time. Those of wet-dry
+// vacuums have a loader of their own (wet-dry.ts).
 import type { Hass, HassEntity } from '../src/data/hass';
 import { wallTime } from '../src/data/schedules';
 import type { HistoryPayload } from '../src/data/types';
@@ -25,7 +26,7 @@ interface Snapshot {
   }[];
 }
 
-const FRAMES = import.meta.glob<Snapshot>('./scenarios/*/frames.json', {
+const FRAMES = import.meta.glob<Snapshot>(['./scenarios/*/frames.json', '!./scenarios/wet-dry-*/frames.json'], {
   eager: true,
   import: 'default',
 });

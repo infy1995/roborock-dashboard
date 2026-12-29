@@ -43,7 +43,7 @@ export interface Hass {
     }
   >;
   /** The device registry, by device id. */
-  devices?: Record<string, { identifiers: [string, string][] } | undefined>;
+  devices?: Record<string, { identifiers: [string, string][]; name?: string | null; name_by_user?: string | null } | undefined>;
   /** `time_zone` is that of Home Assistant, by its name (`Europe/Warsaw`). */
   config: { components: string[]; time_zone?: string };
   language: string;

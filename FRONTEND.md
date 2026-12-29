@@ -207,6 +207,25 @@ does today.
   The layer a zoom transforms has `will-change` only during a gesture (a drag, a pinch, a
   turn of the wheel): kept, the enlarged picture would be drawn blurred.
 
+### The card for wet-dry vacuums
+
+The second card (`card/src/wet-dry/`) keeps the rules of this file, and has besides:
+
+- It only shows: no button, link or chevron, no tab, no command and no service. A row that will open
+  something later is plain text with a neutral icon.
+- The drawing of the vacuum (`WetDryDrawing`) has the place of the map. It stands on its dock or on the floor only
+  while that is known; the brush is in the primary colour while it works, with air beside it while it dries.
+- What each state shows is one table in code, `sceneOf` of `card/src/wet-dry/scene.ts`. While the state is not that of
+  now (no connection, or a break until the vacuum tells its state) the drawing is grey and without the dock
+  and the floor, there is no clean that goes on, no counter and no bar, and an error is a plain row of
+  Dock with its time; the mode and the dock program stay, as remembered. A small line under the name says when the vacuum was last seen.
+- One order on a phone: the warning, the drawing, Dock or This clean, Clean, Last clean, Parts. On a medium card two equal
+  columns: the drawing, Dock or This clean and Parts, then Clean, Last clean and Earlier. On a wide one three: Clean and Parts, the
+  drawing with Dock or This clean, Last clean and Earlier. Earlier is not on a phone.
+- Last clean lists the steps that are over; the one that goes on is told by Dock. That there was no self-clean, or that
+  nobody knows, is a line under its steps, said only once it is so.
+- Its times are worked out when the card is drawn, at every update of Home Assistant, as those of the robot: nothing in it ticks.
+
 ## Look
 
 3. **One section.** Every section of every panel, present and future, is the
@@ -469,8 +488,8 @@ Checking) and does not renumber this rule as 6. -->
     styles of a shared block. A new shared block comes with its tests and a
     coverage tier of its own in `card/vite.config.ts`.
     What every card is made in lives apart from the card of the robot: the element Home Assistant
-    talks to (`CardElement`, `card/frame.tsx`), the head, and whether the columns scroll on
-    their own (`useFixed`, `ui/fixed.ts`). A card is registered once, by `registerCard`
+    talks to (`CardElement`, `card/frame.tsx`), the box, the head with the pill, and whether the columns scroll on
+    their own (`useFixed`, `ui/fixed.ts`): the robot's card and that for wet-dry vacuums both use them. A card is registered once, by `registerCard`
     (`card/register.ts`), also when Home Assistant loads the resource twice.
 
 ## Content
@@ -1580,6 +1599,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   `card/e2e/settings.spec.ts` holds the columns of Settings at each form, its groups and
   a switch, `card/e2e/schedule.spec.ts` the columns of Schedule, its way back,
   Save at the bottom of a phone and of a medium card, rooms by touch, the form by keyboard and the two targets of a row on a phone, and the focus of the question of Delete.
+  `card/e2e/wet-dry.spec.ts` holds the order of the sections of the card for wet-dry vacuums at three widths.
 - `scripts/wsl_mockup_guard.sh` (rule 10) puts each board beside the demo; it
   does not fail on a difference, so whoever runs it looks at the pictures. Which demo
   state, panel and width belong to each board is in the table of the boards'

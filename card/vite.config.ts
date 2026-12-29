@@ -65,6 +65,8 @@ export default defineConfig(({ command }) => ({
         // The element every card is, its entry in the card picker, and the head and the height they share.
         'src/card/frame.tsx': CRITICAL,
         'src/card/register.ts': CRITICAL,
+        // The card of a wet-dry vacuum: what is not known, or not of now, is never told as so.
+        'src/wet-dry/**': CRITICAL,
         'src/ui/header.tsx': CRITICAL,
         'src/ui/shell-frame.tsx': CRITICAL,
         'src/ui/battery.tsx': CRITICAL,

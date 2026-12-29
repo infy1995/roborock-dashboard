@@ -1,0 +1,136 @@
+// The card of one wet-dry vacuum: its head, then the sections of its state in the three
+// zones of a panel. It only shows what the integration tells: nothing in it can be tapped,
+// and nothing is asked of the vacuum. Its times are worked out as it is drawn, which Home
+// Assistant has it do at every change of a state, and the integration at every message.
+import { useRef } from 'preact/hooks';
+import type { Hass } from '../data/hass';
+import { serverNow, useWetDry, type WetDryState } from '../data/wet-dry';
+import { noticeText, phaseLabel, seenLine } from '../format/wet-dry';
+import type { Translate } from '../i18n';
+import { Battery } from '../ui/battery';
+import { useFixed } from '../ui/fixed';
+import { useForm, useTall, type Form } from '../ui/form';
+import { Header, StatePill } from '../ui/header';
+import { ErrorNotice, Notice } from '../ui/notice';
+import { PanelLayout } from '../ui/panel-layout';
+import { sayOnChange } from '../ui/said';
+import { ShellFrame } from '../ui/shell-frame';
+import { WetDryDrawing } from './drawing';
+import { isAway, sceneOf } from './scene';
+import {
+  DockSection,
+  EarlierSection,
+  ErrorSection,
+  LastCleanSection,
+  ModeSection,
+  PartsSection,
+  ThisCleanSection,
+} from './sections';
+
+/** The name of a device as its page of Home Assistant has it; null where the frontend does not know it. */
+const deviceName = (hass: Hass, id: string): string | null => {
+  const device = hass.devices?.[id];
+  return device?.name_by_user || device?.name || null;
+};
+
+/** The state in the pill: in the primary colour what it does, with the dot of "fine" on the dock. */
+function pillOf(state: WetDryState, t: Translate) {
+  const text = phaseLabel(state, t);
+  if (text === null) {
+    return null;
+  }
+  const { phase } = state;
+  const docked = !isAway(state) && (phase === 'docked' || phase === 'drying');
+  const quiet = isAway(state) || docked || phase === 'off_dock' || phase === 'scheduled' || phase === 'unknown';
+  return <StatePill text={text} tone={quiet ? 'neutral' : 'primary'} dot={docked ? 'success' : true} />;
+}
+
+interface PanelProps {
+  state: WetDryState;
+  now: number;
+  t: Translate;
+  language: string;
+  form: Form;
+  full: boolean;
+  memory: object;
+}
+
+/** The sections, each in the zone that the form of the card gives it; one that has nothing to say draws nothing. */
+export function WetDryPanel({ state, now, t, language, form, full, memory }: PanelProps) {
+  const scene = sceneOf(state);
+  const shown = { state, now, t, language };
+  const main = (
+    <>
+      <ErrorSection {...shown} />
+      <WetDryDrawing {...scene.drawn} />
+      {scene.main === 'dock' && <DockSection {...shown} />}
+      {scene.main === 'clean' && <ThisCleanSection {...shown} />}
+    </>
+  );
+  const mode = scene.mode && <ModeSection {...shown} />;
+  const last = scene.last && <LastCleanSection {...shown} />;
+  const parts = <PartsSection {...shown} />;
+  const earlier = <EarlierSection {...shown} />;
+  const zones =
+    form === 'wide'
+      ? { list: [mode, parts], stage: main, details: [last, earlier] }
+      : form === 'medium'
+        ? { list: [main, parts], stage: [mode, last, earlier], details: null }
+        : { list: [main, mode, last, parts], stage: null, details: null };
+  const [first, second, third] =
+    form === 'wide' ? (['region.clean', 'tiles.station', 'now.last_clean'] as const) : (['tiles.station', 'now.last_clean', null] as const);
+  return (
+    <PanelLayout
+      name="wet-dry"
+      form={form}
+      full={full}
+      equal
+      memory={memory}
+      scroll={{ list: t(first), stage: t(second), details: third === null ? undefined : t(third) }}
+      {...zones}
+    />
+  );
+}
+
+export function WetDryShell({ hass, device, panel, t }: { hass: Hass; device: string; panel: boolean; t: Translate }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const memory = useRef({}).current;
+  const { form, full } = useForm(frame);
+  const fixed = useFixed(panel, form, useTall());
+  const answer = useWetDry(hass, device);
+  const state = answer.status === 'ready' && answer.data.state === 'ready' ? answer.data : null;
+  const now = state && serverNow(state);
+  const seen = state && seenLine(state, now!, t, hass.language);
+  sayOnChange(
+    memory,
+    'roborock-dashboard-card: the wet-dry vacuum: %s',
+    state ? `${state.phase ?? 'no state'}${state.phase === 'unknown' ? ` (code ${state.code})` : ''}${isAway(state) ? ', not of now' : ''}` : answer.status === 'ready' ? 'waiting' : answer.status,
+  );
+  return (
+    <ShellFrame form={form} full={full} fixed={fixed} frameRef={frame}>
+      <Header
+        name={deviceName(hass, device) ?? t('wet_dry.device')}
+        pill={state && pillOf(state, t)}
+        end={state?.battery && <Battery level={state.battery.level} charging={false} t={t} />}
+        below={seen}
+      />
+      <div class="panel">
+        {state ? (
+          <WetDryPanel state={state} now={now!} t={t} language={hass.language} form={form} full={full} memory={memory} />
+        ) : answer.status === 'loading' ? (
+          <Notice>{t('notice.loading')}</Notice>
+        ) : answer.status === 'ready' ? (
+          <Notice>{noticeText('waiting', t)}</Notice>
+        ) : (
+          <Refused code={answer.code} t={t} />
+        )}
+      </div>
+    </ShellFrame>
+  );
+}
+
+/** Why there is nothing to show; the card asks again by itself where that may change (`useLoadable`). */
+function Refused({ code, t }: { code: string; t: Translate }) {
+  const text = noticeText(code, t);
+  return text === null ? <ErrorNotice code={code} t={t} /> : <Notice alert>{text}</Notice>;
+}

@@ -2,6 +2,7 @@
 // the card on it. Specs take `test` and `expect` from here.
 import { expect, test as base, type CDPSession, type Locator, type Page, type TestInfo } from '@playwright/test';
 import type { Scenario } from '../demo/fake-hass';
+import type { WetDryScenario } from '../demo/wet-dry';
 
 export { expect };
 
@@ -40,7 +41,8 @@ export async function touchSession(page: Page): Promise<CDPSession> {
 }
 
 interface DemoParams {
-  state: Scenario;
+  /** Of the robot, or of a wet-dry vacuum with its own card. */
+  state: Scenario | WetDryScenario;
   lang: 'en' | 'pl';
   theme: 'light' | 'dark';
   /** `panel`: the card as the panel view of Home Assistant gives it. */
@@ -103,7 +105,7 @@ export async function openDemo(
   for (const [name, value] of Object.entries(wanted)) {
     await expect(page.locator(`#${name}`)).toHaveValue(value);
   }
-  const card = page.locator('roborock-dashboard-card');
+  const card = page.locator(wanted.state.startsWith('wet-dry-') ? 'roborock-dashboard-wet-dry-card' : 'roborock-dashboard-card');
   if (wait) {
     await ready(card);
   }

@@ -1,8 +1,11 @@
-// The demo page: the real card element with a fake `hass`, and a few switches.
+// The demo page: the real card elements with a fake `hass`, and a few switches. The state
+// chooses the card: that of the robot or that of a wet-dry vacuum.
 // Not part of the card bundle; see CONTRIBUTING.md.
 import '../src/main';
 import { CARD_TYPE, type RoborockDashboardCard } from '../src/card/element';
+import { WET_DRY_CARD_TYPE, type RoborockWetDryCard } from '../src/wet-dry/element';
 import { createFakeHass, SCENARIOS, type Scenario } from './fake-hass';
+import { createFakeWetDry, isWetDry, WET_DRY_DEVICE, WET_DRY_SCENARIOS } from './wet-dry';
 
 // The theme variables the card and the stand-in below use, with the values of
 // Home Assistant's default theme.
@@ -63,7 +66,7 @@ const switches = {
   colors: element<HTMLSelectElement>('colors'),
 };
 
-for (const [value, label] of Object.entries(SCENARIOS)) {
+for (const [value, label] of Object.entries({ ...SCENARIOS, ...WET_DRY_SCENARIOS })) {
   switches.state.add(new Option(label, value));
 }
 // The address holds the switches, so that a view can be linked and reloaded.
@@ -75,8 +78,9 @@ for (const [name, select] of Object.entries(switches)) {
   }
 }
 
-let fake: ReturnType<typeof createFakeHass>;
-let card: RoborockDashboardCard;
+type Fake = ReturnType<typeof createFakeHass> | ReturnType<typeof createFakeWetDry>;
+let fake: Fake;
+let card: RoborockDashboardCard | RoborockWetDryCard;
 
 function applyLook(): void {
   for (const [name, value] of Object.entries(THEMES[switches.theme.value])) {
@@ -97,25 +101,30 @@ let lost = false;
 const layout = () => (switches.view.value === 'panel' ? 'panel' : undefined);
 
 /** The `hass` of a connection, with the theme as Home Assistant tells it. */
-const hassOf = (connection: ReturnType<typeof createFakeHass>) => ({
+const hassOf = (connection: Fake) => ({
   ...connection.hass(switches.lang.value),
   themes: { darkMode: switches.theme.value === 'dark' },
   ...(lost ? { connected: false } : {}),
 });
 
 /** The card's configuration, by the switches. */
-const configOf = () => ({ type: `custom:${CARD_TYPE}`, entity: fake.entityId, room_colors: switches.colors.value });
+const configOf = () =>
+  'entityId' in fake
+    ? { type: `custom:${CARD_TYPE}`, entity: fake.entityId, room_colors: switches.colors.value }
+    : { type: `custom:${WET_DRY_CARD_TYPE}`, device: WET_DRY_DEVICE };
 
 /** A new card and a new connection: each state starts afresh. */
 function start(): void {
-  const created = createFakeHass(
-    switches.state.value as Scenario,
-    (text) => {
-      // A card that was replaced has nothing more to say.
-      if (created === fake) {
-        log.textContent = text;
-      }
-    },
+  const state = switches.state.value;
+  const report = (text: string) => {
+    // A card that was replaced has nothing more to say.
+    if (created === fake) {
+      log.textContent = text;
+    }
+  };
+  const created: Fake = isWetDry(state) ? createFakeWetDry(state, report) : createFakeHass(
+    state as Scenario,
+    report,
     () => {
       if (created === fake) {
         card.hass = hassOf(created);
@@ -127,7 +136,7 @@ function start(): void {
   log.textContent = '';
   lose.disabled = false;
   next.disabled = false;
-  card = document.createElement(CARD_TYPE) as RoborockDashboardCard;
+  card = document.createElement('entityId' in fake ? CARD_TYPE : WET_DRY_CARD_TYPE) as typeof card;
   card.setConfig(configOf());
   card.layout = layout();
   card.hass = hassOf(fake);

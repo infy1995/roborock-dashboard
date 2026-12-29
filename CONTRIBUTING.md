@@ -236,7 +236,7 @@ are all that went out.
 #### Scenario snapshots
 
 `card/demo/scenarios/` holds what the integration sends in the scenarios of
-`tests/sim/scenarios.py`, frame by frame, for the card's demo (see its
+`tests/sim/scenarios.py` and `tests/sim/wet_dry_scenarios.py`, frame by frame, for the card's demo (see its
 [README](card/demo/scenarios/README.md)). The folders are generated, and
 `tests/integration/test_scenario_snapshots.py` fails while they differ from what
 the scenarios give now: the JSON by value, the pictures by their pixels. After
@@ -262,7 +262,8 @@ with a step that arrives, long clean, map of a past clean, a clean added to the
 history, no map, obstacle photos and obstacles on the map serve the
 [scenario snapshots](#scenario-snapshots): what the integration sent on the
 simulated vacuum, with its times moved so that they are as old now as they were
-when recorded (`card/demo/scenarios.ts`). "Next update" steps to the next frame.
+when recorded (`card/demo/scenarios.ts`). So do all states of a wet-dry vacuum, which show its
+own card (`card/demo/wet-dry.ts`). "Next update" steps to the next frame.
 A request that a snapshot lacks is reported as an error. The other states, among
 them those with a failing request or a refused change of a photo, are made from
 `tests/fixtures/websocket/` and a past clean of the snapshots. No state refuses
