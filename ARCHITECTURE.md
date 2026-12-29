@@ -3462,7 +3462,7 @@ switches (one of them shows the card as a panel view does),
 `card/demo/fake-hass.ts`, its stand-in for `hass`. Its recorded states serve
 the scenario snapshots of `card/demo/scenarios/` through `card/demo/scenarios.ts`,
 which builds the registries, moves the times and finds the answer to each
-request; the others are made from the payload examples. The states of a wet-dry vacuum, with its own card, are all
+request; the others are made from the payload examples. The states of a wet-dry vacuum are all
 recorded: `card/demo/wet-dry.ts` moves their times and is their stand-in for `hass`. `card/demo/map.html` with
 `card/demo/map.tsx` draws the made-up house with the components of the drawn map, by
 `state`, `theme` and `width` in its address; the boards `now-map-*` of that map are made of it.
