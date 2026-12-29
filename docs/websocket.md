@@ -2183,11 +2183,11 @@ Times are Unix times in seconds, by the clock of Home Assistant. What is not kno
 | `model` | object | What the model has, each a boolean: `basic`, a model that the integration does not know or the app does not offer, so without a mode, a program and the settings of its sessions; `adjustable`, suction and water can be chosen (else there is nothing to say of them); `eco_suction`, suction 2 is called "eco", else "gentle"; `program`, it has settings of the self-clean and the drying. |
 | `connection` | string | What the vacuum last told of its own connection: `online`, `offline`, or `unknown` until it spoke since the start. |
 | `last_seen` | integer or null | When the last message of the vacuum came, also before the start. |
-| `fresh` | boolean | Whether `phase` is that of now. False from a gap, in which messages may have been missed (a start, `offline`, or a lost connection of Home Assistant to the cloud), until the vacuum tells its state again. Then `phase` and `code` are the last known ones, and `session` and `run` are null. |
+| `fresh` | boolean | Whether `phase` is that of now. False from a gap, in which messages may have been missed (a start, `offline`, or a lost connection of Home Assistant to the cloud), and while the vacuum sleeps off its dock, which is no gap, until the vacuum tells its state again. Then `phase` and `code` are the last known ones, and `session` and `run` are null, but for a vacuum asleep in a pause (see `session`). |
 | `gap` | boolean | Whether there was a gap after the clean of `last`, so there may have been a newer one that nobody saw. |
 | `phase` | string or null | What the vacuum does: `docked`, `cleaning`, `off_dock`, `self_cleaning`, `self_clean_paused`, `drying`, `scheduled`, `handheld`, `combo` or `unknown`. Null after a start until it tells. |
 | `code` | integer or null | The code of the last state it told, to show with `unknown`. |
-| `phase_since` | integer or null | Since when it is in `phase` without a gap; null while not `fresh`. |
+| `phase_since` | integer or null | Since when it is in `phase` without a gap or a sleep; null while not `fresh`. |
 | `battery` | object or null | `level` in percent, and `at`, when that came; null for a value that core had at the start. |
 | `error` | object or null | `code`, 0 for none, and `at`, when that came. |
 | `mode` | object or null | The mode set for cleaning: `mode` (1 auto, 2 max, 3 sponge, 4 eco, 5 hot water, 6 steam, any other is unknown), `suction` and `water`, see the codes below. Null suction or water: not known, or not to be chosen in this mode (only auto has both, and sponge a suction). Null for a `basic` model. |
@@ -2196,7 +2196,7 @@ Times are Unix times in seconds, by the clock of Home Assistant. What is not kno
 | `dry` | object or null | How the last drying ended: `kind` and `at`. `dried`: complete, and on the dock since. `last_complete`: complete, but not all that came after it was seen. `stopped`: seen to stop before that, at `percent` (null in the others). `until`: it is over, nobody knows whether it was complete, as always when the vacuum did not say by the end of that drying that it tells the percent. Null without one, during a drying or a self-clean, and when a complete one was followed by something that wets the brush. |
 | `self_clean` | object or null | That the last clean had no self-clean: `kind` is `none`, or `unseen` when there may have been one in a gap. To be said only from the time `from` on, which may lie ahead for `none`; `unseen` is said at once, without a look at `from`, which is the time of the gap. |
 | `parts` | list | The parts that wear, those whose use is known: `key` (`filter`, `brush`), `left_hours` of `life_hours`, and `percent` left. Both are rounded up. |
-| `session` | object or null | The clean, self-clean or drying that goes on, as below, with a null `end`. A clean that is off the dock goes on until the vacuum does something else, or for 10 minutes. No timer watches these: the end shows with the next message of the vacuum, the next change of a core entity of it, or as a card subscribes. |
+| `session` | object or null | The clean, self-clean or drying that goes on, as below, with a null `end`. A clean that is off the dock is paused, however long that takes: it goes on when the vacuum cleans again and is over once it does anything else, as on its dock, or after a gap. It is an open clean with the `phase` `off_dock` until then. That also holds when the vacuum falls asleep in the pause (`offline` about 5 minutes after its last use): `session` stays, with `fresh` false, and the next state tells what became of the clean. That state may come a minute after the vacuum woke up, so a short stay on the dock in between may pass unseen and two cleans be told as one. |
 | `last` | object or null | The last clean that is over: `clean`, and `steps`, the self-cleans and dryings that belong to it, the oldest first; the last of them may still go on. Null while a clean goes on. |
 | `earlier` | list | The cleans before that one, at most 3, the newest first, each as `last`. While a clean goes on they begin with the last one that is over. |
 
@@ -2237,6 +2237,8 @@ A session (`session`, `clean` and each of `steps`):
 | `start`, `end` | integer | When it began and ended; `end` is null while it goes on. |
 | `seconds` | integer | The time worked, without the pauses, up to the last message. |
 | `start_unknown`, `end_unknown` | boolean | Its start or end was not seen, so it took at least `seconds`. |
+| `lifted` | integer or null | Of a clean: when the vacuum was seen to leave its dock before it, never later than `start`. Null when that was not seen or it cleaned at once. |
+| `pauses` | list | Of a clean: its pauses off the dock, each with `start` and `end`, the oldest first and none before `start`; empty for a self-clean and a drying. `end` is null only in the last one of an open clean that is paused now. The time between the last cleaning and the dock is no pause: `end` of the clean is the last time it stopped cleaning. |
 | `mode`, `suction`, `water` | integer or null | Of a clean, as in `mode` above. |
 | `temperature`, `intensity` | integer or null | Of a self-clean, as in `program`. |
 | `drying` | object or null | Of a drying, as in `run`: also here it may be the stored setting. |

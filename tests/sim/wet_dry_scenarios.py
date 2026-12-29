@@ -78,10 +78,20 @@ def _at(script: WetDryScript, day: int, time: str) -> None:
     )
 
 
-def _use(script: WetDryScript, minutes: int, mode: int = 1) -> None:
-    """A clean, the self-clean and the drying after it, and a full battery again."""
+def _use(
+    script: WetDryScript, minutes: int, mode: int = 1, *, paused_after: int = 0
+) -> None:
+    """A clean, the self-clean and the drying after it, and a full battery again.
+
+    With ``paused_after`` the clean has a pause of a minute after so many minutes.
+    """
     script.vacuum.status[_MODE] = mode
-    script.clean(minutes * 60)
+    script.lift(8)
+    if paused_after:
+        script.clean(paused_after * 60)
+        script.leave_cleaning()
+        script.tick(60)
+    script.clean((minutes - paused_after) * 60)
     script.leave_cleaning()
     script.tick(8)
     script.dock()
@@ -107,14 +117,19 @@ def _end(script: WetDryScript) -> None:
 def _docked(script: WetDryScript) -> None:
     _before(script)
     _at(script, 0, "18:22")
-    _use(script, 14)
+    _use(script, 14, paused_after=8)
     _end(script)
 
 
 def _start_cleaning(script: WetDryScript) -> None:
+    """Nine minutes, with a pause of ten before the last five."""
     _before(script)
-    _at(script, 0, "19:20")
-    script.clean(9 * 60)
+    _at(script, 0, "19:10")
+    script.lift(20)
+    script.clean(4 * 60)
+    script.leave_cleaning()
+    script.tick(600)
+    script.clean(5 * 60)
     script.tick(20)
     script.vacuum.push({_BATTERY: 72})
 
@@ -127,6 +142,19 @@ def _cleaning(script: WetDryScript) -> None:
 def _off_dock(script: WetDryScript) -> None:
     _start_cleaning(script)
     script.leave_cleaning()
+    _end(script)
+
+
+def _asleep(script: WetDryScript) -> None:
+    """Left alone in a pause: it goes offline after five minutes."""
+    _before(script)
+    _at(script, 0, "19:10")
+    script.lift(20)
+    script.clean(9 * 60)
+    script.vacuum.push({_BATTERY: 72})
+    script.leave_cleaning()
+    script.tick(300)
+    script.vacuum.online(False)
     _end(script)
 
 
@@ -207,12 +235,14 @@ def _no_self_clean(script: WetDryScript) -> None:
 
 
 def _self_clean_unknown(script: WetDryScript) -> None:
-    """Off the network right after the clean: a self-clean may have been missed."""
+    """Off the network right on the dock: a self-clean may have been missed."""
     _before(script)
     _at(script, 0, "18:22")
     script.clean(14 * 60)
     script.leave_cleaning()
     script.tick(8)
+    script.dock()
+    script.vacuum.push({200: 0, _STATUS: 3})
     script.vacuum.online(False)
     script.tick(1200)
     script.vacuum.online(True)
@@ -250,6 +280,7 @@ WET_DRY_SCENARIOS: dict[str, WetDryScenario] = {
     "wet-dry-docked": WetDryScenario(_docked),
     "wet-dry-cleaning": WetDryScenario(_cleaning, (_go_on,)),
     "wet-dry-off-dock": WetDryScenario(_off_dock),
+    "wet-dry-asleep": WetDryScenario(_asleep),
     "wet-dry-self-clean": WetDryScenario(_self_clean),
     "wet-dry-drying": WetDryScenario(_drying),
     "wet-dry-after-break": WetDryScenario(_after_break),

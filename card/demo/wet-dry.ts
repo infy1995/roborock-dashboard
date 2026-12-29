@@ -18,6 +18,7 @@ export const WET_DRY_SCENARIOS = {
   'wet-dry-docked': 'Wet-dry: docked',
   'wet-dry-cleaning': 'Wet-dry: cleaning',
   'wet-dry-off-dock': 'Wet-dry: off the dock in a clean',
+  'wet-dry-asleep': 'Wet-dry: asleep in a pause',
   'wet-dry-self-clean': 'Wet-dry: self-cleaning',
   'wet-dry-drying': 'Wet-dry: drying',
   'wet-dry-after-break': 'Wet-dry: after a break',
@@ -38,7 +39,7 @@ export const isWetDry = (name: string): name is WetDryScenario => Object.hasOwn(
 export const RECORDED_WET_DRY = Object.keys(FRAMES).map((path) => path.split('/')[2]);
 
 /** The fields that hold a time, in seconds; `mode` and the like are numbers too. */
-const TIMES = ['now', 'last_seen', 'phase_since', 'at', 'from', 'start', 'end'];
+const TIMES = ['now', 'last_seen', 'phase_since', 'at', 'from', 'start', 'end', 'lifted'];
 
 /** A copy of a payload with its times `by` seconds later. */
 function moved(value: unknown, by: number, field = ''): unknown {

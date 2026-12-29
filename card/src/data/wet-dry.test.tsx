@@ -74,6 +74,16 @@ describe('parseWetDry', () => {
     expect(state.parts).toEqual([docked.parts[1]]);
   });
 
+  it('reads when the vacuum was lifted and the pauses, and nothing of them where they are missing', () => {
+    const [clean] = docked.earlier;
+    const read = (more: object) => ready({ ...docked, session: { ...clean.clean, ...more } }).session!;
+    const bare = Object.fromEntries(Object.entries(clean.clean).filter(([key]) => key !== 'lifted' && key !== 'pauses'));
+    expect(ready({ ...docked, session: bare }).session).toMatchObject({ lifted: null, pauses: [] });
+    expect(read({ lifted: 'then', pauses: 3 })).toMatchObject({ lifted: null, pauses: [] });
+    const pauses = [{ start: 5, end: 9 }, { end: 11 }, 3, { start: 12, end: null }];
+    expect(read({ lifted: 1, pauses })).toMatchObject({ lifted: 1, pauses: [{ start: 5, end: 9 }, { start: 12, end: null }] });
+  });
+
   it('takes a value of another type as not known, never as 0 or false', () => {
     const state = ready({
       ...drying,

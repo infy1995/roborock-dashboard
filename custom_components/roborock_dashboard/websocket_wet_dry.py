@@ -210,6 +210,8 @@ def _session_payload(session: Session, features: WetDryFeatures) -> dict[str, An
         "seconds": session.seconds,
         "start_unknown": session.start_unknown,
         "end_unknown": session.end_unknown,
+        "lifted": session.lifted,
+        "pauses": [{"start": start, "end": end} for start, end in session.pauses],
         **_cleaning(features, session.mode, session.suction, session.water),
         "temperature": session.temperature if features.program else None,
         "intensity": session.intensity if features.program else None,

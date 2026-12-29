@@ -20,12 +20,15 @@ import {
   runLabel,
   seenLine,
   selfCleanLabel,
+  cleanStepLabel,
+  cleanSteps,
   stepLabel,
   suctionText,
   thisCleanTitle,
   timeText,
   waterText,
   workedSeconds,
+  type CleanStep,
 } from './wet-dry';
 
 const en = createTranslator('en');
@@ -51,7 +54,7 @@ const FIXED: WetDryModel = { ...GENTLE, adjustable: false };
 
 const session = (changes: Partial<WetDrySession> = {}): WetDrySession => ({
   kind: 'clean', start: AT, end: AT + 840, seconds: 840, start_unknown: false, end_unknown: false,
-  mode: null, suction: null, water: null, temperature: null, intensity: null, drying: null, percent: null, complete: null,
+  mode: null, suction: null, water: null, temperature: null, intensity: null, drying: null, percent: null, complete: null, lifted: null, pauses: [],
   ...changes,
 });
 const name = (kind: 'fast' | 'quiet' | 'turbo' | 'deep') => ({ kind, minutes: null });
@@ -558,5 +561,106 @@ describe('the examples of the integration', () => {
         { label: 'Suszenie do końca, 5 min', value: 'szybkie' },
       ],
     });
+  });
+});
+
+describe('cleanSteps', () => {
+  const step = (kind: CleanStep['kind'], start: number, seconds: number | null, more: Partial<CleanStep> = {}): CleanStep => ({
+    kind, start, seconds, ongoing: false, startUnknown: false, endUnknown: false, ...more,
+  });
+  const going = { end: null, seconds: 180 };
+  const pause = (start: number, end: number | null) => ({ start: AT + start, end: end === null ? null : AT + end });
+
+  it('makes the lifting, the cleaning and the pauses of an open clean, the last one going on', () => {
+    const clean = session({ ...going, lifted: AT - 60, pauses: [pause(120, 135)] });
+    expect(cleanSteps(clean, AT + 195, 180)).toEqual([
+      step('lifted', AT - 60, null),
+      step('cleaning', AT, 120),
+      step('pause', AT + 120, 15),
+      step('cleaning', AT + 135, 60, { ongoing: true }),
+    ]);
+  });
+
+  it('ends an open clean that is paused with its pause, which goes on', () => {
+    expect(cleanSteps(session({ ...going, pauses: [pause(120, null)] }), AT + 150, 120)).toEqual([
+      step('cleaning', AT, 120),
+      step('pause', AT + 120, 30, { ongoing: true }),
+    ]);
+  });
+
+  it('counts the open step by the clock where the time worked is less than that of the steps before', () => {
+    const clean = session({ ...going, pauses: [pause(120, 135)] });
+    expect(cleanSteps(clean, AT + 155, 100).at(-1)).toEqual(step('cleaning', AT + 135, 20, { ongoing: true }));
+    // A clock set back gives no less than nothing.
+    expect(cleanSteps(clean, AT + 100, 100).at(-1)!.seconds).toBe(0);
+    expect(cleanSteps(clean, AT + 155, null).at(-1)!.seconds).toBeNull();
+  });
+
+  it('gives no cleaning a length below nothing', () => {
+    const over = session({ end: AT + 100, seconds: 0, pauses: [pause(-10, 135)] });
+    expect(cleanSteps(over, AT, null).map(({ kind, seconds }) => [kind, seconds])).toEqual([
+      ['cleaning', 0], ['pause', 145], ['cleaning', 0],
+    ]);
+  });
+
+  it('ends a clean that is over at its end, and drops a pause that never ended', () => {
+    const over = session({ end: AT + 300, seconds: 285, pauses: [pause(120, 135), pause(300, null)] });
+    expect(cleanSteps(over, AT + 9000, null)).toEqual([
+      step('cleaning', AT, 120),
+      step('pause', AT + 120, 15),
+      step('cleaning', AT + 135, 165),
+    ]);
+  });
+
+  it('gives the cleaning of a clean that is over no length where the clocks disagree', () => {
+    const lengths = (seconds: number | null) =>
+      cleanSteps(session({ end: AT + 615, seconds, pauses: [pause(120, 135)] }), AT, null).map((one) => one.seconds);
+    // The steps add up to 600 s by the wall clock.
+    for (const seconds of [540, 600, 660, null]) {
+      expect(lengths(seconds)).toEqual([120, 15, 480]);
+    }
+    for (const seconds of [539, 661]) {
+      expect(lengths(seconds)).toEqual([null, 15, null]);
+    }
+    // One that goes on is counted by the time worked, which is no second clock to compare with.
+    const open = session({ end: null, seconds: 30, pauses: [pause(120, 135)] });
+    expect(cleanSteps(open, AT + 615, 30).map((one) => one.seconds)).toEqual([120, 15, 480]);
+  });
+
+  it('marks only the first step of a start and the last of an end that nobody saw', () => {
+    const clean = session({ start_unknown: true, end_unknown: true, pauses: [pause(120, 135)] });
+    expect(cleanSteps(clean, AT, null).map(({ startUnknown, endUnknown }) => [startUnknown, endUnknown])).toEqual([
+      [true, false], [false, false], [false, true],
+    ]);
+  });
+});
+
+describe('cleanStepLabel', () => {
+  const step = (changes: Partial<CleanStep>) =>
+    both((t) => cleanStepLabel({ kind: 'cleaning', start: AT, seconds: 120, ongoing: false, startUnknown: false, endUnknown: false, ...changes }, t));
+
+  it.each<[string, Partial<CleanStep>, string, string]>([
+    ['a lifting without a time', { kind: 'lifted', seconds: null }, 'Lifted off the dock', 'Zdjęty ze stacji'],
+    ['a cleaning', {}, 'Cleaning, 2 min', 'Sprzątanie, 2 min'],
+    ['one that goes on', { seconds: 60, ongoing: true }, 'Cleaning, 1 min so far', 'Sprzątanie, trwa 1 min'],
+    ['a short pause in seconds', { kind: 'pause', seconds: 15 }, 'Paused, 15 s', 'Pauza, 15 s'],
+    ['a pause that goes on', { kind: 'pause', seconds: 59, ongoing: true }, 'Paused, 59 s so far', 'Pauza, trwa 59 s'],
+    ['a minute', { seconds: 60 }, 'Cleaning, 1 min', 'Sprzątanie, 1 min'],
+    ['no time', { seconds: null }, 'Cleaning', 'Sprzątanie'],
+    ['a part that was seen', { seconds: 150, endUnknown: true }, 'Cleaning, at least 2 min', 'Sprzątanie, co najmniej 2 min'],
+    ['a part under a minute', { seconds: 59, startUnknown: true }, 'Cleaning', 'Sprzątanie'],
+    ['a part that goes on', { seconds: 150, startUnknown: true, ongoing: true }, 'Cleaning, at least 2 min so far', 'Sprzątanie, trwa co najmniej 2 min'],
+  ])('says %s', (_, changes, english, polish) => {
+    expect(step(changes)).toEqual([english, polish]);
+  });
+});
+
+describe('phaseLabel of a clean off the dock', () => {
+  it('is a pause in an open clean, and off the dock without one', () => {
+    const off = stateOf(docked, { phase: 'off_dock', session: session({ end: null }) });
+    expect(both((t) => phaseLabel(off, t))).toEqual(['Paused', 'Pauza']);
+    for (const other of [null, session({ kind: 'self_clean', end: null })]) {
+      expect(both((t) => phaseLabel({ ...off, session: other }, t))).toEqual(['Off the dock', 'Poza stacją']);
+    }
   });
 });

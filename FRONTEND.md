@@ -223,9 +223,20 @@ unknown state or mode shows its number. It has besides:
   now (no connection, or a break until the vacuum tells its state) the drawing is grey and without the dock
   and the floor, there is no clean that goes on, no counter and no bar, and an error is a plain row of
   Dock with its time; the mode and the dock program stay, as remembered. A small line under the name says when the vacuum was last seen.
-- One order on a phone: the warning, the drawing, Dock or This clean, Clean, Last clean, Parts. On a medium card two equal
-  columns: the drawing, Dock or This clean and Parts, then Clean, Last clean and Earlier. On a wide one three: Clean and Parts, the
-  drawing with Dock or This clean, Last clean and Earlier. Earlier is not on a phone.
+  One exception: a vacuum that went offline in a pause of a clean sleeps, and that clean goes on. This clean and Timeline
+  stay, with the pause "so far", instead of Dock, Clean and Last clean, also as it wakes until it tells its state; the head,
+  the line and the drawing are those of any state that is not of now.
+- One order on a phone: the warning, the drawing, Dock or This clean, Timeline, Clean, Last clean, Parts. On a medium card
+  two equal columns: the drawing, Dock or This clean and Parts, then Clean, Timeline, Last clean and Earlier. On a wide one
+  three: Clean and Parts, the drawing with Dock or This clean, then Timeline, Last clean and Earlier. Earlier is not on a
+  phone. Timeline stands only while a clean goes on, so never together with Last clean. Its column on a medium and a
+  wide card follows the newest step until the user scrolls away, as Details of a robot's Now, and nothing in it is drawn
+  anew between the two widths.
+- A clean is shown by its steps where it was lifted off the dock or paused, and while it goes on: "Lifted off the dock"
+  (where it was seen), then "Cleaning" and "Paused" in turn, each with its length, in seconds below a minute, the last
+  one of an open clean "so far". A clean that is over without either is one step, as a self-clean or a drying. The mode is
+  on the first cleaning of a clean that is over; one that goes on tells it in This clean. Off the dock in an open clean
+  the pill says "Paused", else "Off the dock".
 - Last clean lists the steps that are over; the one that goes on is told by Dock. That there was no self-clean, or that
   nobody knows, is a line under its steps, said only once it is so.
 - Its times are worked out when the card is drawn, at every update of Home Assistant, as those of the robot: nothing in it ticks.

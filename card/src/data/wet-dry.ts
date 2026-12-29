@@ -74,6 +74,11 @@ export interface WetDryPart {
   life_hours: number;
   percent: number;
 }
+/** A time in a clean that the vacuum was off its dock and did not clean; no end while it goes on. */
+export interface WetDryPause {
+  start: number;
+  end: number | null;
+}
 export interface WetDrySession extends WetDryMode {
   kind: (typeof SESSION_KINDS)[number];
   start: number;
@@ -87,6 +92,10 @@ export interface WetDrySession extends WetDryMode {
   drying: DryingName | null;
   percent: number | null;
   complete: boolean | null;
+  /** When the vacuum left its dock before a clean; null where that was not seen. */
+  lifted: number | null;
+  /** Those of a clean, the oldest first. */
+  pauses: WetDryPause[];
 }
 /** A clean that is over, with the self-cleans and dryings that belong to it. */
 export interface WetDryClean {
@@ -202,6 +211,12 @@ function partOf(value: unknown): WetDryPart | null {
     : { key, left_hours: left, life_hours: life, percent };
 }
 
+function pauseOf(value: unknown): WetDryPause | null {
+  const fields = fieldsOf(value);
+  const start = numberOf(fields?.start);
+  return start === null ? null : { start, end: numberOf(fields!.end) };
+}
+
 function sessionOf(value: unknown): WetDrySession | null {
   const fields = fieldsOf(value);
   const kind = wordOf('session', fields?.kind, SESSION_KINDS);
@@ -220,6 +235,8 @@ function sessionOf(value: unknown): WetDrySession | null {
     ...programOf(fields),
     percent: numberOf(fields.percent),
     complete: typeof fields.complete === 'boolean' ? fields.complete : null,
+    lifted: numberOf(fields.lifted),
+    pauses: listOf(fields.pauses, pauseOf),
   };
 }
 

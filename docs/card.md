@@ -1734,7 +1734,7 @@ To add it, choose the vacuum in the editor, or give its `device` in YAML (see [A
 
 ### What it shows
 
-- **The head**: the name of the device, its state (Docked, Cleaning, Off the dock, Self-cleaning, Self-clean paused,
+- **The head**: the name of the device, its state (Docked, Cleaning, Paused, Off the dock, Self-cleaning, Self-clean paused,
   Docked · drying, Scheduled, Handheld vacuuming, Combo mode) and its battery level. It does not show whether the vacuum
   charges. A state that the card does not know shows with its number.
 - **Warnings**: the error of the vacuum and, for the errors that the card knows, what to do.
@@ -1744,13 +1744,18 @@ To add it, choose the vacuum in the editor, or give its `device` in YAML (see [A
   drying.
 - **This clean**, while the vacuum cleans: since when, the mode, the time worked, and suction and water on a model where
   you can choose them.
+- **Timeline**, while a clean goes on: when the vacuum was lifted off the dock (where that was seen), then the cleaning
+  and the pauses in turn, each with its time and how long it took. A pause is a time off the dock without cleaning; the
+  head says "Paused" then, and "Off the dock" when no clean is open. The time worked in **This clean** does not count the
+  pauses.
 - **Clean**: the mode that is set on the vacuum. Not shown while it self-cleans, dries or is used by hand, nor in a
   state that the card does not know.
-- **Last clean**: its day, time and length, and its steps: the clean, then the self-cleans and dryings that followed
+- **Last clean**: its day, time and length, and its steps: the clean, with its lifting and pauses as in Timeline, then the self-cleans and dryings that followed
   it, each within 2 hours of the step before. "No self-clean" shows once the vacuum has been on its dock for 3 minutes
   without one, "Self-clean not known" when one could have been missed. A clean, self-clean or drying that was seen from
-  start to end and took under 30 seconds is left out. A clean that stops off the dock is still the same one when it
-  goes on within 10 minutes.
+  start to end and took under 30 seconds is left out. A clean that stops off the dock is still the same one for as
+  long as the vacuum does nothing else off the dock or on it, also while it sleeps in a pause, and Home Assistant keeps
+  its connection and is not restarted. The last time off the dock before the dock is its end, not a pause.
 - **Earlier**, on wider cards only: up to three cleans before that one.
 - **Parts**: the filter and the roller, the hours left of 100 and the percent. From 20% it says "Replace soon", at 0%
   "Replace".
@@ -1768,6 +1773,11 @@ was complete). A vacuum lifted off its dock and put back after a complete drying
 was taken off its dock and left alone, and when it loses Wi-Fi; the card cannot tell these apart. The drawing turns grey,
 a line under the name says when the vacuum was last seen, and the mode, the dock program and the past cleans stay as
 remembered. An error from before is a plain row "Last error" with its time.
+
+A vacuum that goes to sleep in a pause of a clean does not end that clean: the head says "No connection", while "This
+clean" and the timeline stay, with the pause still going on. Put back on the dock or used again, the vacuum wakes and
+the clean ends or goes on. If it was the Wi-Fi that was lost in the pause, a self-clean or a drying of that time is not
+known here, and the card may say that there was no self-clean.
 
 After other breaks, such as a restart of Home Assistant or a lost connection to the Roborock cloud, the card looks the
 same but shows no state in the head, only the "Last seen" line, until the vacuum tells its state again. "Waiting for the vacuum." means that there is nothing to show yet; see

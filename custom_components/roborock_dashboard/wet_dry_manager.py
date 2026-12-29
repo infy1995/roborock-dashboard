@@ -2,8 +2,9 @@
 
 It listens, and asks once after a start and once after a lost connection to the
 cloud, as only then may something have been missed that the vacuum does not tell again
-by itself. There is no timer: limits are judged at a message, at a changed state of
-core's entities of the vacuum and when a card asks (``look``).
+by itself. There is no timer: a lost connection is seen at a message, at a changed state
+of core's entities of the vacuum and when a card asks (``look``). A vacuum that goes
+offline off its dock is asleep, which is no gap (``SessionTracker.sleep``).
 """
 
 from __future__ import annotations
@@ -30,7 +31,6 @@ from .const import (
     DOMAIN,
     ROBOROCK_DOMAIN,
     WET_DRY_OPEN_SAVE_SECONDS,
-    WET_DRY_PAUSE_SECONDS,
     WET_DRY_QUERY_SECONDS,
     WET_DRY_QUERY_TRIES,
 )
@@ -147,7 +147,7 @@ class WetDryManager:
         self.queries_sent = 0
 
         self._started = False
-        self._tracker = SessionTracker(pause=WET_DRY_PAUSE_SECONDS)
+        self._tracker = SessionTracker()
         # The key of the session recorded last, also of one from before this run.
         self._recorded: str | None = None
         # The open session as it was last stored, and when (``time.monotonic()``).
@@ -227,7 +227,6 @@ class WetDryManager:
             )
         rows = self.store.rows()
         self._tracker = SessionTracker(
-            pause=WET_DRY_PAUSE_SECONDS,
             open_=self.store.open(),
             starts=[(row.kind, row.start) for row in rows],
         )
@@ -308,15 +307,10 @@ class WetDryManager:
 
     @callback
     def look(self) -> None:
-        """See whether the connection was lost and a limit is over; asks nothing."""
+        """See whether the connection was lost; asks nothing."""
         if self.stopped or not self._started:
             return
-        now, tick = int(unix_now()), time.monotonic()
-        changed = self._see_connection(now, tick)
-        if ended := self._tracker.check(tick):
-            self._store(ended, tick)
-            changed = True
-        if changed:
+        if self._see_connection(int(unix_now()), time.monotonic()):
             self._notify()
 
     @callback
@@ -364,7 +358,7 @@ class WetDryManager:
         changed = self._see_connection(now, tick) or online is not self.online
         if not online and self.online is not False:
             # No reason for a query: core's next poll brings the status.
-            self._gap("it went offline", now, tick)
+            self._go_offline(now, tick)
         self.online = online
         if changed:
             self._notify(in_callback=True)
@@ -378,6 +372,18 @@ class WetDryManager:
         self._gap(why, now, tick)
         self._make_due(why)
         return True
+
+    def _go_offline(self, now: int, tick: float) -> None:
+        """Off its dock the vacuum only fell asleep; anywhere else that is a gap."""
+        if not self._tracker.sleep():
+            self._gap("it went offline", now, tick)
+            return
+        self.phase_since = None
+        _LOGGER.debug(
+            "Wet-dry vacuum %s asleep off its dock: no gap%s",
+            self._short,
+            "" if self.session is None else ", its clean goes on",
+        )
 
     def _gap(self, why: str, now: int, tick: float) -> None:
         """Messages may have been missed from here on."""
@@ -438,15 +444,22 @@ class WetDryManager:
         session, stored = self.session, self._stored
         if session is None:
             self._stored = None
-        elif (
-            stored is None
-            or stored.key != session.key
-            or stored.paused is not session.paused
-            or tick - self._stored_tick >= WET_DRY_OPEN_SAVE_SECONDS
-        ):
-            if session not in rows:
-                rows.append(session)
-            self._stored, self._stored_tick = session, tick
+        else:
+            if stored is not None and stored.key != session.key:
+                stored = None
+            turned = stored is not None and stored.paused is not session.paused
+            if turned:
+                _LOGGER.debug(
+                    "Session of wet-dry vacuum %s: %s %s",
+                    self._short,
+                    session.kind,
+                    "paused" if session.paused else "went on",
+                )
+            waited = tick - self._stored_tick >= WET_DRY_OPEN_SAVE_SECONDS
+            if stored is None or turned or waited:
+                if session not in rows:
+                    rows.append(session)
+                self._stored, self._stored_tick = session, tick
         if rows:
             self._upsert(rows)
 

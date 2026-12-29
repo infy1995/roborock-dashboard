@@ -27,6 +27,7 @@ import { FactList, PartLine, Stat, StatGrid } from '../ui/blocks';
 import { Icon } from '../ui/icon';
 import type { IconName } from '../ui/icons';
 import { Section } from '../ui/section';
+import { StepsSection } from '../ui/timeline';
 import { WarningRow } from '../ui/warnings';
 import { isAway } from './scene';
 import { WetDrySteps } from './steps';
@@ -114,6 +115,15 @@ export function ThisCleanSection({ state, now, t }: Shown) {
   );
 }
 
+/** The time line of the clean that goes on. */
+export function TimelineSection({ state, now, t }: Shown) {
+  return (
+    <StepsSection class="wet-dry-timeline" listed t={t}>
+      <WetDrySteps steps={[state.session!]} now={now} worked={workedSeconds(state, now)} t={t} />
+    </StepsSection>
+  );
+}
+
 /** The mode of the next clean, as it is set on the vacuum. */
 export function ModeSection({ state, t }: Shown) {
   const mode = modeLine(state.mode, state.model, t);
@@ -137,7 +147,7 @@ export function LastCleanSection({ state, now, t, language }: Shown) {
       ) : (
         <>
           <p class="last-clean-headline">{cleanHeadline(last.clean, now, t, language)}</p>
-          <WetDrySteps steps={stepsOf(last)} t={t} />
+          <WetDrySteps steps={stepsOf(last)} now={now} t={t} />
           {missing && <p class="wet-dry-line">{capitalize(missing)}</p>}
         </>
       )}

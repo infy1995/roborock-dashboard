@@ -1,0 +1,80 @@
+{
+  "state": "ready",
+  "now": 1796672770,
+  "model": {
+    "basic": false,
+    "adjustable": true,
+    "eco_suction": true,
+    "program": true
+  },
+  "connection": "offline",
+  "last_seen": 1796671870,
+  "fresh": false,
+  "gap": false,
+  "phase": "off_dock",
+  "code": 2,
+  "phase_since": null,
+  "battery": {
+    "level": 97,
+    "at": 1796671870
+  },
+  "error": {
+    "code": 0,
+    "at": 1796671800
+  },
+  "mode": {
+    "mode": 1,
+    "suction": 3,
+    "water": 3
+  },
+  "program": {
+    "temperature": 3,
+    "intensity": 1,
+    "drying": {
+      "kind": "fast",
+      "minutes": null
+    }
+  },
+  "run": null,
+  "dry": null,
+  "self_clean": null,
+  "parts": [
+    {
+      "key": "filter",
+      "left_hours": 99,
+      "life_hours": 100,
+      "percent": 99
+    },
+    {
+      "key": "brush",
+      "left_hours": 99,
+      "life_hours": 100,
+      "percent": 99
+    }
+  ],
+  "session": {
+    "kind": "clean",
+    "start": 1796671810,
+    "end": null,
+    "seconds": 60,
+    "start_unknown": false,
+    "end_unknown": false,
+    "lifted": 1796671800,
+    "pauses": [
+      {
+        "start": 1796671870,
+        "end": null
+      }
+    ],
+    "mode": 1,
+    "suction": 3,
+    "water": 3,
+    "temperature": null,
+    "intensity": null,
+    "drying": null,
+    "percent": null,
+    "complete": null
+  },
+  "last": null,
+  "earlier": []
+}

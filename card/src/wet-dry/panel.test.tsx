@@ -1,9 +1,12 @@
+import asleep from '../../../tests/fixtures/websocket/wet_dry_asleep.json';
 import basic from '../../../tests/fixtures/websocket/wet_dry_basic.json';
 import cleaning from '../../../tests/fixtures/websocket/wet_dry_cleaning.json';
 import docked from '../../../tests/fixtures/websocket/wet_dry_docked.json';
 import drying from '../../../tests/fixtures/websocket/wet_dry_drying.json';
 import offline from '../../../tests/fixtures/websocket/wet_dry_offline.json';
 import { createTranslator } from '../i18n';
+import { act } from 'preact/test-utils';
+import { onTestFinished } from 'vitest';
 import { fakeConnection, fakeHass, mount, settle, stubWidth, texts } from '../testing/fake-hass';
 import { WetDryShell } from './panel';
 
@@ -52,8 +55,8 @@ const run = (kind: string, more: object = {}) => ({ kind, percent: null, minutes
 describe('the states of a wet-dry vacuum', () => {
   it.each<[string, object, [string, string, boolean], string[], string[]]>([
     ['docked', docked, ['Docked', 'neutral', true], ['.wet-dry-dock'], ['Dock', 'Clean', 'Last clean', PARTS]],
-    ['cleaning', cleaning, ['Cleaning', 'primary', false], ['.wet-dry-floor', '.wet-dry-brush.works'], [expect.stringMatching(/^This clean, since \d+:\d\d$/), PARTS]],
-    ['off the dock in a clean', { ...cleaning, phase: 'off_dock', code: 2 }, ['Off the dock', 'neutral', false], ['.wet-dry-floor'], [expect.stringMatching(/^This clean/), PARTS]],
+    ['cleaning', cleaning, ['Cleaning', 'primary', false], ['.wet-dry-floor', '.wet-dry-brush.works'], [expect.stringMatching(/^This clean, since \d+:\d\d$/), 'Timeline', PARTS]],
+    ['off the dock in a clean', { ...cleaning, phase: 'off_dock', code: 2 }, ['Paused', 'neutral', false], ['.wet-dry-floor'], [expect.stringMatching(/^This clean/), 'Timeline', PARTS]],
     ['off the dock without one', { ...docked, phase: 'off_dock', code: 2 }, ['Off the dock', 'neutral', false], ['.wet-dry-floor'], ['Clean', 'Last clean', PARTS]],
     ['self-cleaning', { ...drying, phase: 'self_cleaning', code: 4, run: run('self_clean') }, ['Self-cleaning', 'primary', false], ['.wet-dry-dock', '.wet-dry-brush.works'], ['Dock', 'Last clean', PARTS]],
     ['self-clean paused', { ...drying, phase: 'self_clean_paused', code: 13, run: run('self_clean') }, ['Self-clean paused', 'primary', false], ['.wet-dry-dock'], ['Dock', 'Last clean', PARTS]],
@@ -130,7 +133,194 @@ describe('the states of a wet-dry vacuum', () => {
   });
 });
 
+describe('the timeline of a clean that goes on', () => {
+  const AT = cleaning.session.start;
+  const open = {
+    ...cleaning,
+    now: AT + 195,
+    last_seen: AT + 195,
+    session: { ...cleaning.session, seconds: 180, lifted: AT - 60, pauses: [{ start: AT + 120, end: AT + 135 }] },
+  };
+  const rows = (root: ParentNode) =>
+    [...section(root, 'Timeline')!.querySelectorAll('.step')].map((step) => [
+      step.querySelector('time')?.getAttribute('datetime') ?? null,
+      step.querySelector('.step-label')!.textContent,
+      step.querySelector('.step-detail')?.textContent ?? null,
+    ]);
+  const at = (seconds: number) => new Date(seconds * 1000).toISOString();
+
+  it('lists the lifting, each cleaning and each pause, without the mode that is told above', async () => {
+    expect(rows(await shown(open))).toEqual([
+      [at(AT - 60), 'Lifted off the dock', null],
+      [at(AT), 'Cleaning, 2 min', null],
+      [at(AT + 120), 'Paused, 15 s', null],
+      [at(AT + 135), 'Cleaning, 1 min so far', null],
+    ]);
+  });
+
+  it('is paused in the head while the vacuum is off the dock', async () => {
+    const paused = {
+      ...open,
+      phase: 'off_dock',
+      code: 2,
+      session: { ...open.session, seconds: 120, lifted: null, pauses: [{ start: AT + 120, end: null }] },
+    };
+    const root = await shown(paused);
+    expect(pill(root)).toEqual(['Paused', 'neutral', false]);
+    expect(rows(root).map(([, label]) => label)).toEqual(['Cleaning, 2 min', 'Paused, 1 min so far']);
+  });
+
+  it('has one step for a clean without a pause, and none in the dock', async () => {
+    const whole = { ...cleaning, session: { ...cleaning.session, lifted: null, pauses: [] } };
+    expect(rows(await shown(whole))).toEqual([[at(AT), 'Cleaning, 2 min so far', null]]);
+    expect(section(await shown(docked), 'Timeline')).toBeNull();
+  });
+});
+
+describe('the column of the timeline', () => {
+  const AT = cleaning.session.start;
+  const paused = (count: number) => ({
+    ...cleaning,
+    session: {
+      ...cleaning.session,
+      pauses: Array.from({ length: count }, (_, index) => ({ start: AT + 10 * index, end: AT + 10 * index + 5 })),
+    },
+  });
+
+  /** The column of the cleans scrolls on its own; the timeline ends `end()` px down its content. */
+  function stubScroll(end: () => number) {
+    let top = 0;
+    const set = vi.fn((value: number) => {
+      top = value;
+    });
+    const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+    Object.defineProperty(Element.prototype, 'scrollTop', { configurable: true, get: () => top, set });
+    onTestFinished(() => {
+      if (descriptor) {
+        Object.defineProperty(Element.prototype, 'scrollTop', descriptor);
+      } else {
+        delete (Element.prototype as { scrollTop?: number }).scrollTop;
+      }
+    });
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(1000);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(200);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const bottom = this.matches('.wet-dry-timeline') ? end() - top : 0;
+      return { top: 0, bottom, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0 } as DOMRect;
+    });
+    const real = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((found, pseudo) =>
+      found.matches('.zone-details') ? ({ overflowY: 'auto' } as CSSStyleDeclaration) : real.call(window, found, pseudo),
+    );
+    return {
+      set,
+      /** The user scrolls there. */
+      async to(root: ParentNode, place: number) {
+        top = place;
+        await act(() => {
+          root.querySelector('.zone-details')!.dispatchEvent(new Event('scroll'));
+        });
+      },
+    };
+  }
+
+  it.each([MEDIUM, WIDE])('follows the newest step until the user scrolls away, at %i', async (width) => {
+    let end = 600;
+    const box = stubScroll(() => end);
+    stubWidth(width);
+    const fake = fakeConnection();
+    const root = await mount(<WetDryShell hass={fakeHass({ connection: fake.connection })} device={DEVICE} panel={false} t={createTranslator('en')} />);
+    const send = (raw: object) => settle(() => fake.subscriptions[0].send(raw));
+    await send(paused(1));
+    // To the end of the timeline, not to the cleans before below it.
+    expect(box.set.mock.calls).toEqual([[400]]);
+    end = 700;
+    await send(paused(2));
+    expect(box.set.mock.calls).toEqual([[400], [500]]);
+    await box.to(root, 50);
+    end = 800;
+    await send(paused(3));
+    expect(box.set).toHaveBeenCalledTimes(2);
+    await box.to(root, 600);
+    end = 900;
+    await send(paused(4));
+    expect(box.set).toHaveBeenLastCalledWith(700);
+    // The clean is over: the last clean comes without moving the column.
+    box.set.mockClear();
+    await send(docked);
+    expect(box.set).not.toHaveBeenCalled();
+  });
+
+  it('keeps the timeline as it is between a medium and a wide card', async () => {
+    const width = stubWidth(WIDE);
+    const fake = fakeConnection();
+    const root = await mount(<WetDryShell hass={fakeHass({ connection: fake.connection })} device={DEVICE} panel={false} t={createTranslator('en')} />);
+    await settle(() => fake.subscriptions[0].send(cleaning));
+    const timeline = root.querySelector('.wet-dry-timeline');
+    for (const next of [MEDIUM, WIDE]) {
+      await width.set(next);
+      expect(root.querySelector('.wet-dry-timeline')).toBe(timeline);
+    }
+  });
+});
+
+describe('a vacuum that sleeps in a pause of its clean', () => {
+  it.each(['off_dock', null])('keeps This clean and the timeline under "No connection", with the phase %s', async (phase) => {
+    const root = await shown({ ...asleep, phase });
+    expect(pill(root)).toEqual(['No connection', 'neutral', false]);
+    expect(root.querySelector('.header-below')!.textContent).toMatch(/^Last seen /);
+    expect(titles(root)).toEqual([expect.stringMatching(/^This clean/), 'Timeline', PARTS]);
+    expect(texts(section(root, 'Timeline')!, '.step-label').at(-1)).toMatch(/^Paused, .+ so far$/);
+    expect(drawing(root)).toEqual(['.wet-dry-drawing.away']);
+  });
+
+  it('keeps them as it wakes, until it tells its state', async () => {
+    const root = await shown({ ...asleep, connection: 'online' });
+    expect(pill(root)).toBeNull();
+    expect(titles(root)).toEqual([expect.stringMatching(/^This clean/), 'Timeline', PARTS]);
+    expect(drawing(root)).toEqual(['.wet-dry-drawing.away']);
+  });
+
+  it('keeps every other state without a connection as it was', async () => {
+    const { start } = asleep.session;
+    for (const session of [null, { ...asleep.session, pauses: [{ start: start + 5, end: start + 9 }] }, { ...asleep.session, pauses: [] }]) {
+      const root = await shown({ ...asleep, session });
+      expect(titles(root)).toEqual(expect.arrayContaining(['Clean', PARTS]));
+      expect(root.querySelector('.this-clean, .wet-dry-timeline')).toBeNull();
+    }
+  });
+});
+
 describe('the last clean', () => {
+  it('has its pauses before the self-clean, with the mode on the first cleaning', async () => {
+    const { clean, steps } = docked.last;
+    const paused = { ...clean, mode: 1, lifted: clean.start - 30, pauses: [{ start: clean.start + 60, end: clean.start + 90 }] };
+    const last = section(await shown({ ...docked, last: { clean: paused, steps } }), 'Last clean')!;
+    expect(texts(last, '.step-label')).toEqual([
+      'Lifted off the dock',
+      'Cleaning, 1 min',
+      'Paused, 30 s',
+      expect.stringMatching(/^Cleaning, /),
+      expect.stringMatching(/^Self-clean/),
+      expect.stringMatching(/drying/i),
+    ]);
+    expect([...last.querySelectorAll('.step')].map((step) => step.querySelector('.step-detail')?.textContent ?? null).slice(0, 4)).toEqual([null, 'Auto', null, null]);
+  });
+
+  it('is paused with a time under a minute in seconds only where it has a pause or a lifting', async () => {
+    const { clean } = docked.last;
+    const short = { ...clean, end: clean.start + 40, seconds: 40, lifted: null, pauses: [] };
+    const labels = async (changes: object) =>
+      texts(section(await shown({ ...docked, last: { clean: { ...short, ...changes }, steps: [] } }), 'Last clean')!, '.step-label');
+    expect(await labels({})).toEqual(['Clean, 1 min']);
+    expect(await labels({ lifted: short.start - 5 })).toEqual(['Lifted off the dock', expect.stringMatching(/^Cleaning, /)]);
+    expect(await labels({ pauses: [{ start: short.start + 20, end: short.start + 30 }] })).toEqual([
+      'Cleaning, 20 s',
+      'Paused, 10 s',
+      'Cleaning, 10 s',
+    ]);
+  });
+
   it('has its steps, and leaves out the one that goes on', async () => {
     const last = section(await shown(drying), 'Last clean')!;
     expect(texts(last, '.step-label')).toEqual(['Clean, 1 min', 'Self-clean, 2 min']);
@@ -255,12 +445,14 @@ describe('the zones', () => {
   });
 
   it('are two on a medium card', async () => {
-    expect(zones(await shown(docked, MEDIUM))).toEqual([['wet-dry-drawing', 'Dock', PARTS], ['Clean', 'Last clean', 'Earlier'], []]);
+    expect(zones(await shown(docked, MEDIUM))).toEqual([['wet-dry-drawing', 'Dock', PARTS], [], ['Clean', 'Last clean', 'Earlier']]);
   });
 
   it('are three on a wide one, with the cleans before also during a clean', async () => {
     expect(zones(await shown(docked, WIDE))).toEqual([['Clean', PARTS], ['wet-dry-drawing', 'Dock'], ['Last clean', 'Earlier']]);
-    expect(zones(await shown(cleaning, WIDE))).toEqual([[PARTS], ['wet-dry-drawing', expect.stringMatching(/^This clean/)], ['Earlier']]);
+    expect(zones(await shown(cleaning, WIDE))).toEqual([[PARTS], ['wet-dry-drawing', expect.stringMatching(/^This clean/)], ['Timeline', 'Earlier']]);
+    expect(zones(await shown(cleaning, MEDIUM))).toEqual([['wet-dry-drawing', expect.stringMatching(/^This clean/), PARTS], [], ['Timeline', 'Earlier']]);
+    expect(zones(await shown(cleaning, PHONE))[0].slice(1, 3)).toEqual([expect.stringMatching(/^This clean/), 'Timeline']);
   });
 
   it.each([

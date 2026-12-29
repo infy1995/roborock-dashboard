@@ -130,7 +130,8 @@ def _docked(script: WetDryScript) -> None:
 
 def _cleaning(script: WetDryScript) -> None:
     _use(script)
-    script.tick(3600)
+    script.tick(3590)
+    script.lift(10)
     script.clean(60)
     script.leave_cleaning()
     script.tick(90)
@@ -158,6 +159,16 @@ def _offline(script: WetDryScript) -> None:
     script.tick(600)
 
 
+def _asleep(script: WetDryScript) -> None:
+    """Left alone in a pause: the vacuum goes offline after five minutes."""
+    script.lift(10)
+    script.clean(60)
+    script.leave_cleaning()
+    script.tick(300)
+    script.vacuum.online(False)
+    script.tick(600)
+
+
 def _basic(script: WetDryScript) -> None:
     _use(script)
     script.vacuum.push({216: 20001})
@@ -170,6 +181,7 @@ def _basic(script: WetDryScript) -> None:
         ("cleaning", _cleaning, "roborock.wdv.a194"),
         ("drying", _drying, "roborock.wdv.a194"),
         ("offline", _offline, "roborock.wdv.a194"),
+        ("asleep", _asleep, "roborock.wdv.a194"),
         ("basic", _basic, "roborock.wetdryvac.a999"),
     ],
 )
@@ -215,7 +227,7 @@ def test_the_examples_name_no_data_point() -> None:
         keys(json.loads(path.read_text(encoding="utf-8")))
         for path in FIXTURES.glob("wet_dry_*.json")
     ]
-    assert len(found) == 5
+    assert len(found) == 6
     assert not set().union(*found) & {str(int(dp)) for dp in WetDryDp}
 
 
@@ -439,25 +451,32 @@ async def test_opening_a_card_notes_a_lost_connection_once(
     vacuum.find_cloud()
 
 
-async def test_opening_a_card_ends_a_clean_that_is_off_the_dock_too_long(
+async def test_opening_a_card_in_a_long_pause_shows_the_clean_that_goes_on(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     set_up: SetUpWetDry,
     hass_ws_client: Any,
 ) -> None:
     vacuum = SimulatedWetDry()
-    await _awake(hass, set_up, vacuum)
+    _, manager = await _awake(hass, set_up, vacuum)
+    client = await hass_ws_client(hass)
     script = WetDryScript(vacuum, freezer)
     script.clean(60)
     script.leave_cleaning()
-    script.tick(599)
-    device_id = _device_id(hass)
-    going_on = await (await Card.open(await hass_ws_client(hass), device_id)).next()
-    assert (going_on["session"]["kind"], going_on["last"]) == ("clean", None)
-    script.tick(1)
-    over = await (await Card.open(await hass_ws_client(hass), device_id)).next()
-    assert over["session"] is None
-    assert over["last"]["clean"]["seconds"] == 60
+    left = manager.last_seen
+    assert left is not None
+    script.tick(1200)
+    card = await Card.open(client, _device_id(hass))
+    paused = await card.next()
+    assert (paused["phase"], paused["last"]) == ("off_dock", None)
+    assert paused["session"]["pauses"] == [{"start": left, "end": None}]
+    script.clean(0)
+    # The settings come first, in a message of their own.
+    told = [await card.next() for _ in range(2)]
+    assert [payload["phase"] for payload in told] == ["off_dock", "cleaning"]
+    session = told[1]["session"]
+    assert session["pauses"] == [{"start": left, "end": left + 1200}]
+    assert (session["seconds"], session["end"]) == (60, None)
 
 
 async def test_a_payload_that_fails_is_logged_and_heals(
@@ -1018,6 +1037,42 @@ async def test_a_gap_after_the_last_clean(
     script.leave_cleaning()
     vacuum.push({200: 0, 201: 3})
     assert not said()
+
+
+@pytest.mark.parametrize("asleep", [600, 3 * 3600])
+async def test_a_sleep_in_a_pause_is_no_gap_after_the_clean(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    asleep: int,
+) -> None:
+    vacuum = SimulatedWetDry()
+    _, manager = await _awake(hass, set_up, vacuum)
+    script = WetDryScript(vacuum, freezer)
+    # So that the gap of the start is before the clean.
+    script.tick(5)
+    script.clean(60)
+    script.leave_cleaning()
+    script.tick(300)
+    vacuum.online(False)
+    script.tick(asleep)
+    vacuum.online(True)
+    vacuum.push({200: 0, 201: 3})
+    payload = wet_dry_payload(manager)
+    assert (payload["gap"], payload["session"]) == (False, None)
+    # Not that one may have been missed; true once the three minutes are over.
+    assert payload["self_clean"] == {"kind": "none", "from": payload["now"] + 180}
+    script.tick(20)
+    script.self_clean(130)
+    script.dry()
+    script.end_drying()
+    payload = wet_dry_payload(manager)
+    assert (payload["gap"], payload["self_clean"]) == (False, None)
+    assert payload["last"]["clean"]["seconds"] == 60
+    assert [step["kind"] for step in payload["last"]["steps"]] == [
+        "self_clean",
+        "drying",
+    ]
 
 
 async def test_a_card_that_comes_while_the_sessions_are_read(

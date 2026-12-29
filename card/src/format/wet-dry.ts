@@ -65,11 +65,14 @@ const PHASES = {
 /**
  * The state of the vacuum for the pill. While it is not that of now, only that there is no
  * connection, and null after another gap: then `seenLine` stands alone. Null too until it
- * told one.
+ * told one. Off the dock in an open clean, that clean is paused.
  */
-export function phaseLabel({ connection, fresh, phase, code }: WetDryState, t: Translate): string | null {
+export function phaseLabel({ connection, fresh, phase, code, session }: WetDryState, t: Translate): string | null {
   if (!fresh) {
     return connection === 'offline' ? t('wet_dry.phase.offline') : null;
+  }
+  if (phase === 'off_dock' && session?.kind === 'clean') {
+    return t('wet_dry.pause');
   }
   if (phase !== 'unknown') {
     return phase && t(PHASES[phase]);
@@ -318,6 +321,86 @@ export function stepLabel(session: WetDrySession, t: Translate): Labelled {
     value: joined([...set, session.end_unknown ? t('wet_dry.end_unknown') : null]),
   };
 }
+
+/** A step of the time line of one clean. */
+export interface CleanStep {
+  kind: 'lifted' | 'cleaning' | 'pause';
+  start: number;
+  /** How long it took or goes on; null for the lifting, which is a moment, and where it is not known. */
+  seconds: number | null;
+  ongoing: boolean;
+  /** Only a part of it was seen. */
+  startUnknown: boolean;
+  endUnknown: boolean;
+}
+
+/** Above this, in seconds, the two clocks of a clean disagree; less is what messages take to come. */
+const CLOCKS_APART = 60;
+
+/**
+ * The steps of a clean, the oldest first: the lifting where it was seen, then the cleaning and
+ * the pauses in turn. An open clean goes on in its last step: a pause up to `now`, a cleaning
+ * with what of the `worked` time the ones before it left, or by the clock where those took more.
+ * A clean that is over ends at its end, so a pause without one is dropped. No step is shorter
+ * than nothing. The steps of a clean that is over are timed by the wall clock and its worked
+ * time by one that nobody sets: where the two disagree, its cleaning steps have no length.
+ */
+export function cleanSteps(clean: WetDrySession, now: number, worked: number | null): CleanStep[] {
+  const open = clean.end === null;
+  const step = (kind: CleanStep['kind'], start: number, seconds: number | null, ongoing = false): CleanStep => ({
+    kind, start, seconds, ongoing, startUnknown: false, endUnknown: false,
+  });
+  const steps: CleanStep[] = [];
+  let from = clean.start;
+  let cleaned = 0;
+  let paused = false;
+  for (const { start, end } of clean.pauses) {
+    if (end === null && !open) {
+      break;
+    }
+    const cleaning = Math.max(0, start - from);
+    steps.push(step('cleaning', from, cleaning), step('pause', start, Math.max(0, (end ?? now) - start), end === null));
+    cleaned += cleaning;
+    if (end === null) {
+      paused = true;
+      break;
+    }
+    from = end;
+  }
+  if (!paused) {
+    const left = worked === null || worked >= cleaned ? worked && worked - cleaned : Math.max(0, now - from);
+    steps.push(step('cleaning', from, open ? left : Math.max(0, clean.end! - from), open));
+  }
+  if (!open && clean.seconds !== null) {
+    const cleanings = steps.filter((one) => one.kind === 'cleaning');
+    const total = cleanings.reduce((sum, one) => sum + one.seconds!, 0);
+    if (Math.abs(total - clean.seconds) > CLOCKS_APART) {
+      cleanings.forEach((one) => (one.seconds = null));
+    }
+  }
+  steps[0]!.startUnknown = clean.start_unknown;
+  steps.at(-1)!.endUnknown = clean.end_unknown;
+  return clean.lifted === null ? steps : [step('lifted', clean.lifted, null), ...steps];
+}
+
+const STEP_NAMES = { lifted: 'wet_dry.lifted', cleaning: 'wet_dry.phase.cleaning', pause: 'wet_dry.pause' } as const;
+
+/** The length of one step, in seconds below a minute; of a part that was seen, what surely passed. */
+function stepTime({ seconds, ongoing, startUnknown, endUnknown }: CleanStep, t: Translate): string | null {
+  if (seconds === null) {
+    return null;
+  }
+  if (startUnknown || endUnknown) {
+    const value = surely(seconds, t);
+    return value && (ongoing ? t('wet_dry.so_far_at_least', { time: value }) : atLeast(value, true, t));
+  }
+  const value = seconds < 60 ? t('wet_dry.seconds', { seconds }) : formatDuration(seconds, t);
+  return ongoing ? t('wet_dry.so_far', { time: value }) : value;
+}
+
+/** What a step of a clean is and how long it took. */
+export const cleanStepLabel = (step: CleanStep, t: Translate): string =>
+  joined([t(STEP_NAMES[step.kind]), stepTime(step, t)])!;
 
 export const lastCleanTitle = ({ gap }: WetDryState, t: Translate): string =>
   t(gap ? 'wet_dry.last_recorded_clean' : 'now.last_clean');

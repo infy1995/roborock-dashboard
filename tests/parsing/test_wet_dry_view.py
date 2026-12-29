@@ -310,6 +310,20 @@ def test_a_step_joins_up_to_two_hours_after_the_one_before() -> None:
     assert _chains(CLEAN, SELF_CLEAN, late) == [CleanChain(CLEAN, (SELF_CLEAN,))]
 
 
+def test_the_first_step_counts_from_when_the_clean_was_seen_to_be_over() -> None:
+    """After a long last pause that is far from its last exit."""
+    docked = 600 + 5 * HOUR
+    clean = _clean(0, 600, over=T0 + docked)
+    step = _self_clean(docked + 2 * HOUR, docked + 2 * HOUR + 90)
+    drying = _drying(docked + 2 * HOUR + 90, docked + 3 * HOUR)
+    assert _chains(clean, step, drying) == [CleanChain(clean, (step, drying))]
+    late = _self_clean(docked + 2 * HOUR + 1, docked + 2 * HOUR + 90)
+    assert _chains(clean, late) == [CleanChain(clean, ())]
+    # The next one counts from the step before it.
+    late = _drying(docked + 4 * HOUR + 91, docked + 5 * HOUR)
+    assert _chains(clean, step, late) == [CleanChain(clean, (step,))]
+
+
 def test_nothing_joins_after_a_step_that_came_too_late() -> None:
     late = _self_clean(660 + 2 * HOUR, 750 + 2 * HOUR)
     drying = _drying(750 + 2 * HOUR, 1050 + 2 * HOUR)
