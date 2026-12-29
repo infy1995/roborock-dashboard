@@ -2,7 +2,11 @@
 // drawing, a setting that is only shown, and the columns of its zones.
 
 export const WET_DRY_STYLES = `
-/* Without a state there is no pill: the line of when it was seen has its row on a phone. */
+/* Without a state there is no pill: the line of when it was seen has its row on a phone,
+   as high as its lines. */
+:is(.narrow, .split) header:not(:has(> .state-pill)) {
+  grid-template-rows: minmax(32px, auto) minmax(26px, auto);
+}
 :is(.narrow, .split) header:not(:has(> .state-pill)) > .header-below {
   grid-row: 2;
   margin-top: 0;
@@ -56,9 +60,16 @@ export const WET_DRY_STYLES = `
 .wet-dry-station > dl {
   margin-top: 0;
 }
+/* The value goes under its label where the two have no room side by side. */
 .wet-dry-station > dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   padding: 4px 0;
   border-bottom: 0;
+}
+.wet-dry-station dd {
+  margin-left: auto;
 }
 .wet-dry-station dt {
   font-size: inherit;
@@ -131,7 +142,7 @@ export const WET_DRY_STYLES = `
   display: none;
 }
 /* In a panel view each column scrolls on its own, as those of the statistics. */
-.shell.fixed .zones.zones-wet-dry {
+.shell.fixed:is(.medium, .wide) .zones.zones-wet-dry {
   grid-template-rows: minmax(0, 1fr);
 }
 .shell.fixed .zones-wet-dry > .zone-stage {

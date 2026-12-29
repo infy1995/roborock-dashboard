@@ -123,7 +123,7 @@ export function ModeSection({ state, t }: Shown) {
 }
 
 /** The clean with the steps after it that are over; the one that goes on is what the dock does. */
-const stepsOf = ({ clean, steps }: WetDryClean): WetDrySession[] => [clean, ...steps.filter((step) => step.end !== null || step.end_unknown)];
+const stepsOf = ({ clean, steps }: WetDryClean): WetDrySession[] => [clean, ...steps.filter((step) => step.end !== null)];
 
 export function LastCleanSection({ state, now, t, language }: Shown) {
   const { last } = state;

@@ -176,6 +176,11 @@ describe('a state that is not that of now', () => {
     expect(texts(dock, 'dd')[0]).toMatch(/\d+:\d\d/);
   });
 
+  it('keeps the program of the dock also where the last thing told was a drying', async () => {
+    const away = { ...drying, connection: 'offline', fresh: false, gap: true, run: null };
+    expect(texts(section(await shown(away), 'Dock')!, '.wet-dry-set-name')).toEqual(['Dock program']);
+  });
+
   it('has no pill after another gap, only when it was seen', async () => {
     const root = await shown({ ...docked, connection: 'online', fresh: false, gap: true });
     expect(pill(root)).toBeNull();
@@ -231,7 +236,10 @@ describe('a model that tells less', () => {
   it('has no dock without anything to say of it, nor a battery that is not known', async () => {
     const root = await shown({ ...basic, dry: null, battery: null });
     expect(section(root, 'Dock')).toBeNull();
-    expect(root.querySelector('.header-end')?.textContent ?? '').toBe('');
+    expect(root.querySelector('.header-end')).toBeNull();
+    // The rest of the card is there.
+    expect(pill(root)).toEqual(['Docked', 'neutral', true]);
+    expect(titles(root)).toEqual(['Last clean', PARTS]);
   });
 });
 
@@ -251,6 +259,17 @@ describe('the zones', () => {
   it('are three on a wide one, with the cleans before also during a clean', async () => {
     expect(zones(await shown(docked, WIDE))).toEqual([['Clean', PARTS], ['wet-dry-drawing', 'Dock'], ['Last clean', 'Earlier']]);
     expect(zones(await shown(cleaning, WIDE))).toEqual([[PARTS], ['wet-dry-drawing', expect.stringMatching(/^This clean/)], ['Earlier']]);
+  });
+
+  it.each([
+    [PHONE, 'one column'],
+    [MEDIUM, 'two columns'],
+    [1100, 'three columns'],
+    [WIDE, 'three columns'],
+  ])('are logged as they stand at %i', async (width, words) => {
+    await shown(docked, width);
+    const lines = debug.mock.calls.filter(([line]: unknown[]) => String(line).includes('zones: '));
+    expect(lines).toEqual([['roborock-dashboard-card: wet-dry zones: %s', words]]);
   });
 
   it('list the cleans before by day, how long and the mode', async () => {

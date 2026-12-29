@@ -51,12 +51,11 @@ interface PanelProps {
   t: Translate;
   language: string;
   form: Form;
-  full: boolean;
   memory: object;
 }
 
 /** The sections, each in the zone that the form of the card gives it; one that has nothing to say draws nothing. */
-export function WetDryPanel({ state, now, t, language, form, full, memory }: PanelProps) {
+export function WetDryPanel({ state, now, t, language, form, memory }: PanelProps) {
   const scene = sceneOf(state);
   const shown = { state, now, t, language };
   const main = (
@@ -83,7 +82,8 @@ export function WetDryPanel({ state, now, t, language, form, full, memory }: Pan
     <PanelLayout
       name="wet-dry"
       form={form}
-      full={full}
+      // This card has its three columns on every wide width; the layout only logs it.
+      full={form === 'wide'}
       equal
       memory={memory}
       scroll={{ list: t(first), stage: t(second), details: third === null ? undefined : t(third) }}
@@ -116,7 +116,7 @@ export function WetDryShell({ hass, device, panel, t }: { hass: Hass; device: st
       />
       <div class="panel">
         {state ? (
-          <WetDryPanel state={state} now={now!} t={t} language={hass.language} form={form} full={full} memory={memory} />
+          <WetDryPanel state={state} now={now!} t={t} language={hass.language} form={form} memory={memory} />
         ) : answer.status === 'loading' ? (
           <Notice>{t('notice.loading')}</Notice>
         ) : answer.status === 'ready' ? (

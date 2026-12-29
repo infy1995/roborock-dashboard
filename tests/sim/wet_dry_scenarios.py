@@ -1,8 +1,9 @@
 """The scenarios of the card demo for wet-dry vacuums, played on a simulated one.
 
 Each sets the messages of a day or two in the order of the real vacuum and ends at
-`INSTANT`: its first frame. `record` makes what the card gets of it, for the folder of the
-scenario in `card/demo/scenarios/`, written and compared by `tests/sim/snapshot.py`.
+`INSTANT`: its first frame. `WetDrySnapshot` holds what the card gets of it: the folder
+of the scenario in `card/demo/scenarios/`, written and compared by
+`tests/sim/snapshot.py`.
 """
 
 from __future__ import annotations
@@ -69,7 +70,7 @@ class WetDrySnapshot(Snapshot):
 
 def _at(script: WetDryScript, day: int, time: str) -> None:
     """Move on to a time of a day; 0 is that of the first frame."""
-    clock = datetime.strptime(time, "%H:%M").time()  # noqa: DTZ007 - a time alone
+    clock = datetime.strptime(time, "%H:%M").time()
     script.freezer.move_to(
         datetime.combine(
             INSTANT.date() + timedelta(days=day), clock, tzinfo=INSTANT.tzinfo
@@ -206,7 +207,7 @@ def _no_self_clean(script: WetDryScript) -> None:
 
 
 def _self_clean_unknown(script: WetDryScript) -> None:
-    """Off the network right after the clean, so that a self-clean may have been missed."""
+    """Off the network right after the clean: a self-clean may have been missed."""
     _before(script)
     _at(script, 0, "18:22")
     script.clean(14 * 60)
