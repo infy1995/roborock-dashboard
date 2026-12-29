@@ -1233,6 +1233,7 @@
       "stage": "now",
       "demo": [
         { "state": "wet-dry-off-dock", "view": "card" },
+        { "state": "wet-dry-asleep", "view": "card" },
         { "state": "wet-dry-after-break", "view": "card" },
         { "state": "wet-dry-no-connection", "view": "card" },
         { "state": "wet-dry-error", "view": "card" },

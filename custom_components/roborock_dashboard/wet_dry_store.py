@@ -28,8 +28,8 @@ _LOGGER = logging.getLogger(__name__)
 
 # The order in which a row is stored.
 _FIELDS = tuple(field.name for field in fields(Session))
-# How many of them a row has that was stored before the pauses of a clean were kept.
-_FIELDS_WITHOUT_PAUSES = _FIELDS.index("lifted")
+# How many of them a row may have: one stored before the last ones were kept has less.
+_LENGTHS = frozenset({_FIELDS.index("lifted"), _FIELDS.index("over"), len(_FIELDS)})
 _NUMBERS = frozenset({"start", "seconds", "last"})
 _FLAGS = frozenset(
     {"start_unknown", "end_unknown", "from_setting", "changed", "paused"}
@@ -44,11 +44,12 @@ def _to_json(row: Session) -> list[Any]:
 
 
 def _pauses(
-    data: object, start: int, *, is_open: bool
+    data: object, start: int, end: int | None
 ) -> tuple[tuple[int, int | None], ...]:
     """Return the pauses of a stored row; raise ``ValueError`` for another shape.
 
-    They are in order, and only the last one of an open row may have no end.
+    They are in order and not after the ``end`` of the row, and only the last one of an
+    open row may have no end.
     """
     if not isinstance(data, list):
         raise ValueError("not pauses")
@@ -58,16 +59,18 @@ def _pauses(
         # ``before`` is None after one without an end: nothing may follow it.
         if not isinstance(pause, list) or len(pause) != 2 or before is None:  # noqa: PLR2004 - a start and an end
             raise ValueError("not a pause")
-        begin, end = pause
+        begin, over = pause
         if not is_int(begin) or begin < before:
             raise ValueError("not a pause")
-        if end is None:
-            if not is_open:
+        if over is None:
+            if end is not None:
                 raise ValueError("a pause without an end")
-        elif not is_int(end) or end < begin:
+        elif not is_int(over) or over < begin:
             raise ValueError("not a pause")
-        pauses.append((begin, end))
-        before = end
+        elif end is not None and over > end:
+            raise ValueError("a pause after its end")
+        pauses.append((begin, over))
+        before = over
     return tuple(pauses)
 
 
@@ -76,10 +79,7 @@ def _from_json(data: object) -> Session:
 
     The reasons are our own fixed words, as they are logged.
     """
-    if not isinstance(data, list) or len(data) not in {
-        _FIELDS_WITHOUT_PAUSES,
-        len(_FIELDS),
-    }:
+    if not isinstance(data, list) or len(data) not in _LENGTHS:
         raise ValueError("not a row")
     # A row without the last ones has their defaults.
     named = dict(zip(_FIELDS, data, strict=False))
@@ -98,7 +98,10 @@ def _from_json(data: object) -> Session:
         raise ValueError("ends before it starts")
     if named.get("lifted") is not None and named["lifted"] > named["start"]:
         raise ValueError("lifted after it starts")
-    named["pauses"] = _pauses(pauses, named["start"], is_open=named["end"] is None)
+    over = named.get("over")
+    if over is not None and named["end"] is not None and over < named["end"]:
+        raise ValueError("over before its end")
+    named["pauses"] = _pauses(pauses, named["start"], named["end"])
     return Session(SessionKind(kind), **named)
 
 

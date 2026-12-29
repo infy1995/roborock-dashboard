@@ -588,10 +588,19 @@ describe('cleanSteps', () => {
     ]);
   });
 
-  it('never goes below nothing, and has no time where none is known', () => {
+  it('counts the open step by the clock where the time worked is less than that of the steps before', () => {
     const clean = session({ ...going, pauses: [pause(120, 135)] });
-    expect(cleanSteps(clean, AT + 135, 100).at(-1)).toEqual(step('cleaning', AT + 135, 0, { ongoing: true }));
-    expect(cleanSteps(clean, AT + 135, null).at(-1)!.seconds).toBeNull();
+    expect(cleanSteps(clean, AT + 155, 100).at(-1)).toEqual(step('cleaning', AT + 135, 20, { ongoing: true }));
+    // A clock set back gives no less than nothing.
+    expect(cleanSteps(clean, AT + 100, 100).at(-1)!.seconds).toBe(0);
+    expect(cleanSteps(clean, AT + 155, null).at(-1)!.seconds).toBeNull();
+  });
+
+  it('gives no cleaning a length below nothing', () => {
+    const over = session({ end: AT + 100, pauses: [pause(-10, 135)] });
+    expect(cleanSteps(over, AT, null).map(({ kind, seconds }) => [kind, seconds])).toEqual([
+      ['cleaning', 0], ['pause', 145], ['cleaning', 0],
+    ]);
   });
 
   it('ends a clean that is over at its end, and drops a pause that never ended', () => {

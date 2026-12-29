@@ -337,8 +337,9 @@ export interface CleanStep {
 /**
  * The steps of a clean, the oldest first: the lifting where it was seen, then the cleaning and
  * the pauses in turn. An open clean goes on in its last step: a pause up to `now`, a cleaning
- * with what of the `worked` time the ones before it left. A clean that is over ends at its end,
- * so a pause without one is dropped.
+ * with what of the `worked` time the ones before it left, or by the clock where those took more.
+ * A clean that is over ends at its end, so a pause without one is dropped. No step is shorter
+ * than nothing.
  */
 export function cleanSteps(clean: WetDrySession, now: number, worked: number | null): CleanStep[] {
   const open = clean.end === null;
@@ -353,8 +354,9 @@ export function cleanSteps(clean: WetDrySession, now: number, worked: number | n
     if (end === null && !open) {
       break;
     }
-    steps.push(step('cleaning', from, start - from), step('pause', start, Math.max(0, (end ?? now) - start), end === null));
-    cleaned += start - from;
+    const cleaning = Math.max(0, start - from);
+    steps.push(step('cleaning', from, cleaning), step('pause', start, Math.max(0, (end ?? now) - start), end === null));
+    cleaned += cleaning;
     if (end === null) {
       paused = true;
       break;
@@ -362,8 +364,8 @@ export function cleanSteps(clean: WetDrySession, now: number, worked: number | n
     from = end;
   }
   if (!paused) {
-    const left = worked === null ? null : Math.max(0, worked - cleaned);
-    steps.push(step('cleaning', from, open ? left : clean.end! - from, open));
+    const left = worked === null || worked >= cleaned ? worked && worked - cleaned : Math.max(0, now - from);
+    steps.push(step('cleaning', from, open ? left : Math.max(0, clean.end! - from), open));
   }
   steps[0]!.startUnknown = clean.start_unknown;
   steps.at(-1)!.endUnknown = clean.end_unknown;

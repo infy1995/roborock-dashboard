@@ -855,6 +855,145 @@ async def test_a_restart_in_a_pause_ends_the_clean_at_its_last_exit(
     assert (row.paused, row.end_unknown) == (False, False)
 
 
+async def _pause(source: FakeSource, freezer: FrozenDateTimeFactory) -> None:
+    """Docked at T0, a clean from T0 + 10 to T0 + 70, then off the dock."""
+    source.says({201: 3, 209: 90})
+    freezer.tick(10)
+    source.says({201: 1})
+    freezer.tick(60)
+    source.says({201: 2})
+
+
+async def test_a_sleep_in_a_pause_keeps_the_clean(
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    await _pause(source, freezer)
+    before = manager.session
+    freezer.tick(300)
+    source.is_online(False)
+    assert manager.session == before is not None
+    assert (manager.fresh, manager.phase, manager.phase_since) == (False, None, None)
+    assert (manager.online, manager.last_phase) == (False, Phase.OFF_DOCK)
+    # The gap is still that of the start.
+    assert gap_at(manager) == T0
+    line = "Wet-dry vacuum ...ABCD asleep off its dock: no gap, its clean goes on"
+    assert caplog.messages.count(line) == 1
+    assert "Gap of wet-dry vacuum ...ABCD: it went offline" not in caplog.messages
+
+
+async def test_more_notices_in_a_sleep_change_nothing(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    await _pause(source, freezer)
+    await settle(hass)
+    source.says(ANSWER)
+    session = manager.session
+    for online in (False, False, True, False, True, True):
+        freezer.tick(300)
+        source.is_online(online)
+        manager.look()
+        assert manager.session == session is not None
+    assert (gap_at(manager), manager.fresh) == (T0, False)
+    await settle(hass)
+    assert len(source.queries) == 1
+
+
+async def test_a_day_asleep_is_one_clean(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    await _pause(source, freezer)
+    source.is_online(False)
+    with patch.object(manager.store, "upsert", wraps=manager.store.upsert) as upsert:
+        for _ in range(24):
+            freezer.tick(3600)
+            manager.look()
+        # Asleep nothing is stored, and awake at most once a minute.
+        upsert.assert_not_called()
+        source.is_online(True)
+        for _ in range(5):
+            freezer.tick(10)
+            source.says({209: 60})
+        assert upsert.call_count == 1
+    source.says({201: 3})
+    [row] = rows(manager)
+    assert (row.end, row.end_unknown, row.pauses) == (T0 + 70, False, ())
+    assert row.over == T0 + 70 + 24 * 3600 + 50
+
+
+@pytest.mark.parametrize("status", [1, 4, 10])
+async def test_offline_at_work_is_a_gap(
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+    status: int,
+) -> None:
+    source.says({201: 3})
+    source.says({201: status})
+    freezer.tick(60)
+    source.is_online(False)
+    assert (manager.session, gap_at(manager)) == (None, T0 + 60)
+    [row] = rows(manager)
+    assert row.end_unknown
+
+
+async def test_a_lost_cloud_in_a_sleep_ends_the_clean(
+    manager: WetDryManager, source: FakeSource, freezer: FrozenDateTimeFactory
+) -> None:
+    await _pause(source, freezer)
+    source.is_online(False)
+    freezer.tick(60)
+    source.is_connected = False
+    manager.look()
+    assert (manager.session, gap_at(manager)) == (None, T0 + 130)
+    [row] = rows(manager)
+    assert (row.end, row.end_unknown, row.over) == (T0 + 70, False, None)
+
+
+async def test_a_reload_in_a_sleep_ends_the_clean(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    before = make_manager(hass, entry, source)
+    await before.async_start()
+    await _pause(source, freezer)
+    source.is_online(False)
+    await before.async_stop()
+    again = make_manager(hass, entry, source)
+    await again.async_start()
+    assert (again.session, gap_at(again)) == (None, T0 + 70)
+    [row] = rows(again)
+    assert (row.end, row.end_unknown, row.pauses) == (T0 + 70, False, ())
+
+
+async def test_a_sleep_of_a_lifted_vacuum_is_no_gap(
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    source.says({201: 3})
+    source.says({201: 2})
+    freezer.tick(300)
+    source.is_online(False)
+    assert gap_at(manager) == T0
+    assert "Wet-dry vacuum ...ABCD asleep off its dock: no gap" in caplog.messages
+    freezer.tick(300)
+    source.says({201: 1})
+    assert manager.session is not None
+    assert manager.session.lifted == T0
+
+
 async def test_the_rows_are_written_after_the_delay(
     hass: HomeAssistant,
     hass_storage: dict[str, Any],

@@ -167,6 +167,7 @@ async def test_a_clean_a_self_clean_and_a_drying(
         water=3,
         lifted=begin - 10,
         pauses=((begin + 60, begin + 150),),
+        over=begin + 205,
     )
     self_clean = Session(
         SessionKind.SELF_CLEAN,

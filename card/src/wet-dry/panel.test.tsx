@@ -174,6 +174,39 @@ describe('the timeline of a clean that goes on', () => {
   });
 });
 
+describe('a vacuum that sleeps in a pause of its clean', () => {
+  const AT = cleaning.session.start;
+  const asleep = {
+    ...cleaning,
+    now: AT + 900,
+    last_seen: AT + 420,
+    connection: 'offline',
+    fresh: false,
+    phase: 'off_dock',
+    code: 2,
+    session: { ...cleaning.session, seconds: 120, lifted: null, pauses: [{ start: AT + 120, end: null }] },
+  };
+
+  it.each(['off_dock', null])('keeps This clean and the timeline under "No connection", with the phase %s', async (phase) => {
+    const root = await shown({ ...asleep, phase });
+    expect(pill(root)).toEqual(['No connection', 'neutral', false]);
+    expect(root.querySelector('.header-below')!.textContent).toMatch(/^Last seen /);
+    expect(titles(root)).toEqual([expect.stringMatching(/^This clean/), 'Timeline', PARTS]);
+    expect(texts(section(root, 'Timeline')!, '.step-label')).toEqual(['Cleaning, 2 min', 'Paused, 13 min so far']);
+    expect(drawing(root)).toEqual(['.wet-dry-drawing.away']);
+    expect(texts(root, '.this-clean-share')).toEqual(['2 min']);
+  });
+
+  it('keeps every other state without a connection as it was', async () => {
+    const over = [{ start: AT + 120, end: AT + 130 }];
+    for (const changes of [{ session: { ...asleep.session, pauses: over } }, { session: { ...asleep.session, pauses: [] } }, { connection: 'online' }]) {
+      const root = await shown({ ...asleep, ...changes });
+      expect(titles(root)).toEqual(expect.arrayContaining(['Clean', PARTS]));
+      expect(root.querySelector('.this-clean, .wet-dry-timeline')).toBeNull();
+    }
+  });
+});
+
 describe('the last clean', () => {
   it('has its pauses before the self-clean, with the mode on the first cleaning', async () => {
     const { clean, steps } = docked.last;
@@ -193,7 +226,15 @@ describe('the last clean', () => {
   it('is paused with a time under a minute in seconds only where it has a pause or a lifting', async () => {
     const { clean } = docked.last;
     const short = { ...clean, seconds: 40, lifted: null, pauses: [] };
-    expect(texts(section(await shown({ ...docked, last: { clean: short, steps: [] } }), 'Last clean')!, '.step-label')).toEqual(['Clean, 1 min']);
+    const labels = async (changes: object) =>
+      texts(section(await shown({ ...docked, last: { clean: { ...short, ...changes }, steps: [] } }), 'Last clean')!, '.step-label');
+    expect(await labels({})).toEqual(['Clean, 1 min']);
+    expect(await labels({ lifted: short.start - 5 })).toEqual(['Lifted off the dock', expect.stringMatching(/^Cleaning, /)]);
+    expect(await labels({ end: short.start + 40, pauses: [{ start: short.start + 20, end: short.start + 30 }] })).toEqual([
+      'Cleaning, 20 s',
+      'Paused, 10 s',
+      'Cleaning, 10 s',
+    ]);
   });
 
   it('has its steps, and leaves out the one that goes on', async () => {

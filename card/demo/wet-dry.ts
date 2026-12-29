@@ -18,6 +18,7 @@ export const WET_DRY_SCENARIOS = {
   'wet-dry-docked': 'Wet-dry: docked',
   'wet-dry-cleaning': 'Wet-dry: cleaning',
   'wet-dry-off-dock': 'Wet-dry: off the dock in a clean',
+  'wet-dry-asleep': 'Wet-dry: asleep in a pause',
   'wet-dry-self-clean': 'Wet-dry: self-cleaning',
   'wet-dry-drying': 'Wet-dry: drying',
   'wet-dry-after-break': 'Wet-dry: after a break',

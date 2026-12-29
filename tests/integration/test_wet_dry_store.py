@@ -15,9 +15,11 @@ from custom_components.roborock_dashboard.const import (
     DOMAIN,
     WET_DRY_ROWS_MAX,
 )
+from custom_components.roborock_dashboard.parsing.wet_dry import WetDryDp
 from custom_components.roborock_dashboard.parsing.wet_dry_sessions import (
     Session,
     SessionKind,
+    SessionTracker,
 )
 from custom_components.roborock_dashboard.photo_store import vacuum_hash
 from custom_components.roborock_dashboard.wet_dry_store import (
@@ -54,6 +56,7 @@ OPEN = Session(
     paused=True,
     lifted=START - 10,
     pauses=((START + 60, START + 90), (START + 150, None)),
+    over=START + 160,
 )
 CLEAN = Session(
     SessionKind.CLEAN,
@@ -68,6 +71,7 @@ CLEAN = Session(
     water=3,
     lifted=START - 8,
     pauses=((START + 100, START + 160),),
+    over=START + 610,
 )
 SELF_CLEAN = Session(
     SessionKind.SELF_CLEAN,
@@ -110,15 +114,15 @@ async def loaded(hass: HomeAssistant) -> WetDrySessionStore:
 CLEAN_JSON = (
     '["clean",1800000000,1800000600,540,1800000600,false,false,90,70,null,'
     "1,2,3,null,null,null,false,null,false,false,"
-    "1799999992,[[1800000100,1800000160]]]"
+    "1799999992,[[1800000100,1800000160]],1800000610]"
 )
 SELF_CLEAN_JSON = (
     '["self_clean",1800000700,1800000900,200,1800000900,false,false,null,null,'
-    "null,null,null,null,2,3,null,true,null,false,false,null,[]]"
+    "null,null,null,null,2,3,null,true,null,false,false,null,[],null]"
 )
 DRYING_JSON = (
     '["drying",1800001000,1800008200,7200,1800008200,false,true,null,null,null,'
-    "null,null,null,null,null,1,false,55,false,false,null,[]]"
+    "null,null,null,null,null,1,false,55,false,false,null,[],null]"
 )
 
 
@@ -152,12 +156,44 @@ async def test_an_open_and_a_closed_row_are_read_back_with_every_field(
     assert kept.kind is SessionKind.CLEAN
 
 
+async def test_a_row_without_the_time_it_was_over_is_read(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    seed(hass_storage, {"rows": [json.dumps(json.loads(CLEAN_JSON)[:22])]})
+
+    store = await loaded(hass)
+
+    assert store.rows() == [replace(CLEAN, over=None)]
+
+
+async def test_a_clean_with_the_clock_set_back_in_a_sleep_is_stored(
+    hass: HomeAssistant,
+) -> None:
+    tracker = SessionTracker()
+    for wall, tick, status in (
+        (0, 0, 3),
+        (100, 100, 1),
+        (200, 200, 2),
+        (-9000, 9000, 1),
+        (-8900, 9100, 2),
+        (-8000, 10000, 3),
+    ):
+        rows = tracker.message({WetDryDp.STATUS: status}, START + wall, float(tick))
+        if tick == 200:
+            assert tracker.sleep()
+    store = await loaded(hass)
+
+    assert store.upsert(rows) == (1, 0)
+
+    assert store.rows() == rows
+
+
 @pytest.mark.parametrize("end", [CLEAN.end, None])
 async def test_a_row_without_the_pauses_is_read(
     hass: HomeAssistant, hass_storage: dict[str, Any], end: int | None
 ) -> None:
     """One that was stored before a row had them, also an open paused one."""
-    old = replace(CLEAN, end=end, paused=end is None, lifted=None, pauses=())
+    old = replace(CLEAN, end=end, paused=end is None, lifted=None, pauses=(), over=None)
     row = json.loads(CLEAN_JSON)[:20]
     row[2], row[19] = end, end is None
     seed(hass_storage, {"rows": [json.dumps(row), DRYING_JSON]})
@@ -290,6 +326,9 @@ def changed_json(position: int, value: Any) -> str:
         ({"rows": [changed_json(21, [[START, START + 9], [START + 8, START + 9]])]}, 1),
         # The clean is over, so its last pause has an end.
         ({"rows": [changed_json(21, [[START + 100, None]])]}, 1),
+        ({"rows": [changed_json(21, [[START + 100, START + 601]])]}, 1),
+        ({"rows": [changed_json(22, "1800000610")]}, 1),
+        ({"rows": [changed_json(22, START + 599)]}, 1),
     ],
 )
 async def test_a_file_that_is_not_ours_is_never_written(
@@ -327,6 +366,8 @@ async def test_a_file_that_is_not_ours_is_never_written(
         (replace(CLEAN, lifted=START + 1), "lifted after it starts"),
         (replace(CLEAN, pauses=((START, 2**63),)), "not a pause"),
         (replace(CLEAN, pauses=OPEN.pauses), "a pause without an end"),
+        (replace(CLEAN, pauses=((START, START + 601),)), "a pause after its end"),
+        (replace(CLEAN, over=START + 599), "over before its end"),
         # Only the last one has none.
         (replace(OPEN, pauses=((START, None), (START, START))), "not a pause"),
     ],

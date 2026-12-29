@@ -86,7 +86,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/patrol_photos.py` | The photos of a patrol: the places of its map that have any (`read_patrol_points`, a `PatrolPoint` each, from one block of the map file) and the pictures of an answer (`split_patrol_photos`). What is damaged gives no places or no pictures. |
 | `parsing/wet_dry_models.py` | Which wet-dry vacuum a model is (`MODELS`: its group of features and whether the app offers it, by the end of the model's name) and what it has (`features_of`: the cleaning modes, whether suction and water can be chosen, the programs, and the data points of the one query; a model that is unknown or not offered is basic), and the names of the drying modes and times (`drying_name`). Our copy of what python-roborock does not tell; it goes once core ships a library that does. |
 | `parsing/wet_dry.py` | What a wet-dry vacuum sends: the data points we read (`WetDryDp`), the values of a message (`clean_values`: integers and decimal strings, a bad value drops only itself), the phase of a status (`Phase`, `phase_of`), how much of the life of a part is left (`percent_left`) and whether the vacuum tells the percent of a drying (`shows_percent`). |
-| `parsing/wet_dry_sessions.py` | The cleans, self-cleans and dryings of a wet-dry vacuum (`Session`, `SessionKind`), worked out of its messages by `SessionTracker`: `message` takes the values of one, and `gap` tells that messages may have been missed, so the open session ends and the next one may have begun unseen. `phase` is what the vacuum does; only here is it known that the start (200) alone resumes a paused self-clean. A clean goes on through its pauses off the dock (`Session.pauses`), without a limit, and knows when the vacuum left the dock before it (`lifted`); the pause that is open when it ends was its end and is dropped. Durations come from a monotonic tick, the wall clock gives only the times. Also which data point holds the suction of a mode (`suction_of`) and the intensity by the settings (`intensity_of`), for the payload too. A drying gets a percent only while the vacuum says that it tells one (235). |
+| `parsing/wet_dry_sessions.py` | The cleans, self-cleans and dryings of a wet-dry vacuum (`Session`, `SessionKind`), worked out of its messages by `SessionTracker`: `message` takes the values of one, `gap` tells that messages may have been missed, so the open session ends and the next one may have begun unseen, and `sleep` that the vacuum went offline off its dock: a paused clean then stays open. `phase` is what the vacuum does; only here is it known that the start (200) alone resumes a paused self-clean. A clean goes on through its pauses off the dock (`Session.pauses`), without a limit, and knows when the vacuum left the dock before it (`lifted`); the pause that is open when it ends was its end and is dropped. Durations come from a monotonic tick, the wall clock gives only the times. Also which data point holds the suction of a mode (`suction_of`) and the intensity by the settings (`intensity_of`), for the payload too. A drying gets a percent only while the vacuum says that it tells one (235). |
 | `parsing/wet_dry_view.py` | What a card may say of those sessions, and no more than was seen: how the last drying ended (`dry_line`, `is_complete`), the last cleans with the self-cleans and dryings that belong to them (`chains`), that a self-clean is missing or was not seen (`self_clean_line`), and how long a drying still takes (`minutes_left`). The caller hands in the limits of `const.py`. |
 
 Besides the code: `manifest.json` (dependencies and the one place of the
@@ -2658,10 +2658,15 @@ card asks (`look`, which sends nothing). The setup attaches it (see [Attaching](
 - `run_values` holds what counts only in its run: the time left and the percent of a drying and the percent of a
   self-clean (237, 247, 251), empty without an open session. The temperature and the drying mode of a run (271, 272) also come
   just before the status that starts it, so they are read from `session`.
-- A gap is a time in which messages may have been missed: a start, an offline notice, and a lost
+- A gap is a time in which messages may have been missed: a start, an offline notice at work or on the dock, and a lost
   connection of Home Assistant to the cloud. It ends the open session with an unknown end, but for a
   clean off the dock, whose last exit from cleaning was seen, and the state
   is not `fresh` until a status comes, by itself or by core's poll. The values stay. Silence is no gap.
+- An offline notice off the dock (`_go_offline`) is a sleep and no gap: the vacuum was left alone for 5 minutes, and nothing
+  happens to it before it wakes. The open clean and the lift are kept and `gap` is not moved, so nothing is said to have been
+  missed after the clean; only the state is not `fresh`. Settings and the battery from before count as old, as after a gap. A gap
+  in the sleep ends the clean at its last exit. Known limit: the status after waking may be lost and come with core's next
+  poll, about a minute later, so a short stay on the dock in between passes unseen.
 - The library does not tell a lost connection, so `is_connected` is read at each message, at `look` and when an
   entity of core changes: core makes its entities unavailable after about 2 minutes of failed polls. One gap is
   noted until the next message. Known limit: a loss of less than about 2 minutes, or any while all of core's
@@ -2722,9 +2727,10 @@ in the entry (`async_delete_wet_dry_sessions`), also of one that core no longer 
   `start`, `end`, `seconds`, `last`, `start_unknown`, `end_unknown`,
   `battery_start`, `battery_end`, `error`, `mode`, `suction`, `water`,
   `temperature`, `intensity`, `drying`, `from_setting`, `percent`, `changed`,
-  `paused`, `lifted` and `pauses` (each a start and an end, null in the last one of a
-  paused clean). A row without the last two, from before they were kept, loads with
-  their defaults. A field added to `Session` goes last and needs the load of the older
+  `paused`, `lifted`, `pauses` (each a start and an end, null in the last one of a
+  paused clean) and `over` (when a clean was seen to be over off the dock; the first
+  self-clean or drying after it joins it by the time since then). A row without the
+  last one or the last three, from before they were kept, loads with their defaults. A field added to `Session` goes last and needs the load of the older
   rows with it.
 - The key is `Session.key`, the start and the kind. The rows stay in the order in which they were
   recorded, in memory and in the file (`by_key=False`), as a wall clock that was set back makes a later start smaller. A newer row of a key replaces the old one whole, but an
@@ -2732,7 +2738,7 @@ in the entry (`async_delete_wet_dry_sessions`), also of one that core no longer 
   `WET_DRY_ROWS_MAX` rows those recorded first go.
 - A row of another shape (a wrong type, an unknown kind, a number outside a
   signed 64-bit integer, an end before the start, a lift after it, pauses out of
-  order) is skipped and logged by
+  order or after the end, `over` before it) is skipped and logged by
   `upsert`; in a file it makes the whole file unreadable, so it is left as it is.
 - `open` gives the row without an end that was recorded last.
 

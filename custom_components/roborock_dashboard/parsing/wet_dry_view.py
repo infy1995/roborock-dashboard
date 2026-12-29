@@ -143,7 +143,9 @@ def chains(
     """The last cleans that are over, the newest first, each with what belongs to it.
 
     A self-clean or a drying belongs to the clean when it began at most ``chain``
-    seconds after the step before it. A clean that goes on is not among them.
+    seconds after the step before it, the first one after the clean was seen to be over
+    (``Session.over``), which may be long after its last exit. A clean that goes on is
+    not among them.
     """
     found: list[CleanChain] = []
     steps: list[Session] = []
@@ -265,14 +267,15 @@ def _joined(
     steps: list[Session] = []
     # The last shown one, and the last one recorded.
     before = recorded = clean
+    ended = clean.last if clean.over is None else clean.over
     for step in after:
         if not _is_short(step, short):
             # Below 0 the clock was set back, and only their order tells that they
             # belong together. Only the last session has no end.
-            distance = step.start - before.last
+            distance = step.start - ended
             if distance > chain or (distance < 0 and recorded is not before):
                 break
             steps.append(step)
-            before = step
+            before, ended = step, step.last
         recorded = step
     return tuple(steps)

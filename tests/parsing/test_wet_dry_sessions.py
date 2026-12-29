@@ -83,7 +83,15 @@ def test_a_normal_clean_with_self_clean_and_drying() -> None:
         (1000, {201: 3, 247: 100, 209: 90}),
     )
     clean = _clean(
-        100, 460, 360, battery_start=100, battery_end=80, mode=1, suction=3, water=2
+        100,
+        460,
+        360,
+        battery_start=100,
+        battery_end=80,
+        mode=1,
+        suction=3,
+        water=2,
+        over=T0 + 470,
     )
     self_clean = _dock_run(
         SessionKind.SELF_CLEAN,
@@ -105,7 +113,7 @@ def test_a_normal_clean_with_self_clean_and_drying() -> None:
     )
     # A new row as it opens, and the old one before the new one.
     assert rows == [
-        replace(clean, end=None, last=T0 + 100, seconds=0, battery_end=100),
+        replace(clean, end=None, last=T0 + 100, seconds=0, battery_end=100, over=None),
         clean,
         replace(self_clean, end=None, last=T0 + 480, seconds=0, battery_end=80),
         self_clean,
@@ -177,7 +185,7 @@ def test_a_second_stretch_moves_the_end() -> None:
     # Docked after a pause: the battery and the error came after the last exit, which
     # was no pause but the end.
     assert _closed(rows) == [
-        _clean(100, 470, 270, pauses=_pauses((200, 250), (400, 450)))
+        _clean(100, 470, 270, pauses=_pauses((200, 250), (400, 450)), over=T0 + 500)
     ]
 
 
@@ -501,7 +509,7 @@ def _ends_a_clean(status: int) -> None:
     assert _closed(rows) == [_clean(100, 200, 100)]
     # Also after a pause, at the last exit.
     rows = _feed(_docked(), (100, {201: 1}), (150, {201: 2}), (200, {201: status}))
-    assert _closed(rows) == [_clean(100, 150, 50)]
+    assert _closed(rows) == [_clean(100, 150, 50, over=T0 + 200)]
 
 
 def test_handheld_ends_a_clean() -> None:
@@ -694,6 +702,7 @@ def test_a_use_as_the_vacuum_tells_it() -> None:
             water=3,
             lifted=T0 + 30,
             pauses=_pauses((200, 300)),
+            over=T0 + 400,
         ),
         _dock_run(
             SessionKind.SELF_CLEAN,
@@ -919,6 +928,191 @@ def test_a_lift_later_than_the_start_is_not_given() -> None:
     assert row.lifted == row.start == T0 + 400
 
 
+def _asleep(*steps: Step) -> SessionTracker:
+    """A tracker of a vacuum that fell asleep off its dock, after the steps."""
+    tracker = _docked()
+    _feed(tracker, *steps)
+    assert tracker.sleep()
+    assert tracker.phase is None
+    return tracker
+
+
+# The vacuum goes offline 300 s after it was last used.
+_PAUSED: list[Step] = [(100, {201: 1}), (200, {201: 2})]
+
+
+@pytest.mark.parametrize("wakes", [[], [(8000, {209: 50}), (8000, {201: 2})]])
+def test_a_clean_goes_on_after_a_sleep_in_a_pause(wakes: list[Step]) -> None:
+    tracker = _asleep(*_PAUSED)
+    asleep = _clean(100, 200, 100, end=None, paused=True, pauses=_pauses((200, None)))
+    assert tracker.open == asleep
+    assert _feed(tracker, *wakes) == []
+    assert _feed(tracker, (9000, {201: 1})) == []
+    (row,) = _feed(tracker, (9050, {201: 3}))
+    assert replace(row, battery_end=None) == _clean(
+        100, 9050, 150, pauses=_pauses((200, 9000))
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "opens"),
+    [
+        (3, None),
+        (12, None),
+        (99, None),
+        (4, SessionKind.SELF_CLEAN),
+        (10, SessionKind.DRYING),
+    ],
+)
+def test_anything_else_after_a_sleep_ends_the_clean_at_its_last_exit(
+    status: int, opens: SessionKind | None
+) -> None:
+    tracker = _asleep(*_PAUSED)
+    clean, *others = _feed(tracker, (9000, {201: status, 209: 40}))
+    assert clean == _clean(100, 200, 100, over=T0 + 9000)
+    assert [(row.kind, row.start_unknown) for row in others] == (
+        [] if opens is None else [(opens, True)]
+    )
+
+
+def test_two_sleeps_in_two_pauses_are_one_clean() -> None:
+    tracker = _asleep(*_PAUSED)
+    _feed(tracker, (9000, {201: 1}), (9100, {201: 2}))
+    assert tracker.sleep()
+    rows = _feed(tracker, (20000, {201: 1}), (20050, {201: 3}))
+    assert rows == [_clean(100, 20050, 250, pauses=_pauses((200, 9000), (9100, 20000)))]
+
+
+@pytest.mark.parametrize("status", [1, 4, 13, 10, 3, 12, 14, 99])
+def test_only_off_its_dock_is_it_a_sleep(status: int) -> None:
+    """Else it is a gap, which its owner tells."""
+    tracker = _docked()
+    _feed(tracker, (100, {201: status}))
+    phase, open_ = tracker.phase, tracker.open
+    assert not tracker.sleep()
+    assert (tracker.phase, tracker.open) == (phase, open_)
+    assert all(row.end_unknown for row in tracker.gap())
+
+
+@pytest.mark.parametrize("status", [1, 3])
+def test_offline_after_a_sleep_is_judged_anew(status: int) -> None:
+    tracker = _asleep(*_PAUSED)
+    _feed(tracker, (9000, {201: status}))
+    assert not tracker.sleep()
+
+
+@pytest.mark.parametrize("awake", [True, False])
+def test_a_gap_after_a_sleep_ends_the_clean_at_its_last_exit(awake: bool) -> None:
+    tracker = _asleep(*_PAUSED)
+    if awake:
+        _feed(tracker, (8000, {209: 50}))
+    assert tracker.gap() == [_clean(100, 200, 100)]
+    # And no sleep goes on from there.
+    assert not tracker.sleep()
+
+
+def test_a_sleep_before_a_status_goes_on_with_the_sleep() -> None:
+    tracker = _asleep(*_PAUSED)
+    _feed(tracker, (8000, {209: 50}))
+    assert tracker.sleep()
+    assert tracker.open is not None
+
+
+@pytest.mark.parametrize("wakes", [[], [(8900, {201: 2})]])
+def test_a_lift_is_kept_through_a_sleep_and_not_through_a_gap(
+    wakes: list[Step],
+) -> None:
+    (row,) = _feed(_asleep((100, {201: 2})), *wakes, (9000, {201: 1}))
+    assert row.lifted == T0 + 100
+    lost = _asleep((100, {201: 2}))
+    assert lost.gap() == []
+    (row,) = _feed(lost, *wakes, (9000, {201: 1}))
+    assert row.lifted is None
+
+
+_USED: list[Step] = [(100, {201: 1, 205: 1, 206: 2, 207: 2}), (200, {201: 2})]
+
+
+@pytest.mark.parametrize("when", ["before", "with", "after"])
+def test_a_setting_first_told_after_a_sleep_is_no_change(when: str) -> None:
+    tracker = _asleep(*_USED)
+    told: Mapping[int, int] = {205: 2, 206: 4}
+    steps: dict[str, list[Step]] = {
+        "before": [(9000, told), (9000, {201: 1})],
+        "with": [(9000, {201: 1, **told})],
+        "after": [(9000, {201: 1}), (9020, told)],
+    }
+    _feed(tracker, *steps[when])
+    assert tracker.open is not None
+    assert (tracker.open.mode, tracker.open.changed) == (2, False)
+    # The next one is.
+    _feed(tracker, (9030, {205: 4}))
+    assert tracker.open.changed
+
+
+@pytest.mark.parametrize("before_the_sleep", [True, False])
+def test_a_change_seen_in_the_pause_of_a_sleep_counts(before_the_sleep: bool) -> None:
+    """One before the sleep, or the second of two after it."""
+    if before_the_sleep:
+        tracker = _asleep(*_USED, (210, {206: 4}))
+    else:
+        tracker = _asleep(*_USED)
+        _feed(tracker, (8000, {206: 3}), (8010, {206: 4}))
+    _feed(tracker, (9000, {201: 1}))
+    assert tracker.open is not None
+    assert (tracker.open.suction, tracker.open.changed) == (4, True)
+
+
+def test_what_a_sleep_makes_old_is_only_of_its_pause() -> None:
+    """In the next pause a setting is compared with the row again."""
+    tracker = _asleep(*_USED)
+    _feed(tracker, (9000, {201: 1}), (9100, {201: 2}), (9110, {206: 4}))
+    _feed(tracker, (9120, {201: 1}))
+    assert tracker.open is not None
+    assert tracker.open.changed
+
+
+def test_a_sleep_before_the_clean_makes_nothing_old_in_its_pause() -> None:
+    tracker = _asleep((100, {201: 2}))
+    _feed(tracker, (9000, {201: 1, 205: 1, 206: 2}), (9100, {201: 2}))
+    _feed(tracker, (9110, {206: 4}), (9120, {201: 1}))
+    assert tracker.open is not None
+    assert tracker.open.changed
+
+
+def test_a_second_sleep_in_the_pause_keeps_what_came_after_the_first() -> None:
+    tracker = _asleep(*_USED)
+    _feed(tracker, (8000, {201: 2, 206: 4}))
+    assert tracker.sleep()
+    _feed(tracker, (9000, {201: 1}))
+    assert tracker.open is not None
+    assert (tracker.open.suction, tracker.open.changed) == (4, False)
+
+
+def test_the_battery_after_a_sleep() -> None:
+    """The last known one stays with the clean, but tells no start of the next run."""
+    steps: list[Step] = [(100, {201: 1, 209: 90}), (200, {201: 2, 209: 80})]
+    tracker = _asleep(*steps)
+    _feed(tracker, (9000, {201: 1}))
+    assert tracker.open is not None
+    assert tracker.open.battery_end == 80
+    _feed(tracker, (9010, {201: 2}))
+    assert tracker.open.battery_end == 80
+    _, self_clean = _feed(_asleep(*steps), (9000, {201: 4}))
+    assert self_clean.battery_start is None
+
+
+def test_the_clock_goes_back_in_a_sleep() -> None:
+    tracker = _asleep(
+        (100, {201: 1}), (200, {201: 2}), (300, {201: 1}), (400, {201: 2})
+    )
+    _feed(tracker, (9000, {201: 1}), (9050, {201: 2}), wall=T0 - 20000)
+    (row,) = _feed(tracker, (9060, {201: 3}), wall=T0 - 20000)
+    assert row == _clean(
+        100, 400, 250, pauses=_pauses((200, 300), (400, 400)), over=T0 + 400
+    )
+
+
 def test_a_tick_that_goes_back_takes_no_time_away() -> None:
     tracker = _docked()
     _feed(tracker, (100, {201: 1}), (200, {209: 50}), (90, {209: 49}))
@@ -968,7 +1162,7 @@ _AUTO = _clean(100, 400, 300, mode=1, suction=1, water=1)
 def test_a_mode_chosen_after_the_clean_is_not_its_own(pause: list[Step]) -> None:
     docked = _docked()
     rows = _feed(docked, _STARTED, *pause, (520, {201: 3}))
-    assert _closed(rows) == [_AUTO]
+    assert _closed(rows) == [replace(_AUTO, over=T0 + 520)]
     # It is that of the next clean, and no change there.
     (row,) = _feed(docked, (600, {201: 1}))
     assert (row.mode, row.suction, row.changed) == (2, 4, False)
@@ -1019,7 +1213,7 @@ def test_a_pause_fills_what_the_clean_lacks() -> None:
     # Then others, which are not of this clean.
     _feed(tracker, (240, {206: 4}), (250, {205: 3, 244: 2}))
     assert _closed(_feed(tracker, (300, {201: 3}))) == [
-        _clean(100, 200, 100, mode=1, suction=3, water=2)
+        _clean(100, 200, 100, mode=1, suction=3, water=2, over=T0 + 300)
     ]
 
 
@@ -1031,14 +1225,14 @@ def test_the_suction_of_another_mode_does_not_fill_a_pause() -> None:
         (210, {205: 2, 206: 4, 207: 3}),
         (300, {201: 3}),
     )
-    assert _closed(rows) == [_clean(100, 200, 100, mode=1)]
+    assert _closed(rows) == [_clean(100, 200, 100, mode=1, over=T0 + 300)]
 
 
 def test_an_error_in_a_pause_is_recorded() -> None:
     rows = _feed(
         _docked(), (100, {201: 1}), (200, {201: 2}), (210, {216: 5}), (300, {201: 3})
     )
-    assert _closed(rows) == [_clean(100, 200, 100, error=5)]
+    assert _closed(rows) == [_clean(100, 200, 100, error=5, over=T0 + 300)]
 
 
 @pytest.mark.parametrize("pause", [[], [(150, {201: 2}), (160, {205: 4})]])
@@ -1055,7 +1249,7 @@ def test_a_mode_received_in_the_clean_before_counts(pause: list[Step]) -> None:
     )
     end = 150 if pause else 200
     assert _closed(rows) == [
-        _clean(100, end, end - 100, mode=1),
+        _clean(100, end, end - 100, mode=1, over=T0 + 200 if pause else None),
         _clean(300, 400, 100, mode=2, changed=True),
     ]
 
@@ -1124,7 +1318,7 @@ def test_a_pause_does_not_fill_in_the_water_of_another_mode() -> None:
         (200, {201: 2}),
         (300, {201: 3}),
     )
-    assert _closed(rows) == [_clean(100, 200, 100, mode=2, suction=3)]
+    assert _closed(rows) == [_clean(100, 200, 100, mode=2, suction=3, over=T0 + 300)]
 
 
 def test_the_message_that_goes_on_wins_over_the_pause() -> None:

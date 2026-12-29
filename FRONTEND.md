@@ -223,6 +223,9 @@ unknown state or mode shows its number. It has besides:
   now (no connection, or a break until the vacuum tells its state) the drawing is grey and without the dock
   and the floor, there is no clean that goes on, no counter and no bar, and an error is a plain row of
   Dock with its time; the mode and the dock program stay, as remembered. A small line under the name says when the vacuum was last seen.
+  One exception: a vacuum that went offline in a pause of a clean sleeps, and that clean goes on. This clean and Timeline
+  stay, with the pause "so far", instead of Dock, Clean and Last clean; the head, the line and the drawing are those of no
+  connection.
 - One order on a phone: the warning, the drawing, Dock or This clean, Timeline, Clean, Last clean, Parts. On a medium card
   two equal columns: the drawing, Dock or This clean and Parts, then Clean, Timeline, Last clean and Earlier. On a wide one
   three: Clean and Parts, the drawing with Dock or This clean, then Timeline, Last clean and Earlier. Earlier is not on a

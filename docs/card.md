@@ -1754,7 +1754,8 @@ To add it, choose the vacuum in the editor, or give its `device` in YAML (see [A
   it, each within 2 hours of the step before. "No self-clean" shows once the vacuum has been on its dock for 3 minutes
   without one, "Self-clean not known" when one could have been missed. A clean, self-clean or drying that was seen from
   start to end and took under 30 seconds is left out. A clean that stops off the dock is still the same one for as
-  long as the vacuum does not go back to the dock and the connection holds. The last time off the dock before that is its end, not a pause.
+  long as the vacuum does nothing else off the dock or on it, also while it sleeps in a pause, and Home Assistant keeps
+  its connection and is not restarted. The last time off the dock before the dock is its end, not a pause.
 - **Earlier**, on wider cards only: up to three cleans before that one.
 - **Parts**: the filter and the roller, the hours left of 100 and the percent. From 20% it says "Replace soon", at 0%
   "Replace".
@@ -1772,6 +1773,10 @@ was complete). A vacuum lifted off its dock and put back after a complete drying
 was taken off its dock and left alone, and when it loses Wi-Fi; the card cannot tell these apart. The drawing turns grey,
 a line under the name says when the vacuum was last seen, and the mode, the dock program and the past cleans stay as
 remembered. An error from before is a plain row "Last error" with its time.
+
+A vacuum that goes to sleep in a pause of a clean does not end that clean: the head says "No connection", while "This
+clean" and the timeline stay, with the pause still going on. Put back on the dock or used again, the vacuum wakes and
+the clean ends or goes on.
 
 After other breaks, such as a restart of Home Assistant or a lost connection to the Roborock cloud, the card looks the
 same but shows no state in the head, only the "Last seen" line, until the vacuum tells its state again. "Waiting for the vacuum." means that there is nothing to show yet; see

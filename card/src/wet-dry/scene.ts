@@ -1,6 +1,7 @@
 // What the card of a wet-dry vacuum shows in each of its states: the drawing, the main
 // section and which of the others. While the state is not that of now nothing says where
-// the vacuum is or what it does, and what it was set to stays as remembered.
+// the vacuum is or what it does, and what it was set to stays as remembered; only a clean
+// that the vacuum sleeps in a pause of goes on.
 import type { WetDryState } from '../data/wet-dry';
 
 export interface Drawn {
@@ -29,10 +30,18 @@ export const isAway = ({ fresh, phase }: Pick<WetDryState, 'fresh' | 'phase'>): 
 
 const drawn = (ground: Drawn['ground'], brush = false, air = false): Drawn => ({ ground, brush, air, away: false });
 
-export function sceneOf(state: Pick<WetDryState, 'fresh' | 'phase' | 'session'>): Scene {
+/**
+ * Whether the vacuum went offline by itself in a pause of its clean, as it does when it
+ * sleeps: that clean stays open.
+ */
+const isAsleep = ({ connection, session }: Pick<WetDryState, 'connection' | 'session'>): boolean =>
+  connection === 'offline' && session?.kind === 'clean' && session.pauses.at(-1)?.end === null;
+
+export function sceneOf(state: Pick<WetDryState, 'connection' | 'fresh' | 'phase' | 'session'>): Scene {
   const { phase, session } = state;
   if (isAway(state)) {
-    return { drawn: { ...drawn(null), away: true }, main: 'dock', mode: true, last: true };
+    const asleep = isAsleep(state);
+    return { drawn: { ...drawn(null), away: true }, main: asleep ? 'clean' : 'dock', mode: !asleep, last: !asleep };
   }
   const cleans = session?.kind === 'clean';
   switch (phase) {

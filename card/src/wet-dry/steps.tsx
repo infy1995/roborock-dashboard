@@ -67,8 +67,9 @@ export function WetDrySteps({
     <ol class="timeline wet-dry-steps">
       {steps
         .flatMap((session) => rowsOf(session, now, worked, t))
-        .map(({ key, time, icon, cleans, label, value }) => (
-          <li key={key}>
+        .map(({ key, time, icon, cleans, label, value }, index) => (
+          // A clock set back may give two steps of one kind the same start.
+          <li key={`${index}-${key}`}>
             <div class="step big">
               {time === null ? <span /> : <time dateTime={isoOf(time)!}>{formatTime(time)}</time>}
               <span class="marker" aria-hidden="true">

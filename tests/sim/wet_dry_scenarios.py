@@ -145,6 +145,19 @@ def _off_dock(script: WetDryScript) -> None:
     _end(script)
 
 
+def _asleep(script: WetDryScript) -> None:
+    """Left alone in a pause: it goes offline after five minutes."""
+    _before(script)
+    _at(script, 0, "19:10")
+    script.lift(20)
+    script.clean(9 * 60)
+    script.vacuum.push({_BATTERY: 72})
+    script.leave_cleaning()
+    script.tick(300)
+    script.vacuum.online(False)
+    _end(script)
+
+
 def _no_connection(script: WetDryScript) -> None:
     _before(script)
     _at(script, 0, "18:22")
@@ -222,12 +235,14 @@ def _no_self_clean(script: WetDryScript) -> None:
 
 
 def _self_clean_unknown(script: WetDryScript) -> None:
-    """Off the network right after the clean: a self-clean may have been missed."""
+    """Off the network right on the dock: a self-clean may have been missed."""
     _before(script)
     _at(script, 0, "18:22")
     script.clean(14 * 60)
     script.leave_cleaning()
     script.tick(8)
+    script.dock()
+    script.vacuum.push({200: 0, _STATUS: 3})
     script.vacuum.online(False)
     script.tick(1200)
     script.vacuum.online(True)
@@ -265,6 +280,7 @@ WET_DRY_SCENARIOS: dict[str, WetDryScenario] = {
     "wet-dry-docked": WetDryScenario(_docked),
     "wet-dry-cleaning": WetDryScenario(_cleaning, (_go_on,)),
     "wet-dry-off-dock": WetDryScenario(_off_dock),
+    "wet-dry-asleep": WetDryScenario(_asleep),
     "wet-dry-self-clean": WetDryScenario(_self_clean),
     "wet-dry-drying": WetDryScenario(_drying),
     "wet-dry-after-break": WetDryScenario(_after_break),

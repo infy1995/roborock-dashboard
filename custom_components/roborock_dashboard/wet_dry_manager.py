@@ -3,7 +3,8 @@
 It listens, and asks once after a start and once after a lost connection to the
 cloud, as only then may something have been missed that the vacuum does not tell again
 by itself. There is no timer: a lost connection is seen at a message, at a changed state
-of core's entities of the vacuum and when a card asks (``look``).
+of core's entities of the vacuum and when a card asks (``look``). A vacuum that goes
+offline off its dock is asleep, which is no gap (``SessionTracker.sleep``).
 """
 
 from __future__ import annotations
@@ -357,7 +358,7 @@ class WetDryManager:
         changed = self._see_connection(now, tick) or online is not self.online
         if not online and self.online is not False:
             # No reason for a query: core's next poll brings the status.
-            self._gap("it went offline", now, tick)
+            self._go_offline(now, tick)
         self.online = online
         if changed:
             self._notify(in_callback=True)
@@ -371,6 +372,18 @@ class WetDryManager:
         self._gap(why, now, tick)
         self._make_due(why)
         return True
+
+    def _go_offline(self, now: int, tick: float) -> None:
+        """Off its dock the vacuum only fell asleep; anywhere else that is a gap."""
+        if not self._tracker.sleep():
+            self._gap("it went offline", now, tick)
+            return
+        self.phase_since = None
+        _LOGGER.debug(
+            "Wet-dry vacuum %s asleep off its dock: no gap%s",
+            self._short,
+            "" if self.session is None else ", its clean goes on",
+        )
 
     def _gap(self, why: str, now: int, tick: float) -> None:
         """Messages may have been missed from here on."""
