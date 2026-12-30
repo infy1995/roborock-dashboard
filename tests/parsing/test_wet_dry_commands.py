@@ -789,3 +789,58 @@ def test_what_confirms_a_request(  # noqa: PLR0913, PLR0917 - the columns of the
     command = build(state(phase, held), request_)
     told = {WetDryDp(dp): value for dp, value in values.items()}
     assert confirmed(command, after, told, {WetDryDp(dp) for dp in came}) is expected
+
+
+def test_a_true_is_no_number() -> None:
+    dock = state(values={223: 2})
+    assert refusal(dock, program("intensity", True, 2)) == ("not_offered", None)
+
+
+@pytest.mark.parametrize(
+    ("phase", "request_", "during"),
+    [
+        (Phase.DRYING, Request("stop_drying"), {Phase.DRYING}),
+        # What would be the next one's only is not for a self-clean that runs.
+        (Phase.DOCKED, program("temperature", 4, 3), {Phase.DOCKED}),
+        (
+            Phase.DOCKED,
+            program("drying", 5, 22),
+            {Phase.DOCKED, Phase.SELF_CLEANING, Phase.SELF_CLEAN_PAUSED},
+        ),
+        (
+            Phase.CLEANING,
+            Request("reset_part", part="brush"),
+            set(Phase) - {Phase.UNKNOWN},
+        ),
+    ],
+)
+def test_a_command_knows_in_which_phases_it_may_go(
+    phase: Phase, request_: Request, during: set[Phase]
+) -> None:
+    assert build(state(phase), request_).during == during
+
+
+@pytest.mark.parametrize(
+    "request_",
+    [
+        Request("start_self_clean"),
+        program("temperature", 4, 3),
+        Request("reset_part", part="brush"),
+    ],
+)
+def test_a_command_cannot_be_changed(request_: Request) -> None:
+    command = build(state(Phase.DOCKED), request_)
+    for values in (command.sends, command.echo):
+        with pytest.raises(TypeError):
+            values[WetDryDp.START] = 0  # type: ignore[index]  # that is the point
+
+
+def test_an_intensity_as_asked_from_before_is_confirmed_by_its_level_alone() -> None:
+    """The known limit that ``confirmed`` names."""
+    command = build(state(Phase.DOCKED), program("intensity", 1, 1))
+    held = {
+        WetDryDp.AUTO_SELF_CLEAN_SET_MODE: 1,
+        WetDryDp.AUTO_SMART_SELF_CLEAN_SET: 0,
+    }
+    came = {WetDryDp.SELF_CLEAN_LEVEL}
+    assert confirmed(command, Phase.DOCKED, held, came)

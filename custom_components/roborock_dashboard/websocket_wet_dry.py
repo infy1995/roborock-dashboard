@@ -50,6 +50,7 @@ from .photos import unix_now
 from .util import short_id
 from .websocket import follow_manager
 from .wet_dry_manager import (
+    PART_USE,
     Known,
     WetDryManager,
     async_get_wet_dry_managers,
@@ -75,11 +76,6 @@ _SELF_CLEAN_PHASES: Final = frozenset({Phase.SELF_CLEANING, Phase.SELF_CLEAN_PAU
 # How many cleans before the last one are given.
 _EARLIER: Final = 3
 
-# The parts, by the name the card knows them by.
-_PARTS: Final[Mapping[str, WetDryDp]] = {
-    "filter": WetDryDp.MESH_LEFT,
-    "brush": WetDryDp.BRUSH_LEFT,
-}
 _LIFE_HOURS: Final = PART_LIFE_MINUTES // 60
 
 
@@ -185,7 +181,7 @@ def _run_payload(manager: WetDryManager) -> dict[str, Any] | None:
 def _parts_payload(manager: WetDryManager) -> list[dict[str, Any]]:
     values = _numbers(manager.values)
     parts = []
-    for key, dp in _PARTS.items():
+    for key, dp in PART_USE.items():
         if (used := values.get(dp)) is None:
             continue
         percent = percent_left(used)

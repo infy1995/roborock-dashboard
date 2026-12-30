@@ -127,6 +127,9 @@ class Command:
 
     # In the order of the message.
     sends: Mapping[WetDryDp, int]
+    # The phases in which this very message may go: one that still waits for the
+    # connection as the vacuum leaves them must not go any more.
+    during: frozenset[Phase]
     # Reaching one of them confirms. None is the phase that the request needed, so one
     # held from before the send never does.
     phases: frozenset[Phase]
@@ -263,9 +266,10 @@ def build(state: DockState, request: Request) -> Command:
     if (block := battery_block(state, request.action)) is not None:
         raise CommandRefused(*block)
     return Command(
-        sends=_sends(state, request.action, step),
+        sends=MappingProxyType(_sends(state, request.action, step)),
+        during=step.during,
         phases=step.until,
-        echo={},
+        echo=MappingProxyType({}),
         settles=step.settles,
     )
 
@@ -281,7 +285,9 @@ def confirmed(
     ``phase`` and ``values`` are as last told, ``came`` the data points received since
     the send. An action is judged by its phase alone: that ``START`` came back proves
     nothing. A setting may leave out what did not change, so one data point of the
-    message is enough when the held values are as asked.
+    message is enough when the held values are as asked. One known limit: when those
+    from before a gap are as asked already, a lone ``SELF_CLEAN_LEVEL`` that came for
+    another reason confirms an intensity.
     """
     if command.phases:
         return phase in command.phases
@@ -391,29 +397,31 @@ def _program(state: DockState, request: Request) -> Command:
     setting, value = request.setting, request.value
     if (
         setting is None
-        or value is None
+        # A true would pass for a 1.
+        or type(value) is not int
         or value not in program_choices(state).get(setting, ())
     ):
         raise CommandRefused("not_offered")
     _check_phase(state, _PROGRAM_PHASES)
     if request.seen != _held(state, setting):
         raise CommandRefused("settings_changed")
-    if (
-        setting != "drying"
-        and state.phase in _SELF_CLEAN
-        and not has_feature(state.values.get(WetDryDp.FEATURE_INFO), _NEXT_TIME_BIT)
+    during = _PROGRAM_PHASES
+    if setting != "drying" and not has_feature(
+        state.values.get(WetDryDp.FEATURE_INFO), _NEXT_TIME_BIT
     ):
+        during -= _SELF_CLEAN
+    if state.phase not in during:
         raise CommandRefused("next_time_only")
     if setting == "temperature":
-        return _setting({WetDryDp.SELF_CLEAN_WATER_TEMP_LEVEL_SET: value})
+        return _setting(during, {WetDryDp.SELF_CLEAN_WATER_TEMP_LEVEL_SET: value})
     if setting == "drying":
-        return _setting({WetDryDp.SILENT_DRY_DURATION: value})
+        return _setting(during, {WetDryDp.SILENT_DRY_DURATION: value})
     level = _DEEP if value == _DEEP else _STANDARD
     echo = {WetDryDp.AUTO_SELF_CLEAN_SET_MODE: level}
     if _SMART in state.features.intensities:
         echo[WetDryDp.AUTO_SMART_SELF_CLEAN_SET] = int(value == _SMART)
     # The level of a run (``SELF_CLEAN_LEVEL``) is sent, but not judged.
-    return _setting({WetDryDp.SELF_CLEAN_LEVEL: level, **echo}, echo)
+    return _setting(during, {WetDryDp.SELF_CLEAN_LEVEL: level, **echo}, echo)
 
 
 def _held(state: DockState, setting: Setting) -> int | None:
@@ -426,13 +434,16 @@ def _held(state: DockState, setting: Setting) -> int | None:
 
 
 def _setting(
-    sends: Mapping[WetDryDp, int], echo: Mapping[WetDryDp, int] | None = None
+    during: frozenset[Phase],
+    sends: Mapping[WetDryDp, int],
+    echo: Mapping[WetDryDp, int] | None = None,
 ) -> Command:
     """A message whose values the vacuum has to tell back; ``echo``: only these."""
     return Command(
-        sends=sends,
+        sends=MappingProxyType(dict(sends)),
+        during=during,
         phases=frozenset(),
-        echo=dict(sends if echo is None else echo),
+        echo=MappingProxyType(dict(sends if echo is None else echo)),
         settles=False,
     )
 
@@ -444,5 +455,9 @@ def _reset(state: DockState, request: Request) -> Command:
     _check_phase(state, _KNOWN)
     dp = _PARTS[request.part]
     return Command(
-        sends={dp: _RESET}, phases=frozenset(), echo={dp: None}, settles=False
+        sends=MappingProxyType({dp: _RESET}),
+        during=_KNOWN,
+        phases=frozenset(),
+        echo=MappingProxyType({dp: None}),
+        settles=False,
     )

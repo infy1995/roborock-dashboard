@@ -40,7 +40,8 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `clean_rows.py` | One row of figures per finished clean (`CleanRow`): `build_row` works it out of a record, its timeline, its kept map and its layer file, `merge_rows` fills a known row in without losing a value, `to_json` and `from_json` store it, and `CleanRowStore` keeps the rows of one vacuum for good in a `RowStore` (see [Clean rows storage](#clean-rows-storage)). |
 | `row_store.py` | `RowStore`, rows with a key in one file of a Home Assistant store: the load that leaves a file it cannot read as it is, the upsert with a limit, the delayed save, the flush that reads the file back, and the change listeners. What a row is, and how it is written, read and merged, its caller gives; the check of a stored number (`is_int`) and of a row that the load would refuse (`why_unloadable`) are there for them. |
 | `wet_dry_store.py` | `WetDrySessionStore`, the cleans, self-cleans and dryings of one wet-dry vacuum kept for good in a `RowStore`, and `async_delete_wet_dry_sessions` (see [Wet-dry sessions storage](#wet-dry-sessions-storage)). |
-| `wet_dry_manager.py` | `WetDryManager`, one per wet-dry vacuum: its state out of its messages (the last value of each data point with the time it came, the phase and since when, the values of the current run), the gaps in which messages may have been missed, the sessions that it hands to the store, and the one query with its tries (see [Following a wet-dry vacuum](#following-a-wet-dry-vacuum)). Also `WET_DRY_MANAGERS`, the managers by the id of our entry, `async_get_wet_dry_managers`, those of the loaded entries, and `is_wet_dry`, whether a coordinator of core is of such a vacuum. |
+| `wet_dry_manager.py` | `WetDryManager`, one per wet-dry vacuum: its state out of its messages (the last value of each data point with the time it came, the phase and since when, the values of the current run), the gaps in which messages may have been missed, the sessions that it hands to the store, the one query with its tries (see [Following a wet-dry vacuum](#following-a-wet-dry-vacuum)), and what a user's request needs of it (see [Writing to a wet-dry vacuum](#writing-to-a-wet-dry-vacuum)). Also `WET_DRY_MANAGERS`, the managers by the id of our entry, `async_get_wet_dry_managers`, those of the loaded entries, and `is_wet_dry`, whether a coordinator of core is of such a vacuum. |
+| `wet_dry_control.py` | `async_wet_dry_control`, a user's request to the dock of a wet-dry vacuum: one at a time, judged by `parsing/wet_dry_commands.py`, sent once and confirmed only by what the vacuum tells after it, and its answer `WetDryResult` (see [Writing to a wet-dry vacuum](#writing-to-a-wet-dry-vacuum)). |
 | `statistics.py` | What the rows come to, as pure functions: the weeks and months (`periods`), the most frequent obstacles and errors of the last 30 days (`ranked_obstacles`, `ranked_errors`), the cleaning per day (`pace`) and per map how often and when each room was cleaned (`map_stats`, see [Statistics of the rooms](#statistics-of-the-rooms)). The days of each room of the current map come from the same rules (`room_past`, for `room_advice.py`). `statistics_view` puts them all together for one day (`StatisticsView`). A day is one of the zone the caller names; what is not known is `None`, never 0. No request, no Home Assistant import |
 | `room_advice.py` | The settings suggested for each room, as pure functions: `past_clean` takes from a record and its timeline what the rule needs, `room_advice` gives for each room the settings of three goals with their reasons, and its time (see [Suggested settings of each room](#suggested-settings-of-each-room)). No request, no log, no Home Assistant import |
 | `layer_store.py` | `LayerStore`, the layers kept of the past cleans of one vacuum and patrols (the plan, the route and where it mopped, see `parsing/map_layers.py`): one gzip file per record, no index, never overwritten, files that an interrupted write left deleted at the load, pruning by the records the history holds, and the deletion of all of a vacuum's layers. |
@@ -2682,9 +2683,11 @@ card asks (`look`, which sends nothing). The setup attaches it (see [Attaching](
   entities of the vacuum are disabled, can pass unseen, so an end may be stored late and no query goes.
 - The query is due after a start and after a lost connection, not after an offline notice, and never
   for a basic model. It goes at the first message while it is due, in a task of its own. A message with a data point
-  that the vacuum does not send by itself (`_ANSWERS`) answers it, also after a try that was not confirmed as
+  that the vacuum does not send by itself, nor as the echo of a request (`_ANSWERS`), answers it, also after a try that was not confirmed as
   sent. Else it goes again at a later message, `WET_DRY_QUERY_TRIES` times in all. There are at least
   `WET_DRY_QUERY_SECONDS` between any two tries, also when another lost connection made a new query due; a reload counts as a start and begins anew. For a product without any of `_ANSWERS` one that is confirmed as sent is enough.
+  What the vacuum lets start (276) is asked only of a product that lists it (`lists`), as it was never tried on another.
+  A program change that was not confirmed makes the query due too.
 - A session is stored as it begins, ends, pauses and goes on; its other changes at most every
   `WET_DRY_OPEN_SAVE_SECONDS`, judged at messages. The file is read once per manager.
 - When it cannot listen, `async_start` raises nothing: the manager stays, ends the open session and shows what is stored.
@@ -2695,6 +2698,38 @@ card asks (`look`, which sends nothing). The setup attaches it (see [Attaching](
   while it runs.
 - After a start core's battery and parts are shown without a time (`Known.at` is `None`), and
   `last_seen` is that of core's last message, else the latest that a stored session tells.
+
+## Writing to a wet-dry vacuum
+
+Only a user's request writes, through `async_wet_dry_control` in `wet_dry_control.py`. What may be written, when and what
+confirms it is in `parsing/wet_dry_commands.py`; `WetDryManager` tells the state and hands on the messages, and
+`WetDrySource.async_send` publishes. The danger is the stop: the same message ends a clean of the floor.
+
+- One request at a time per vacuum (`control_lock`). Another one is `busy` at once, nobody waits for the lock.
+- In this order: `busy`; `unavailable` when no command could go out or be answered (`reachable`); the rules (`build`), which
+  refuse with a reason; `ok` without a send for a setting that is as asked and was told since the last gap (`is_told`); and
+  for a stop `unavailable` when the last status is older than `WET_DRY_STOP_STATUS_SECONDS` (`status_age`), as a short loss of the
+  connection or of one message passes unseen.
+- `dock_state` looks at the connection first, so a loss that nobody saw becomes a gap, and gives a phase only when it is of now:
+  a status since the last gap, the vacuum not told offline, and Home Assistant connected.
+- The send begins in the same turn of the loop as that judgement (`start_send`, an eager task), so no message comes between
+  them. It goes once and never again.
+- The request then judges each message inside the callback of the library (`add_message_listener`). While the publish still
+  waits for the connection, a message that takes the vacuum out of the phases of the command (`Command.during`) cancels it
+  right there, not a turn later, when the connection could be free. A gap, an offline notice and the stop of the manager do
+  the same and end the request.
+- Only what came after the send confirms (`confirmed`). Without that the answer is `timeout`, at the latest
+  `WET_DRY_ANSWER_SECONDS` after the send, also when the library did not confirm the send: it may have gone out. A late
+  confirmation shows as the state.
+- After a confirmed pause or stop of a self-clean the lock is held `WET_DRY_SETTLE_SECONDS` more, within the request; only
+  the stop of the manager cuts that short.
+- `note_reset` shows a part as unused after its reset, until the vacuum tells a value. `note_unconfirmed_program` makes the
+  query due.
+- `async_stop` cancels the send and waits for that, not for the request, which ends by itself.
+- An old "no" of what may start (276) counts until the battery rose since it came, as nobody asks for it again (`battery_rose`).
+- Known limits: a stop just after a lift whose message was lost can go for up to `WET_DRY_STOP_STATUS_SECONDS`. A command
+  cancelled after the library handed it to its client may have gone. A firmware update, which the app checks, is told only by
+  data points above 9999, which are never read, so it is not seen. Only the F25 Ultra was tried.
 
 ## What the card of a wet-dry vacuum gets
 

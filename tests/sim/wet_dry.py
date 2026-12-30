@@ -4,9 +4,13 @@
 points that core and we ask for, and a record of all that was published to it. It
 answers as a real F25 Ultra was seen to: a long query in two messages, and none while
 it is offline or `silent`. It does what a command asks (`commands`) and tells it in the
-messages of the real one, unless `answers` or `refuse` says otherwise; the echo of a
-reset was never seen on a real one. `WetDryScript` plays its messages in the order of
-the real one, on the frozen clock. Every value is made up.
+messages of the real one, unless `answers` or `refuse` says otherwise. Of these only a
+change of the settings and the start, the pause and the resume of a self-clean were
+tried by command on a real one. What it tells after a stop and after a start of a drying
+is taken from ones made by hand or in the app; the echo of a reset is assumed: it was
+never seen. It also obeys in any state, more than a real one is known to, so a test of a
+refusal asserts that `commands` is empty. `WetDryScript` plays its messages in the order
+of the real one, on the frozen clock. Every value is made up.
 """
 
 from __future__ import annotations
@@ -217,7 +221,12 @@ class SimulatedWetDry(DyadSimulator):
             asyncio.get_running_loop().call_soon(do)
 
     def _obey(self, values: dict[int, int]) -> None:
-        """Do what a command asks, and tell it as the real one does."""
+        """Do what a command asks, and tell it as the real one does.
+
+        Assumed: the messages after a stop (200 = 0) and after a start of a drying
+        (204), seen only when made by hand or in the app, and the echo of a reset, which
+        was never seen.
+        """
         start = values.pop(200, None)
         if start is None:
             for reset in _RESETS.keys() & values.keys():
