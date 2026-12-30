@@ -231,7 +231,8 @@ class Cleaning:
     # No choices in the sponge mode.
     water: int | None
     water_choices: tuple[int, ...]
-    # What may be changed in what the vacuum does now.
+    # What may be changed in what the vacuum does now, by what is held: ``build`` still
+    # refuses it when the mode was not told since the last gap.
     editable: tuple[CleaningSetting, ...]
 
 
@@ -244,8 +245,8 @@ class SettingState:
     value: Value | None
     # ``None``: a level (the volume, 0-100) or hours (the screen).
     choices: tuple[int, ...] | None
-    # It can be changed from here. Without it the value is ``None`` or, for the hours,
-    # may be old.
+    # A value is held, for the hours all three and as we understand them. It may be
+    # from before a gap; ``build`` then refuses a change of the hours.
     known: bool
 
 
@@ -736,7 +737,8 @@ def _cleaning(state: DockState, request: Request) -> Command:
         raise CommandRefused("not_offered")
     _check_phase(state, _CLEANING_PHASES)
     code = state.values.get(WetDryDp.CLEAN_MODE)
-    if code is None:
+    # One from before a gap may be over: this would change what the user did not see.
+    if code is None or not _is_new(state, (WetDryDp.CLEAN_MODE,)):
         raise CommandRefused("not_known")
     if request.mode != code:
         raise CommandRefused("settings_changed")
@@ -763,22 +765,21 @@ def _setting_keys(state: DockState) -> tuple[SettingKey, ...]:
 
 
 def _setting_state(state: DockState, key: SettingKey) -> SettingState:
-    points = SETTING_POINTS[key]
     value: Value | None
     if key == "screen_off":
         value = _held_period(state)
-        known = value is not None and _is_new(state, points)
     else:
-        value = state.values.get(points[0])
-        known = value is not None
-    return SettingState(key, value, state.features.settings[key], known)
+        value = state.values.get(SETTING_POINTS[key][0])
+    return SettingState(
+        key, value, state.features.settings[key], known=value is not None
+    )
 
 
 def _is_new(state: DockState, points: Iterable[WetDryDp]) -> bool:
     """Whether these were told since the last gap and our last command with them.
 
-    A message may hold a value that the user did not choose only when it is so: an old
-    one could undo what was changed meanwhile.
+    A message may hold a value that the user did not choose, or go by one, only when it
+    is so: an old one could undo what was changed meanwhile, or be for another mode.
     """
     return state.told.issuperset(points)
 
@@ -808,7 +809,9 @@ def _own_setting(state: DockState, request: Request) -> Command:
     key = _asked(_setting_keys(state), request)
     _check_phase(state, _KNOWN)
     held = _setting_state(state, key)
-    if not held.known:
+    if not held.known or (
+        key == "screen_off" and not _is_new(state, SETTING_POINTS[key])
+    ):
         raise CommandRefused("not_known")
     if key == "screen_off":
         values = _period_values(request.value)

@@ -627,6 +627,122 @@ async def test_what_a_command_did_not_write_still_answers_the_query(  # noqa: PL
     assert caplog.messages.count(answered) == 2
 
 
+@pytest.mark.parametrize("written", [212, 213])
+async def test_a_late_echo_does_not_answer_the_query_after_its_change(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+    written: int,
+) -> None:
+    source.says({201: 3})
+    await settle(hass)
+    source.says(ANSWER)
+    freezer.tick(10 * MINUTES)
+    await manager.start_send({WetDryDp(written): 0})
+    manager.note_unconfirmed_change()
+    source.says({201: 3})
+    await settle(hass)
+    assert len(source.queries) == 2
+    source.says({written: 0})
+    for _ in range(2):
+        freezer.tick(10 * MINUTES)
+        source.says({201: 3})
+        await settle(hass)
+        assert len(source.queries) == 3
+        source.says({235: 2})
+
+
+async def _answered_and_back(
+    hass: HomeAssistant, source: FakeSource, freezer: FrozenDateTimeFactory
+) -> None:
+    """The query was answered ten minutes ago, then it slept and is back."""
+    source.says({201: 3})
+    await settle(hass)
+    source.says(ANSWER)
+    freezer.tick(10 * MINUTES)
+    source.is_online(False)
+    source.is_online(True)
+    source.says({201: 3})
+    await settle(hass)
+    assert len(source.queries) == 1
+
+
+async def test_what_was_not_told_is_asked_for_at_once_and_once(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    await _answered_and_back(hass, source, freezer)
+    source.gate = asyncio.Event()
+    manager.note_not_told()
+    manager.note_not_told()
+    # Not from inside the request.
+    assert len(source.queries) == 1
+    await asyncio.sleep(0)
+    assert source.queries[1:] == [LONG]
+    # While it is on its way, however long that takes.
+    freezer.tick(10 * MINUTES)
+    manager.note_not_told()
+    await asyncio.sleep(0)
+    assert len(source.queries) == 2
+    source.gate.set()
+    await settle(hass)
+    # The tries of one reason: the next one is of the query before.
+    manager.note_not_told()
+    await settle(hass)
+    assert source.queries[1:] == [LONG, SHORT]
+
+
+async def test_what_was_not_told_is_not_asked_for_out_of_reach(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    await _answered_and_back(hass, source, freezer)
+    source.is_online(False)
+    manager.note_not_told()
+    source.is_online(True)
+    source.is_connected = False
+    manager.note_not_told()
+    source.is_connected = True
+    source.says({201: 3})
+    await settle(hass)
+    # Nor was it noted for later.
+    assert len(source.queries) == 1
+
+
+async def test_what_was_not_told_is_asked_for_after_the_last_try_of_another(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    async def tell() -> int:
+        source.says({201: 3})
+        await settle(hass)
+        return len(source.queries)
+
+    for asked in (1, 2, 3):
+        assert await tell() == asked
+        freezer.tick(9 * MINUTES)
+        if asked == 3:
+            manager.note_not_told()
+        freezer.tick(1 * MINUTES)
+    # The three of the tap, whatever is tapped before the last of them, then no more.
+    for asked in (4, 5, 6, 6, 6):
+        assert await tell() == asked
+        if asked < 6:
+            manager.note_not_told()
+        freezer.tick(10 * MINUTES)
+    # A tap after that is a reason of its own, and needs no message.
+    manager.note_not_told()
+    await settle(hass)
+    assert len(source.queries) == 7
+
+
 async def test_an_echo_of_the_only_data_point_that_tells_the_answer(
     hass: HomeAssistant,
     entry: MockConfigEntry,

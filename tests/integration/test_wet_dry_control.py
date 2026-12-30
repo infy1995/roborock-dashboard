@@ -487,7 +487,7 @@ async def test_both_values_of_a_suction_have_to_be_told_to_leave_it(
     assert await dock.do(same) == OK
     assert dock.vacuum.commands == []
     dock.gap()
-    dock.vacuum.push({206: 3})
+    dock.vacuum.push({205: 1, 206: 3})
     assert await dock.do(same) == OK
     assert dock.vacuum.commands == [{206: 3, 208: 2}]
 
@@ -520,7 +520,7 @@ async def test_a_half_not_told_since_a_gap_leaves_the_suction_in_doubt(
 ) -> None:
     """A known limit: the vacuum did it, but not all of it is proven."""
     dock.gap()
-    dock.vacuum.push({206: 3})
+    dock.vacuum.push({205: 1, 206: 3})
     dock.vacuum.tells = "changed"
     task = dock.ask(SUCTION)
     await dock.sent()
@@ -605,6 +605,110 @@ async def test_hours_from_before_a_gap_are_not_written(set_up_dock: SetUpDock) -
     assert len(dock.vacuum.commands) == 1
     dock.vacuum.push({228: 360})
     assert await dock.do(off) == OK
+
+
+def _offline(dock: Dock) -> None:
+    dock.gap()
+
+
+def _cloud_lost(dock: Dock) -> None:
+    dock.vacuum.lose_cloud()
+    dock.manager.look()
+    dock.vacuum.find_cloud()
+    dock.vacuum.push(DOCKED)
+
+
+@pytest.mark.parametrize("gap", [_offline, _cloud_lost])
+async def test_a_mode_changed_in_a_gap_gets_nothing(
+    dock: Dock, gap: Callable[[Dock], None]
+) -> None:
+    dock.vacuum.status[205] = 2
+    gap(dock)
+    assert dock.manager.numbers[WetDryDp.CLEAN_MODE] == 1
+    assert await dock.do(SUCTION) == NOT_KNOWN
+    assert await dock.do(adjust("water", 4, 3)) == NOT_KNOWN
+    await dock.wait(600)
+    await dock.tell({209: 90})
+    assert dock.manager.numbers[WetDryDp.CLEAN_MODE] == 2
+    assert await dock.do(SUCTION) == OTHER_SETTINGS
+    assert dock.vacuum.commands == []
+
+
+@pytest.mark.parametrize("gap", [_offline, _cloud_lost])
+@pytest.mark.parametrize(
+    ("model", "request_"),
+    [(MODEL, SUCTION), (MODEL, adjust("water", 4, 3)), (A56, SCREEN_ON)],
+)
+async def test_a_refusal_for_what_is_not_told_asks_at_once(
+    set_up_dock: SetUpDock,
+    caplog: pytest.LogCaptureFixture,
+    model: str,
+    request_: Request,
+    gap: Callable[[Dock], None],
+) -> None:
+    dock = await set_up_dock(model)
+    # The query of a lost connection waits for its ten minutes.
+    gap(dock)
+    await dock.wait(600)
+    assert len(dock.vacuum.our_queries) == 1
+    assert await dock.do(request_) == NOT_KNOWN
+    # No message of the vacuum but the answer.
+    await dock.hass.async_block_till_done(wait_background_tasks=True)
+    assert len(dock.vacuum.our_queries) == 2
+    # What was refused is not sent for it.
+    assert dock.vacuum.commands == []
+    due = "Query of wet-dry vacuum ...0001 due: a change needs what was not told"
+    assert caplog.messages.count(due) == int(gap is _offline)
+    assert await dock.do(request_) == OK
+    assert len(dock.vacuum.commands) == 1
+    assert len(dock.vacuum.our_queries) == 2
+
+
+async def test_refusals_at_once_ask_once(dock: Dock) -> None:
+    dock.gap()
+    await dock.wait(600)
+    dock.vacuum.silent = True
+    for _ in range(3):
+        assert await dock.do(SUCTION) == NOT_KNOWN
+        await dock.wait(100)
+    assert len(dock.vacuum.our_queries) == 2
+
+
+async def test_a_refusal_soon_after_a_query_asks_later(dock: Dock) -> None:
+    dock.gap()
+    await dock.wait(300)
+    assert await dock.do(SUCTION) == NOT_KNOWN
+    await dock.tell({209: 90})
+    assert len(dock.vacuum.our_queries) == 1
+    # No timer: a message brings it.
+    await dock.wait(300)
+    assert len(dock.vacuum.our_queries) == 1
+    await dock.tell({209: 90})
+    assert len(dock.vacuum.our_queries) == 2
+    assert await dock.do(SUCTION) == OK
+
+
+async def test_other_refusals_ask_nothing(dock: Dock) -> None:
+    dock.gap()
+    dock.vacuum.push({209: 5})
+    await dock.wait(600)
+    for request in (
+        "start_self_clean",
+        "stop_drying",
+        temperature(4, 1),
+        temperature(9, 3),
+        Request("reset_part"),
+        change("start_unlocked", 1, 0),
+        change("volume", 37, 9),
+    ):
+        assert (await dock.do(request)).code == "refused"
+    dock.vacuum.online(False)
+    assert await dock.do(SUCTION) == CHANGED
+    dock.vacuum.lose_cloud()
+    assert await dock.do(SUCTION) == UNAVAILABLE
+    await dock.hass.async_block_till_done(wait_background_tasks=True)
+    assert len(dock.vacuum.our_queries) == 1
+    assert dock.vacuum.commands == []
 
 
 async def test_the_mode_that_the_user_did_not_see_gets_nothing(dock: Dock) -> None:

@@ -1546,6 +1546,21 @@ def test_why_a_change_of_a_setting_is_refused(  # noqa: PLR0913, PLR0917 - the c
     assert result == (None if expected is None else (expected, None))
 
 
+@pytest.mark.parametrize("setting", ["suction", "water"])
+def test_a_mode_from_before_a_gap_gets_nothing(setting: CleaningSetting) -> None:
+    """It may be another one by now, and nobody told."""
+    request = adjust(setting, 4, 2 if setting == "suction" else 3)
+    old = state(old={205})
+    assert refusal(old, request) == ("not_known", None)
+    # Also before the mode that the user saw is judged; what is told goes.
+    assert refusal(old, adjust(setting, 9, 9, 9)) == ("not_known", None)
+    assert refusal(state(old={206, 207, 208}), request) is None
+    # The card still offers them, so that a tap can make us ask.
+    held = cleaning(state(old={205, 206, 207, 208}))
+    assert held is not None
+    assert held.editable == ("suction", "water")
+
+
 def test_the_settings_as_the_card_shows_them() -> None:
     assert settings(state(model="a56")) == (
         SettingState("self_clean_docked", 0, (0, 1), known=True),
@@ -1569,7 +1584,8 @@ def test_the_settings_as_the_card_shows_them() -> None:
         ("a56", {228: None}, (), "screen_off", None, False),
         ("a56", {227: 1440}, (), "screen_off", None, False),
         ("a56", {226: 2}, (), "screen_off", None, False),
-        ("a56", {}, {228}, "screen_off", NIGHT_OFF, False),
+        # From before a gap: shown, and refused by ``build`` until it is told again.
+        ("a56", {}, {228}, "screen_off", NIGHT_OFF, True),
         ("a56", {226: 1}, (), "screen_off", NIGHT_ON, True),
         ("a194", {241: 0}, (), "wheel_assist", 0, True),
         ("a194", {}, {241}, "wheel_assist", 2, True),

@@ -172,6 +172,9 @@ async def _async_control(manager: WetDryManager, request: Request) -> WetDryResu
         try:
             command = build(state, request)
         except CommandRefused as err:
+            if err.reason == "not_known":
+                # For the next tap: this request is over and never sent.
+                manager.note_not_told()
             return WetDryResult("refused", err.reason, err.needs)
         if request.action in _CHANGES and manager.is_told(command.echo):
             _note(manager, request, "is so already, nothing sent")
