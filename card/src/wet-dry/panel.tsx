@@ -3,6 +3,7 @@
 // dock or on the reset of a part asks something of the vacuum (data/wet-dry-controls.ts). Its
 // times are worked out as it is drawn, which Home Assistant has it do at every change of a
 // state, and the integration at every message.
+import type { RefObject } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import type { Hass } from '../data/hass';
 import { serverNow, useWetDry, type WetDryState } from '../data/wet-dry';
@@ -18,6 +19,7 @@ import { PanelLayout } from '../ui/panel-layout';
 import { sayOnChange } from '../ui/said';
 import { ShellFrame } from '../ui/shell-frame';
 import { forClean, type StickMemory, useStickToEnd } from '../ui/stick';
+import { useSwapGuard } from '../ui/press';
 import { useTapGuard } from '../ui/taps';
 import { WetDryDrawing } from './drawing';
 import { isAway, sceneOf } from './scene';
@@ -50,6 +52,21 @@ function pillOf(state: WetDryState, t: Translate) {
   return <StatePill text={text} tone={quiet ? 'neutral' : 'primary'} dot={docked ? 'success' : true} />;
 }
 
+/**
+ * What the places of the controls go by, for `useSwapGuard`: the buttons and why one waits, a notice and
+ * an error, and what of the program and the parts opens. Not the figures and times, which move nothing.
+ */
+const layoutOf = (state: WetDryState, controls: WetDryCommands | null): string =>
+  JSON.stringify([
+    sceneOf(state).main,
+    state.phase,
+    state.error?.code,
+    controls?.buttons,
+    controls?.notice,
+    state.controls?.program.editable,
+    state.controls?.parts,
+  ]);
+
 interface PanelProps {
   state: WetDryState;
   /** What asks something of the vacuum; null for a card that only shows. */
@@ -59,10 +76,15 @@ interface PanelProps {
   language: string;
   form: Form;
   memory: object;
+  /** The frame of the card, which stays while the sections come and go. */
+  frame: RefObject<HTMLElement | null>;
 }
 
 /** The sections, each in the zone that the form of the card gives it; one that has nothing to say draws nothing. */
-export function WetDryPanel({ state, controls, now, t, language, form, memory }: PanelProps) {
+export function WetDryPanel({ state, controls, now, t, language, form, memory, frame }: PanelProps) {
+  // Pause and Stop come where a start was pressed, and a notice moves what is under it: a quick press
+  // after that was for what stood there before.
+  useSwapGuard(layoutOf(state, controls), () => frame.current, true);
   const scene = sceneOf(state);
   const shown = { state, now, t, language };
   const notice = controls?.notice ?? null;
@@ -175,6 +197,7 @@ export function WetDryShell({
             language={hass.language}
             form={form}
             memory={memory}
+            frame={frame}
           />
         ) : answer.status === 'loading' ? (
           <Notice>{t('notice.loading')}</Notice>

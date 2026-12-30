@@ -6,6 +6,7 @@ import { Fragment, type ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Translate } from '../i18n';
 import { focusable, focusIfLost, holdsFocus } from './focus';
+import { useSwapGuard } from './press';
 import { Question } from './question';
 import { WarningList } from './warnings';
 
@@ -38,6 +39,7 @@ export type PartAsk = Pick<Parameters<typeof Question>[0], 'name' | 'text' | 'co
 export function PartList<P extends { readonly key: string }>({
   parts,
   opens = true,
+  guarded = false,
   pending,
   sending,
   notice,
@@ -50,6 +52,8 @@ export function PartList<P extends { readonly key: string }>({
   parts: readonly P[];
   /** Whether the rows open now. */
   opens?: boolean;
+  /** A quick press after a row opened or closed is dropped, as that moves what is under it (`useSwapGuard`, strict). */
+  guarded?: boolean;
   /** The part whose reset is on its way, or whose new value has not come. */
   pending: P['key'] | null;
   /** A reset is on its way: its question stays and no other row opens. */
@@ -67,6 +71,7 @@ export function PartList<P extends { readonly key: string }>({
   const list = useRef<HTMLUListElement>(null);
   const rows = useRef(new Map<P['key'], HTMLElement>());
   const wasSending = useRef(false);
+  useSwapGuard(guarded ? String(open) : '', () => list.current, true);
   const close = () => {
     if (open !== null) {
       const row = rows.current.get(open);

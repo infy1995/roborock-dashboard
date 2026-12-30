@@ -113,6 +113,21 @@ function signOf({ phase, program, parts }: WetDryState, at: Place): string {
   return JSON.stringify([phase, own]);
 }
 
+/**
+ * Whether what an answer says of the vacuum does not hold any more: that it was not known what it does,
+ * or that the battery held the button back. Of any other answer this tells nothing.
+ */
+function isPast({ action }: WetDryRequest, { code, reason }: WetDryAnswer, hass: Hass, state: WetDryState): boolean {
+  if (code === 'unavailable' || (code === 'rejected' && (reason === 'unknown_command' || reason === 'not_found'))) {
+    return hass.connected !== false && state.fresh && state.phase !== null;
+  }
+  return (
+    code === 'refused' &&
+    (reason === 'battery' || reason === 'battery_vacuum' || reason === 'battery_unknown') &&
+    state.controls?.buttons.find((button) => button.action === action)?.blocked === null
+  );
+}
+
 export interface WetDryCommands {
   /** The request on its way: one at a time, and everything else waits for it. */
   pending: WetDryRequest | null;
@@ -133,6 +148,8 @@ interface Sent {
   answer: WetDryAnswer | null;
   /** `signOf` as the answer came. */
   sign: string | null;
+  /** The last message of the vacuum by then, where the card did not see what the answer says (`isPast`); else undefined. */
+  unseen?: number | null;
 }
 
 const say = (request: WetDryRequest, what: string) =>
@@ -150,7 +167,13 @@ export function useWetDryControls(hass: Hass, device: string, state: WetDryState
 
   const own = isOwn(sent) ? sent : null;
   const waits = own !== null && own.answer === null;
-  const over = own?.answer && state && signOf(state, placeOf(own.request)) !== own.sign ? own : null;
+  const over =
+    own?.answer &&
+    state &&
+    (signOf(state, placeOf(own.request)) !== own.sign ||
+      (isPast(own.request, own.answer, hass, state) && state.last_seen !== own.unseen))
+      ? own
+      : null;
   useEffect(() => {
     // Gone for good, also when the vacuum comes back to where it was.
     if (over) {
@@ -174,8 +197,13 @@ export function useWetDryControls(hass: Hass, device: string, state: WetDryState
       sign: null,
     };
     const settle = (answer: WetDryAnswer) => {
-      const now = latest.current.state;
-      setSent({ ...mine, answer, sign: now && signOf(now, placeOf(request)) });
+      const { hass: by, state: now } = latest.current;
+      setSent({
+        ...mine,
+        answer,
+        sign: now && signOf(now, placeOf(request)),
+        unseen: now && isPast(request, answer, by, now) ? now.last_seen : undefined,
+      });
     };
     // The frontend may keep a message until the connection is back, and send it then.
     if (at.connected === false) {

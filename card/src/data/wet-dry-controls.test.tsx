@@ -211,6 +211,82 @@ describe('the notice goes', () => {
     expect(controls.notice).toBeNull();
   });
 
+  const later = (more: object = {}) => stateOf({ last_seen: docked.last_seen + 60, ...more });
+  const buttons = (action: string, blocked: string | null) => ({ controls: { ...docked.controls, buttons: [{ action, blocked, needs: 15 }] } });
+  const answered = async (request: WetDryRequest, reply: object, state = stateOf()) => {
+    await draw(state);
+    await send(request);
+    await answer(reply);
+    expect(controls.notice).not.toBeNull();
+  };
+
+  it.each([
+    [START, { code: 'unavailable' }],
+    [PROGRAM, { code: 'unavailable' }],
+    [RESET, { code: 'unavailable' }],
+  ])('that it is not known what the vacuum does (%j), once that is known', async (request, reply) => {
+    await answered(request, reply, stateOf({ fresh: false }));
+    await draw(later({ fresh: false }));
+    expect(controls.notice).not.toBeNull();
+    await draw(stateOf());
+    expect(controls.notice).toBeNull();
+    await draw(stateOf({ fresh: false }));
+    expect(controls.notice).toBeNull();
+  });
+
+  it('of a state that the card held for known, with the next message of the vacuum', async () => {
+    await answered(START, { code: 'unavailable' });
+    await draw(stateOf({ battery: { level: 50, at: 1 } }));
+    expect(controls.notice).not.toBeNull();
+    await draw(later());
+    expect(controls.notice).toBeNull();
+  });
+
+  it('of an integration that was not there, once it tells the state again', async () => {
+    await draw();
+    await send(START);
+    await draw(null);
+    await settle(() => calls.at(-1)!.reject({ code: 'not_found', message: 'x' }));
+    expect(controls.notice?.text).toBe(UNKNOWN_NOW);
+    await draw(later());
+    expect(controls.notice).toBeNull();
+  });
+
+  it('of a lost connection, once Home Assistant is connected and tells of the vacuum', async () => {
+    const off = { ...hass, connected: false };
+    await draw(stateOf(), DEVICE, off);
+    await send(START);
+    await draw(later(), DEVICE, off);
+    expect(controls.notice).not.toBeNull();
+    await draw(later());
+    expect(controls.notice).toBeNull();
+  });
+
+  it.each(['battery', 'battery_vacuum', 'battery_unknown'])('of the battery (%s), once that button does not wait for it', async (reason) => {
+    await answered(START, { code: 'refused', reason, needs: 15 }, stateOf(buttons('start_self_clean', reason)));
+    await draw(later(buttons('start_self_clean', reason)));
+    expect(controls.notice).not.toBeNull();
+    // Another button says nothing of this one.
+    await draw(later(buttons('start_drying', null)));
+    expect(controls.notice).not.toBeNull();
+    await draw(later(buttons('start_self_clean', null)));
+    expect(controls.notice).toBeNull();
+  });
+
+  it('of the battery, though the card did not know of it, with the next message of the vacuum', async () => {
+    await answered(START, { code: 'refused', reason: 'battery', needs: 15 });
+    await draw(stateOf());
+    expect(controls.notice).not.toBeNull();
+    await draw(later());
+    expect(controls.notice).toBeNull();
+  });
+
+  it.each([{ code: 'timeout' }, { code: 'busy' }, { code: 'refused', reason: 'state_changed' }])('not of %j with a message alone', async (reply) => {
+    await answered(START, reply);
+    await draw(later());
+    expect(controls.notice).not.toBeNull();
+  });
+
   it('not with a change that came before the answer', async () => {
     await draw();
     await send(START);

@@ -10,6 +10,7 @@ import { act } from 'preact/test-utils';
 import { onTestFinished } from 'vitest';
 import { button, fakeConnection, fakeHass, mount, pendingWS, settle, stubWidth, texts } from '../testing/fake-hass';
 import { finger, send as sendEvent } from '../testing/finger';
+import { ICONS, type IconName } from '../ui/icons';
 import { QUICK } from '../ui/press';
 import { WetDryShell } from './panel';
 
@@ -515,18 +516,19 @@ const selfCleaning = { ...drying, ...SELF_CLEANING, run: run('self_clean') };
 const paused = { ...drying, ...PAUSED, run: run('self_clean') };
 
 describe('the buttons of the dock', () => {
-  it.each<[string, object, string[], string[]]>([
-    ['docked', docked, ['Samoczyszczenie', 'Suszenie'], []],
-    ['self-cleaning', selfCleaning, ['Wstrzymaj', 'Zatrzymaj'], ['Wstrzymaj', 'Zatrzymaj']],
-    ['paused', paused, ['Wznów', 'Zatrzymaj'], ['Zatrzymaj']],
-    ['drying', drying, ['Zatrzymaj suszenie'], ['Zatrzymaj suszenie']],
-  ])('are those of what it does, %s, with what halts marked', async (_, raw, labels, halts) => {
+  it.each<[string, object, string[], string[], IconName[]]>([
+    ['docked', docked, ['Samoczyszczenie', 'Suszenie'], [], ['mopWash', 'mopDry']],
+    ['self-cleaning', selfCleaning, ['Wstrzymaj', 'Zatrzymaj'], ['Wstrzymaj', 'Zatrzymaj'], ['pause', 'stop']],
+    ['paused', paused, ['Wznów', 'Zatrzymaj'], ['Zatrzymaj'], ['start', 'stop']],
+    ['drying', drying, ['Zatrzymaj suszenie'], ['Zatrzymaj suszenie'], ['stop']],
+  ])('are those of what it does, %s, with what halts marked', async (_, raw, labels, halts, icons) => {
     const { root, pills } = await open(raw, { language: 'pl' });
     expect(pills()).toEqual(labels);
     expect(texts(root, '[data-halts]')).toEqual(halts);
     // A stop has the look of a pressed chip; a pause has not.
     expect(texts(root, '.station-stop')).toEqual(halts.filter((label) => label !== 'Wstrzymaj'));
-    expect(root.querySelectorAll('.station-action > .icon')).toHaveLength(labels.length);
+    const drawn = [...root.querySelectorAll('.station-action > .icon path')].map((path) => path.getAttribute('d'));
+    expect(drawn).toEqual(icons.map((icon) => ICONS[icon]));
   });
 
   it('stand under what the dock does and over its program, with the notice between', async () => {
@@ -1005,4 +1007,117 @@ it('logs the state as it changes, without a name', async () => {
   expect(debug.mock.calls.filter(([line]: unknown[]) => String(line).includes('the wet-dry vacuum: ')).map(([, value]: unknown[]) => value)).toEqual([
     'loading', 'docked', 'unknown (code 77)', 'cleaning, not of now',
   ]);
+});
+
+describe('a quick press after something moved', () => {
+  let now: number;
+  beforeEach(() => {
+    now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+  });
+  /** A tap at a place of its own: that two of them are near each other is for ui/taps.ts. */
+  let place = 0;
+  const tapOn = (target: Element) =>
+    act(() => {
+      place += 100;
+      const at = { bubbles: true, cancelable: true, composed: true, detail: 1, clientX: place, clientY: 100, pointerType: 'touch' };
+      sendEvent(target, new PointerEvent('pointerdown', { ...at, isPrimary: true }));
+      sendEvent(target, new PointerEvent('click', at));
+    });
+  const partRow = (root: ParentNode) => root.querySelector('.wet-dry-parts .part')!;
+  const RESET = 'Reset the counter';
+
+  it.each([['refused', 'state_changed'], ['timeout', null], ['unavailable', null]])('sends nothing as the notice of %s comes, a later one does', async (code, reason) => {
+    const { root, answer, sent } = await open();
+    await tapOn(button(root, 'Dry')!);
+    now += 2 * QUICK;
+    await answer(code, reason);
+    expect(texts(root, '.wet-dry-notice')).toHaveLength(1);
+    now += QUICK - 100;
+    await tapOn(button(root, 'Dry')!);
+    expect(sent()).toEqual(['start_drying']);
+    now += 200;
+    await tapOn(button(root, 'Dry')!);
+    expect(sent()).toEqual(['start_drying', 'start_drying']);
+  });
+
+  it('sends nothing as a notice goes', async () => {
+    const { root, answer, push, sent } = await open();
+    await tapOn(button(root, 'Dry')!);
+    await answer('refused', 'battery');
+    now += 2 * QUICK;
+    // The buttons stay what they are.
+    await push({ ...docked, last_seen: docked.last_seen + 60 });
+    expect(root.querySelector('.wet-dry-notice')).toBeNull();
+    now += 100;
+    await tapOn(button(root, 'Dry')!);
+    expect(sent()).toHaveLength(1);
+    now += QUICK;
+    await tapOn(button(root, 'Dry')!);
+    expect(sent()).toHaveLength(2);
+  });
+
+  it('chooses nothing as the notice of the program comes', async () => {
+    const { root, answer, sent } = await open();
+    await toggle(root);
+    now += QUICK;
+    await tapOn(button(root, 'Steam')!);
+    await answer('refused', 'settings_changed');
+    now += 100;
+    await tapOn(button(root, 'Quiet')!);
+    expect(sent()).toHaveLength(1);
+    now += QUICK;
+    await tapOn(button(root, 'Quiet')!);
+    expect(sent()).toHaveLength(2);
+  });
+
+  it('chooses nothing as the program opens', async () => {
+    const { root, sent } = await open();
+    await tapOn(programRow(root));
+    now += 100;
+    await tapOn(button(root, 'Steam')!);
+    expect(sent()).toEqual([]);
+    now += QUICK;
+    await tapOn(button(root, 'Steam')!);
+    expect(sent()).toEqual(['set_program']);
+  });
+
+  it('resets nothing as the question comes, and presses nothing as it goes', async () => {
+    const { root, sent } = await open();
+    await tapOn(partRow(root));
+    now += 100;
+    await tapOn(button(root, RESET)!);
+    expect(sent()).toEqual([]);
+    now += QUICK;
+    await tapOn(button(root, 'Cancel')!);
+    now += 100;
+    await tapOn(button(root, 'Dry')!);
+    expect(sent()).toEqual([]);
+    now += QUICK;
+    await tapOn(partRow(root));
+    now += QUICK;
+    await tapOn(button(root, RESET)!);
+    expect(sent()).toEqual(['reset_part']);
+  });
+
+  it('sends nothing as an error comes over the dock, or a reason under its buttons', async () => {
+    const { root, push, sent } = await open();
+    const blocked = { action: 'start_self_clean', blocked: 'battery', needs: 15 };
+    const free = { action: 'start_drying', blocked: null, needs: null };
+    const wrong = { ...docked, error: { code: 1, at: null } };
+    for (const next of [wrong, { ...wrong, controls: { ...docked.controls, buttons: [blocked, free] } }]) {
+      now += QUICK;
+      await push(next);
+      now += 100;
+      await tapOn(button(root, 'Dry')!);
+      expect(sent()).toEqual([]);
+    }
+  });
+
+  it('counts where only a figure changed', async () => {
+    const { root, push, sent } = await open();
+    await push({ ...docked, battery: { level: 50, at: 1 }, last_seen: docked.last_seen + 60 });
+    await tapOn(button(root, 'Dry')!);
+    expect(sent()).toEqual(['start_drying']);
+  });
 });

@@ -259,6 +259,8 @@ function DockProgram({
     }
   });
   useWetDryFocusFallback(box, 'dock program');
+  // What stands under it moves as it opens and closes.
+  useSwapGuard(String(isOpen), () => box.current, true);
   return (
     <div
       class="wet-dry-program-box"
@@ -292,10 +294,7 @@ function DockProgram({
  * and the program of the dock with what its last change left to say.
  */
 export function DockSection({ state, controls, now, t, language }: Shown & { controls: WetDryCommands | null }) {
-  const section = useRef<HTMLElement>(null);
   const buttons = controls?.buttons ?? [];
-  // Pause and Stop come where a start was pressed, and get its focus: a second press is not for them.
-  useSwapGuard(buttons.map(({ action }) => action).join(' '), () => section.current, true);
   const { phase, run } = state;
   const away = isAway(state);
   const does = away ? null : runLabel(state, now, t);
@@ -311,7 +310,7 @@ export function DockSection({ state, controls, now, t, language }: Shown & { con
   const notice = said?.at === 'dock' ? said.text : program === null ? ofProgram : null;
   const reasons = [...new Set(buttons.map((button) => whyOf(button, t)).filter((why) => why !== null))];
   return rows.length === 0 && program === null && buttons.length === 0 && notice === null ? null : (
-    <Section class="station wet-dry-station wet-dry-dock" icon="station" title={t('tiles.station')} sectionRef={section}>
+    <Section class="station wet-dry-station wet-dry-dock" icon="station" title={t('tiles.station')}>
       {/* A run without its time or percent keeps its name. */}
       {rows.length > 0 && <FactList rows={rows.map(({ label, value }) => [label, value ?? ''])} />}
       {percent !== null && (
@@ -432,6 +431,7 @@ export function PartsSection({ state, controls, t, language }: Shown & { control
     <Section class="wet-dry-parts" icon="parts" title={t('tiles.parts')}>
       <PartList
         parts={state.parts}
+        guarded
         // The question of a reset on its way stays until the answer.
         opens={controls !== null && (reset !== null || state.controls?.parts === true)}
         pending={reset}
