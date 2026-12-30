@@ -671,7 +671,7 @@ state of a board says so (FRONTEND rule 10).
   stop, the start of a drying, the resets, and every other model.
 - There is one card (`custom:roborock-dashboard-card`). It takes a robot by `entity` or any vacuum by `device`
   (`entity` wins), and shows a device as a robot only when core has a vacuum entity on it, decided from the registry
-  alone, without a request. For a wet-dry vacuum it sends the two commands that read and, on a user's tap,
+  alone, without a request. Of a wet-dry vacuum it only shows so far, with the two commands that read. It may send, on a user's tap,
   `roborock_dashboard/wet_dry_control` with the writes above, which are the owner's yes. It calls no service, and any other
   control on it needs a yes of its own.
 - The cleans, self-cleans and dryings of a wet-dry vacuum are kept for good

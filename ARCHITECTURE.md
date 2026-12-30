@@ -2707,7 +2707,7 @@ confirms it is in `parsing/wet_dry_commands.py`; `WetDryManager` tells the state
 
 - One request at a time per vacuum (`control_lock`). Another one is `busy` at once, nobody waits for the lock.
 - The websocket command answers three things before a request comes here, in this order: `unavailable` without a manager,
-  `admins_only`, and a refusal of a `seen` that is not the held setting (`_judge` of `websocket_wet_dry.py`). So those go
+  `admins_only`, and for a value that the vacuum offers a refusal of a `seen` that is not the held setting (`_judge` of `websocket_wet_dry.py`). So those go
   before `busy`, a lost connection and `state_changed`.
 - Then in this order: `busy`; `unavailable` when no command could go out or be answered (`reachable`); the rules (`build`), which
   refuse with a reason; `ok` without a send for a setting that is as asked and was told since the last gap and since the last command that wrote it (`is_told`); and

@@ -2319,7 +2319,7 @@ comes 3 s later than that, while the dock still collects dirty water; the new st
 | `timeout` | The vacuum did not confirm. It may have done it all the same: the subscription tells, also later. |
 | `unavailable` | Nothing was sent: the vacuum is not set up (yet), Home Assistant has no connection to the Roborock cloud, or, for a stop, the last status of the vacuum is older than 150 s. A vacuum that is offline itself is `state_changed`. |
 
-They are judged in this order: a vacuum that is not set up (`unavailable`), `admins_only`, a `seen` that is not the stored setting
+They are judged in this order: a vacuum that is not set up (`unavailable`), `admins_only`, for an offered value a `seen` that is not the stored setting
 (`settings_changed`), `busy`, no connection (`unavailable`), then the other reasons, and last the age of the status.
 
 | `reason` | Meaning |
