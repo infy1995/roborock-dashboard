@@ -127,7 +127,8 @@ _CONTROL_FIELDS: Final[Mapping[str, probatio.Schema]] = {
     **{
         action: probatio.Schema({})
         for action in get_args(Action.__value__)
-        if action not in {"set_program", "reset_part"}
+        # The last two come later: until then no client can ask for them.
+        if action not in {"set_program", "reset_part", "set_cleaning", "set_setting"}
     },
     "set_program": probatio.Schema(
         probatio.Any(

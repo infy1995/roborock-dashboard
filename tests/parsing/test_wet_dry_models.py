@@ -431,35 +431,35 @@ def test_a_basic_model_offers_no_dryings() -> None:
     assert drying_choices(BASIC, dock_type=2, feature_info=1) == ()
 
 
-@pytest.mark.parametrize(
-    ("models", "keys"),
-    [
-        (
-            "a55 a56 a61 a80 a81 a82 a83 a107",
-            "self_clean_docked auto_dry solution start_unlocked volume screen_off",
-        ),
-        ("a99 a108", "self_clean_docked auto_dry start_unlocked volume screen_off"),
-        ("a109 a132", "self_clean_docked auto_dry start_unlocked volume"),
-        (
-            "a110 a111 a137 a138",
-            "self_clean_docked auto_dry wheel_assist dirt_light start_unlocked volume",
-        ),
-        (
-            "a150 a151 a173 a174 a238",
-            "self_clean_docked solution wheel_assist volume",
-        ),
-        (
-            "a251 a252 a319 a320 a341 a342 a398 a399 a400 a259 a260 a365 a366 a367 "
-            "a368 a369 a370",
-            "self_clean_docked auto_dry solution wheel_assist volume",
-        ),
-        (
-            "a193 a194 a202 a256 a257 a299 a300 a321 a322 a356 a357 a362 a393 a396 "
-            "a397",
-            "self_clean_docked auto_dry solution wheel_assist dirt_light volume",
-        ),
-    ],
-)
+# The settings of every available model, in the order they are shown.
+SETTINGS_ROWS = [
+    (
+        "a55 a56 a61 a80 a81 a82 a83 a107",
+        "self_clean_docked auto_dry solution start_unlocked volume screen_off",
+    ),
+    ("a99 a108", "self_clean_docked auto_dry start_unlocked volume screen_off"),
+    ("a109 a132", "self_clean_docked auto_dry start_unlocked volume"),
+    (
+        "a110 a111 a137 a138",
+        "self_clean_docked auto_dry wheel_assist dirt_light start_unlocked volume",
+    ),
+    (
+        "a150 a151 a173 a174 a238",
+        "self_clean_docked solution wheel_assist volume",
+    ),
+    (
+        "a251 a252 a319 a320 a341 a342 a398 a399 a400 a259 a260 a365 a366 a367 "
+        "a368 a369 a370",
+        "self_clean_docked auto_dry solution wheel_assist volume",
+    ),
+    (
+        "a193 a194 a202 a256 a257 a299 a300 a321 a322 a356 a357 a362 a393 a396 a397",
+        "self_clean_docked auto_dry solution wheel_assist dirt_light volume",
+    ),
+]
+
+
+@pytest.mark.parametrize(("models", "keys"), SETTINGS_ROWS)
 def test_the_settings_of_each_model(models: str, keys: str) -> None:
     for suffix in models.split():
         features = features_of(f"roborock.wdv.{suffix}")
@@ -467,9 +467,8 @@ def test_the_settings_of_each_model(models: str, keys: str) -> None:
 
 
 def test_the_table_of_settings_names_every_available_model() -> None:
-    """The suffixes of the test above are those of the available models."""
-    mark = test_the_settings_of_each_model.pytestmark[0]  # type: ignore[attr-defined]  # set by parametrize
-    named = [suffix for models, _ in mark.args[1] for suffix in models.split()]
+    """The suffixes of ``SETTINGS_ROWS`` are those of the available models."""
+    named = [suffix for models, _ in SETTINGS_ROWS for suffix in models.split()]
 
     assert sorted(named) == sorted(
         suffix for suffix, model in MODELS.items() if model.available

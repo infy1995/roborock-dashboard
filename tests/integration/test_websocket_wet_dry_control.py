@@ -372,6 +372,12 @@ async def test_a_change_that_does_not_fit_is_refused(  # noqa: PLR0913, PLR0917
         SET_DRYING | {"seen": {"kind": "minutes", "minutes": True}},
         SET_DRYING | {"seen": {"kind": "minutes", "minutes": -60}},
         SET_DRYING | {"seen": {"kind": "minutes", "minutes": 60.0}},
+        # The rules know these two; no client can ask for them yet.
+        {
+            **{"action": "set_cleaning", "setting": "suction"},
+            **{"value": 3, "seen": 2, "mode": 1},
+        },
+        {"action": "set_setting", "setting": "volume", "value": 0, "seen": 50},
     ],
 )
 async def test_a_malformed_request_is_refused_as_such(

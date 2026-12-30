@@ -35,6 +35,7 @@ from .wet_dry import WetDryDp, has_feature
 
 __all__ = [
     "MODELS",
+    "SETTING_POINTS",
     "BatteryLimits",
     "CleanMode",
     "DryingKind",
@@ -283,8 +284,8 @@ _CHOICES: Final[Mapping[SettingKey, tuple[int, ...] | None]] = MappingProxyType(
 )
 # The light with a third choice, of the models that have suction 2 as "gentle".
 _THREE_WAY_LIGHT: Final = (0, 1, 2)
-# The data points of each setting.
-_SETTING_POINTS: Final[Mapping[SettingKey, tuple[WetDryDp, ...]]] = MappingProxyType(
+# The data points of each setting, in the order of its message.
+SETTING_POINTS: Final[Mapping[SettingKey, tuple[WetDryDp, ...]]] = MappingProxyType(
     {
         "self_clean_docked": (WetDryDp.AUTO_SELF_CLEAN_SET,),
         "auto_dry": (WetDryDp.AUTO_DRY,),
@@ -516,7 +517,7 @@ def _of_model(suffix: str, group: WetDryGroup) -> WetDryFeatures:
     if group is WetDryGroup.HEATED_GENTLE:
         settings["dirt_light"] = _THREE_WAY_LIGHT
     paired = features.paired_suction or suffix in _PAIRED_ROWS.split()
-    points = [point for key in settings for point in _SETTING_POINTS[key]]
+    points = [point for key in settings for point in SETTING_POINTS[key]]
     if paired:
         points.extend(_PAIRED_POINTS)
     return replace(

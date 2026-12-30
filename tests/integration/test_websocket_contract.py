@@ -382,7 +382,9 @@ def test_the_answers_to_a_wet_dry_request_are_the_listed_ones() -> None:
     # The reasons are a union of those of the rules and that of the rights.
     rules, rights = get_args(WetDryReason.__value__)
     reasons = {answer["reason"] for answer in answers if answer["code"] == "refused"}
-    assert reasons == {*get_args(rules.__value__), *get_args(rights)}
+    # Only the actions that the websocket does not take yet are refused with this one.
+    later = {"not_known"}
+    assert reasons == {*get_args(rules.__value__), *get_args(rights)} - later
 
 
 def test_the_codes_of_a_photo_refusal_are_the_listed_ones() -> None:
