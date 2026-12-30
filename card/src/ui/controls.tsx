@@ -13,7 +13,7 @@
 // vacuum's tank), each with what it does, are the same pills in Maintenance of Settings.
 import type { ComponentChildren, Ref } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { focusFirstIfLost, focusIfLost, holdsFocus, sectionFallbacks, useChoiceFocusFallback, useFocusFallback } from './focus';
+import { focusFirstIfLost, focusIfLost, held, holdsFocus, sectionFallbacks, useChoiceFocusFallback, useFocusFallback } from './focus';
 import { HALTS, type ButtonKind, type ControlButton, type Controls, type StationAction, type StationButton } from '../data/controls';
 import type { CleanAction } from '../data/clean-actions';
 import type { CleaningPayload, LivePayload } from '../data/types';
@@ -135,8 +135,8 @@ function ControlButtonView({
 
 const STATION_ICON: Record<StationAction, IconName> = { empty: 'dustEmpty', wash: 'mopWash', dry: 'mopDry' };
 
-/** One pill of an action: of the dock, or of the clean that runs. */
-interface Pill {
+/** One pill of an action: of the dock, of the clean that runs, or of a wet-dry vacuum. */
+export interface Pill {
   key: string;
   icon?: IconName;
   label: string;
@@ -210,8 +210,29 @@ function JobPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) {
   return <ActionButton {...props} buttonRef={self} />;
 }
 
-/** What draws a pill, by what it is of; those of a clean, of an area and of a job keep the focus when they go. */
-const PILL_VIEW = { dock: ActionButton, clean: CleanPill, area: AreaPill, job: JobPill };
+/**
+ * A pill of the dock of a wet-dry vacuum, which goes as what the dock does changes: its
+ * focus goes to the first button of the same section, else to the row of the dock program,
+ * where that is no button.
+ */
+function WetDryPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) {
+  const self = useRef<HTMLButtonElement>(null);
+  useFocusFallback(
+    self,
+    (root) => [
+      root.querySelector<HTMLElement>('.wet-dry-dock button'),
+      held(root, '.wet-dry-dock .wet-dry-program:not(button)'),
+    ],
+    (next) => [
+      'roborock-dashboard-card: controls: the focused button of the dock went; the focus goes to %s',
+      next ? (next.matches('.wet-dry-program') ? 'the dock program' : 'the first button') : 'nothing',
+    ],
+  );
+  return <ActionButton {...props} buttonRef={self} />;
+}
+
+/** What draws a pill, by what it is of; all but those of the robot's dock keep the focus when they go. */
+const PILL_VIEW = { dock: ActionButton, clean: CleanPill, area: AreaPill, job: JobPill, wetDry: WetDryPill };
 
 /** One pill, drawn by what it is of. Its taps go through the `useStopGuard` of what holds it. */
 function PillView({ pill, of }: { pill: Pill; of: keyof typeof PILL_VIEW }) {
