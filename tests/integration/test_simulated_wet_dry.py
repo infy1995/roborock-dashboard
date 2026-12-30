@@ -50,8 +50,24 @@ pytestmark = pytest.mark.timeout(30)
 # Core's own listeners of a vacuum: that of the device and that of its api.
 CORE_LISTENERS = 2
 
-BASE_QUERY = [201, 205, 206, 207, 212, 213, 223, 225, 235, 237]
-F25_QUERY = [*BASE_QUERY, 239, 242, 244, 247, 271, 272]
+# The longer query, with the settings of the vacuum.
+F25_QUERY = [
+    *[201, 205, 206, 207, 208, 212, 213, 221, 223, 225, 235, 237, 238, 239],
+    *[240, 241, 242, 244, 245, 247, 271, 272],
+]
+A320_QUERY = [
+    *[201, 205, 206, 207, 208, 212, 213, 221, 223, 225, 235, 237, 238, 239],
+    *[241, 242, 244, 245, 247],
+]
+A56_QUERY = [
+    *[201, 205, 206, 207, 212, 213, 221, 222, 223, 225, 226, 227, 228],
+    *[235, 237, 238],
+]
+# What is asked when the longer one was not answered: the query of version 0.24.0.
+F25_SHORT_QUERY = [
+    *[201, 205, 206, 207, 212, 213, 223, 225, 235, 237, 239, 242, 244, 247],
+    *[271, 272],
+]
 
 
 def _manager(hass: HomeAssistant, duid: str = DUID) -> WetDryManager:
@@ -228,8 +244,8 @@ async def test_a_paused_self_clean_goes_on_by_its_start_alone(
     ("model", "query"),
     [
         ("roborock.wdv.a194", F25_QUERY),
-        ("roborock.wetdryvac.a320", [*BASE_QUERY, 239, 242, 244, 247]),
-        ("roborock.wetdryvac.a56", BASE_QUERY),
+        ("roborock.wetdryvac.a320", A320_QUERY),
+        ("roborock.wetdryvac.a56", A56_QUERY),
         # One that nobody knows is followed, but asked nothing.
         ("roborock.wetdryvac.a999", None),
     ],
@@ -497,7 +513,7 @@ async def test_an_unanswered_query_does_not_count_for_the_shared_connection(
         vacuum.push({209: 90})
         await until(lambda n=asked: len(vacuum.our_queries) >= n, "our query")
         await pass_time(hass, freezer, 600)
-    assert vacuum.our_queries == [F25_QUERY] * 3
+    assert vacuum.our_queries == [F25_QUERY, F25_SHORT_QUERY, F25_SHORT_QUERY]
     restart.assert_not_awaited()
     # Nor did ours start the count again.
     await _poll_in_vain(hass, freezer, home, vacuum)

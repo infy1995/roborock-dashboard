@@ -1,4 +1,4 @@
-"""A user's request to the dock of a wet-dry vacuum: judged, sent once, confirmed.
+"""A user's request to a wet-dry vacuum or its dock: judged, sent once, confirmed.
 
 ``parsing/wet_dry_commands.py`` says what may go and when, ``WetDryManager`` what the
 vacuum does now, and ``WetDrySource`` publishes. This holds one request at a time per
@@ -9,7 +9,8 @@ A stop is the same message for the dock and for a clean of the floor, so it must
 reach a vacuum that was lifted meanwhile. It goes only by a phase of now and a status
 that is not old, both judged in the turn of the loop in which the send begins, and a
 message that still waits for the connection is cancelled by the very message that tells
-of another phase.
+of another phase. So is a suction or a water by one that tells of another cleaning mode,
+which the user did not see.
 
 Only what the vacuum tells after the send confirms a request, never that it went out.
 Without that it is ``timeout``: the vacuum may have done it all the same.
@@ -22,7 +23,7 @@ import contextlib
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal
+from typing import Final, Literal
 
 from homeassistant.core import callback
 
@@ -48,6 +49,14 @@ _LOGGER = logging.getLogger(__name__)
 
 type WetDryCode = Literal["ok", "refused", "busy", "timeout", "unavailable"]
 type WetDryReason = Refusal | Literal["admins_only"]
+
+# The actions that change what the vacuum keeps: one that is so already is not sent, and
+# after one that was not confirmed the vacuum is asked for what it kept.
+_CHANGES: Final[frozenset[Action]] = frozenset(
+    {"set_program", "set_cleaning", "set_setting"}
+)
+# Those that the log names with their setting.
+_WITH_SETTING: Final[frozenset[Action]] = frozenset({"set_cleaning", "set_setting"})
 
 
 @dataclass(frozen=True)
@@ -107,10 +116,16 @@ class _Wait:
             self._end("messages may be missed")
             return
         self._came.update(values)
-        phase = self._manager.phase
-        if not self._send.done() and phase not in self._command.during:
-            self._end("the vacuum does something else")
-        if confirmed(self._command, phase, self._manager.numbers, self._came):
+        phase, numbers = self._manager.phase, self._manager.numbers
+        if not self._send.done():
+            mode = self._command.mode
+            if mode is not None and numbers.get(WetDryDp.CLEAN_MODE) != mode:
+                self._end("another cleaning mode is on")
+                # The values that came with it are those of that mode.
+                return
+            if phase not in self._command.during:
+                self._end("the vacuum does something else")
+        if confirmed(self._command, phase, numbers, self._came):
             self.confirmed = True
             # Also what it left out as unchanged.
             self._manager.note_told(self._command.echo)
@@ -129,15 +144,17 @@ async def async_wet_dry_control(
 ) -> WetDryResult:
     """Do what a user asked, or say why not. Raises only ``CancelledError``."""
     result = await _async_control(manager, request)
-    log_result(request.action, manager.duid, result)
+    log_result(request.action, manager.duid, result, setting=request.setting)
     return result
 
 
-def log_result(action: Action, duid: str, result: WetDryResult) -> None:
+def log_result(
+    action: Action, duid: str, result: WetDryResult, *, setting: str | None = None
+) -> None:
     """Log the answer to a request, also of one that was refused before it came here."""
     _LOGGER.debug(
         "Wet-dry control %s of %s: %s%s",
-        action,
+        _name(action, setting),
         short_id(duid),
         result.code,
         "" if result.reason is None else f" ({result.reason})",
@@ -156,7 +173,7 @@ async def _async_control(manager: WetDryManager, request: Request) -> WetDryResu
             command = build(state, request)
         except CommandRefused as err:
             return WetDryResult("refused", err.reason, err.needs)
-        if request.action == "set_program" and manager.is_told(command.echo):
+        if request.action in _CHANGES and manager.is_told(command.echo):
             _note(manager, request, "is so already, nothing sent")
             return WetDryResult("ok")
         if _is_stop(command) and not _has_new_status(manager):
@@ -200,8 +217,8 @@ async def _async_send(
     finally:
         remove()
         # Also when the request was cancelled.
-        if request.action == "set_program" and not wait.confirmed:
-            manager.note_unconfirmed_program()
+        if request.action in _CHANGES and not wait.confirmed:
+            manager.note_unconfirmed_change()
 
 
 def _is_stop(command: Command) -> bool:
@@ -213,7 +230,15 @@ def _has_new_status(manager: WetDryManager) -> bool:
     return age is not None and age <= WET_DRY_STOP_STATUS_SECONDS
 
 
+def _name(action: Action, setting: str | None) -> str:
+    """The request in a line of the log; never its value."""
+    return f"{action} {setting}" if action in _WITH_SETTING and setting else action
+
+
 def _note(manager: WetDryManager, request: Request, what: str) -> None:
     _LOGGER.debug(
-        "Wet-dry control %s of %s %s", request.action, short_id(manager.duid), what
+        "Wet-dry control %s of %s %s",
+        _name(request.action, request.setting),
+        short_id(manager.duid),
+        what,
     )

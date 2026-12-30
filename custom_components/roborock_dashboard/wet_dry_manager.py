@@ -2,9 +2,9 @@
 
 It hands a user's request (``wet_dry_control.py``) to the source and the messages that
 come to who waits for them, and writes nothing by itself. It listens, and asks once
-after a start, once after a lost connection to the cloud and once after a program change
-that was not confirmed, as only then may something have been missed that the vacuum does
-not tell again by itself. There is no timer: a lost connection is seen at a message, a
+after a start, once after a lost connection to the cloud and once after a change that
+was not confirmed, as only then may something have been missed that the vacuum does not
+tell again by itself. There is no timer: a lost connection is seen at a message, a
 changed state of core's entities of the vacuum and when a card asks (``look``). A vacuum
 that goes offline off its dock is asleep, which is no gap (``SessionTracker.sleep``).
 """
@@ -59,8 +59,9 @@ WET_DRY_MANAGERS: HassKey[dict[str, list[WetDryManager]]] = HassKey(
 
 # What tells that the query was answered: the vacuum does not send these by itself.
 # Not the drying mode (225), which it sends as it is put on its dock, nor the time left
-# of a drying (237), which a model that tells no percent may send while it dries, and
-# nothing that a request of a user writes, as that comes back as an echo.
+# of a drying (237), which a model that tells no percent may send while it dries. A
+# request of a user may write the first two: one that was written since the query is due
+# tells nothing, as it comes back as an echo (``_written``).
 _ANSWERS: Final = frozenset(
     {
         WetDryDp.AUTO_SELF_CLEAN_SET,
@@ -174,9 +175,14 @@ class WetDryManager:
         self._battery_rose = False
         # Not connected since the last message that came while connected.
         self._lost = False
-        # What the vacuum is asked for, and what of it tells that it answered.
+        # What the vacuum is asked for by the first try, with its settings, and by the
+        # others, as it may leave the longer one unanswered; and what of it tells that
+        # it answered.
+        self._first_query: list[int] = []
         self._query: list[int] = []
-        self._answers: frozenset[int] = frozenset()
+        self._answers: frozenset[WetDryDp] = frozenset()
+        # Those of ``_ANSWERS`` that a command wrote since the query became due.
+        self._written: set[WetDryDp] = set()
         self._ask: _Ask | None = None
         self._ask_task: asyncio.Task[None] | None = None
         # The last command that was sent.
@@ -270,6 +276,7 @@ class WetDryManager:
             phase=self.phase if sure else None,
             values=self.numbers,
             battery_rose=self._battery_rose,
+            told=frozenset(self._current),
         )
 
     def is_told(self, values: Mapping[WetDryDp, int | None]) -> bool:
@@ -294,6 +301,7 @@ class WetDryManager:
         What was told of these data points before is in doubt until they are told again.
         """
         self._current.difference_update(values)
+        self._written.update(_ANSWERS.intersection(values))
         self._send_task = self.entry.async_create_background_task(
             self.hass,
             self._source.async_send(values),
@@ -313,10 +321,10 @@ class WetDryManager:
         self._notify()
 
     @callback
-    def note_unconfirmed_program(self) -> None:
-        """Nobody knows whether the program changed: the vacuum is asked for it."""
+    def note_unconfirmed_change(self) -> None:
+        """Nobody knows what the vacuum kept of a change: it is asked for it."""
         if not self.stopped:
-            self._make_due("a program change that was not confirmed")
+            self._make_due("a change that was not confirmed")
 
     async def async_start(self) -> None:
         """Read the sessions, end the open one, and listen to the vacuum.
@@ -349,12 +357,13 @@ class WetDryManager:
             if spoke is not None
             else max((row.last for row in rows), default=None)
         )
-        query = self.features.query
         # Never tried on a vacuum without it, so only where it is known to be.
+        extra: tuple[int, ...] = ()
         if not self.features.basic and self._source.lists(WetDryDp.START_ALLOWED):
-            query = (*query, WetDryDp.START_ALLOWED)
-        self._query = self._source.supported(query)
-        self._answers = _ANSWERS.intersection(self._query)
+            extra = (WetDryDp.START_ALLOWED,)
+        self._first_query = self._source.supported((*self.features.first_query, *extra))
+        self._query = self._source.supported((*self.features.query, *extra))
+        self._answers = _ANSWERS.intersection(self._first_query)
         self._gap("a start", int(unix_now()), time.monotonic())
         self._make_due("a start")
         self._follow_core()
@@ -677,9 +686,11 @@ class WetDryManager:
         )
 
     def _make_due(self, why: str) -> None:
-        if not self._query:  # a basic model, or a product without the data points
+        # A basic model, or a product without the data points.
+        if not self._first_query:
             return
         self._ask = _Ask()
+        self._written.clear()
         _LOGGER.debug("Query of wet-dry vacuum %s due: %s", self._short, why)
 
     def _ask_if_due(self, values: Mapping[WetDryDp, int], tick: float) -> None:
@@ -688,7 +699,7 @@ class WetDryManager:
         if ask is None:
             return
         # Also after a try that was not confirmed: it may have gone out.
-        if ask.tries and self._answers.intersection(values):
+        if ask.tries and (self._answers - self._written).intersection(values):
             self._ask = None
             _LOGGER.debug("Query of wet-dry vacuum %s answered", self._short)
             return
@@ -708,26 +719,28 @@ class WetDryManager:
             return
         ask.tries += 1
         self._asked = tick
+        first = ask.tries == 1
         _LOGGER.debug(
-            "Query of wet-dry vacuum %s: %d of at most %d",
+            "Query of wet-dry vacuum %s: %d of at most %d, %s the settings",
             self._short,
             ask.tries,
             WET_DRY_QUERY_TRIES,
+            "with" if first else "without",
         )
         # Not eager: nothing goes out from inside the callback of the library.
         self._ask_task = self.entry.async_create_background_task(
             self.hass,
-            self._async_ask(ask),
+            self._async_ask(ask, self._first_query if first else self._query),
             f"{DOMAIN} query {self._short}",
             eager_start=False,
         )
 
-    async def _async_ask(self, ask: _Ask) -> None:
-        sent = await self._source.async_query(self._query)
+    async def _async_ask(self, ask: _Ask, query: list[int]) -> None:
+        sent = await self._source.async_query(query)
         if sent:
             self.queries_sent += 1
         # A product without a data point that tells the answer: that it went out is all
-        # there is to know.
+        # there is to know. What a command wrote (``_written``) does not make it one.
         if sent and not self._answers and self._ask is ask:
             self._ask = None
 

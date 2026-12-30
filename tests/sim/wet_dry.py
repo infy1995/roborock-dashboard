@@ -8,9 +8,11 @@ messages of the real one, unless `answers` or `refuse` says otherwise. Of these 
 water, the intensity (smart and deep) and the start, the pause and the resume of a
 self-clean were tried by command on a real one. What it tells after a stop and after a
 start of a drying is taken from ones made by hand or in the app; the echo of a reset is
-assumed: it was never seen. It also obeys in any state, more than a real one is known
-to, so a test of a refusal asserts that `commands` is empty. `WetDryScript` plays its
-messages in the order of the real one, on the frozen clock. Every value is made up.
+assumed: it was never seen. Nor is it known whether a real one tells all that was
+written or only what changed, so it can do both (`tells`). It also obeys in any state,
+more than a real one is known to, so a test of a refusal asserts that `commands` is
+empty. `WetDryScript` plays its messages in the order of the real one, on the frozen
+clock. Every value is made up.
 """
 
 from __future__ import annotations
@@ -60,18 +62,28 @@ _STATUS: dict[int, int] = {
     205: 1,
     206: 3,
     207: 3,
+    208: 2,
     212: 1,
     213: 1,
     214: 100,
     215: 100,
+    221: 50,
+    222: 1,
     223: 1,
     225: 5,
+    226: 0,
+    227: 1320,
+    228: 360,
     # The vacuum tells the percent of a drying.
     235: 2,
     237: 0,
+    238: 2,
     239: 0,
+    240: 1,
+    241: 2,
     242: 3,
     244: 2,
+    245: 1,
     247: 0,
     271: 3,
     272: 5,
@@ -127,6 +139,9 @@ class SimulatedWetDry(DyadSimulator):
         self.silent = False
         # It does a command at once, not at all, or only when the test calls `confirm`.
         self.answers: Literal["obey", "silent", "late"] = "obey"
+        # Its answer to a command holds all values, or only those that changed: no
+        # message goes when none did.
+        self.tells: Literal["all", "changed"] = "all"
         self._refused: set[int] = set()
         self._late: list[Callable[[], None]] = []
 
@@ -158,6 +173,10 @@ class SimulatedWetDry(DyadSimulator):
     def refuse(self, dp: int) -> None:
         """From now on it takes no value of this data point, and does not tell so."""
         self._refused.add(int(dp))
+
+    def accept(self, dp: int) -> None:
+        """It takes this data point again."""
+        self._refused.discard(int(dp))
 
     def confirm(self) -> None:
         """Do and tell now what it was asked while `answers` was "late"."""
@@ -231,25 +250,35 @@ class SimulatedWetDry(DyadSimulator):
         if start is None:
             for reset in _RESETS.keys() & values.keys():
                 self.status[_RESETS[reset]] = 0
-            if values:
-                self.push(values)
+            self._tell(values)
         elif start == 0:
-            self.push({200: 0, 201: 3})
+            self._tell({200: 0, 201: 3})
         elif start == 2:
-            self.push({200: 2, 201: 13})
+            self._tell({200: 2, 201: 13})
         elif 204 in values:
             drying = self.status[225]
             fast = drying <= _FAST_DRYING_MAX
-            self.push({200: 1, 201: 10, 204: 2 if fast else 1, 247: 0})
-            self.push({272: drying})
+            self._tell({200: 1, 201: 10, 204: 2 if fast else 1, 247: 0})
+            self._tell({272: drying})
         elif self.status[201] == 13:
             # It does not tell that it cleans again.
             self.status[201] = 4
-            self.push({200: 1})
+            self._tell({200: 1})
         else:
             self.status.update(values)
-            self.push({271: self.status[242]})
-            self.push({200: 1, 201: 4})
+            self._tell({271: self.status[242]})
+            self._tell({200: 1, 201: 4})
+
+    def _tell(self, values: dict[int, int]) -> None:
+        """A message of the answer to a command, as `tells` says."""
+        if self.tells == "changed":
+            values = {
+                dp: value
+                for dp, value in values.items()
+                if self.status.get(dp) != value
+            }
+        if values:
+            self.push(values)
 
 
 class WetDryScript:
@@ -267,8 +296,8 @@ class WetDryScript:
         self.freezer.tick(seconds)
 
     def tell_settings(self, more: Mapping[int, int] | None = None) -> None:
-        """The mode, the suction and the water, in a message of their own."""
-        values = {dp: self.vacuum.status[dp] for dp in (205, 206, 207)}
+        """The mode, the suction, the water and the solution, in their own message."""
+        values = {dp: self.vacuum.status[dp] for dp in (205, 206, 207, 208, 238)}
         self.vacuum.push({**values, **(more or {})})
 
     def lift(self, seconds: int) -> None:
