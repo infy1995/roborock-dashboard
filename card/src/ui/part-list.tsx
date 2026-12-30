@@ -64,8 +64,11 @@ export function PartList<P extends { readonly key: string }>({
   pending: P['key'] | null;
   /** A reset is on its way: its question stays and no other row opens. */
   sending: boolean;
-  /** Why a reset did not go through, said under its row. */
-  notice: { part: P['key']; text: string } | null;
+  /**
+   * Why a reset did not go through, said under its row. One with a new `id` closes that row, which would
+   * hide it: a reset that was never on its way has no answer that does.
+   */
+  notice: { part: P['key']; text: string; id?: number } | null;
   row(part: P, state: PartRowState): ComponentChildren;
   /** What the open tile says over the question, if anything. */
   about?(part: P): ComponentChildren;
@@ -99,15 +102,23 @@ export function PartList<P extends { readonly key: string }>({
   const focusWasInOpen = open !== null && focusedRow === open;
   const focused = focusWasIn ? ((list.current!.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement) : null;
   // The answer closes the question; a focus in it goes back to the row.
+  const settle = () => {
+    if (focusWasInOpen) {
+      close();
+    }
+    setOpen(null);
+  };
   useLayoutEffect(() => {
     if (wasSending.current && !sending) {
-      if (focusWasInOpen) {
-        close();
-      }
-      setOpen(null);
+      settle();
     }
     wasSending.current = sending;
   }, [sending]);
+  useLayoutEffect(() => {
+    if (notice?.id !== undefined && notice.part === open) {
+      settle();
+    }
+  }, [notice?.id]);
   // An open row that a push took away, or that does not open any more, closes. A focus lost as its row
   // moved goes back to where it was, one lost with a row to the first one, and one lost with the question
   // alone (the controls went), or as the row became plain text or a button again, to its row.

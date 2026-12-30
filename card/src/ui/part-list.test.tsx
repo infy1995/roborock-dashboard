@@ -113,6 +113,26 @@ describe('the list of parts whose rows open', () => {
     expect(texts(root, '.part-notice')).toEqual([]);
   });
 
+  it('closes the row that a new notice with an id is of, not for the one it was opened under', async () => {
+    const said = (part: 'one' | 'two', id?: number) => view({ notice: { part, text: 'It failed.', id } });
+    root = await mount(said('two', 1));
+    await tap(row('two'));
+    await act(() => render(said('two', 1), root));
+    expect(open()).toEqual(['two']);
+    await act(() => render(said('one', 2), root));
+    expect(open()).toEqual(['two']);
+    await act(() => render(said('two', 3), root));
+    expect([open(), texts(root, '.part-notice')]).toEqual([[], ['It failed.']]);
+    expect(document.activeElement).toBe(row('two'));
+  });
+
+  it('keeps an open row as a notice without an id comes', async () => {
+    root = await mount(view());
+    await tap(row('two'));
+    await act(() => render(view({ notice: { part: 'two', text: 'It failed.' } }), root));
+    expect(open()).toEqual(['two']);
+  });
+
   it('scrolls the tile of the row that opens into view, only with `reveals`', async () => {
     // jsdom has no scrolling: what is asked of the browser is all there is to see.
     const scroll = vi.fn();

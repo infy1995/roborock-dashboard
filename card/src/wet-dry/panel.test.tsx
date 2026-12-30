@@ -497,11 +497,11 @@ const opened: HTMLElement[] = [];
 afterEach(() => act(() => opened.splice(0).forEach((root) => render(null, root))));
 
 /** The card with its integration, whose answers the test gives. */
-async function open(raw: object = docked, { controls = true, language = 'en', width = PHONE } = {}) {
-  stubWidth(width);
+async function open(raw: object = docked, { controls = true, language = 'en', width = PHONE, connected = true } = {}) {
+  const size = stubWidth(width);
   const fake = fakeConnection();
   const { calls, callWS } = pendingWS();
-  const hass = fakeHass({ connection: fake.connection, callWS, language });
+  const hass = fakeHass({ connection: fake.connection, callWS, language, connected });
   const root = await mount(<WetDryShell hass={hass} device={DEVICE} panel={false} controls={controls} t={createTranslator(language)} />);
   opened.push(root);
   const push = (next: object) => settle(() => fake.subscriptions.at(-1)!.send(next));
@@ -510,7 +510,7 @@ async function open(raw: object = docked, { controls = true, language = 'en', wi
   const sent = () => calls.map(({ message }) => message.action);
   const pills = () => texts(root, '.wet-dry-dock .station-action');
   const press = (label: string) => act(() => button(root, label)!.click());
-  return { fake, calls, root, push, answer, sent, pills, press };
+  return { fake, calls, root, push, answer, sent, pills, press, size };
 }
 const selfCleaning = { ...drying, ...SELF_CLEANING, run: run('self_clean') };
 const paused = { ...drying, ...PAUSED, run: run('self_clean') };
@@ -803,7 +803,8 @@ describe('the dock program', () => {
     const { root, press, calls } = await open({ ...selfCleaning, controls: { ...selfCleaning.controls, program } });
     await toggle(root);
     const WHY = "This can't be changed during a self-clean.";
-    expect(texts(root, '.wet-dry-choices .control-note')).toEqual([WHY, 'The change applies from the next self-clean.']);
+    // The drying after this self-clean may go by the new value already, so nothing is said of it.
+    expect(texts(root, '.wet-dry-choices .control-note')).toEqual([WHY]);
     expect(root.querySelectorAll('.setting-group.off')).toHaveLength(2);
     expect(described(root)).toEqual([WHY, WHY]);
     await press('Steam');
@@ -811,6 +812,43 @@ describe('the dock program', () => {
     // The program of the example of a drying is quiet.
     await press('Fast');
     expect(calls).toHaveLength(1);
+  });
+
+  it('says it where one of the two of the self-clean can be changed', async () => {
+    for (const setting of ['temperature', 'intensity']) {
+      const program = { ...docked.controls.program, next_time: true, editable: [setting] };
+      const { root } = await open({ ...selfCleaning, controls: { ...selfCleaning.controls, program } });
+      await toggle(root);
+      expect(texts(root, '.wet-dry-choices .control-note').at(-1)).toBe('The change applies from the next self-clean.');
+    }
+  });
+
+  it('stays open as the card takes another width', async () => {
+    const { root, size } = await open();
+    await toggle(root);
+    for (const width of [MEDIUM, WIDE, PHONE]) {
+      await size.set(width);
+      expect(groups(root)).toHaveLength(3);
+    }
+  });
+
+  it.each<[string, object]>([
+    ['the vacuum is lifted', { ...cleaning, controls: { ...cleaning.controls, program: docked.controls.program } }],
+    ['it dries', { ...drying, controls: { ...drying.controls, program: docked.controls.program } }],
+    ['its settings are not known', { ...docked, program: null }],
+  ])('is closed again after %s', async (_, meanwhile) => {
+    const { root, push } = await open();
+    await toggle(root);
+    await push(meanwhile);
+    expect(groups(root)).toEqual([]);
+    await push(docked);
+    expect([programRow(root).getAttribute('aria-expanded'), groups(root)]).toEqual(['false', []]);
+  });
+
+  it('is opened once by an Enter that is held', async () => {
+    const { root } = await open();
+    const key = (repeat: boolean) => new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+    expect([programRow(root).dispatchEvent(key(false)), programRow(root).dispatchEvent(key(true))]).toEqual([true, false]);
   });
 
   it('closes to plain text once it cannot be changed, with the focus on it, and stays closed', async () => {
@@ -904,6 +942,29 @@ describe('the reset of a part', () => {
     await openPart(root, 'Filter');
     await press('Reset the counter');
     expect(sent()).toEqual(['start_drying']);
+    expect(button(root, 'Reset the counter')!.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('says why it was not sent while Home Assistant is not connected, each time', async () => {
+    const { root, press, calls } = await open(docked, { connected: false });
+    const said = () => texts(root, '.wet-dry-parts .part-notice');
+    for (let time = 0; time < 2; time++) {
+      await openPart(root, 'Roller');
+      // The notice of the time before does not close it.
+      expect([question(root).length, said()]).toEqual([1, []]);
+      button(root, 'Reset the counter')!.focus();
+      await press('Reset the counter');
+      expect([question(root), said()]).toEqual([[], ['It is not known what the vacuum is doing now. Nothing was sent. Try again in a moment.']]);
+      expect(document.activeElement).toBe(partRow(root, 'Roller'));
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('leaves the question of another part open', async () => {
+    const { root, press } = await open(docked, { connected: false });
+    await openPart(root, 'Filter');
+    await press('Dry');
+    expect(question(root)).toHaveLength(1);
   });
 
   it('says what came of it under its row', async () => {
@@ -1113,6 +1174,18 @@ describe('a quick press after something moved', () => {
       expect(sent()).toEqual([]);
     }
   });
+
+  it.each([['the program opens or closes for a change', programControls({ editable: [] })], ['the parts do', { ...docked.controls, parts: false }]])(
+    'sends nothing as %s', async (_, controls) => {
+      const { root, push, sent } = await open();
+      for (const next of [{ ...docked, controls }, docked]) {
+        now += QUICK;
+        await push(next);
+        now += 100;
+        await tapOn(button(root, 'Dry')!);
+        expect(sent()).toEqual([]);
+      }
+    });
 
   it('counts where only a figure changed', async () => {
     const { root, push, sent } = await open();

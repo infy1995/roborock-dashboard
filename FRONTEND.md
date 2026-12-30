@@ -223,8 +223,8 @@ unknown state or mode shows its number. It has besides:
   that the battery holds back says why in a line under the buttons, once where two wait for the same.
 - The dock program is one row of Dock under a line. It opens, with a chevron, while something of it may be changed,
   else it is plain text. Open it holds a `Choice` for each setting of the model and a line that says what a change is
-  for; a setting that waits for the next self-clean says so once. A user who may not change it gets that sentence
-  alone. It stays open after a choice and closes by a second tap or Esc, or once nothing may be changed. A change
+  for (none during a self-clean where only the drying can be changed); a setting that waits for the next self-clean says so once. A user who may not change it gets that sentence
+  alone. It stays open after a choice and closes by a second tap or Esc, or once nothing may be changed, not as the card takes another width. A change
   goes with the value that the user saw.
 - A part's row opens the question of its counter (`PartList`) while the vacuum can be asked, else it is plain text. A
   reset on its way keeps its question until the answer. An opened tile that is not whole in view is scrolled into it,
@@ -967,9 +967,9 @@ are the rules of the controls, which the pull requests that add them keep; where
   keys and assistive technology press. A held Enter on a row of settings or a button with words presses it once (`onceHeld` of `ui/press.ts`). A switch, and a button whose name tells the state that its own tap changes (`data-toggle`: the
   star of a photo, Show earlier), stay the same control. What stops,
   pauses or sends the vacuum home is never held back so, wherever it stands: Pause, End, To the dock and every
-  Stop of the dock take a tap at once. On the dock of a wet-dry vacuum Pause and Stop come where a start was pressed,
-  so there a Pause or Stop pressed within 500 ms after the buttons or a notice changed is dropped too. Such a button says so itself (`halts` of `ActionButton`; `HALTS` of
-  `data/controls.ts` decides it for each kind and `halts` for each pill, neither of which can be left out). The buttons are
+  Stop of the dock take a tap at once. Such a button says so itself (`halts` of `ActionButton`; `HALTS` of
+  `data/controls.ts` decides it for each kind and `halts` for each pill, neither of which can be left out). On the dock of a wet-dry vacuum Pause and Stop come where a start
+  was pressed, so there a Pause or Stop pressed within 500 ms after the buttons or a notice changed is dropped too. The buttons are
   disabled (as Clean is) while the robot updates or builds a map. There is no
   "Mop drying off" row: the time left shows only while the dry switch is on, the
   moment its button reads "Stop drying".

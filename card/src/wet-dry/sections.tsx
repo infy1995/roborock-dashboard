@@ -216,24 +216,58 @@ function ProgramChoices({ state, controls, t }: { state: WetDryState; controls: 
           ),
         ];
       })}
-      <p class="control-note">{t(nextTime ? 'wet_dry.next_time' : 'wet_dry.also_used')}</p>
+      {/* The drying after this self-clean may go by a new value already. */}
+      {(!nextTime || offered.some(({ setting, editable }) => editable && setting !== 'drying')) && (
+        <p class="control-note">{t(nextTime ? 'wet_dry.next_time' : 'wet_dry.also_used')}</p>
+      )}
     </div>
   );
 }
 
+/** What the program is set to; null where its row does not stand: nothing is known of it, or the vacuum dries. */
+const shownProgram = (state: WetDryState, t: Translate): string | null =>
+  !isAway(state) && state.phase === 'drying' ? null : programLine(state.program, t);
+
+/** Whether the row of the program is open, and what opens and closes it. */
+export interface OpenProgram {
+  /** Whether the row opens now: something of the program may be changed. */
+  opens: boolean;
+  open: boolean;
+  setOpen(open: boolean): void;
+}
+
+/**
+ * The open program, kept above the zones: the dock moves from one to another as the card takes another
+ * width. It closes once nothing may be changed, or the row or the dock (`hasDock`) went.
+ */
+export function useOpenProgram(state: WetDryState, controls: WetDryCommands | null, hasDock: boolean, t: Translate): OpenProgram {
+  const [open, setOpen] = useState(false);
+  const opens =
+    hasDock && controls !== null && shownProgram(state, t) !== null && offeredSettings(state).some(({ editable }) => editable);
+  useLayoutEffect(() => {
+    if (open && !opens) {
+      console.debug('roborock-dashboard-card: controls: the open dock program closed (nothing to change now)');
+      setOpen(false);
+    }
+  }, [open, opens]);
+  return { opens, open: open && opens, setOpen };
+}
+
 /**
  * The program of the dock: its row, which opens the choices under itself while something of it may
- * be changed, else plain text. It stays open after a choice, and closes once nothing may be changed.
+ * be changed, else plain text. It stays open after a choice (`useOpenProgram`).
  */
 function DockProgram({
   state,
   controls,
+  program: { opens, open, setOpen },
   line,
   notice,
   t,
 }: {
   state: WetDryState;
   controls: WetDryCommands | null;
+  program: OpenProgram;
   /** What it is set to. */
   line: string;
   /** What the last change left to say. */
@@ -242,15 +276,6 @@ function DockProgram({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLElement>(null);
-  const [open, setOpen] = useState(false);
-  const opens = controls !== null && offeredSettings(state).some(({ editable }) => editable);
-  const isOpen = open && opens;
-  useLayoutEffect(() => {
-    if (open && !opens) {
-      console.debug('roborock-dashboard-card: controls: the open dock program closed (nothing to change now)');
-      setOpen(false);
-    }
-  }, [open, opens]);
   // What had the focus may go: a choice as the row closes, the row as it becomes plain text or a button again.
   const focusWasIn = holdsFocus(box.current);
   useLayoutEffect(() => {
@@ -260,13 +285,13 @@ function DockProgram({
   });
   useWetDryFocusFallback(box, 'dock program');
   // What stands under it moves as it opens and closes.
-  useSwapGuard(String(isOpen), () => box.current, true);
+  useSwapGuard(String(open), () => box.current, true);
   return (
     <div
       class="wet-dry-program-box"
       ref={box}
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && isOpen) {
+        if (event.key === 'Escape' && open) {
           event.stopPropagation();
           row.current!.focus();
           setOpen(false);
@@ -278,12 +303,12 @@ function DockProgram({
         icon="dockProgram"
         label={t('wet_dry.program')}
         value={line}
-        open={isOpen}
+        open={open}
         rowRef={row}
-        onTap={opens ? () => setOpen(!isOpen) : undefined}
+        onTap={opens ? () => setOpen(!open) : undefined}
       />
       {notice !== null && <DockNotice text={notice} t={t} />}
-      {isOpen && <ProgramChoices state={state} controls={controls!} t={t} />}
+      {open && <ProgramChoices state={state} controls={controls!} t={t} />}
     </div>
   );
 }
@@ -293,9 +318,16 @@ function DockProgram({
  * last press left to say over them and why one waits under them (once where two wait for the same),
  * and the program of the dock with what its last change left to say.
  */
-export function DockSection({ state, controls, now, t, language }: Shown & { controls: WetDryCommands | null }) {
+export function DockSection({
+  state,
+  controls,
+  program: opened,
+  now,
+  t,
+  language,
+}: Shown & { controls: WetDryCommands | null; program: OpenProgram }) {
   const buttons = controls?.buttons ?? [];
-  const { phase, run } = state;
+  const { run } = state;
   const away = isAway(state);
   const does = away ? null : runLabel(state, now, t);
   const rows = [
@@ -303,7 +335,7 @@ export function DockSection({ state, controls, now, t, language }: Shown & { con
     away ? lastErrorLabel(state.error, now, t, language) : null,
   ].filter((row) => row !== null);
   const percent = does && run ? run.percent : null;
-  const program = !away && phase === 'drying' ? null : programLine(state.program, t);
+  const program = shownProgram(state, t);
   const said = controls?.notice ?? null;
   const ofProgram = said?.at === 'program' ? said.text : null;
   // That of the program stands here too where its row went.
@@ -321,7 +353,7 @@ export function DockSection({ state, controls, now, t, language }: Shown & { con
       {reasons.map((why, index) => (
         <p key={why} id={whyId(index)} class="control-note">{why}</p>
       ))}
-      {program !== null && <DockProgram state={state} controls={controls} line={program} notice={ofProgram} t={t} />}
+      {program !== null && <DockProgram state={state} controls={controls} program={opened} line={program} notice={ofProgram} t={t} />}
     </Section>
   );
 }
@@ -437,7 +469,7 @@ export function PartsSection({ state, controls, t, language }: Shown & { control
         opens={controls !== null && (reset !== null || state.controls?.parts === true)}
         pending={reset}
         sending={reset !== null}
-        notice={said && said.at !== 'dock' && said.at !== 'program' ? { part: said.at, text: said.text } : null}
+        notice={said && said.at !== 'dock' && said.at !== 'program' ? { part: said.at, text: said.text, id: said.id } : null}
         t={t}
         row={({ key, left_hours: left, life_hours: life, percent }, row) => {
           const due = percent <= 0;

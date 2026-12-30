@@ -136,7 +136,7 @@ describe('a request', () => {
     await draw();
     await send(request);
     await answer({ code: 'timeout' });
-    expect([controls.pending, controls.notice]).toEqual([null, { at, text }]);
+    expect([controls.pending, controls.notice]).toEqual([null, { at, text, id: 1 }]);
     await send(START);
     expect(controls.notice).toBeNull();
   });
@@ -154,7 +154,7 @@ describe('a request', () => {
   it('does not go while Home Assistant is not connected, nor after it is back', async () => {
     await draw(stateOf(), DEVICE, { ...hass, connected: false });
     await send(START);
-    expect(controls.notice).toEqual({ at: 'dock', text: UNKNOWN_NOW });
+    expect(controls.notice).toEqual({ at: 'dock', text: UNKNOWN_NOW, id: 1 });
     expect(controls.pending).toBeNull();
     await draw(stateOf(), DEVICE, { ...hass, connected: true });
     expect(calls).toEqual([]);

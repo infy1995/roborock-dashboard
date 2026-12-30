@@ -133,14 +133,15 @@ export interface WetDryCommands {
   pending: WetDryRequest | null;
   /** The buttons of the dock: while a request is on its way those of the tap. */
   buttons: readonly WetDryButton[];
-  /** What the last request left to say, and where: until the next one, or a change that answers it. */
-  notice: { at: Place; text: string } | null;
+  /** What the last request left to say, and where: until the next one, or a change that answers it. Each request has its own `id`. */
+  notice: { at: Place; text: string; id: number } | null;
   /** Sends a request on a user's tap; nothing while another one is on its way. */
   send(request: WetDryRequest): void;
 }
 
 /** A request with what the card showed as it went, and its answer once there is one. */
 interface Sent {
+  id: number;
   device: string;
   connection: HassConnection;
   request: WetDryRequest;
@@ -160,6 +161,7 @@ export function useWetDryControls(hass: Hass, device: string, state: WetDryState
   const [sent, setSent] = useState<Sent | null>(null);
   // The one that waits for its answer, set at once: a second tap before the next render finds it.
   const out = useRef<Sent | null>(null);
+  const count = useRef(0);
   // The last state that there was: the integration may be away as an answer comes.
   const latest = useRef({ hass, device, state });
   latest.current = { hass, device, state: state ?? latest.current.state };
@@ -189,6 +191,7 @@ export function useWetDryControls(hass: Hass, device: string, state: WetDryState
       return;
     }
     const mine: Sent = {
+      id: ++count.current,
       device: to,
       connection: at.connection,
       request,
@@ -228,7 +231,7 @@ export function useWetDryControls(hass: Hass, device: string, state: WetDryState
   return {
     pending: waits ? own.request : null,
     buttons: waits ? own.buttons : (state?.controls?.buttons ?? []),
-    notice: text === null ? null : { at: placeOf(own!.request), text },
+    notice: text === null ? null : { at: placeOf(own!.request), text, id: own!.id },
     send,
   };
 }

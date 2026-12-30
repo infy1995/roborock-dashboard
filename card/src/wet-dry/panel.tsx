@@ -32,6 +32,7 @@ import {
   PartsSection,
   ThisCleanSection,
   TimelineSection,
+  useOpenProgram,
 } from './sections';
 
 /** The name of a device as its page of Home Assistant has it; null where the frontend does not know it. */
@@ -87,6 +88,7 @@ export function WetDryPanel({ state, controls, now, t, language, form, memory, f
   useSwapGuard(layoutOf(state, controls), () => frame.current, true);
   const scene = sceneOf(state);
   const shown = { state, now, t, language };
+  const program = useOpenProgram(state, controls, scene.main === 'dock', t);
   const notice = controls?.notice ?? null;
   // Whether the place of the notice is on the card: a part, or the dock with its program.
   const hasPlace =
@@ -95,7 +97,7 @@ export function WetDryPanel({ state, controls, now, t, language, form, memory, f
     <>
       <ErrorSection {...shown} notice={notice && !hasPlace ? notice.text : null} />
       <WetDryDrawing {...scene.drawn} />
-      {scene.main === 'dock' && <DockSection {...shown} controls={controls} />}
+      {scene.main === 'dock' && <DockSection {...shown} controls={controls} program={program} />}
       {scene.main === 'clean' && <ThisCleanSection {...shown} />}
     </>
   );
