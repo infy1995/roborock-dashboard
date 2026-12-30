@@ -1,8 +1,8 @@
 // The card for wet-dry vacuums on a phone, a medium and a wide card: which section stands
 // where on the screen, and nothing beyond its edges; the columns of a panel view, and a
-// text twice as large.
+// text twice as large; the buttons of the dock and of the parts under a finger.
 import type { Locator } from '@playwright/test';
-import { expect, openDemo, shot, test } from './card';
+import { expect, openDemo, shot, sticking, test } from './card';
 
 /** The columns of the card from left to right, each with what it shows from top to bottom. */
 const columns = (card: Locator): Promise<string[][]> =>
@@ -135,4 +135,75 @@ test('breaks the rows of the dock between words with a large text', { tag: '@des
     }),
   );
   expect(broken).toEqual([]);
+});
+
+/**
+ * The buttons of the dock and of the parts that are lower than a finger needs, that cut their
+ * words, or that end outside their section; and the strips of the program that do.
+ */
+const illFitting = (card: Locator): Promise<string[]> =>
+  card.evaluate((host) =>
+    [...host.shadowRoot!.querySelectorAll('.wet-dry-dock :is(button, .setting-options), .wet-dry-parts button')].flatMap((element) => {
+      const { left, right, height } = element.getBoundingClientRect();
+      const section = element.closest('section')!.getBoundingClientRect();
+      const wrong = [
+        height < 39.5 ? `${Math.round(height)}px high` : null,
+        element.scrollWidth > element.clientWidth + 1 ? 'cut' : null,
+        left < section.left - 0.5 || right > section.right + 0.5 ? 'outside its section' : null,
+      ].filter((one) => one !== null);
+      return wrong.length ? [`${element.textContent}: ${wrong.join(', ')}`] : [];
+    }),
+  );
+
+for (const width of [390, 900, 1440]) {
+  test(`fits the open dock program in its section, ${width} wide`, { tag: '@desktop' }, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 1000 });
+    // In Polish, whose words are the longer ones.
+    const card = await openDemo(page, { state: 'wet-dry-docked', lang: 'pl' });
+    await card.locator('button.wet-dry-program').click();
+    await expect(card.locator('.wet-dry-choices .setting-options')).toHaveCount(3);
+    for (const text of ['as it is', 'twice as large']) {
+      if (text === 'twice as large') {
+        await doubleText(card);
+      }
+      expect(await illFitting(card), text).toEqual([]);
+      expect(await sticking(card), text).toEqual([]);
+    }
+    await shot(card, testInfo, `wet-dry-program-${width}`);
+  });
+}
+
+// The notice comes over the buttons and moves them under the finger: only a browser says what
+// a touch then hits. The guard is `useSwapGuard` of src/ui/press.ts.
+test('drops a touch on a button that a notice has just moved', { tag: '@phone' }, async ({ page }) => {
+  const said: string[] = [];
+  page.on('console', (message) => {
+    const text = message.text();
+    // Playwright does not fill in the `%s` of a line: its words follow it.
+    if (text.includes('a tap ignored')) {
+      said.push('ignored');
+    } else if (text.includes('wet-dry control') && text.endsWith('start_self_clean sent')) {
+      said.push('sent');
+    }
+  });
+  // The page's own clock, so that the guard's half second is stepped through.
+  await page.clock.install();
+  const card = await openDemo(page, { state: 'wet-dry-docked' });
+  const pill = card.locator('.action-start_self_clean');
+  const before = (await pill.boundingBox())!;
+  await pill.tap();
+  await expect(pill).toHaveAttribute('aria-busy', 'true');
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+  // The demo's vacuum confirms nothing: after two seconds the notice says so.
+  await page.clock.runFor(2000);
+  await expect(card.locator('.wet-dry-notice')).toBeVisible();
+  const after = (await pill.boundingBox())!;
+  expect(after.y).toBeGreaterThan(before.y + 10);
+  // A touch at the coordinates: a locator would wait for frames, which the stopped clock draws none of.
+  const touch = () => page.touchscreen.tap(after.x + after.width / 2, after.y + after.height / 2);
+  await touch();
+  await expect.poll(() => said).toEqual(['sent', 'ignored']);
+  await page.clock.runFor(600);
+  await touch();
+  await expect.poll(() => said).toEqual(['sent', 'ignored', 'sent']);
 });
