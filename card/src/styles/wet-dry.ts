@@ -57,7 +57,7 @@ button.wet-dry-set {
   color: var(--secondary-text-color);
 }
 button.wet-dry-set > .icon:first-child {
-  color: var(--primary-color);
+  color: var(--rr-primary-ink);
 }
 .wet-dry-set-name, .wet-dry-set-value {
   display: block;

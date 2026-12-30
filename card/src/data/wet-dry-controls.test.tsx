@@ -321,6 +321,29 @@ describe('another vacuum', () => {
     await send(START);
     expect(calls).toHaveLength(2);
   });
+
+  it.each<[string, string, boolean]>([
+    ['another vacuum', 'other', false],
+    ['another connection', DEVICE, true],
+  ])('leaves nothing to say once the card is back from %s', async (_, device, reconnects) => {
+    const away = reconnects ? { ...hass, connection: fakeConnection().connection } : hass;
+    const leaveAndReturn = async () => {
+      await draw(stateOf(), device, away);
+      await draw();
+    };
+    await draw();
+    await send(START);
+    await answer({ code: 'timeout' });
+    expect(controls.notice).not.toBeNull();
+    await leaveAndReturn();
+    expect(controls.notice).toBeNull();
+    // Nor does an answer that comes only then.
+    await send(START);
+    await leaveAndReturn();
+    expect(controls.pending).toBeNull();
+    await answer({ code: 'timeout' });
+    expect([controls.pending, controls.notice]).toEqual([null, null]);
+  });
 });
 
 it('has no buttons without a state, or from a vacuum without any', async () => {

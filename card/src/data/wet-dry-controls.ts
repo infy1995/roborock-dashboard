@@ -2,7 +2,7 @@
 // docs/websocket.md). Only a tap sends: one request, once. Nothing is sent again after silence,
 // a rejection or a lost connection, and nothing waits for its turn. The integration judges the
 // vacuum's state itself; the answer says what came of it.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { formatPercent } from '../format/values';
 import { createTranslator, type Translate } from '../i18n';
 import { CONNECTION_LOST, failed } from './client';
@@ -182,6 +182,14 @@ export function useWetDryControls(hass: Hass, device: string, state: WetDryState
       setSent((now) => (now === over ? null : now));
     }
   }, [over]);
+  // Another vacuum or connection forgets it, also for when the card comes back: a late answer then says nothing.
+  useLayoutEffect(
+    () => () => {
+      out.current = null;
+      setSent(null);
+    },
+    [device, hass.connection],
+  );
 
   const send = (request: WetDryRequest) => {
     const { hass: at, device: to, state: seen } = latest.current;
