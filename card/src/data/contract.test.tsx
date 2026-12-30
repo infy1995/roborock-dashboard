@@ -65,6 +65,7 @@ import { requestRoomSettings } from './room-settings';
 import { READ_CLEANING, readCleaning, settingCall, type CleaningRead } from './settings';
 import { usePastMap, type PastMapView } from './hooks';
 import { listWetDry, parseWetDry, subscribeWetDry } from './wet-dry';
+import { requestWetDry, type WetDryRequest } from './wet-dry-controls';
 import type {
   HistoryPayload,
   CleanOrderAnswer,
@@ -343,6 +344,27 @@ describe('the card of a wet-dry vacuum', () => {
     const callWS = vi.fn(() => Promise.resolve({ devices: [subscribing.device_id] }));
     expect(await listWetDry(fakeHass({ callWS: callWS as never }))).toEqual([subscribing.device_id]);
     expect(callWS.mock.calls).toEqual([[listing]]);
+  });
+
+  const { requests: sending, answers } = commands.wet_dry;
+  it.each<[object, WetDryRequest]>([
+    [sending.wet_dry_control_start, { action: 'start_self_clean' }],
+    [
+      sending.wet_dry_control_drying,
+      { action: 'set_program', setting: 'drying', value: { kind: 'quiet', minutes: null }, seen: { kind: 'fast', minutes: null } },
+    ],
+    [sending.wet_dry_control_minutes, { action: 'set_program', setting: 'drying', value: { kind: 'minutes', minutes: 120 }, seen: null }],
+    [sending.wet_dry_control_temperature, { action: 'set_program', setting: 'temperature', value: 4, seen: 3 }],
+    [sending.wet_dry_control_part, { action: 'reset_part', part: 'brush' }],
+  ])('sends %o', async (message, request) => {
+    const callWS = vi.fn(() => Promise.resolve({ code: 'ok' }));
+    await requestWetDry(fakeHass({ callWS: callWS as never }), sending.wet_dry_control_start.device_id, request);
+    expect(callWS.mock.calls).toEqual([[message]]);
+  });
+
+  it.each(answers.wet_dry_control)('takes the answer %o', async (answer) => {
+    const hass = fakeHass({ callWS: (() => Promise.resolve(answer)) as never });
+    expect(await requestWetDry(hass, 'device', { action: 'stop_drying' })).toEqual({ reason: null, needs: null, ...answer });
   });
 });
 

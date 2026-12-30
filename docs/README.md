@@ -9,7 +9,7 @@ For what the integration is and how to install it, see the
   the clean timeline, and a dashboard card for the last clean.
 - [Dashboard card](card.md): how to add it, what it shows, how it is registered,
   and which vacuum controls it offers. Also
-  what it shows of [wet-dry vacuums](card.md#wet-dry-vacuums), which it only shows.
+  what it shows of [wet-dry vacuums](card.md#wet-dry-vacuums) and what can be done to their dock.
 - [Obstacle photos](photos.md): what is saved and when, where the pictures are
   (the card's Photos tab and the Media panel), favorites and delete, who can see
   them and how long they stay.
@@ -19,7 +19,7 @@ For what the integration is and how to install it, see the
   clean history and the saved photos to the card, those that add a photo to
   favorites, remove it from them or delete it, the one for the photo of an
   obstacle on the map, the one that reads the map of a past clean, those
-  that control the vacuum and read its settings and rooms, and the two for
+  that control the vacuum and read its settings and rooms, and the three for
   wet-dry vacuums.
 
 To work on the project, see [CONTRIBUTING.md](../CONTRIBUTING.md).

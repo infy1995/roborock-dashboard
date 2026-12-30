@@ -112,11 +112,11 @@ vacuum entity is disabled cannot be shown. A card that has `entity` shows that f
 the editor; clear it to choose from the list of all vacuums. Cards you already have work
 as before.
 
-The next two settings are for robots only. `controls: false` hides every control of the vacuum (see
-[Controls](#controls)); saved photos can still be starred and deleted. The card
-editor has the same switch, "Show the controls".
+`controls: false` hides every control of the vacuum (see
+[Controls](#controls), and for a [wet-dry vacuum](#wet-dry-vacuums)); saved photos can still be starred and deleted.
+The card editor has the same switch, "Show the controls".
 
-`room_colors: vivid` gives the rooms of the [map](#map) stronger colours; without
+`room_colors` is for robots only. `room_colors: vivid` gives the rooms of the [map](#map) stronger colours; without
 it they are calm ones. The card editor has it as "Room colors", "Calm" or "Vivid";
 until you choose one, that field stays empty.
 
@@ -1720,15 +1720,18 @@ narrower card and in a lower window.
 
 ## Wet-dry vacuums
 
-Of a Roborock wet-dry vacuum (A01 protocol, "Dyad") the card only shows: it has no buttons, nothing on the vacuum is
-changed, and no command can be sent from it. `controls` and `room_colors` do nothing there. The integration itself asks
+Of a Roborock wet-dry vacuum (A01 protocol, "Dyad") the card shows what it does and, on your tap only, starts and
+stops the work of its dock, changes the dock program and resets the counters of the filter and the roller (see
+[Buttons and the dock program](#buttons-and-the-dock-program)). `controls: false` hides all of that, and `room_colors`
+does nothing there. The integration itself asks
 the vacuum once for values that it does not tell by itself, after a start of the integration and after Home Assistant
 lost its connection to the Roborock cloud. Without an answer it tries again later, three times in all. A model without
 known modes (below) is not asked.
 
-Only the F25 Ultra was tried on a real device. Other wet-dry models follow the Roborock app's own table of what each has
-(compared with the app plugin). For a model that the table does not know, or that the app does not offer, the card shows
-no mode and no dock program.
+On a real F25 Ultra the water, the intensity smart and deep, and the start, pause and resume of a self-clean were tried;
+everything else, and every other model, only on a simulated vacuum. What each model has follows the Roborock app's own
+table (compared with the app plugin). For a model that the table does not know, or that the app does not offer, the card
+shows no mode, no dock program and no buttons.
 
 To add it, choose the vacuum in the editor, or give its `device` in YAML (see [Adding it](#adding-it)).
 
@@ -1756,8 +1759,8 @@ In a pause of a clean, on a phone:
   and the pauses in turn, each with its time and how long it took. A pause is a time off the dock without cleaning; the
   head says "Paused" then, and "Off the dock" when no clean is open. The time worked in **This clean** does not count the
   pauses.
-- **Clean**: the mode that is set on the vacuum. Not shown while it self-cleans, dries or is used by hand, nor in a
-  state that the card does not know.
+- **Clean**: the mode that is set on the vacuum. Not shown while it cleans (also in a pause), self-cleans, dries, is
+  used by hand or in Combo mode, nor in a state that the card does not know.
 - **Last clean**: its day, time and length, and its steps: the clean, with its lifting and pauses as in Timeline, then the self-cleans and dryings that followed
   it, each within 2 hours of the step before. "No self-clean" shows once the vacuum has been on its dock for 3 minutes
   without one, "Self-clean not known" when one could have been missed. A clean, self-clean or drying that was seen from
@@ -1775,6 +1778,34 @@ How the drying ended is told only as far as it was seen: "Dried" (complete, and 
 complete", "Drying stopped" (with the percent where the vacuum tells it) or "Was drying until" (nobody knows whether it
 was complete). A vacuum lifted off its dock and put back after a complete drying shows "Last drying: complete".
 
+### Buttons and the dock program
+
+The buttons stand in **Dock** and fit what the vacuum does:
+
+| The vacuum | Buttons |
+| --- | --- |
+| On its dock | Self-clean, Dry |
+| Self-cleaning | Pause, Stop |
+| Self-clean paused | Resume, Stop |
+| Drying | Stop drying |
+
+A model whose self-clean cannot be paused has no Pause and no Resume. A tap sends one request, once, and the button
+turns until the vacuum answers. Nothing is sent again, also not after a lost connection. **Not confirmed** ("The vacuum
+didn't confirm...") means that no answer came in time: the vacuum may have done it all the same, so look at it before
+you tap again. The integration judges the state itself; where it is not sure what the vacuum is doing, for example
+before a Stop, it says so and sends nothing.
+
+A start needs a battery level, the same limits as in the app. A button that has to wait for it says why under the
+buttons.
+
+**Dock program** opens the choices that the model has: the water of the self-clean, its intensity and the kind of
+drying. Each choice is sent as you tap it. The vacuum also uses them when a self-clean or a drying starts by itself. On
+some models the water and the intensity can be changed during a self-clean, for the next one. With the option "Who can
+change the settings of the vacuum" set to [administrators only](entities.md#options), only an administrator can change
+the program; the buttons and the resets stay for everyone.
+
+A tap on a part asks whether to reset its counter, after you have replaced it. A reset cannot be undone.
+
 ### No connection
 
 "No connection" means that the vacuum said it went offline. That happens when it sleeps, usually about 5 minutes after it
@@ -1783,7 +1814,8 @@ a line under the name says when the vacuum was last seen, and the mode, the dock
 remembered. An error from before is a plain row "Last error" with its time.
 
 A vacuum that goes to sleep in a pause of a clean does not end that clean: the head says "No connection", while "This
-clean" and the timeline stay, with the pause still going on. Put back on the dock or used again, the vacuum wakes and
+clean" and the timeline stay, with the pause still going on, in place of Dock (with the dock program), Clean and Last
+clean. Put back on the dock or used again, the vacuum wakes and
 the clean ends or goes on. If it was the Wi-Fi that was lost in the pause, a self-clean or a drying of that time is not
 known here, and the card may say that there was no self-clean.
 
@@ -1795,7 +1827,8 @@ same but shows no state in the head, only the "Last seen" line, until the vacuum
 
 The vacuum keeps no list of its cleans. The integration records each clean, self-clean and drying from the messages of
 the vacuum, so recording starts when the integration is installed, or updated to a version that records, and the card
-shows nothing from before. It records also while no card is open.
+shows nothing from before. It records also while no card is open. The records stay until you remove the integration, at
+most 10,000 cleans, self-cleans and dryings per vacuum; the oldest go first.
 
 A clean can be missed or cut short: while Home Assistant or the integration is not running, while the vacuum or Home
 Assistant has no connection. The card then says "Last recorded clean" where a newer one may have been missed, and "end

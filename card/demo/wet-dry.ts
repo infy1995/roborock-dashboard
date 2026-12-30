@@ -53,6 +53,8 @@ function moved(value: unknown, by: number, field = ''): unknown {
 }
 
 export const WET_DRY_DEVICE = 'demo-wet-dry';
+/** How long the demo waits for a vacuum that confirms nothing. */
+const SILENT_MS = 2000;
 
 export function createFakeWetDry(scenario: WetDryScenario, report: (text: string) => void) {
   const { vacuum, frames } = FRAMES[`./scenarios/${scenario}/frames.json`];
@@ -87,11 +89,16 @@ export function createFakeWetDry(scenario: WetDryScenario, report: (text: string
     },
   };
 
-  /** The card may ask only which vacuums there are, and call nothing. */
+  /** The card may ask only which vacuums there are, and ask something of the dock, which never confirms it here. */
   const callWS = <T,>(message: object): Promise<T> => {
     const { type } = message as { type: string };
     return type === 'roborock_dashboard/wet_dry_devices'
       ? Promise.resolve({ devices: [WET_DRY_DEVICE] } as T)
+      : type === 'roborock_dashboard/wet_dry_control'
+      ? new Promise((resolve) => {
+          report(JSON.stringify(message));
+          setTimeout(() => resolve({ code: 'timeout' } as T), SILENT_MS);
+        })
       : Promise.reject(new Error(`the card for wet-dry vacuums asked ${type}`));
   };
   const hass = (language: string): Hass => ({

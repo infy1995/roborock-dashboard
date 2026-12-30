@@ -14,7 +14,7 @@ export function WetDryDrawing({ ground, brush, air, away }: Drawn) {
         <path d="M72 108 L62 122" />
         <rect x="34" y="118" width="62" height="20" rx="9" />
         <circle class={brush ? 'wet-dry-brush works' : 'wet-dry-brush'} cx="44" cy="128" r="8" />
-        {ground === 'dock' && <path class="wet-dry-dock" d="M20 146 H122 V60 Q122 54 128 54 M20 146 V138" />}
+        {ground === 'dock' && <path class="wet-dry-base" d="M20 146 H122 V60 Q122 54 128 54 M20 146 V138" />}
         {ground === 'floor' && <path class="wet-dry-floor" d="M14 146 H136" />}
         {air && <path class="wet-dry-air" d="M8 118 q6 -5 0 -10 M18 114 q6 -5 0 -10" />}
       </svg>

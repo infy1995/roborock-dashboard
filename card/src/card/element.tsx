@@ -83,7 +83,7 @@ function Card({
       <style>{wetDry ? STYLES + WET_DRY_STYLES : STYLES}</style>
       <ha-card>
         {wetDry ? (
-          <WetDryShell hass={hass} device={wetDry} panel={panel} t={t} />
+          <WetDryShell hass={hass} device={wetDry} panel={panel} controls={controls !== false} t={t} />
         ) : !entity ? (
           <Notice>{t('notice.choose_vacuum')}</Notice>
         ) : !vacuum ? (
@@ -109,7 +109,7 @@ function Card({
   );
 }
 
-/** The card of a vacuum: of a robot, or of a wet-dry vacuum, which only shows. */
+/** The card of a vacuum: of a robot, or of a wet-dry vacuum. */
 export class RoborockDashboardCard extends CardElement<CardConfig> {
   /** What the card keeps of its map, also while it is detached. */
   private readonly memory = newCardMemory();

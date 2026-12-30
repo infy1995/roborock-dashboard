@@ -5,9 +5,13 @@ import docked from '../../../tests/fixtures/websocket/wet_dry_docked.json';
 import drying from '../../../tests/fixtures/websocket/wet_dry_drying.json';
 import offline from '../../../tests/fixtures/websocket/wet_dry_offline.json';
 import { createTranslator } from '../i18n';
+import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { onTestFinished } from 'vitest';
-import { fakeConnection, fakeHass, mount, settle, stubWidth, texts } from '../testing/fake-hass';
+import { button, fakeConnection, fakeHass, mount, pendingWS, settle, stubWidth, texts } from '../testing/fake-hass';
+import { finger, send as sendEvent } from '../testing/finger';
+import { ICONS, type IconName } from '../ui/icons';
+import { QUICK } from '../ui/press';
 import { WetDryShell } from './panel';
 
 const DEVICE = 'device-1';
@@ -31,46 +35,57 @@ async function shown(raw: object, width = PHONE, language = 'en'): Promise<HTMLE
   stubWidth(width);
   const fake = fakeConnection();
   const hass = fakeHass({ connection: fake.connection, language, devices: { [DEVICE]: { identifiers: [], name: 'F25 Ultra' } } });
-  const root = await mount(<WetDryShell hass={hass} device={DEVICE} panel={false} t={createTranslator(language)} />);
+  const root = await mount(<WetDryShell hass={hass} device={DEVICE} panel={false} controls t={createTranslator(language)} />);
   await settle(() => fake.subscriptions[0].send(raw));
   return root;
 }
 
+/** The sentences that what waits is described by. */
+const described = (root: ParentNode) =>
+  [...root.querySelectorAll('[aria-describedby]')].map((one) => root.querySelector(`#${one.getAttribute('aria-describedby')}`)!.textContent);
 const titles = (root: ParentNode) => texts(root, '.section-title');
 const section = (root: ParentNode, title: string) =>
   [...root.querySelectorAll('section')].find((one) => one.querySelector('.section-title')?.textContent === title) ?? null;
 /** What the drawing has: the ground, the brush at work, the air, grey. */
 const drawing = (root: ParentNode) =>
-  ['.wet-dry-dock', '.wet-dry-floor', '.wet-dry-brush.works', '.wet-dry-air', '.wet-dry-drawing.away'].filter((part) => root.querySelector(part));
+  ['.wet-dry-base', '.wet-dry-floor', '.wet-dry-brush.works', '.wet-dry-air', '.wet-dry-drawing.away'].filter((part) => root.querySelector(part));
 const pill = (root: ParentNode) => {
   const chip = root.querySelector('.state-pill');
   return chip && [chip.textContent, chip.classList.contains('chip-primary') ? 'primary' : 'neutral', chip.querySelector('.chip-dot')!.classList.contains('success')];
 };
-/** Nothing in the card may be tapped. */
-const tappable = (root: ParentNode) => [...root.querySelectorAll('button, a, input, [role="button"], [tabindex]')];
+/** What of the card may be tapped. */
+const tappable = (root: ParentNode) => texts(root, ':is(button, a, input, [role="button"], [tabindex]):not(.part, .wet-dry-program)');
+/** The rows that open. */
+const rows = (root: ParentNode) => texts(root, 'button.wet-dry-program .wet-dry-set-name, button.part .part-name');
+/** The controls with these buttons. */
+const withButtons = (...actions: string[]) => ({ ...docked.controls, buttons: actions.map((action) => ({ action, blocked: null, needs: null })) });
+const SELF_CLEANING = { phase: 'self_cleaning', code: 4, controls: withButtons('pause_self_clean', 'stop_self_clean') };
+const PAUSED = { phase: 'self_clean_paused', code: 13, controls: withButtons('resume_self_clean', 'stop_self_clean') };
 
 const PARTS = 'Parts';
 const run = (kind: string, more: object = {}) => ({ kind, percent: null, minutes_left: null, estimate: false, at: null, drying: null, ...more });
 
 describe('the states of a wet-dry vacuum', () => {
-  it.each<[string, object, [string, string, boolean], string[], string[]]>([
-    ['docked', docked, ['Docked', 'neutral', true], ['.wet-dry-dock'], ['Dock', 'Clean', 'Last clean', PARTS]],
+  it.each<[string, object, [string, string, boolean], string[], string[], string[]?]>([
+    ['docked', docked, ['Docked', 'neutral', true], ['.wet-dry-base'], ['Dock', 'Clean', 'Last clean', PARTS], ['Self-clean', 'Dry']],
     ['cleaning', cleaning, ['Cleaning', 'primary', false], ['.wet-dry-floor', '.wet-dry-brush.works'], [expect.stringMatching(/^This clean, since \d+:\d\d$/), 'Timeline', PARTS]],
     ['off the dock in a clean', { ...cleaning, phase: 'off_dock', code: 2 }, ['Paused', 'neutral', false], ['.wet-dry-floor'], [expect.stringMatching(/^This clean/), 'Timeline', PARTS]],
     ['off the dock without one', { ...docked, phase: 'off_dock', code: 2 }, ['Off the dock', 'neutral', false], ['.wet-dry-floor'], ['Clean', 'Last clean', PARTS]],
-    ['self-cleaning', { ...drying, phase: 'self_cleaning', code: 4, run: run('self_clean') }, ['Self-cleaning', 'primary', false], ['.wet-dry-dock', '.wet-dry-brush.works'], ['Dock', 'Last clean', PARTS]],
-    ['self-clean paused', { ...drying, phase: 'self_clean_paused', code: 13, run: run('self_clean') }, ['Self-clean paused', 'primary', false], ['.wet-dry-dock'], ['Dock', 'Last clean', PARTS]],
-    ['drying', drying, ['Docked · drying', 'neutral', true], ['.wet-dry-dock', '.wet-dry-brush.works', '.wet-dry-air'], ['Dock', 'Last clean', PARTS]],
-    ['scheduled', { ...docked, phase: 'scheduled', code: 12 }, ['Scheduled', 'neutral', false], [], ['Dock', 'Clean', 'Last clean', PARTS]],
+    ['self-cleaning', { ...drying, ...SELF_CLEANING, run: run('self_clean') }, ['Self-cleaning', 'primary', false], ['.wet-dry-base', '.wet-dry-brush.works'], ['Dock', 'Last clean', PARTS], ['Pause', 'Stop']],
+    ['self-clean paused', { ...drying, ...PAUSED, run: run('self_clean') }, ['Self-clean paused', 'primary', false], ['.wet-dry-base'], ['Dock', 'Last clean', PARTS], ['Resume', 'Stop']],
+    ['drying', drying, ['Docked · drying', 'neutral', true], ['.wet-dry-base', '.wet-dry-brush.works', '.wet-dry-air'], ['Dock', 'Last clean', PARTS], ['Stop drying']],
+    ['scheduled', { ...docked, phase: 'scheduled', code: 12, controls: { ...drying.controls, buttons: [] } }, ['Scheduled', 'neutral', false], [], ['Dock', 'Clean', 'Last clean', PARTS]],
     ['by hand', { ...docked, phase: 'handheld', code: 14 }, ['Handheld vacuuming', 'primary', false], [], ['Last clean', PARTS]],
     ['combo', { ...docked, phase: 'combo', code: 15 }, ['Combo mode', 'primary', false], [], ['Last clean', PARTS]],
     ['an unknown state', { ...docked, phase: 'unknown', code: 77 }, ['Unknown state (code 77)', 'neutral', false], [], ['Last clean', PARTS]],
-  ])('%s', async (_, raw, head, parts, sections) => {
+  ])('%s', async (name, raw, head, parts, sections, buttons = []) => {
     const root = await shown(raw);
     expect(pill(root)).toEqual(head);
     expect(drawing(root)).toEqual(parts);
     expect(titles(root)).toEqual(sections);
-    expect(tappable(root)).toEqual([]);
+    expect(tappable(root)).toEqual(buttons);
+    // The program may be changed on the dock, not while it dries or waits for its schedule.
+    expect(rows(root)).toEqual([...(['docked', 'self-cleaning', 'self-clean paused'].includes(name) ? ['Dock program'] : []), 'Filter', 'Roller']);
     expect(root.querySelector('.header-below')).toBeNull();
   });
 
@@ -122,7 +137,7 @@ describe('the states of a wet-dry vacuum', () => {
   it('counts the time of the clean anew as Home Assistant draws the card again', async () => {
     const fake = fakeConnection();
     const at = vi.spyOn(performance, 'now').mockReturnValue(1000);
-    const draw = () => <WetDryShell hass={fakeHass({ connection: fake.connection })} device={DEVICE} panel={false} t={createTranslator('en')} />;
+    const draw = () => <WetDryShell hass={fakeHass({ connection: fake.connection })} device={DEVICE} panel={false} controls t={createTranslator('en')} />;
     const root = await mount(draw());
     await settle(() => fake.subscriptions[0].send(cleaning));
     const before = texts(root, '.this-clean-share')[0];
@@ -229,7 +244,7 @@ describe('the column of the timeline', () => {
     const box = stubScroll(() => end);
     stubWidth(width);
     const fake = fakeConnection();
-    const root = await mount(<WetDryShell hass={fakeHass({ connection: fake.connection })} device={DEVICE} panel={false} t={createTranslator('en')} />);
+    const root = await mount(<WetDryShell hass={fakeHass({ connection: fake.connection })} device={DEVICE} panel={false} controls t={createTranslator('en')} />);
     const send = (raw: object) => settle(() => fake.subscriptions[0].send(raw));
     await send(paused(1));
     // To the end of the timeline, not to the cleans before below it.
@@ -254,7 +269,7 @@ describe('the column of the timeline', () => {
   it('keeps the timeline as it is between a medium and a wide card', async () => {
     const width = stubWidth(WIDE);
     const fake = fakeConnection();
-    const root = await mount(<WetDryShell hass={fakeHass({ connection: fake.connection })} device={DEVICE} panel={false} t={createTranslator('en')} />);
+    const root = await mount(<WetDryShell hass={fakeHass({ connection: fake.connection })} device={DEVICE} panel={false} controls t={createTranslator('en')} />);
     await settle(() => fake.subscriptions[0].send(cleaning));
     const timeline = root.querySelector('.wet-dry-timeline');
     for (const next of [MEDIUM, WIDE]) {
@@ -405,14 +420,14 @@ describe('the parts', () => {
 
   it('say what is left, and what is due soon or now', async () => {
     const root = (await parts({ ...filter, left_hours: 20, percent: 20 }, { ...brush, left_hours: 0, percent: 0 }))!;
-    expect([...root.querySelectorAll('li')].map((row) => row.className)).toEqual(['part soon', 'part due']);
+    expect([...root.querySelectorAll('.part')].map((row) => row.className)).toEqual(['part soon', 'part due']);
     expect(texts(root, '.part-soon')).toEqual(['Replace soon']);
     expect(texts(root, '.part-left')).toEqual(['20%', 'Replace']);
     expect(root.textContent).toContain('20 of 100 h left');
   });
 
   it('are plain above that, and missing where the vacuum tells none', async () => {
-    expect((await parts({ ...filter, percent: 21 }))!.querySelector('li')!.className).toBe('part');
+    expect((await parts({ ...filter, percent: 21 }))!.querySelector('li > *')!.className).toBe('part');
     expect(await parts()).toBeNull();
   });
 });
@@ -477,13 +492,705 @@ describe('the zones', () => {
   });
 });
 
+const opened: HTMLElement[] = [];
+// They listen on the page, which the tests share.
+afterEach(() => act(() => opened.splice(0).forEach((root) => render(null, root))));
+
+/** The card with its integration, whose answers the test gives. */
+async function open(raw: object = docked, { controls = true, language = 'en', width = PHONE, connected = true } = {}) {
+  const size = stubWidth(width);
+  const fake = fakeConnection();
+  const { calls, callWS } = pendingWS();
+  const hass = fakeHass({ connection: fake.connection, callWS, language, connected });
+  const root = await mount(<WetDryShell hass={hass} device={DEVICE} panel={false} controls={controls} t={createTranslator(language)} />);
+  opened.push(root);
+  const push = (next: object) => settle(() => fake.subscriptions.at(-1)!.send(next));
+  await push(raw);
+  const answer = (code: string, reason: string | null = null) => settle(() => calls.at(-1)!.resolve({ code, reason }));
+  const sent = () => calls.map(({ message }) => message.action);
+  const pills = () => texts(root, '.wet-dry-dock .station-action');
+  const press = (label: string) => act(() => button(root, label)!.click());
+  return { fake, calls, root, push, answer, sent, pills, press, size };
+}
+const selfCleaning = { ...drying, ...SELF_CLEANING, run: run('self_clean') };
+const paused = { ...drying, ...PAUSED, run: run('self_clean') };
+
+describe('the buttons of the dock', () => {
+  it.each<[string, object, string[], string[], IconName[]]>([
+    ['docked', docked, ['Samoczyszczenie', 'Suszenie'], [], ['mopWash', 'mopDry']],
+    ['self-cleaning', selfCleaning, ['Wstrzymaj', 'Zatrzymaj'], ['Wstrzymaj', 'Zatrzymaj'], ['pause', 'stop']],
+    ['paused', paused, ['Wznów', 'Zatrzymaj'], ['Zatrzymaj'], ['start', 'stop']],
+    ['drying', drying, ['Zatrzymaj suszenie'], ['Zatrzymaj suszenie'], ['stop']],
+  ])('are those of what it does, %s, with what halts marked', async (_, raw, labels, halts, icons) => {
+    const { root, pills } = await open(raw, { language: 'pl' });
+    expect(pills()).toEqual(labels);
+    expect(texts(root, '[data-halts]')).toEqual(halts);
+    // A stop has the look of a pressed chip; a pause has not.
+    expect(texts(root, '.station-stop')).toEqual(halts.filter((label) => label !== 'Wstrzymaj'));
+    const drawn = [...root.querySelectorAll('.station-action > .icon path')].map((path) => path.getAttribute('d'));
+    expect(drawn).toEqual(icons.map((icon) => ICONS[icon]));
+  });
+
+  it('stand under what the dock does and over its program, with the notice between', async () => {
+    const { root, press, answer } = await open();
+    await press('Dry');
+    await answer('timeout');
+    expect([...section(root, 'Dock')!.children].map((block) => block.className)).toEqual([
+      'section-head', 'facts', 'wet-dry-notice', 'station-actions', 'wet-dry-program-box',
+    ]);
+    expect(texts(root, '.wet-dry-notice [role="status"]')).toEqual(["The vacuum didn't confirm the start. It may have started anyway."]);
+  });
+
+  it('are not there where the card has none, or the integration tells none', async () => {
+    for (const { root } of [await open(docked, { controls: false }), await open({ ...docked, controls: null })]) {
+      expect([tappable(root), rows(root)]).toEqual([[], []]);
+      expect([...section(root, 'Dock')!.children].map((block) => block.className)).toEqual([
+        'section-head', 'facts', 'wet-dry-program-box',
+      ]);
+    }
+  });
+
+  it('keep the dock on the card where there is nothing else to say of it', async () => {
+    const { root } = await open({ ...docked, dry: null, program: null });
+    expect([...section(root, 'Dock')!.children].map((block) => block.className)).toEqual(['section-head', 'station-actions']);
+  });
+
+  it('leave out one that this card does not know, and say so once', async () => {
+    const newer = { ...docked, controls: withButtons('polish_floor', 'start_drying') };
+    const { pills, push } = await open(newer);
+    await push(newer);
+    expect(pills()).toEqual(['Dry']);
+    expect(debug.mock.calls.filter((line: unknown[]) => line.includes('polish_floor'))).toHaveLength(1);
+  });
+
+  it('wait dimmed with the reason under them, one for each, and send nothing', async () => {
+    const { root, press, sent } = await open({
+      ...docked,
+      controls: {
+        ...docked.controls,
+        buttons: [
+          { action: 'start_self_clean', blocked: 'battery', needs: 15 },
+          { action: 'start_drying', blocked: 'battery_unknown', needs: null },
+        ],
+      },
+    });
+    expect([...root.querySelectorAll('.station-action')].map((pill) => pill.getAttribute('aria-disabled'))).toEqual(['true', 'true']);
+    expect(texts(root, '.control-note')).toEqual([
+      'Battery too low: self-clean needs at least 15%.',
+      'It is not known yet whether the battery is charged enough.',
+    ]);
+    await press('Self-clean');
+    await press('Dry');
+    expect(sent()).toEqual([]);
+    expect(described(root)).toEqual(texts(root, '.control-note'));
+  });
+
+  it('say a reason that two share once, and both are described by it', async () => {
+    const blocked = (action: string) => ({ action, blocked: 'battery_vacuum', needs: null });
+    const { root } = await open({
+      ...docked,
+      controls: { ...docked.controls, buttons: [blocked('start_self_clean'), blocked('start_drying')] },
+    });
+    const WAIT = 'Battery too low. Wait until it has charged.';
+    expect(texts(root, '.control-note')).toEqual([WAIT]);
+    expect(described(root)).toEqual([WAIT, WAIT]);
+    expect((await open()).root.querySelector('[aria-describedby]')).toBeNull();
+  });
+
+  it('send one request, the pressed one with the ring, and stay until the answer', async () => {
+    const { root, press, sent, calls, push, pills, answer } = await open();
+    await press('Self-clean');
+    await press('Self-clean');
+    await press('Dry');
+    expect(sent()).toEqual(['start_self_clean']);
+    expect(calls[0].message).toEqual({ type: 'roborock_dashboard/wet_dry_control', device_id: DEVICE, action: 'start_self_clean' });
+    expect(texts(root, '[aria-busy="true"]')).toEqual(['Self-clean']);
+    expect(root.querySelectorAll('.station-action[aria-disabled="true"]')).toHaveLength(2);
+    await push(selfCleaning);
+    expect(pills()).toEqual(['Self-clean', 'Dry']);
+    await answer('ok');
+    expect(pills()).toEqual(['Pause', 'Stop']);
+    expect(root.querySelector('[aria-busy], [aria-disabled], .wet-dry-notice')).toBeNull();
+  });
+
+  it('send nothing by themselves after a lost connection, and say that the start is not confirmed', async () => {
+    const { fake, root, press, calls, push, sent } = await open();
+    await press('Self-clean');
+    await settle(() => {
+      calls[0].reject({ error: { code: 3 } });
+      fake.lose();
+    });
+    await settle(() => fake.reconnect());
+    await push(docked);
+    expect(sent()).toEqual(['start_self_clean']);
+    expect(texts(root, '.wet-dry-notice li')).toHaveLength(1);
+    // The late confirmation.
+    await push(selfCleaning);
+    expect(root.querySelector('.wet-dry-notice')).toBeNull();
+  });
+
+  describe('that take the place of the pressed one', () => {
+    let now: number;
+    beforeEach(() => {
+      now = 1000;
+      vi.spyOn(performance, 'now').mockImplementation(() => now);
+      // jsdom lays nothing out: the finger finds what is the first button of the dock by then.
+      document.elementFromPoint = () => document.querySelector('.wet-dry-dock button');
+    });
+    afterEach(() => {
+      delete (document as Partial<Document>).elementFromPoint;
+    });
+
+    /** Enter as the browser takes it: a click, unless something stopped the key. */
+    const enter = () =>
+      act(() => {
+        const on = document.activeElement as HTMLElement;
+        if (on.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))) {
+          on.click();
+        }
+        on.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true, cancelable: true }));
+      });
+    const tap = (root: ParentNode) => finger(root.querySelector('.wet-dry-dock button')!);
+
+    // What was pressed, on which state, the state it leaves, the first button then, and what the two send.
+    const swaps: [string, object, object, string, string, string][] = [
+      ['a start', docked, selfCleaning, 'Pause', 'start_self_clean', 'pause_self_clean'],
+      ['a pause', selfCleaning, paused, 'Resume', 'pause_self_clean', 'resume_self_clean'],
+      ['a resume', paused, selfCleaning, 'Pause', 'resume_self_clean', 'pause_self_clean'],
+      ['the stop of a drying', drying, docked, 'Self-clean', 'stop_drying', 'start_self_clean'],
+    ];
+
+    it.each(swaps)('get the focus after %s, but no quick second Enter', async (_, before, after, label, first, second) => {
+      const { root, push, answer, sent } = await open(before);
+      root.querySelector<HTMLElement>('.wet-dry-dock button')!.focus();
+      await enter();
+      await push(after);
+      await answer('ok');
+      expect(document.activeElement!.textContent).toBe(label);
+      now += QUICK - 100;
+      await enter();
+      expect(sent()).toEqual([first]);
+      now += QUICK;
+      await enter();
+      expect(sent()).toEqual([first, second]);
+    });
+
+    it.each(swaps)('get no quick second tap after %s', async (_, before, after, _label, first, second) => {
+      const { root, push, answer, sent } = await open(before);
+      await tap(root);
+      await push(after);
+      await answer('ok');
+      now += 100;
+      await tap(root);
+      expect(sent()).toEqual([first]);
+      now += QUICK;
+      await tap(root);
+      expect(sent()).toEqual([first, second]);
+    });
+
+    it('get no tap that began on the one before, though what the dock does changed by itself', async () => {
+      const { root, push, sent } = await open();
+      const at = { bubbles: true, cancelable: true, composed: true, detail: 1, clientX: 100, clientY: 100, pointerType: 'touch' };
+      sendEvent(button(root, 'Dry')!, new PointerEvent('pointerdown', { ...at, isPrimary: true }));
+      await push(drying);
+      now += 2 * QUICK;
+      await act(() => {
+        sendEvent(button(root, 'Stop drying')!, new PointerEvent('click', at));
+      });
+      expect(sent()).toEqual([]);
+    });
+  });
+
+  it('leave the focus on the program where none takes their place', async () => {
+    const { root, push } = await open();
+    button(root, 'Dry')!.focus();
+    await push({ ...docked, phase: 'scheduled', code: 12, controls: withButtons() });
+    expect(document.activeElement).toBe(root.querySelector('.wet-dry-program'));
+  });
+});
+
+/** The row of the dock program, and a tap on it. */
+const programRow = (root: ParentNode) => root.querySelector<HTMLElement>('.wet-dry-program')!;
+const toggle = (root: ParentNode) => act(() => programRow(root).click());
+const chosen = (root: ParentNode) => texts(root, '.setting-option[aria-pressed="true"]');
+const groups = (root: ParentNode) => texts(root, '.setting-group-label');
+const escape = () =>
+  act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+/** The controls of the example with this of the program changed. */
+const programControls = (more: object) => ({ ...docked.controls, program: { ...docked.controls.program, ...more } });
+
+describe('the dock program', () => {
+  it.each([PHONE, MEDIUM, WIDE])('opens under its row with the choices and the chosen ones, at %i', async (width) => {
+    const { root } = await open(docked, { width });
+    expect([programRow(root).getAttribute('aria-expanded'), groups(root)]).toEqual(['false', []]);
+    await toggle(root);
+    expect(programRow(root).getAttribute('aria-expanded')).toBe('true');
+    expect(programRow(root).nextElementSibling!.className).toBe('wet-dry-choices');
+    expect(groups(root)).toEqual(['Self-clean water', 'Intensity', 'Drying']);
+    expect(texts(root, '.setting-option')).toEqual(['Hot', 'Steam', 'Smart', 'Standard', 'Deep', 'Fast', 'Quiet']);
+    expect(chosen(root)).toEqual(['Hot', 'Standard', 'Fast']);
+    expect(texts(root, '.wet-dry-choices .control-note')).toEqual(['Also used when self-clean and drying start by themselves.']);
+    await toggle(root);
+    expect([programRow(root).getAttribute('aria-expanded'), groups(root)]).toEqual(['false', []]);
+  });
+
+  it('has only the settings with a choice, and marks none where the value is none of them', async () => {
+    const choices = { temperature: [], intensity: [1, 2], drying: [{ kind: 'minutes', minutes: 60 }, { kind: 'minutes', minutes: 120 }] };
+    const { root } = await open({
+      ...docked,
+      program: { ...docked.program, intensity: 3 },
+      controls: programControls({ choices }),
+    });
+    await toggle(root);
+    expect(groups(root)).toEqual(['Intensity', 'Drying']);
+    expect(texts(root, '.setting-option')).toEqual(['Standard', 'Deep', '60 min', '2 h']);
+    expect(chosen(root)).toEqual([]);
+    expect(texts(root, '.wet-dry-program .wet-dry-set-value')).toEqual(['hot water, smart, fast drying']);
+  });
+
+  it.each<[string, { setting: string; value: unknown; seen: unknown }]>([
+    ['Steam', { setting: 'temperature', value: 4, seen: 3 }],
+    ['Deep', { setting: 'intensity', value: 2, seen: 1 }],
+    ['Quiet', { setting: 'drying', value: { kind: 'quiet', minutes: null }, seen: { kind: 'fast', minutes: null } }],
+  ])('sends %s once, with what the user saw, and stays open', async (label, request) => {
+    const { root, press, calls, answer, push } = await open();
+    await toggle(root);
+    await press(label);
+    await press(label);
+    await press('Smart');
+    await press('Dry');
+    expect(calls.map(({ message }) => message)).toEqual([
+      { type: 'roborock_dashboard/wet_dry_control', device_id: DEVICE, action: 'set_program', ...request },
+    ]);
+    expect(texts(root, '[aria-busy="true"]')).toEqual([label]);
+    expect(root.querySelectorAll('.wet-dry-choices .setting-options[aria-disabled="true"]')).toHaveLength(3);
+    await push({ ...docked, program: { ...docked.program, [request.setting]: request.value } });
+    await answer('ok');
+    expect(chosen(root)).toContain(label);
+    expect(root.querySelector('[aria-busy], [aria-disabled], .wet-dry-notice')).toBeNull();
+  });
+
+  it('sends nothing for the one that is chosen, and null where the value was not known', async () => {
+    const { root, press, calls } = await open({ ...docked, program: { ...docked.program, temperature: null } });
+    await toggle(root);
+    await press('Standard');
+    expect(calls).toEqual([]);
+    await press('Hot');
+    expect(calls[0].message).toMatchObject({ setting: 'temperature', value: 3, seen: null });
+  });
+
+  it('says what came of a change right under its row, open or not', async () => {
+    const { root, press, answer } = await open();
+    await toggle(root);
+    await press('Quiet');
+    await answer('timeout');
+    const said = () => texts(programRow(root).nextElementSibling!, '[role="status"]');
+    expect(said()).toEqual(["The vacuum didn't confirm the change."]);
+    expect(groups(root)).toHaveLength(3);
+    await toggle(root);
+    expect(said()).toHaveLength(1);
+    expect(root.querySelectorAll('.wet-dry-notice')).toHaveLength(1);
+  });
+
+  it('says that a change is for the next self-clean while one is on', async () => {
+    const { root } = await open({ ...paused, controls: { ...paused.controls, program: { ...docked.controls.program, next_time: true } } });
+    await toggle(root);
+    expect(texts(root, '.wet-dry-choices .control-note')).toEqual(['The change applies from the next self-clean.']);
+  });
+
+  it('dims what cannot be changed during a self-clean, with the reason once', async () => {
+    const program = { ...docked.controls.program, next_time: true, editable: ['drying'] };
+    const { root, press, calls } = await open({ ...selfCleaning, controls: { ...selfCleaning.controls, program } });
+    await toggle(root);
+    const WHY = "This can't be changed during a self-clean.";
+    // The drying after this self-clean may go by the new value already, so nothing is said of it.
+    expect(texts(root, '.wet-dry-choices .control-note')).toEqual([WHY]);
+    expect(root.querySelectorAll('.setting-group.off')).toHaveLength(2);
+    expect(described(root)).toEqual([WHY, WHY]);
+    await press('Steam');
+    expect(calls).toEqual([]);
+    // The program of the example of a drying is quiet.
+    await press('Fast');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('says it where one of the two of the self-clean can be changed', async () => {
+    for (const setting of ['temperature', 'intensity']) {
+      const program = { ...docked.controls.program, next_time: true, editable: [setting] };
+      const { root } = await open({ ...selfCleaning, controls: { ...selfCleaning.controls, program } });
+      await toggle(root);
+      expect(texts(root, '.wet-dry-choices .control-note').at(-1)).toBe('The change applies from the next self-clean.');
+    }
+  });
+
+  it('stays open as the card takes another width', async () => {
+    const { root, size } = await open();
+    await toggle(root);
+    for (const width of [MEDIUM, WIDE, PHONE]) {
+      await size.set(width);
+      expect(groups(root)).toHaveLength(3);
+    }
+  });
+
+  it.each<[string, object]>([
+    ['the vacuum is lifted', { ...cleaning, controls: { ...cleaning.controls, program: docked.controls.program } }],
+    ['it dries', { ...drying, controls: { ...drying.controls, program: docked.controls.program } }],
+    ['its settings are not known', { ...docked, program: null }],
+  ])('is closed again after %s', async (_, meanwhile) => {
+    const { root, push } = await open();
+    await toggle(root);
+    await push(meanwhile);
+    expect(groups(root)).toEqual([]);
+    await push(docked);
+    expect([programRow(root).getAttribute('aria-expanded'), groups(root)]).toEqual(['false', []]);
+  });
+
+  it('is opened once by an Enter that is held', async () => {
+    const { root } = await open();
+    const key = (repeat: boolean) => new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+    expect([programRow(root).dispatchEvent(key(false)), programRow(root).dispatchEvent(key(true))]).toEqual([true, false]);
+  });
+
+  it('closes to plain text once it cannot be changed, with the focus on it, and stays closed', async () => {
+    const { root, push } = await open();
+    await toggle(root);
+    button(root, 'Steam')!.focus();
+    await push({ ...docked, controls: programControls({ editable: [] }) });
+    expect([programRow(root).tagName, programRow(root).hasAttribute('aria-expanded'), groups(root)]).toEqual(['DIV', false, []]);
+    expect(document.activeElement).toBe(programRow(root));
+    await push(docked);
+    expect([programRow(root).tagName, groups(root)]).toEqual(['BUTTON', []]);
+    expect(document.activeElement).toBe(programRow(root));
+  });
+
+  it('keeps the notice under the plain row, and over the buttons where the row went', async () => {
+    const { root, press, answer, push } = await open();
+    await toggle(root);
+    await press('Quiet');
+    await push({ ...docked, phase: 'scheduled', code: 12, controls: { ...programControls({ editable: [] }), buttons: [] } });
+    await answer('refused', 'state_changed');
+    expect(programRow(root).nextElementSibling!.className).toBe('wet-dry-notice');
+    const other = await open();
+    await toggle(other.root);
+    await other.press('Quiet');
+    await other.push(drying);
+    await other.answer('refused', 'state_changed');
+    expect(other.root.querySelector('.wet-dry-program')).toBeNull();
+    expect(other.root.querySelectorAll('.wet-dry-dock > .wet-dry-notice')).toHaveLength(1);
+  });
+
+  it('gives a focus in it to the buttons of the dock as a drying takes it away', async () => {
+    const { root, push } = await open();
+    await toggle(root);
+    button(root, 'Quiet')!.focus();
+    await push(drying);
+    expect(document.activeElement).toBe(button(root, 'Stop drying'));
+  });
+
+  it('opens to the sentence for administrators where the user may not change it', async () => {
+    const { root } = await open({ ...docked, controls: programControls({ locked: true }) });
+    await toggle(root);
+    expect(texts(root, '.wet-dry-choices')).toEqual(['Only an administrator can change the dock program.']);
+  });
+
+  it('closes by Esc, with the focus on its row', async () => {
+    const { root } = await open();
+    await toggle(root);
+    button(root, 'Quiet')!.focus();
+    await escape();
+    expect([groups(root), document.activeElement]).toEqual([[], programRow(root)]);
+  });
+});
+
+describe('the reset of a part', () => {
+  const partRow = (root: ParentNode, name: string) =>
+    [...root.querySelectorAll<HTMLElement>('.part')].find((row) => row.querySelector('.part-name')!.textContent === name)!;
+  const openPart = (root: ParentNode, name: string) => act(() => partRow(root, name).click());
+  const question = (root: ParentNode) => texts(root, '.part-question p');
+
+  it.each([['Filter', 'filter'], ['Roller', 'brush']])('asks first and then sends that of %s', async (name, part) => {
+    const { root, press, calls, answer } = await open();
+    await openPart(root, name);
+    expect(partRow(root, name).getAttribute('aria-expanded')).toBe('true');
+    expect(question(root)).toEqual(['Part replaced? The counter starts again, and this cannot be undone.']);
+    expect(calls).toEqual([]);
+    button(root, 'Reset the counter')!.focus();
+    await press('Reset the counter');
+    await press('Reset the counter');
+    expect(calls.map(({ message }) => message)).toEqual([
+      { type: 'roborock_dashboard/wet_dry_control', device_id: DEVICE, action: 'reset_part', part },
+    ]);
+    expect(texts(root, '[aria-busy="true"]')).toEqual(['Reset the counter']);
+    await answer('ok');
+    expect([question(root), document.activeElement]).toEqual([[], partRow(root, name)]);
+  });
+
+  it.each<[string, (press: (label: string) => unknown) => unknown]>([
+    ['Cancel', (press) => press('Cancel')],
+    ['Esc', () => escape()],
+  ])('closes by %s and sends nothing', async (_, close) => {
+    const { root, press, calls } = await open();
+    await openPart(root, 'Filter');
+    button(root, 'Cancel')!.focus();
+    await close(press);
+    expect([question(root), document.activeElement, calls]).toEqual([[], partRow(root, 'Filter'), []]);
+  });
+
+  it('waits while something else is asked of the dock', async () => {
+    const { root, press, sent } = await open();
+    await press('Dry');
+    await openPart(root, 'Filter');
+    await press('Reset the counter');
+    expect(sent()).toEqual(['start_drying']);
+    expect(button(root, 'Reset the counter')!.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('says why it was not sent while Home Assistant is not connected, each time', async () => {
+    const { root, press, calls } = await open(docked, { connected: false });
+    const said = () => texts(root, '.wet-dry-parts .part-notice');
+    for (let time = 0; time < 2; time++) {
+      await openPart(root, 'Roller');
+      // The notice of the time before does not close it.
+      expect([question(root).length, said()]).toEqual([1, []]);
+      button(root, 'Reset the counter')!.focus();
+      await press('Reset the counter');
+      expect([question(root), said()]).toEqual([[], ['It is not known what the vacuum is doing now. Nothing was sent. Try again in a moment.']]);
+      expect(document.activeElement).toBe(partRow(root, 'Roller'));
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('leaves the question of another part open', async () => {
+    const { root, press } = await open(docked, { connected: false });
+    await openPart(root, 'Filter');
+    await press('Dry');
+    expect(question(root)).toHaveLength(1);
+  });
+
+  it('says what came of it under its row', async () => {
+    const { root, press, answer } = await open();
+    await openPart(root, 'Roller');
+    await press('Reset the counter');
+    await answer('timeout');
+    expect(partRow(root, 'Roller').nextElementSibling!.textContent).toBe(
+      "The vacuum didn't confirm the reset. Check whether the value changed.",
+    );
+    expect(root.querySelectorAll('[role="status"]')).toHaveLength(1);
+  });
+
+  const noReset = { ...docked, controls: { ...docked.controls, parts: false } };
+
+  it('has plain rows where it cannot be done, and gives them the focus of an open one', async () => {
+    const { root, push } = await open();
+    await openPart(root, 'Roller');
+    button(root, 'Cancel')!.focus();
+    await push(noReset);
+    const row = partRow(root, 'Roller');
+    expect([question(root), row.tagName, row.querySelectorAll('.icon').length]).toEqual([[], 'DIV', 1]);
+    expect(document.activeElement).toBe(row);
+    await push(docked);
+    expect([question(root), document.activeElement]).toEqual([[], partRow(root, 'Roller')]);
+  });
+
+  it('keeps the question of one on its way until the answer, which then stands under the plain row', async () => {
+    const { root, press, push, answer } = await open();
+    await openPart(root, 'Filter');
+    button(root, 'Reset the counter')!.focus();
+    await press('Reset the counter');
+    await push(noReset);
+    expect(question(root)).toHaveLength(1);
+    await answer('timeout');
+    expect([question(root), partRow(root, 'Filter').tagName]).toEqual([[], 'DIV']);
+    expect(partRow(root, 'Filter').nextElementSibling!.className).toContain('part-notice');
+    expect(document.activeElement).toBe(partRow(root, 'Filter'));
+  });
+});
+
+describe('the dock that goes with the vacuum lifted', () => {
+  const lifted = { ...cleaning, controls: { ...cleaning.controls, buttons: [] } };
+  const byHand = { ...docked, phase: 'handheld', code: 14, controls: withButtons() };
+
+  it.each<[string, object, string]>([
+    ['This clean', lifted, '.this-clean'],
+    ['the panel where no clean is told', byHand, '.panel'],
+  ])('gives the focus of a button to %s', async (_, after, place) => {
+    const { root, push } = await open();
+    button(root, 'Dry')!.focus();
+    await push(after);
+    expect(section(root, 'Dock')).toBeNull();
+    expect(document.activeElement).toBe(root.querySelector(place));
+  });
+
+  it('gives the focus of an open program there too', async () => {
+    const { root, push } = await open();
+    await toggle(root);
+    button(root, 'Quiet')!.focus();
+    await push(lifted);
+    expect(document.activeElement).toBe(root.querySelector('.this-clean'));
+  });
+
+  const WARNINGS = '.now-warnings [role="status"]';
+  it('leaves its notice in the warnings of the card, once and beside an error', async () => {
+    const { root, press, push, answer } = await open();
+    await press('Dry');
+    await push({ ...lifted, error: { code: 20001, at: cleaning.now } });
+    await answer('refused', 'state_changed');
+    const CHANGED = "The vacuum's state has changed. Nothing was sent.";
+    expect(texts(root, WARNINGS)).toEqual([CHANGED]);
+    expect(root.querySelectorAll('.now-warnings li')).toHaveLength(2);
+    expect(root.textContent!.split(CHANGED)).toHaveLength(2);
+    // Back on the dock it does something else, so the notice is over.
+    await push(docked);
+    expect(root.querySelector('.now-warnings, .wet-dry-notice')).toBeNull();
+  });
+
+  it('leaves that of the program there too, and that of a part that is not told any more', async () => {
+    const { root, press, push, answer } = await open();
+    await toggle(root);
+    await press('Quiet');
+    await push(lifted);
+    await answer('refused', 'state_changed');
+    expect(texts(root, WARNINGS)).toHaveLength(1);
+    await act(() => root.querySelector<HTMLElement>('button.part')!.click());
+    await press('Reset the counter');
+    await push({ ...lifted, parts: [] });
+    await answer('timeout');
+    expect(texts(root, WARNINGS)).toEqual(["The vacuum didn't confirm the reset. Check whether the value changed."]);
+  });
+});
+
 it('logs the state as it changes, without a name', async () => {
   const fake = fakeConnection();
-  await mount(<WetDryShell hass={fakeHass({ connection: fake.connection })} device={DEVICE} panel={false} t={createTranslator('en')} />);
+  await mount(<WetDryShell hass={fakeHass({ connection: fake.connection })} device={DEVICE} panel={false} controls t={createTranslator('en')} />);
   for (const raw of [docked, docked, { ...docked, phase: 'unknown', code: 77 }, offline]) {
     await settle(() => fake.subscriptions[0].send(raw));
   }
   expect(debug.mock.calls.filter(([line]: unknown[]) => String(line).includes('the wet-dry vacuum: ')).map(([, value]: unknown[]) => value)).toEqual([
     'loading', 'docked', 'unknown (code 77)', 'cleaning, not of now',
   ]);
+});
+
+describe('a quick press after something moved', () => {
+  let now: number;
+  beforeEach(() => {
+    now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+  });
+  /** A tap at a place of its own: that two of them are near each other is for ui/taps.ts. */
+  let place = 0;
+  const tapOn = (target: Element) =>
+    act(() => {
+      place += 100;
+      const at = { bubbles: true, cancelable: true, composed: true, detail: 1, clientX: place, clientY: 100, pointerType: 'touch' };
+      sendEvent(target, new PointerEvent('pointerdown', { ...at, isPrimary: true }));
+      sendEvent(target, new PointerEvent('click', at));
+    });
+  const partRow = (root: ParentNode) => root.querySelector('.wet-dry-parts .part')!;
+  const RESET = 'Reset the counter';
+
+  it.each([['refused', 'state_changed'], ['timeout', null], ['unavailable', null]])('sends nothing as the notice of %s comes, a later one does', async (code, reason) => {
+    const { root, answer, sent } = await open();
+    await tapOn(button(root, 'Dry')!);
+    now += 2 * QUICK;
+    await answer(code, reason);
+    expect(texts(root, '.wet-dry-notice')).toHaveLength(1);
+    now += QUICK - 100;
+    await tapOn(button(root, 'Dry')!);
+    expect(sent()).toEqual(['start_drying']);
+    now += 200;
+    await tapOn(button(root, 'Dry')!);
+    expect(sent()).toEqual(['start_drying', 'start_drying']);
+  });
+
+  it('sends nothing as a notice goes', async () => {
+    const { root, answer, push, sent } = await open();
+    await tapOn(button(root, 'Dry')!);
+    await answer('refused', 'battery');
+    now += 2 * QUICK;
+    // The buttons stay what they are.
+    await push({ ...docked, last_seen: docked.last_seen + 60 });
+    expect(root.querySelector('.wet-dry-notice')).toBeNull();
+    now += 100;
+    await tapOn(button(root, 'Dry')!);
+    expect(sent()).toHaveLength(1);
+    now += QUICK;
+    await tapOn(button(root, 'Dry')!);
+    expect(sent()).toHaveLength(2);
+  });
+
+  it('chooses nothing as the notice of the program comes', async () => {
+    const { root, answer, sent } = await open();
+    await toggle(root);
+    now += QUICK;
+    await tapOn(button(root, 'Steam')!);
+    await answer('refused', 'settings_changed');
+    now += 100;
+    await tapOn(button(root, 'Quiet')!);
+    expect(sent()).toHaveLength(1);
+    now += QUICK;
+    await tapOn(button(root, 'Quiet')!);
+    expect(sent()).toHaveLength(2);
+  });
+
+  it('chooses nothing as the program opens', async () => {
+    const { root, sent } = await open();
+    await tapOn(programRow(root));
+    now += 100;
+    await tapOn(button(root, 'Steam')!);
+    expect(sent()).toEqual([]);
+    now += QUICK;
+    await tapOn(button(root, 'Steam')!);
+    expect(sent()).toEqual(['set_program']);
+  });
+
+  it('resets nothing as the question comes, and presses nothing as it goes', async () => {
+    const { root, sent } = await open();
+    await tapOn(partRow(root));
+    now += 100;
+    await tapOn(button(root, RESET)!);
+    expect(sent()).toEqual([]);
+    now += QUICK;
+    await tapOn(button(root, 'Cancel')!);
+    now += 100;
+    await tapOn(button(root, 'Dry')!);
+    expect(sent()).toEqual([]);
+    now += QUICK;
+    await tapOn(partRow(root));
+    now += QUICK;
+    await tapOn(button(root, RESET)!);
+    expect(sent()).toEqual(['reset_part']);
+  });
+
+  it('sends nothing as an error comes over the dock, or a reason under its buttons', async () => {
+    const { root, push, sent } = await open();
+    const blocked = { action: 'start_self_clean', blocked: 'battery', needs: 15 };
+    const free = { action: 'start_drying', blocked: null, needs: null };
+    const wrong = { ...docked, error: { code: 1, at: null } };
+    for (const next of [wrong, { ...wrong, controls: { ...docked.controls, buttons: [blocked, free] } }]) {
+      now += QUICK;
+      await push(next);
+      now += 100;
+      await tapOn(button(root, 'Dry')!);
+      expect(sent()).toEqual([]);
+    }
+  });
+
+  it.each([['the program opens or closes for a change', programControls({ editable: [] })], ['the parts do', { ...docked.controls, parts: false }]])(
+    'sends nothing as %s', async (_, controls) => {
+      const { root, push, sent } = await open();
+      for (const next of [{ ...docked, controls }, docked]) {
+        now += QUICK;
+        await push(next);
+        now += 100;
+        await tapOn(button(root, 'Dry')!);
+        expect(sent()).toEqual([]);
+      }
+    });
+
+  it('counts where only a figure changed', async () => {
+    const { root, push, sent } = await open();
+    await push({ ...docked, battery: { level: 50, at: 1 }, last_seen: docked.last_seen + 60 });
+    await tapOn(button(root, 'Dry')!);
+    expect(sent()).toEqual(['start_drying']);
+  });
 });

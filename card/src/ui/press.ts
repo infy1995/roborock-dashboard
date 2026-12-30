@@ -70,12 +70,14 @@ export function usePress<T>(look: (button: Element) => T) {
  * dialogs are guarded, as all of them may move; the map, the tabs and the head of a sheet (Back and Close,
  * and Done of the zones in full screen, which always mean the same) stay where they are.
  * What stops, pauses or sends the vacuum home (`data-halts`, from `halts` of `ActionButton`)
- * takes every tap at once; only the repeats of a key that is held are no tap on it.
+ * takes every tap at once; only the repeats of a key that is held are no tap on it. With `strict` it
+ * waits as the rest does: for a part whose Pause or Stop comes where the start was pressed, or takes its
+ * focus, and where a moment later is soon enough (the dock of a wet-dry vacuum).
  * A click of assistive technology, which presses nothing first, counts. A double tap whose
  * first tap moved something is judged for the whole card in ui/taps.ts; this is for an answer
  * that comes between the press and its click, or a while after it, and for keys.
  */
-export function useSwapGuard(stands: string, part: () => Element | null | undefined): void {
+export function useSwapGuard(stands: string, part: () => Element | null | undefined, strict = false): void {
   const shown = useRef(stands);
   const swapped = useRef<number | null>(null);
   const root = useRef<Node | null>(null);
@@ -91,13 +93,13 @@ export function useSwapGuard(stands: string, part: () => Element | null | undefi
     }
     leave.current();
     root.current = now;
-    leave.current = guard(now, (at) => swapped.current !== null && at - swapped.current < QUICK);
+    leave.current = guard(now, (at) => swapped.current !== null && at - swapped.current < QUICK, strict);
   });
   useLayoutEffect(() => () => leave.current(), []);
 }
 
 /** Drops what was pressed too `early` on a button of the sections and dialogs in `root`. */
-function guard(root: Node, early: (at: number) => boolean): () => void {
+function guard(root: Node, early: (at: number) => boolean, strict: boolean): () => void {
   // When the pointer went down for the next click, and when the key held now did.
   let pointer: number | null = null;
   let held: number | null = null;
@@ -106,7 +108,7 @@ function guard(root: Node, early: (at: number) => boolean): () => void {
     if (!button || !early(at ?? performance.now())) {
       return;
     }
-    if (button.matches('[data-halts]') && !(event as Partial<KeyboardEvent>).repeat) {
+    if (!strict && button.matches('[data-halts]') && !(event as Partial<KeyboardEvent>).repeat) {
       return;
     }
     console.debug('roborock-dashboard-card: controls: a tap ignored (%s)', 'what it was for was just replaced');

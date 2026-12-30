@@ -41,13 +41,18 @@ export function holdsFocus(element: Element | null): boolean {
   return !!element && element.contains((element.getRootNode() as Document | ShadowRoot).activeElement);
 }
 
-/** A part of the card as a place for the focus, out of the tab order. */
-export function held(root: Document | ShadowRoot, selector: string): HTMLElement | null {
-  const element = root.querySelector<HTMLElement>(selector);
-  if (element && !element.hasAttribute('tabindex')) {
+/** Lets an element take the focus: one that is no control does so out of the tab order. */
+export function focusable<T extends HTMLElement>(element: T): T {
+  if (element.tabIndex < 0 && !element.hasAttribute('tabindex')) {
     element.tabIndex = -1;
   }
   return element;
+}
+
+/** A part of the card as a place for the focus, out of the tab order. */
+export function held(root: Document | ShadowRoot, selector: string): HTMLElement | null {
+  const element = root.querySelector<HTMLElement>(selector);
+  return element && focusable(element);
 }
 
 /** The Clean section, else the map, for a focus whose own part went. */
@@ -140,6 +145,34 @@ export function useChoiceFocusFallback(
       went?.(next);
       return ['roborock-dashboard-card: %s: the focused %s went; the focus goes to %s', area, what, placeName(next)];
     },
+  );
+}
+
+/** Where the focus of the dock of a wet-dry vacuum goes without a button in it, the first that is there, with its name in the log. */
+const WET_DRY_PLACES = [
+  ['.wet-dry-dock .wet-dry-program', 'the dock program'],
+  ['.wet-dry-dock', 'the dock'],
+  ['.this-clean', 'this clean'],
+  ['.panel', 'the panel'],
+] as const;
+
+/**
+ * `useFocusFallback` of a part of the section Dock of a wet-dry vacuum, which goes as what the dock
+ * does changes, or with the whole section as the vacuum is lifted: its focus goes to the first button
+ * of the section, else to the row of the program, else to the section, and without it to the clean
+ * that took its place, else to the panel. `what` names it in the log.
+ */
+export function useWetDryFocusFallback(self: RefObject<HTMLElement | null>, what: string): void {
+  useFocusFallback(
+    self,
+    (root) => {
+      const place = WET_DRY_PLACES.find(([selector]) => root.querySelector(selector));
+      return [root.querySelector<HTMLElement>('.wet-dry-dock button') ?? (place && held(root, place[0]))];
+    },
+    (next) => [
+      `roborock-dashboard-card: controls: the focused ${what} went; the focus goes to %s`,
+      next ? (WET_DRY_PLACES.find(([selector]) => next.matches(selector))?.[1] ?? 'the first button') : 'nothing',
+    ],
   );
 }
 

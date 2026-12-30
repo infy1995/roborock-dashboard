@@ -99,9 +99,9 @@ describe('useSwapGuard', () => {
   let now: number;
   const taps: string[] = [];
   /** One button whose element stays as it changes its meaning, and what stands beside it. */
-  function Probe({ stands, halts }: { stands: string; halts?: boolean }) {
+  function Probe({ stands, halts, strict }: { stands: string; halts?: boolean; strict?: boolean }) {
     const part = useRef<HTMLElement>(null);
-    useSwapGuard(stands, () => part.current);
+    useSwapGuard(stands, () => part.current, strict);
     return (
       <div>
         <section class="section" ref={part}>
@@ -265,6 +265,21 @@ describe('useSwapGuard', () => {
     key('keydown', ' ');
     key('keyup', ' ');
     expect(taps).toEqual(['Cancel', 'Pause', 'Pause', 'Pause']);
+  });
+
+  it('drops also a tap on what stops the vacuum where the section asks for that, until a while later', async () => {
+    await act(() => render(null, root));
+    await act(() => render(<Probe stands="Start" strict />, root));
+    tap();
+    await act(() => render(<Probe stands="Pause" halts strict />, root));
+    later(QUICK - 1);
+    tap();
+    key('keydown', 'Enter');
+    key('keyup', 'Enter');
+    expect(taps).toEqual(['Start']);
+    later(1);
+    tap();
+    expect(taps).toEqual(['Start', 'Pause']);
   });
 
   it('listens no more once it is gone', () => {
