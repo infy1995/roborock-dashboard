@@ -48,7 +48,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `past_map_view.py` | `PastMapView`, the HTTP view that serves the picture of one kept map of a past clean to a signed-in user, for a record the history still holds, and `past_map_url`, its path. |
 | `links.py` | `SignedLinks`, the signed links one websocket connection gets to pictures that Home Assistant serves (photos and maps), kept until half their life is over, and `connection_links`, which keeps them with the connection. |
 | `photo_view.py` | `PhotoView`, the HTTP view that serves one picture, saved or held in memory, to a signed-in user, and `photo_url`, its path. |
-| `websocket_wet_dry.py` | The commands for wet-dry vacuums, for every signed-in user: `subscribe_wet_dry`, the state, the settings, the parts and the last cleans of one, and `wet_dry_devices`, the Home Assistant devices of all of them for a card added from the card picker ([docs/websocket.md](docs/websocket.md), see [What the card of a wet-dry vacuum gets](#what-the-card-of-a-wet-dry-vacuum-gets)). |
+| `websocket_wet_dry.py` | The commands for wet-dry vacuums, for every signed-in user: `subscribe_wet_dry`, the state, the settings, the parts, the last cleans and what may be asked of the dock of one, `wet_dry_control`, a user's request to it, and `wet_dry_devices`, the Home Assistant devices of all of them for a card added from the card picker ([docs/websocket.md](docs/websocket.md), see [What the card of a wet-dry vacuum gets](#what-the-card-of-a-wet-dry-vacuum-gets)). |
 | `websocket_photos.py` | The commands that list, star and delete the saved photos and give the photo of an obstacle on the map, with the signed links of their pictures ([docs/websocket.md](docs/websocket.md)). And `patrol_photos`, the photos of a patrol at one place. |
 | `media_source.py` | The media source of the saved photos: their folders in Home Assistant's Media panel and the link a photo resolves to. |
 | `record_retries.py` | The failed requests, of records and of timelines apart: the retry delay and limit, the long wait of a given-up id (`resting`), and records that wait for the end of the dock work. |
@@ -2710,7 +2710,7 @@ confirms it is in `parsing/wet_dry_commands.py`; `WetDryManager` tells the state
   refuse with a reason; `ok` without a send for a setting that is as asked and was told since the last gap (`is_told`); and
   for a stop `unavailable` when the last status is older than `WET_DRY_STOP_STATUS_SECONDS` (`status_age`), as a short loss of the
   connection or of one message passes unseen.
-- `dock_state` looks at the connection first, so a loss that nobody saw becomes a gap, and gives a phase only when it is of now:
+- `dock_state` looks at the connection first (`known_dock_state` does not), so a loss that nobody saw becomes a gap, and gives a phase only when it is of now:
   a status since the last gap, the vacuum not told offline, and Home Assistant connected.
 - The send begins in the same turn of the loop as that judgement (`start_send`, an eager task), so no message comes between
   them. It goes once and never again.
@@ -2734,7 +2734,7 @@ confirms it is in `parsing/wet_dry_commands.py`; `WetDryManager` tells the state
 ## What the card of a wet-dry vacuum gets
 
 `websocket_wet_dry.py` gives it, to every signed-in user, out of what `WetDryManager` and its store hold. Nothing is
-sent to the vacuum.
+sent to the vacuum but by `wet_dry_control`.
 
 - `subscribe_wet_dry` names a device of Home Assistant. It is refused with `not_wet_dry` only with a proof: a loaded
   coordinator of core of another kind (`is_wet_dry`), or the device of a dock. Without one core may still be setting
@@ -2756,6 +2756,13 @@ sent to the vacuum.
   looks at 235 itself, as its percent and its time left are the raw values.
 - The payload has only what the model has: no mode, suction, water or program where the app shows none, and no
   number of a data point. A setting that comes from the open session (`run`) may differ from the stored one (`program`).
+- `controls` says what a request would be let through for, by the functions of `parsing/wet_dry_commands.py` that judge
+  it (`buttons`, `battery_block`, `program_choices`, `editable_settings`, `can_reset`), on `known_dock_state`: that of a request
+  without the look at the connection, as the payload is made while the listeners are told. The age of the status, which a
+  stop needs too, is not in it. `locked` is worked out for the connection, at every push.
+- `wet_dry_control` finds the vacuum as the subscription does. It asks for the right first (`may_change`, the program
+  only), then turns the names of a drying into its code among those offered. `seen` is compared in the form in which the state gave it, as a
+  code without a name is null there. Then `async_wet_dry_control` judges in the same turn of the loop.
 
 ## Wet-dry sessions storage
 

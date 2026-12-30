@@ -40,7 +40,7 @@ describe('parseWetDry', () => {
       state: 'ready', now: 100, received: AT,
       model: { basic: false, adjustable: false, eco_suction: false, program: false },
       connection: 'unknown', last_seen: null, fresh: false, gap: false, phase: null, code: null, phase_since: null,
-      battery: null, error: null, mode: null, program: null, run: null, dry: null, self_clean: null,
+      battery: null, error: null, mode: null, program: null, controls: null, run: null, dry: null, self_clean: null,
       parts: [], session: null, last: null, earlier: [],
     });
   });
@@ -113,6 +113,60 @@ describe('parseWetDry', () => {
     expect(named({ kind: 'minutes', minutes: 120 })).toEqual({ kind: 'minutes', minutes: 120 });
     expect(named({ kind: 'minutes', minutes: null })).toBeNull();
     expect(named({ kind: 'deep', minutes: null })).toEqual({ kind: 'deep', minutes: null });
+  });
+
+  it('leaves out a button, a setting or a choice it does not know, and says so once', () => {
+    const { controls } = docked;
+    const state = ready({
+      ...docked,
+      controls: {
+        ...controls,
+        buttons: [
+          { action: 'start_polishing', blocked: null, needs: null },
+          // Held back, so not shown as free.
+          { action: 'start_drying', blocked: 'too_warm', needs: null },
+          { action: 'start_drying', blocked: 7, needs: null },
+          { action: 'start_drying', blocked: 'battery', needs: 10 },
+          { action: 'stop_drying' },
+          null,
+        ],
+        program: {
+          ...controls.program,
+          choices: { temperature: [3, '4', null], drying: [{ kind: 'damp', minutes: null }, controls.program.choices.drying[1]] },
+          editable: ['polish', 'drying'],
+        },
+      },
+    });
+    expect(state.controls).toEqual({
+      buttons: [
+        { action: 'start_drying', blocked: 'battery', needs: 10 },
+        { action: 'stop_drying', blocked: null, needs: null },
+      ],
+      program: {
+        choices: { temperature: [3], intensity: [], drying: [{ kind: 'quiet', minutes: null }] },
+        editable: ['drying'],
+        locked: false,
+        next_time: false,
+      },
+      parts: true,
+    });
+    ready({ ...docked, controls: { ...controls, buttons: [{ action: 'start_polishing' }] } });
+    const said = debug.mock.calls.map(([, field, word]: unknown[]) => [field, word]);
+    expect(said).toEqual([
+      ['action', 'start_polishing'], ['reason', 'too_warm'], ['drying', 'damp'], ['setting', 'polish'],
+    ]);
+  });
+
+  it('offers nothing where the controls do not say so', () => {
+    const none = {
+      buttons: [],
+      program: { choices: { temperature: [], intensity: [], drying: [] }, editable: [], locked: true, next_time: false },
+      parts: false,
+    };
+    for (const controls of [{}, { buttons: {}, program: 3, parts: 1 }, { program: { choices: [], editable: 'drying', locked: 0 } }]) {
+      expect(ready({ ...docked, controls }).controls).toEqual(none);
+    }
+    expect(ready({ ...docked, controls: undefined }).controls).toBeNull();
   });
 
   it('says once what it does not know', () => {

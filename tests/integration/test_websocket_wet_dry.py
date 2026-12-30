@@ -488,7 +488,7 @@ async def test_a_payload_that_fails_is_logged_and_heals(
     vacuum = SimulatedWetDry()
     await _awake(hass, set_up, vacuum)
 
-    def fail(_manager: WetDryManager) -> Payload:
+    def fail(_manager: WetDryManager, *, locked: bool) -> Payload:
         raise ValueError("made-up-text")
 
     client = await hass_ws_client(hass)
@@ -572,10 +572,10 @@ async def test_the_time_worked_of_a_clean_with_a_pause_can_be_counted_on(
     script.clean(50)
     script.leave_cleaning()
     script.tick(200)
-    paused = wet_dry_payload(manager)
+    paused = wet_dry_payload(manager, locked=False)
     assert (paused["phase"], paused["session"]["seconds"]) == ("off_dock", 50)
     script.clean(33)
-    payload = wet_dry_payload(manager)
+    payload = wet_dry_payload(manager, locked=False)
     since = payload["now"] - payload["last_seen"]
     assert (payload["phase"], since) == ("cleaning", 13)
     assert payload["session"]["seconds"] + since == 83
@@ -604,12 +604,12 @@ async def test_the_mode_has_what_can_be_chosen_in_it(
     vacuum = SimulatedWetDry(f"roborock.wetdryvac.{model}")
     _, manager = await _awake(hass, set_up, vacuum)
     vacuum.push(told)
-    payload = wet_dry_payload(manager)
+    payload = wet_dry_payload(manager, locked=False)
     names = ("mode", "suction", "water")
     assert payload["mode"] == (mode and dict(zip(names, mode, strict=True)))
     # The clean that begins has the same.
     vacuum.push({200: 1, 201: 1})
-    session = wet_dry_payload(manager)["session"]
+    session = wet_dry_payload(manager, locked=False)["session"]
     assert tuple(session[name] for name in names) == (mode or (None, None, None))
 
 
@@ -645,7 +645,7 @@ async def test_how_far_a_drying_is(
     percent, minutes, estimate, name = run
     # What tells nothing has no time.
     at = None if percent is None and minutes is None else manager.last_seen
-    found = wet_dry_payload(manager)["run"]
+    found = wet_dry_payload(manager, locked=False)["run"]
     assert found == {
         "kind": "drying",
         "percent": percent,
@@ -663,10 +663,10 @@ async def test_a_self_clean_that_tells_its_percent(
     _, manager = await _awake(hass, set_up, vacuum)
     vacuum.push({200: 1, 201: 4})
     run = {"kind": "self_clean", "minutes_left": None, "estimate": False}
-    found = wet_dry_payload(manager)["run"]
+    found = wet_dry_payload(manager, locked=False)["run"]
     assert found == run | {"percent": None, "at": None, "drying": None}
     vacuum.push({251: 35})
-    found = wet_dry_payload(manager)["run"]
+    found = wet_dry_payload(manager, locked=False)["run"]
     assert (found["percent"], found["at"]) == (35, manager.last_seen)
 
 
@@ -696,7 +696,7 @@ async def test_the_time_left_is_that_of_the_message_that_told_it(
     # The time left is told beside a percent, but nothing rests on it.
     if 247 in told:
         vacuum.push({237: 119})
-    payload = wet_dry_payload(manager)
+    payload = wet_dry_payload(manager, locked=False)
     assert (payload["run"]["minutes_left"], payload["run"]["at"]) == (minutes, at)
     assert payload["now"] - payload["run"]["at"] == 180
 
@@ -722,7 +722,7 @@ async def test_a_percent_of_a_drying_counts_only_where_the_vacuum_tells_it(
     vacuum.push({200: 0, 201: 3})
 
     def outcomes() -> list[tuple[int | None, bool | None]]:
-        payload = wet_dry_payload(manager)
+        payload = wet_dry_payload(manager, locked=False)
         dryings = [*payload["last"]["steps"], payload["session"] or {}]
         return [
             (drying["percent"], drying["complete"])
@@ -736,12 +736,12 @@ async def test_a_percent_of_a_drying_counts_only_where_the_vacuum_tells_it(
     assert outcomes() == [(None, None)] * 2
     vacuum.push({200: 0, 201: 3})
     until = {"kind": "until", "at": manager.docked_since, "percent": None}
-    assert wet_dry_payload(manager)["dry"] == until
+    assert wet_dry_payload(manager, locked=False)["dry"] == until
     assert outcomes() == [(None, None)]
     assert manager.store.rows()[-1].percent is None
     # It was not known in that drying, so what the vacuum says later changes nothing.
     vacuum.push({235: 2})
-    assert wet_dry_payload(manager)["dry"] == until
+    assert wet_dry_payload(manager, locked=False)["dry"] == until
     assert outcomes() == [(None, None)]
 
 
@@ -766,7 +766,7 @@ async def test_a_complete_drying_stays_complete_through_a_reload(
     vacuum.online(False)
 
     def said() -> tuple[Any, Any, bool]:
-        payload = wet_dry_payload(_manager(hass))
+        payload = wet_dry_payload(_manager(hass), locked=False)
         chain = payload["earlier"][0] if cleaned else payload["last"]
         step = chain["steps"][-1]
         return payload["dry"], step["percent"], step["complete"]
@@ -793,7 +793,7 @@ async def test_a_drying_under_way_at_the_start(
     vacuum.push({247: 42})
 
     def percents() -> tuple[int | None, int | None]:
-        payload = wet_dry_payload(manager)
+        payload = wet_dry_payload(manager, locked=False)
         return payload["session"]["percent"], payload["run"]["percent"]
 
     assert percents() == (None, None)
@@ -802,7 +802,7 @@ async def test_a_drying_under_way_at_the_start(
     assert percents() == (42, 42)
     script.tick(60)
     vacuum.push({200: 0, 201: 3})
-    dry = wet_dry_payload(manager)["dry"]
+    dry = wet_dry_payload(manager, locked=False)["dry"]
     assert (dry["kind"], dry["percent"]) == ("stopped", 42)
 
 
@@ -817,7 +817,7 @@ async def test_the_last_clean_of_many(hass: HomeAssistant, set_up: SetUpWetDry) 
     manager.store.upsert(
         [_row(SessionKind.CLEAN, 1_000_000 + 1000 * n) for n in range(1000)]
     )
-    payload = wet_dry_payload(manager)
+    payload = wet_dry_payload(manager, locked=False)
     assert payload["last"]["clean"]["start"] == 1_999_000
     starts = [chain["clean"]["start"] for chain in payload["earlier"]]
     assert starts == [1_998_000, 1_997_000, 1_996_000]
@@ -837,7 +837,7 @@ async def test_a_clean_before_many_dryings_that_were_cut_off(
             ),
         ]
     )
-    last = wet_dry_payload(manager)["last"]
+    last = wet_dry_payload(manager, locked=False)["last"]
     assert last["clean"]["start"] == 1_000_000
     assert len(last["steps"]) == 201
 
@@ -850,14 +850,14 @@ async def test_no_drying_is_told_while_the_dock_cleans_the_brush(
     script = WetDryScript(vacuum, freezer)
     script.dry(42)
     vacuum.push({200: 0, 201: 3})
-    stopped = wet_dry_payload(manager)["dry"]
+    stopped = wet_dry_payload(manager, locked=False)["dry"]
     assert (stopped["kind"], stopped["percent"]) == ("stopped", 42)
     for code in (4, 5, 6, 7, 8, 13):
         vacuum.push({201: code})
-        assert wet_dry_payload(manager)["dry"] is None
+        assert wet_dry_payload(manager, locked=False)["dry"] is None
     # Taken off its dock before the next drying.
     vacuum.push({200: 0, 201: 2})
-    assert wet_dry_payload(manager)["dry"] == stopped
+    assert wet_dry_payload(manager, locked=False)["dry"] == stopped
 
 
 async def test_a_clock_set_back_does_not_bring_an_old_drying_back(
@@ -869,7 +869,7 @@ async def test_a_clock_set_back_does_not_bring_an_old_drying_back(
     vacuum.push({200: 0, 201: 3})
     script.tick(5)
     _use(script)
-    assert wet_dry_payload(manager)["dry"]["kind"] == "dried"
+    assert wet_dry_payload(manager, locked=False)["dry"]["kind"] == "dried"
     old = manager.store.rows()[0]
     freezer.move_to(freezer.time_to_freeze - timedelta(hours=1))
     for values, seconds in (
@@ -882,11 +882,11 @@ async def test_a_clock_set_back_does_not_bring_an_old_drying_back(
         ({247: 42}, 1),
     ):
         vacuum.push(values)
-        assert wet_dry_payload(manager)["dry"] is None
+        assert wet_dry_payload(manager, locked=False)["dry"] is None
         script.tick(seconds)
-        assert wet_dry_payload(manager)["dry"] is None
+        assert wet_dry_payload(manager, locked=False)["dry"] is None
     vacuum.push({200: 0, 201: 3})
-    payload = wet_dry_payload(manager)
+    payload = wet_dry_payload(manager, locked=False)
     assert payload["dry"] == {
         "kind": "stopped",
         "at": manager.docked_since,
@@ -906,10 +906,10 @@ async def test_a_gap_after_the_last_clean_with_the_clock_set_back(
     vacuum = SimulatedWetDry()
     _, manager = await _awake(hass, set_up, vacuum)
     _use(WetDryScript(vacuum, freezer))
-    assert wet_dry_payload(manager)["gap"] is False
+    assert wet_dry_payload(manager, locked=False)["gap"] is False
     freezer.move_to(freezer.time_to_freeze - timedelta(seconds=3600))
     vacuum.online(False)
-    assert wet_dry_payload(manager)["gap"] is True
+    assert wet_dry_payload(manager, locked=False)["gap"] is True
 
 
 @pytest.mark.parametrize("back", [0, 3600])
@@ -923,7 +923,7 @@ async def test_by_hand_after_a_drying_the_brush_is_wet(
     freezer.move_to(freezer.time_to_freeze - timedelta(seconds=back - 5))
     for code in (14, 3):
         vacuum.push({201: code})
-        assert wet_dry_payload(manager)["dry"] is None
+        assert wet_dry_payload(manager, locked=False)["dry"] is None
 
 
 async def test_a_self_clean_seen_only_as_it_was_paused_is_not_missing(
@@ -937,7 +937,7 @@ async def test_a_self_clean_seen_only_as_it_was_paused_is_not_missing(
         for code, seconds in ((1, 300), *((code, 60) for code in after)):
             vacuum.push({200: 0, 201: code})
             script.tick(seconds)
-        return wet_dry_payload(manager)["self_clean"]
+        return wet_dry_payload(manager, locked=False)["self_clean"]
 
     assert clean(2, 13, 3) is None
     assert clean(2, 3) == {"kind": "none", "from": manager.docked_since + 180}  # type: ignore[operator]  # it is docked
@@ -951,20 +951,20 @@ async def test_the_program_has_the_stored_settings_that_were_told(
     vacuum.silent = True
     manager = _manager(hass)
     vacuum.push({201: 3})
-    assert wet_dry_payload(manager)["program"] is None
+    assert wet_dry_payload(manager, locked=False)["program"] is None
     vacuum.push({223: 2})
     told: Payload = {"temperature": None, "intensity": 2, "drying": None}
-    assert wet_dry_payload(manager)["program"] == told
+    assert wet_dry_payload(manager, locked=False)["program"] == told
     # Smart goes before the level; a time is a number of minutes.
     vacuum.push({239: 1, 242: 0, 225: 120})
-    assert wet_dry_payload(manager)["program"] == {
+    assert wet_dry_payload(manager, locked=False)["program"] == {
         "temperature": 0,
         "intensity": 3,
         "drying": {"kind": "minutes", "minutes": 120},
     }
     # A code that nobody knows.
     vacuum.push({225: 7})
-    assert wet_dry_payload(manager)["program"]["drying"] is None
+    assert wet_dry_payload(manager, locked=False)["program"]["drying"] is None
 
 
 @pytest.mark.parametrize(
@@ -976,7 +976,7 @@ async def test_a_part_has_the_hours_and_the_percent_left(
     vacuum = SimulatedWetDry()
     _, manager = await _awake(hass, set_up, vacuum)
     vacuum.push({215: used})
-    [_, brush] = wet_dry_payload(manager)["parts"]
+    [_, brush] = wet_dry_payload(manager, locked=False)["parts"]
     assert brush == {
         "key": "brush",
         "left_hours": left,
@@ -1002,11 +1002,11 @@ async def test_the_last_clean_and_the_three_before_it(
         script.tick(5)
         vacuum.push({200: 0, 201: 3})
         script.tick(60)
-    assert seconds(wet_dry_payload(manager)) == (35, [34, 33, 32])
+    assert seconds(wet_dry_payload(manager, locked=False)) == (35, [34, 33, 32])
     script.self_clean(40)
-    assert seconds(wet_dry_payload(manager)) == (35, [34, 33, 32])
+    assert seconds(wet_dry_payload(manager, locked=False)) == (35, [34, 33, 32])
     script.clean(20)
-    payload = wet_dry_payload(manager)
+    payload = wet_dry_payload(manager, locked=False)
     assert seconds(payload) == (None, [35, 34, 33])
     assert [step["kind"] for step in payload["earlier"][0]["steps"]] == ["self_clean"]
 
@@ -1019,7 +1019,7 @@ async def test_a_gap_after_the_last_clean(
     script = WetDryScript(vacuum, freezer)
 
     def said() -> bool:
-        return bool(wet_dry_payload(manager)["gap"])
+        return bool(wet_dry_payload(manager, locked=False)["gap"])
 
     # The gap of the start is no news without a clean.
     assert not said()
@@ -1058,7 +1058,7 @@ async def test_a_sleep_in_a_pause_is_no_gap_after_the_clean(
     script.tick(asleep)
     vacuum.online(True)
     vacuum.push({200: 0, 201: 3})
-    payload = wet_dry_payload(manager)
+    payload = wet_dry_payload(manager, locked=False)
     assert (payload["gap"], payload["session"]) == (False, None)
     # Not that one may have been missed; true once the three minutes are over.
     assert payload["self_clean"] == {"kind": "none", "from": payload["now"] + 180}
@@ -1066,7 +1066,7 @@ async def test_a_sleep_in_a_pause_is_no_gap_after_the_clean(
     script.self_clean(130)
     script.dry()
     script.end_drying()
-    payload = wet_dry_payload(manager)
+    payload = wet_dry_payload(manager, locked=False)
     assert (payload["gap"], payload["self_clean"]) == (False, None)
     assert payload["last"]["clean"]["seconds"] == 60
     assert [step["kind"] for step in payload["last"]["steps"]] == [
@@ -1085,7 +1085,7 @@ async def test_a_card_that_comes_while_the_sessions_are_read(
     await manager.async_stop()
     late = WetDryManager(hass, home.entry, home.coordinator(DUID))
     seen: list[Payload] = []
-    late.add_listener(lambda: seen.append(wet_dry_payload(late)))
+    late.add_listener(lambda: seen.append(wet_dry_payload(late, locked=False)))
     await late.async_start()
     assert [payload["last"]["clean"]["seconds"] for payload in seen] == [60]
     await late.async_stop()

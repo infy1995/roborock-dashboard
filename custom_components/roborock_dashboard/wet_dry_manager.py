@@ -255,8 +255,15 @@ class WetDryManager:
 
     @callback
     def dock_state(self) -> DockState:
-        """What the rules of a request need; the phase only when it is of now."""
+        """What the rules of a request need, once the connection was looked at."""
         self.look()
+        return self.known_dock_state()
+
+    def known_dock_state(self) -> DockState:
+        """What the rules need, as it is known; the phase only when it is of now.
+
+        It notes nothing, so it may be asked while the listeners are told.
+        """
         sure = self.reachable and self.online is not False
         return DockState(
             features=self.features,

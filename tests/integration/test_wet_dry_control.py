@@ -221,7 +221,7 @@ async def test_each_request_sends_one_message_and_is_confirmed(  # noqa: PLR0913
     assert await dock.result(task) == OK
     [sent] = dock.vacuum.commands
     assert list(sent.items()) == message
-    payload = wet_dry_payload(dock.manager)
+    payload = wet_dry_payload(dock.manager, locked=False)
     assert payload["phase"] == phase
     if request_.setting is not None:
         shown = {
@@ -283,7 +283,7 @@ async def test_a_late_confirmation_shows_as_the_state(dock: Dock) -> None:
     assert await dock.result(task) == TIMEOUT
     await dock.wait(2)
     dock.vacuum.confirm()
-    assert wet_dry_payload(dock.manager)["phase"] == Phase.DRYING
+    assert wet_dry_payload(dock.manager, locked=False)["phase"] == Phase.DRYING
     assert len(dock.vacuum.commands) == 1
 
 
@@ -559,7 +559,7 @@ async def test_a_reset_is_shown_at_once_and_goes_again(
     dock = await set_up_dock(values={214: 3000, 215: 1200})
 
     def left() -> dict[str, tuple[int, int]]:
-        parts = wet_dry_payload(dock.manager)["parts"]
+        parts = wet_dry_payload(dock.manager, locked=False)["parts"]
         return {part["key"]: (part["left_hours"], part["percent"]) for part in parts}
 
     assert left() == {"filter": (50, 50), "brush": (80, 80)}
@@ -614,7 +614,9 @@ async def test_an_unconfirmed_program_change_makes_the_query_due(
         assert await dock.result(task) == TIMEOUT
         # At the next message, but at most every ten minutes.
         await tell(2)
-    line = "Query of wet-dry vacuum ...0001 due: a program change that was not confirmed"
+    line = (
+        "Query of wet-dry vacuum ...0001 due: a program change that was not confirmed"
+    )
     assert caplog.messages.count(line) == 2
     for asked in (3, 4, 5, 5, 5):
         await dock.wait(600)

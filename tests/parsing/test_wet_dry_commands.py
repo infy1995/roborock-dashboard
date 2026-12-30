@@ -20,7 +20,11 @@ from custom_components.roborock_dashboard.parsing.wet_dry_commands import (
     battery_block,
     build,
     buttons,
+    can_reset,
     confirmed,
+    editable_settings,
+    held_setting,
+    is_for_next_time,
     program_choices,
 )
 from custom_components.roborock_dashboard.parsing.wet_dry_models import (
@@ -844,3 +848,25 @@ def test_an_intensity_as_asked_from_before_is_confirmed_by_its_level_alone() -> 
     }
     came = {WetDryDp.SELF_CLEAN_LEVEL}
     assert confirmed(command, Phase.DOCKED, held, came)
+
+
+@pytest.mark.parametrize("phase", [*Phase, None])
+@pytest.mark.parametrize("features", [0, NEXT_TIME, None])
+@pytest.mark.parametrize("model", ["a194", "a111", "a56", "a999"])
+def test_what_is_offered_is_what_goes(
+    model: str, features: int | None, phase: Phase | None
+) -> None:
+    """The card shows by the same rules as those that judge a request."""
+    dock = state(phase, {235: features, 243: 2}, model=model)
+    goes = [
+        setting
+        for setting, values in program_choices(dock).items()
+        if refusal(dock, program(setting, values[0], held_setting(dock, setting)))
+        is None
+    ]
+    assert list(editable_settings(dock)) == goes
+    reset = Request("reset_part", part="filter")
+    assert can_reset(dock) is (refusal(dock, reset) is None)
+    assert is_for_next_time(dock) is (
+        phase in {Phase.SELF_CLEANING, Phase.SELF_CLEAN_PAUSED}
+    )

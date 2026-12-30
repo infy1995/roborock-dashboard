@@ -33,6 +33,7 @@ from .const import (
 )
 from .parsing.wet_dry import WetDryDp
 from .parsing.wet_dry_commands import (
+    Action,
     Command,
     CommandRefused,
     Refusal,
@@ -125,14 +126,19 @@ async def async_wet_dry_control(
 ) -> WetDryResult:
     """Do what a user asked, or say why not. Raises only ``CancelledError``."""
     result = await _async_control(manager, request)
+    log_result(request.action, manager.duid, result)
+    return result
+
+
+def log_result(action: Action, duid: str, result: WetDryResult) -> None:
+    """Log the answer to a request, also of one that was refused before it came here."""
     _LOGGER.debug(
         "Wet-dry control %s of %s: %s%s",
-        request.action,
-        short_id(manager.duid),
+        action,
+        short_id(duid),
         result.code,
         "" if result.reason is None else f" ({result.reason})",
     )
-    return result
 
 
 async def _async_control(manager: WetDryManager, request: Request) -> WetDryResult:

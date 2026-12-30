@@ -35,6 +35,42 @@
       "minutes": null
     }
   },
+  "controls": {
+    "buttons": [
+      {
+        "action": "stop_drying",
+        "blocked": null,
+        "needs": null
+      }
+    ],
+    "program": {
+      "choices": {
+        "temperature": [
+          3,
+          4
+        ],
+        "intensity": [
+          3,
+          1,
+          2
+        ],
+        "drying": [
+          {
+            "kind": "fast",
+            "minutes": null
+          },
+          {
+            "kind": "quiet",
+            "minutes": null
+          }
+        ]
+      },
+      "editable": [],
+      "locked": false,
+      "next_time": false
+    },
+    "parts": true
+  },
   "run": {
     "kind": "drying",
     "percent": 42,

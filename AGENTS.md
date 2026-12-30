@@ -26,7 +26,7 @@ state of a board says so (FRONTEND rule 10).
 
 ## Scope and safety
 
-- The integration changes something on a vacuum only on request: a signed-in user's
+- The integration changes something on a vacuum (a wet-dry vacuum has rules of its own, below) only on request: a signed-in user's
   (the card's `roborock_dashboard/control`) or, for three settings of the dock, a call of an
   action on their select entities, also by an automation of the user (below); nothing by
   itself, and only through the
@@ -104,7 +104,8 @@ state of a board says so (FRONTEND rule 10).
   counts as, is everybody. The live payload gives the rows that reason per connection
   (`locked_groups`), at every push, and says `can_change` of the schedules. Everything else stays for everybody: cleaning and its
   settings, those of the rooms (but deleting all of them), a part's counter, the jobs of the dock, the reads, seeing
-  photos, starring them, and history. The option does not cover the entities and actions of core's Roborock integration
+  photos, starring them, and history. Of a wet-dry vacuum the option covers the program of its dock only (below).
+  The option does not cover the entities and actions of core's Roborock integration
   nor the app: its description says so.
 - Three settings of the dock are also select entities (`select.py`): when the bin is emptied,
   when the mop is washed and with how much water (`dust_collection_switch`, `smart_wash`, `wash_towel_mode`),
@@ -614,10 +615,11 @@ state of a board says so (FRONTEND rule 10).
 - No second connection and no account or credentials of our own: reads and
   writes go over the core Roborock integration's objects.
 - A wet-dry vacuum is listened to (`WetDryManager` of `wet_dry_manager.py`), on the channel of core's `DyadApi` (`WetDrySource` of
-  `source.py`), over the MQTT connection that the robots of the account share. It is never written to: the
-  one thing ever sent is a query for data points, only those that the product has and none above
-  9999 (details of the network and the account). It goes at the first message of the vacuum after a start and
-  after Home Assistant lost its connection to the cloud: never as a card opens, after the vacuum was offline
+  `source.py`), over the MQTT connection that the robots of the account share. Two things are ever sent to it: a command
+  on a user's request (below), and a query for data points, only those that the product has and none above
+  9999 (details of the network and the account). The type of the dock (243) is asked only of the models whose drying goes by it,
+  and what the vacuum lets start (276) only of a product that lists it. The query goes at the first message of the vacuum after a start,
+  after Home Assistant lost its connection to the cloud and after a change of the dock program that was not confirmed: never as a card opens, after the vacuum was offline
   (core's next poll brings its state) or to a model whose modes we do not know. Without an answer it goes again at a later message,
   3 tries in all, and no query goes less than 10 minutes after the one before, also after another lost connection:
   one that is due waits for a later message. A reload counts as a start and begins anew, also these 10 minutes. One that is not confirmed as sent is a try too,
@@ -627,15 +629,50 @@ state of a board says so (FRONTEND rule 10).
   followed instead, to see a lost connection. No value of a data point goes into the log but the code of a
   state that we do not know, and none above 9999 is passed on.
 - Every signed-in user gets the state and the sessions of a wet-dry vacuum (`roborock_dashboard/subscribe_wet_dry`)
-  and the list of these vacuums (`roborock_dashboard/wet_dry_devices`), whatever the options say. Both only read what
+  and the list of these vacuums (`roborock_dashboard/wet_dry_devices`), whatever the options say. These two only read what
   Home Assistant holds: a card that opens has the limits judged (`WetDryManager.look`) and asks the vacuum nothing.
   The payload has facts and codes, never the number of a data point, a device id of Roborock, a name or a link,
   and what is not known is null. A change in it may come from inside a callback of the library, so the
   subscription never raises, stops the manager or lets go of the vacuum there.
+- The writes to a wet-dry vacuum, approved by the owner and compared with the app plugin: start, pause, resume and stop a
+  self-clean, start and stop a drying, change one setting of the dock program (the water, the intensity, the drying) and
+  reset the counter of the filter or the brush. `parsing/wet_dry_commands.py` builds every message, only out of the data
+  points in `WRITABLE` and only with values that the model offers, and `wet_dry_control.py` sends it, only on a signed-in
+  user's `roborock_dashboard/wet_dry_control`: never on an update, a timer, a start, a reload, a reconnect or a retry. A
+  request is one message, published once: nothing is sent again after silence, nothing waits in a queue, and a second
+  request to the same vacuum meanwhile is `busy` at once. A model that we do not know gets none (`not_offered`). A new
+  write needs the owner's yes, as for a robot.
+- The integration judges the state itself, right as it sends, and does not rely on what the card disables. An action names
+  the state that it needs (`stop_self_clean`, not "stop") and goes only in it, a reset in any state that we know, and only by a
+  state of now: told since the last gap, by a vacuum that is not offline, with Home Assistant connected (else
+  `state_changed`, or `unavailable` without that connection). The stop of the dock is the message that ends a clean of the
+  floor too, so it also needs a status not older than 150 s (`WET_DRY_STOP_STATUS_SECONDS`; core's poll brings one every
+  minute), else `unavailable`. A message that still waits for the connection is cancelled by the message of the vacuum that
+  tells another state, right in that callback.
+- A start needs the battery level of the app's limits, by the highest one where a setting that decides it is not known, or the
+  vacuum's own yes where it tells one. A change of the program goes only for the value that the user saw
+  (`settings_changed`), sends nothing when it is so already, and is refused during a self-clean where it would have to end it
+  (`next_time_only`), and in every other work of the dock.
+- Only what the vacuum tells after the send confirms a request, within 10 s (`WET_DRY_ANSWER_SECONDS`): the state that it
+  asked for, the values of a setting, any value of the data point of a reset. Else it is `timeout`, as it may have been done all
+  the same. The message is published and not waited for in the library, as the query, so that silence never restarts the
+  connection of the robots. A confirmed pause or stop of a self-clean holds the vacuum's turn 3 s more
+  (`WET_DRY_SETTLE_SECONDS`), while the dock collects dirty water.
+- The program of the dock is for who may change the settings of the vacuum (`change_device_settings`, above): anybody else is
+  refused (`admins_only`) before the request takes its turn, and the state says so per connection, at every push (`locked`). The
+  self-cleans, the dryings and the counters are for every signed-in user.
+- Known limits of these writes. A stop can reach a vacuum that was lifted when the message of the lift was lost, for up to
+  150 s after its last status. A stop is refused when core does not poll the vacuum, as with all its entities disabled. A lost
+  connection to the cloud is seen only at a message, a change of core's entities or a request, so a message that waits through a
+  short one can still go within its 10 s, and one that was handed to the MQTT client may be out although it was cancelled. A
+  firmware update, which the app checks, is not seen, as only a data point above 9999 tells it. Tried by hand on one F25 Ultra: the settings of the
+  program and the start, the pause and the resume of a self-clean. All else, also every other model, was tried on the simulated
+  vacuum only.
 - There is one card (`custom:roborock-dashboard-card`). It takes a robot by `entity` or any vacuum by `device`
   (`entity` wins), and shows a device as a robot only when core has a vacuum entity on it, decided from the registry
-  alone, without a request. Of a wet-dry vacuum it only shows: it sends these two commands,
-  calls no service and offers no control. A control on it needs the owner's yes, as any new write does.
+  alone, without a request. For a wet-dry vacuum it sends the two commands that read and, on a user's tap,
+  `roborock_dashboard/wet_dry_control` with the writes above, which are the owner's yes. It calls no service, and any other
+  control on it needs a yes of its own.
 - The cleans, self-cleans and dryings of a wet-dry vacuum are kept for good
   (`roborock_dashboard.wet_dry_sessions.<hash>`), worked out of its messages, as it keeps none itself,
   and deleted only with the integration.
@@ -659,7 +696,7 @@ state of a board says so (FRONTEND rule 10).
   read-back of a change of the camera, the 1 s or 5 s before that of a schedule and the
   5 s before its second one, above, the `QUIET_REPLY_SECONDS` (60 s) after a request for the
   photos of a patrol until the filter of the library's log goes, which sends nothing and
-  outlives an unload, and 1 s before a
+  outlives an unload, for a wet-dry vacuum the 10 s of a request and the 3 s after a pause or stop, above, and 1 s before a
   read of the settings of the vacuum or the dock or of the schedules that a client set off is tried again, when it gave way
   to a live read that then did not start). During a
   clean and its dock tail the live timeline is read at core's updates at least
@@ -997,7 +1034,7 @@ state of a board says so (FRONTEND rule 10).
   go once the library joins its frames (its issue 991), and `_add_dps_listener` of its
   `PropertiesApi`, which tells of a save of the map, goes once the library hands out that push
   publicly; without it the map is refreshed as before. The third, `_channel` of its `DyadApi`, on which
-  the source hears and asks a wet-dry vacuum, goes once core ships a library that gives the
+  the source hears, asks and commands a wet-dry vacuum, goes once core ships a library that gives the
   state of these vacuums. The map of a past clean is read through public attributes only.
 - Private members of `roborock.testing` (the library's simulator) are used only
   in `tests/sim/`, without pins: `test_simulated_setup.py` fails naming the
@@ -1017,7 +1054,8 @@ state of a board says so (FRONTEND rule 10).
 - The copies of the Roborock app's setting rules in `parsing/clean_modes.py` (the
   modes, the options per mode, the command each model takes),
   `parsing/device_settings.py` (which robot has a setting of the vacuum or the dock, its values and
-  its command) and `parsing/wet_dry_models.py` (what each wet-dry vacuum has) are the
+  its command) and, for wet-dry vacuums, `parsing/wet_dry_models.py` with `parsing/wet_dry_commands.py` (what each has, the
+  battery limits of its starts, and the commands of its dock) are the
   three exceptions to "raise the minimum instead of a workaround": each goes when core
   ships a `python-roborock` with its rules, the last one with these models.
 - `quality_scale.yaml` records the integration against Home Assistant's

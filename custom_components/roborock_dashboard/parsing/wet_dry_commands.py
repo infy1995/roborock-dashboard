@@ -46,7 +46,11 @@ __all__ = [
     "battery_block",
     "build",
     "buttons",
+    "can_reset",
     "confirmed",
+    "editable_settings",
+    "held_setting",
+    "is_for_next_time",
     "program_choices",
 ]
 
@@ -371,6 +375,34 @@ def buttons(state: DockState) -> tuple[Action, ...]:
     )
 
 
+def editable_settings(state: DockState) -> tuple[Setting, ...]:
+    """The settings of the dock that may be changed in what it does now."""
+    return tuple(
+        setting
+        for setting in program_choices(state)
+        if state.phase in _program_phases(state, setting)
+    )
+
+
+def is_for_next_time(state: DockState) -> bool:
+    """Whether a change of the program does nothing for the self-clean that runs."""
+    return state.phase in _SELF_CLEAN
+
+
+def can_reset(state: DockState) -> bool:
+    """Whether the counter of a part may be reset."""
+    return not state.features.basic and state.phase in _KNOWN
+
+
+def held_setting(state: DockState, setting: Setting) -> int | None:
+    """The value of a setting of the dock as last told."""
+    if setting == "intensity":
+        return intensity_of(state.values)
+    if setting == "temperature":
+        return state.values.get(WetDryDp.SELF_CLEAN_WATER_TEMP_LEVEL_SET)
+    return state.values.get(WetDryDp.SILENT_DRY_DURATION)
+
+
 def _is_offered(features: WetDryFeatures, step: _Step) -> bool:
     return features.pause or not step.pausing
 
@@ -403,13 +435,9 @@ def _program(state: DockState, request: Request) -> Command:
     ):
         raise CommandRefused("not_offered")
     _check_phase(state, _PROGRAM_PHASES)
-    if request.seen != _held(state, setting):
+    if request.seen != held_setting(state, setting):
         raise CommandRefused("settings_changed")
-    during = _PROGRAM_PHASES
-    if setting != "drying" and not has_feature(
-        state.values.get(WetDryDp.FEATURE_INFO), _NEXT_TIME_BIT
-    ):
-        during -= _SELF_CLEAN
+    during = _program_phases(state, setting)
     if state.phase not in during:
         raise CommandRefused("next_time_only")
     if setting == "temperature":
@@ -424,13 +452,13 @@ def _program(state: DockState, request: Request) -> Command:
     return _setting(during, {WetDryDp.SELF_CLEAN_LEVEL: level, **echo}, echo)
 
 
-def _held(state: DockState, setting: Setting) -> int | None:
-    """The value of a setting as last told."""
-    if setting == "intensity":
-        return intensity_of(state.values)
-    if setting == "temperature":
-        return state.values.get(WetDryDp.SELF_CLEAN_WATER_TEMP_LEVEL_SET)
-    return state.values.get(WetDryDp.SILENT_DRY_DURATION)
+def _program_phases(state: DockState, setting: Setting) -> frozenset[Phase]:
+    """The phases in which a setting may be changed without ending a self-clean."""
+    if setting == "drying" or has_feature(
+        state.values.get(WetDryDp.FEATURE_INFO), _NEXT_TIME_BIT
+    ):
+        return _PROGRAM_PHASES
+    return _PROGRAM_PHASES - _SELF_CLEAN
 
 
 def _setting(
