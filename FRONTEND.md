@@ -486,7 +486,9 @@ Checking) and does not renumber this rule as 6. -->
     `RoomPage` (`ui/room-page.tsx`: the suggestion and the deletion, in the place of the Clean section or in the sheet of a phone), the choice of one of a
     few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History shows, weeks or months, the goals of a suggestion with a `note` under each; its arrow keys are `onRadioKey`), a value as a level that a list compares `Level` (`ui/level.tsx`: an icon and a few bars, with the value in words as its name), one figure over time as bars of which one is chosen `Bars` (`ui/bars.tsx`: the statistics), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
-    the rows and the phone's sheet `SettingsSheet`) with `RowChoices` around it (the choices
+    the rows and the phone's sheet `SettingsSheet`; its chips alone are `Choice`, `ui/choice.tsx`), the list of parts whose rows
+    open a tile with the question of the counter `PartList` (`ui/part-list.tsx`: one row open, Esc, the focus, the notice of a
+    failed reset) with `RowChoices` around it (the choices
     of a row under their names: in the sheet, a room and the zones), the row a mode adds
     under Mode, `OwnRow` (`ui/room-settings.tsx` has the two there are), the ring and the button of the controls
     `Spinner` (`ui/icon.tsx`) and `ActionButton` (`ui/controls.tsx`), the one zone editor
