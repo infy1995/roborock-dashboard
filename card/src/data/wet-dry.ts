@@ -18,6 +18,14 @@ const DRY_KINDS = ['dried', 'last_complete', 'stopped', 'until'] as const;
 const MISSING_KINDS = ['none', 'unseen'] as const;
 const SESSION_KINDS = ['clean', 'self_clean', 'drying'] as const;
 const PART_KEYS = ['filter', 'brush'] as const;
+/** The actions that have a button; a setting and a part are asked for in another way. */
+const BUTTON_ACTIONS = [
+  'start_self_clean', 'pause_self_clean', 'resume_self_clean', 'stop_self_clean', 'start_drying', 'stop_drying',
+] as const;
+/** Why the battery holds a start back. */
+const BLOCKS = ['battery', 'battery_vacuum', 'battery_unknown'] as const;
+/** The settings of the dock program, in the order that the card shows them. */
+export const SETTINGS = ['temperature', 'intensity', 'drying'] as const;
 
 /** What the vacuum does; `unknown` goes with the code of the state. */
 export type WetDryPhase = (typeof PHASES)[number];
@@ -46,6 +54,30 @@ export interface WetDryProgram {
   temperature: number | null;
   intensity: number | null;
   drying: DryingName | null;
+}
+/** A setting of the dock program. */
+export type WetDrySetting = (typeof SETTINGS)[number];
+/** A button of the dock that fits what it does now. */
+export interface WetDryButton {
+  action: (typeof BUTTON_ACTIONS)[number];
+  blocked: (typeof BLOCKS)[number] | null;
+  /** The battery level that the start needs, with `battery`. */
+  needs: number | null;
+}
+/** What may be asked of the dock now; the integration judges each request anew. */
+export interface WetDryControls {
+  buttons: WetDryButton[];
+  program: {
+    /** In the order of the app; empty for a setting that this model does not have. */
+    choices: { temperature: number[]; intensity: number[]; drying: DryingName[] };
+    editable: WetDrySetting[];
+    /** This user may not change it. */
+    locked: boolean;
+    /** A change is for the self-clean after the one that runs. */
+    next_time: boolean;
+  };
+  /** Whether the counter of a part may be reset. */
+  parts: boolean;
 }
 /** The self-clean or the drying that goes on. */
 export interface WetDryRun {
@@ -123,6 +155,8 @@ export interface WetDryState {
   error: { code: number; at: number | null } | null;
   mode: WetDryMode | null;
   program: WetDryProgram | null;
+  /** Null for a model without any, and from an integration that has none yet. */
+  controls: WetDryControls | null;
   run: WetDryRun | null;
   dry: LastDrying | null;
   self_clean: MissingSelfClean | null;
@@ -177,6 +211,37 @@ const programOf = (fields: Fields): WetDryProgram => ({
   intensity: numberOf(fields.intensity),
   drying: dryingOf(fields.drying),
 });
+
+function buttonOf(value: unknown): WetDryButton | null {
+  const fields = fieldsOf(value);
+  const action = wordOf('action', fields?.action, BUTTON_ACTIONS);
+  const blocked = fields?.blocked ?? null;
+  const reason = blocked === null ? null : wordOf('reason', blocked, BLOCKS);
+  // One held back for a reason that this card cannot say must not look free.
+  return action === null || (blocked !== null && reason === null)
+    ? null
+    : { action, blocked: reason, needs: numberOf(fields!.needs) };
+}
+
+function controlsOf(fields: Fields): WetDryControls {
+  const program = fieldsOf(fields.program);
+  const choices = fieldsOf(program?.choices);
+  return {
+    buttons: listOf(fields.buttons, buttonOf),
+    program: {
+      choices: {
+        temperature: listOf(choices?.temperature, numberOf),
+        intensity: listOf(choices?.intensity, numberOf),
+        drying: listOf(choices?.drying, dryingOf),
+      },
+      editable: listOf(program?.editable, (word) => wordOf('setting', word, SETTINGS)),
+      // Not told: nothing is offered that may be refused.
+      locked: program?.locked !== false,
+      next_time: program?.next_time === true,
+    },
+    parts: fields.parts === true,
+  };
+}
 
 function runOf(fields: Fields): WetDryRun | null {
   const kind = wordOf('run', fields.kind, RUN_KINDS);
@@ -286,6 +351,7 @@ export function parseWetDry(raw: unknown, received: number): WetDryData {
     }),
     mode: within(fields.mode, modeOf),
     program: within(fields.program, programOf),
+    controls: within(fields.controls, controlsOf),
     run: within(fields.run, runOf),
     dry: within(fields.dry, lastDryingOf),
     self_clean: within(fields.self_clean, missingOf),

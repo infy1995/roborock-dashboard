@@ -18,6 +18,26 @@
    "error": {"code": 0, "at": 1796671800},
    "mode": {"mode": 1, "suction": null, "water": null},
    "program": {"temperature": null, "intensity": 1, "drying": {"kind": "fast", "minutes": null}},
+   "controls": {
+    "buttons": [],
+    "program": {
+     "choices": {
+      "intensity": [1, 2],
+      "drying": [
+       {"kind": "minutes", "minutes": 60},
+       {"kind": "minutes", "minutes": 120},
+       {"kind": "minutes", "minutes": 180},
+       {"kind": "minutes", "minutes": 240},
+       {"kind": "minutes", "minutes": 300},
+       {"kind": "minutes", "minutes": 360}
+      ]
+     },
+     "editable": [],
+     "locked": false,
+     "next_time": false
+    },
+    "parts": true
+   },
    "run": null,
    "dry": null,
    "self_clean": null,

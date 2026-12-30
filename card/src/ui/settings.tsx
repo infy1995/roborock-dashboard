@@ -22,8 +22,9 @@ import {
 import type { CleaningPayload } from '../data/types';
 import type { Translate } from '../i18n';
 import { DASH } from '../format/values';
+import { Choice } from './choice';
 import { focusIfLost, holdsFocus } from './focus';
-import { Icon, Spinner } from './icon';
+import { Icon } from './icon';
 import type { IconName } from './icons';
 import { SettingRow } from './setting-list';
 import { StepSlider } from './step-slider';
@@ -98,26 +99,14 @@ export function SettingChoice({
           onDraft={onDraft}
         />
       ) : (
-        <div class="setting-options" role="group" aria-label={group.label ?? name} aria-disabled={off || undefined}>
-          {group.options.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              class="setting-option"
-              aria-pressed={option.value === group.pressed}
-              aria-disabled={off || undefined}
-              aria-busy={option.value === pending?.option || undefined}
-              onClick={() => {
-                if (!off) {
-                  onChoose(option.value);
-                }
-              }}
-            >
-              {option.value === pending?.option && <Spinner size={16} waiting={!pending.sending} />}
-              {option.text}
-            </button>
-          ))}
-        </div>
+        <Choice
+          options={group.options}
+          pressed={group.pressed}
+          name={group.label ?? name}
+          off={off}
+          pending={pending}
+          onChoose={onChoose}
+        />
       )}
     </div>
   );

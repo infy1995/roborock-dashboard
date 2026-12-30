@@ -1,10 +1,13 @@
 // The card of one wet-dry vacuum: its head, then the sections of its state in the three
-// zones of a panel. It only shows what the integration tells: nothing in it can be tapped,
-// and nothing is asked of the vacuum. Its times are worked out as it is drawn, which Home
-// Assistant has it do at every change of a state, and the integration at every message.
+// zones of a panel. It shows what the integration tells, and only a tap in the section of the
+// dock or on the reset of a part asks something of the vacuum (data/wet-dry-controls.ts). Its
+// times are worked out as it is drawn, which Home Assistant has it do at every change of a
+// state, and the integration at every message.
+import type { RefObject } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import type { Hass } from '../data/hass';
 import { serverNow, useWetDry, type WetDryState } from '../data/wet-dry';
+import { useWetDryControls, type WetDryCommands } from '../data/wet-dry-controls';
 import { noticeText, phaseLabel, seenLine } from '../format/wet-dry';
 import type { Translate } from '../i18n';
 import { Battery } from '../ui/battery';
@@ -16,6 +19,8 @@ import { PanelLayout } from '../ui/panel-layout';
 import { sayOnChange } from '../ui/said';
 import { ShellFrame } from '../ui/shell-frame';
 import { forClean, type StickMemory, useStickToEnd } from '../ui/stick';
+import { useSwapGuard } from '../ui/press';
+import { useTapGuard } from '../ui/taps';
 import { WetDryDrawing } from './drawing';
 import { isAway, sceneOf } from './scene';
 import {
@@ -27,6 +32,7 @@ import {
   PartsSection,
   ThisCleanSection,
   TimelineSection,
+  useOpenProgram,
 } from './sections';
 
 /** The name of a device as its page of Home Assistant has it; null where the frontend does not know it. */
@@ -47,24 +53,51 @@ function pillOf(state: WetDryState, t: Translate) {
   return <StatePill text={text} tone={quiet ? 'neutral' : 'primary'} dot={docked ? 'success' : true} />;
 }
 
+/**
+ * What the places of the controls go by, for `useSwapGuard`: the buttons and why one waits, a notice and
+ * an error, and what of the program and the parts opens. Not the figures and times, which move nothing.
+ */
+const layoutOf = (state: WetDryState, controls: WetDryCommands | null): string =>
+  JSON.stringify([
+    sceneOf(state).main,
+    state.phase,
+    state.error?.code,
+    controls?.buttons,
+    controls?.notice,
+    state.controls?.program.editable,
+    state.controls?.parts,
+  ]);
+
 interface PanelProps {
   state: WetDryState;
+  /** What asks something of the vacuum; null for a card that only shows. */
+  controls: WetDryCommands | null;
   now: number;
   t: Translate;
   language: string;
   form: Form;
   memory: object;
+  /** The frame of the card, which stays while the sections come and go. */
+  frame: RefObject<HTMLElement | null>;
 }
 
 /** The sections, each in the zone that the form of the card gives it; one that has nothing to say draws nothing. */
-export function WetDryPanel({ state, now, t, language, form, memory }: PanelProps) {
+export function WetDryPanel({ state, controls, now, t, language, form, memory, frame }: PanelProps) {
+  // Pause and Stop come where a start was pressed, and a notice moves what is under it: a quick press
+  // after that was for what stood there before.
+  useSwapGuard(layoutOf(state, controls), () => frame.current, true);
   const scene = sceneOf(state);
   const shown = { state, now, t, language };
+  const program = useOpenProgram(state, controls, scene.main === 'dock', t);
+  const notice = controls?.notice ?? null;
+  // Whether the place of the notice is on the card: a part, or the dock with its program.
+  const hasPlace =
+    notice?.at === 'dock' || notice?.at === 'program' ? scene.main === 'dock' : state.parts.some(({ key }) => key === notice?.at);
   const main = (
     <>
-      <ErrorSection {...shown} />
+      <ErrorSection {...shown} notice={notice && !hasPlace ? notice.text : null} />
       <WetDryDrawing {...scene.drawn} />
-      {scene.main === 'dock' && <DockSection {...shown} />}
+      {scene.main === 'dock' && <DockSection {...shown} controls={controls} program={program} />}
       {scene.main === 'clean' && <ThisCleanSection {...shown} />}
     </>
   );
@@ -87,7 +120,7 @@ export function WetDryPanel({ state, now, t, language, form, memory }: PanelProp
   const mode = scene.mode && <ModeSection {...shown} />;
   const timeline = scene.main === 'clean' && <TimelineSection {...shown} />;
   const last = scene.last && <LastCleanSection {...shown} />;
-  const parts = <PartsSection {...shown} />;
+  const parts = <PartsSection {...shown} controls={controls} />;
   const earlier = <EarlierSection {...shown} />;
   // The timeline and the cleans stand in Details on both widths with columns, so that
   // nothing of them is drawn anew between the two; the empty place of the mode, which a
@@ -119,13 +152,28 @@ export function WetDryPanel({ state, now, t, language, form, memory }: PanelProp
   );
 }
 
-export function WetDryShell({ hass, device, panel, t }: { hass: Hass; device: string; panel: boolean; t: Translate }) {
+export function WetDryShell({
+  hass,
+  device,
+  panel,
+  controls,
+  t,
+}: {
+  hass: Hass;
+  device: string;
+  panel: boolean;
+  /** Whether the card has what asks something of the vacuum. */
+  controls: boolean;
+  t: Translate;
+}) {
   const frame = useRef<HTMLDivElement>(null);
   const memory = useRef({}).current;
   const { form, full } = useForm(frame);
   const fixed = useFixed(panel, form, useTall());
+  useTapGuard(frame);
   const answer = useWetDry(hass, device);
   const state = answer.status === 'ready' && answer.data.state === 'ready' ? answer.data : null;
+  const commands = useWetDryControls(hass, device, state);
   const now = state && serverNow(state);
   const seen = state && seenLine(state, now!, t, hass.language);
   sayOnChange(
@@ -143,7 +191,16 @@ export function WetDryShell({ hass, device, panel, t }: { hass: Hass; device: st
       />
       <div class="panel">
         {state ? (
-          <WetDryPanel state={state} now={now!} t={t} language={hass.language} form={form} memory={memory} />
+          <WetDryPanel
+            state={state}
+            controls={controls ? commands : null}
+            now={now!}
+            t={t}
+            language={hass.language}
+            form={form}
+            memory={memory}
+            frame={frame}
+          />
         ) : answer.status === 'loading' ? (
           <Notice>{t('notice.loading')}</Notice>
         ) : answer.status === 'ready' ? (

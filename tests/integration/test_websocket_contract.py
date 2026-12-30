@@ -105,6 +105,11 @@ from custom_components.roborock_dashboard.websocket_wet_dry import (
     Refusal,
     wet_dry_payload,
 )
+from custom_components.roborock_dashboard.wet_dry_control import (
+    WetDryCode,
+    WetDryReason,
+    WetDryResult,
+)
 from tests.integration.test_websocket import _setup
 from tests.json_helpers import as_json
 from tests.map_drawings import MAPS, carpet, drawn_file, unpacked
@@ -354,16 +359,30 @@ async def test_every_request_of_the_wet_dry_card_is_accepted(
     await client.send_json_auto_id(WET_DRY["requests"][name])
     answer = await client.receive_json()
 
-    if WET_DRY["errors"][name]:
+    command = WET_DRY["requests"][name]["type"].split("/")[1]
+    if WET_DRY["errors"][command]:
         assert answer["error"]["code"] == "not_found"
     else:
         assert answer["result"] == {"devices": []}
 
 
 def test_the_codes_of_a_wet_dry_refusal_are_the_listed_ones() -> None:
-    errors = WET_DRY["errors"]["subscribe_wet_dry"]
-    assert errors == list(get_args(Refusal.__value__))
-    assert wet_dry_payload(None) == WET_DRY["waiting"]
+    for command in ("subscribe_wet_dry", "wet_dry_control"):
+        errors = WET_DRY["errors"][command]
+        assert errors == list(get_args(Refusal.__value__))
+    assert wet_dry_payload(None, locked=False) == WET_DRY["waiting"]
+
+
+def test_the_answers_to_a_wet_dry_request_are_the_listed_ones() -> None:
+    """The card decides what each of them means to the user."""
+    answers = WET_DRY["answers"]["wet_dry_control"]
+    assert [WetDryResult(**answer).payload() for answer in answers] == answers
+    codes = {answer["code"] for answer in answers}
+    assert codes == {*get_args(WetDryCode.__value__)}
+    # The reasons are a union of those of the rules and that of the rights.
+    rules, rights = get_args(WetDryReason.__value__)
+    reasons = {answer["reason"] for answer in answers if answer["code"] == "refused"}
+    assert reasons == {*get_args(rules.__value__), *get_args(rights)}
 
 
 def test_the_codes_of_a_photo_refusal_are_the_listed_ones() -> None:

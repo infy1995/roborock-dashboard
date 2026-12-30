@@ -156,6 +156,10 @@ export default defineConfig(({ command }) => ({
         'src/panels/schedule/**': CRITICAL,
         // The question before what cannot be undone.
         'src/ui/question.tsx': CRITICAL,
+        // The open row of the parts, shared with the card of a wet-dry vacuum.
+        'src/ui/part-list.tsx': CRITICAL,
+        // The chips of a setting, which send a change.
+        'src/ui/choice.tsx': CRITICAL,
         // The settings sheet of a phone: its focus, its notices.
         'src/ui/settings-sheet.tsx': CRITICAL,
       },

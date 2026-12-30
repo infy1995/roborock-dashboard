@@ -7,7 +7,7 @@ import { fakeHass, mount } from '../testing/fake-hass';
 import { finger, guardTaps } from '../testing/finger';
 import { ICONS } from './icons';
 import { QUICK } from './press';
-import { CleanPills, ControlsSection, DockJobs, StationButtons } from './controls';
+import { ActionPills, CleanPills, ControlsSection, DockJobs, StationButtons, type Pill } from './controls';
 import type { CleaningPayload, DockTask, LivePayload } from '../data/types';
 import liveActive from '../../../tests/fixtures/websocket/live_active.json';
 
@@ -746,5 +746,88 @@ describe('the editor in the place of Clean', () => {
     await act(() => render(view('wide', false, false), root));
     expect(root.querySelector('.section-action')).toBeNull();
     expect(document.activeElement?.classList.contains('in-editor')).toBe(false);
+  });
+});
+
+describe('the pills of the dock of a wet-dry vacuum', () => {
+  let debug: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  const made = (key: string): Pill => ({ key, label: key, halts: false, disabled: false, pending: false, onPress: () => {} });
+  /** The section as the card of a wet-dry vacuum has it: the pills over the row of the program, a button or plain text. */
+  const view = (keys: readonly string[], program: 'button' | 'text' | 'none' = 'button') => (
+    <div class="wet-dry-dock">
+      <ActionPills of="wetDry" pills={keys.map(made)} />
+      {program === 'button' && (
+        <button type="button" class="wet-dry-program">
+          Dock program
+        </button>
+      )}
+      {program === 'text' && <div class="wet-dry-program">Dock program</div>}
+    </div>
+  );
+  const focusOn = async (program: 'button' | 'text' | 'none', after: readonly string[]) => {
+    const outside = document.body.appendChild(document.createElement('button'));
+    const root = await mount(view(['dry'], program));
+    root.querySelector<HTMLElement>('.action-dry')!.focus();
+    await act(() => render(view(after, program), root));
+    outside.remove();
+    return root;
+  };
+  const LINE = 'roborock-dashboard-card: controls: the focused button of the dock went; the focus goes to %s';
+
+  it('gives the focus of one that went to the first button of the section', async () => {
+    const root = await focusOn('button', ['pause', 'stop']);
+    expect(document.activeElement).toBe(root.querySelector('.action-pause'));
+    expect(debug.mock.calls).toContainEqual([LINE, 'the first button']);
+  });
+
+  it('gives it to the row of the program where no pill is left, and leaves a row that is a button in the tab order', async () => {
+    const root = await focusOn('button', []);
+    const row = root.querySelector('.wet-dry-program')!;
+    expect(document.activeElement).toBe(row);
+    expect(row.getAttribute('tabindex')).toBeNull();
+    expect(debug.mock.calls).toContainEqual([LINE, 'the dock program']);
+  });
+
+  it('gives it to a row of the program that is no button, out of the tab order', async () => {
+    const root = await focusOn('text', []);
+    const row = root.querySelector('.wet-dry-program')!;
+    expect(document.activeElement).toBe(row);
+    expect(row.getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('gives it to the section where that has neither', async () => {
+    const root = await focusOn('none', []);
+    expect(document.activeElement).toBe(root.querySelector('.wet-dry-dock'));
+    expect(debug.mock.calls).toContainEqual([LINE, 'the dock']);
+  });
+
+  it.each([
+    ['this-clean', 'this clean'],
+    ['panel', 'the panel'],
+  ])('gives it to .%s where the section went', async (place, name) => {
+    const at = (dock: boolean) => (
+      <div class="panel">{dock ? view(['dry'], 'text') : place === 'this-clean' && <section class="this-clean" />}</div>
+    );
+    const root = await mount(at(true));
+    root.querySelector<HTMLElement>('.action-dry')!.focus();
+    await act(() => render(at(false), root));
+    expect(document.activeElement).toBe(root.querySelector(`.${place}`));
+    expect(debug.mock.calls).toContainEqual([LINE, name]);
+  });
+
+  it('has nowhere to give it without any of them', async () => {
+    const root = await mount(view(['dry']));
+    root.querySelector<HTMLElement>('.action-dry')!.focus();
+    await act(() => render(null, root));
+    expect(document.activeElement).toBe(document.body);
+    expect(debug.mock.calls).toContainEqual([LINE, 'nothing']);
   });
 });

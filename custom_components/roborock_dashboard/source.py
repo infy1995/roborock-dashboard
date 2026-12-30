@@ -128,6 +128,7 @@ from .parsing.timers import (
     parse_timezone,
 )
 from .parsing.wet_dry import PART_LIFE_MINUTES, WetDryDp
+from .parsing.wet_dry_commands import WRITABLE
 from .quiet_replies import Later, QuietReplies, reply_id
 from .util import short_id
 
@@ -2287,18 +2288,18 @@ def _online_notice(payload: bytes | None) -> bool:
 
 
 class WetDrySource:
-    """Listens to one wet-dry vacuum on core's connection, and sends it a query.
+    """Listens to one wet-dry vacuum on core's connection, asks it and commands it.
 
     The library keeps neither the raw values nor the data points and the notice that
     it does not know, so this subscribes to the channel of core's ``DyadApi``, a
     private attribute (``_channel``, pinned in ``test_core_compat.py``). It goes once
     core ships a library that gives the state of these vacuums.
 
-    The connection is the one the robots of the account use. So a query is only
-    published: an answer that does not come is not counted by the library as a
-    timeout, three of which restart that connection. How often one goes is the limit of
-    the caller (``WetDryManager``). And nothing here adds a listener
-    to core's coordinator, which would make core poll the vacuum.
+    The connection is the one the robots of the account use. So a query and a command
+    are only published: an answer that does not come is not counted by the library as a
+    timeout, three of which restart that connection. When and how often one goes is up
+    to the caller. And nothing here adds a listener to core's coordinator, which would
+    make core poll the vacuum.
     """
 
     def __init__(self, coordinator: Any) -> None:
@@ -2410,6 +2411,11 @@ class WetDrySource:
             int(dp) for dp in dps if dp <= MAX_WET_DRY_DP and (not known or dp in known)
         ]
 
+    def lists(self, dp: int) -> bool:
+        """Whether the product names the data point; false when it names none at all."""
+        known = read_attr(self._product, "supported_schema_ids")
+        return bool(known) and dp in known
+
     async def async_query(self, dps: Sequence[int]) -> bool:
         """Ask for data points; whether the request is confirmed as sent.
 
@@ -2444,6 +2450,40 @@ class WetDrySource:
             return False
         _LOGGER.debug(
             "Query of wet-dry vacuum %s sent: %d data points", short, len(asked)
+        )
+        return True
+
+    async def async_send(self, values: Mapping[WetDryDp, int]) -> bool:
+        """Write data points in one message; whether it is confirmed as sent.
+
+        Nothing goes out when one of them is not in ``WRITABLE``. It is published once
+        and never again. Else False is no proof that nothing went out, as for a query.
+        What the vacuum does comes to ``async_listen``. Raises nothing but
+        ``CancelledError``: cancelled while the library still waits for its connection,
+        the message never goes; later it may have gone.
+        """
+        short = short_id(self.duid)
+        if not values or not WRITABLE.issuperset(values):
+            _LOGGER.debug(
+                "Command to wet-dry vacuum %s not sent: not one that may be written",
+                short,
+            )
+            return False
+        # Plain integers without an encoder, as the library's ``set_value``; that of a
+        # query would make texts of them. Not its enum either: that turns a number
+        # which it does not know into another data point.
+        data: dict[Any, int] = {int(dp): value for dp, value in values.items()}
+        try:
+            await self._channel().publish(encode_mqtt_payload(data))
+        except Exception as err:  # the caller tells the user
+            _LOGGER.debug(
+                "Command to wet-dry vacuum %s not confirmed as sent: %s",
+                short,
+                type(err).__name__,
+            )
+            return False
+        _LOGGER.debug(
+            "Command to wet-dry vacuum %s sent: %d data points", short, len(data)
         )
         return True
 

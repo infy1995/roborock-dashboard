@@ -80,6 +80,9 @@ class FakeSource:
     def supported(self, dps: Sequence[int]) -> list[int]:
         return [int(dp) for dp in dps if not self.schema or dp in self.schema]
 
+    def lists(self, dp: int) -> bool:
+        return dp in self.schema
+
     async def async_query(self, dps: Sequence[int]) -> bool:
         self.queries.append(list(dps))
         if self.gate is not None:
@@ -558,6 +561,179 @@ async def test_a_pushed_mode_does_not_answer_the_query(
     assert len(source.queries) == 2
 
 
+async def test_an_echo_of_a_change_does_not_answer_the_query(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    source.says({201: 3})
+    await settle(hass)
+    # All that a request may write.
+    source.says(
+        {200: 1, 203: 1, 204: 1, 218: 1, 219: 1, 223: 1, 225: 5, 239: 0, 242: 3}
+    )
+    for asked in (2, 2):
+        freezer.tick(10 * MINUTES)
+        source.says({209: 90})
+        await settle(hass)
+        assert len(source.queries) == asked
+        source.says({235: 2})
+
+
+@pytest.mark.parametrize(
+    ("model", "schema", "extra"),
+    [
+        # Only where the product lists it.
+        ("roborock.wdv.a194", (), []),
+        ("roborock.wdv.a194", (201, 205), []),
+        ("roborock.wdv.a194", (201, 205, 276), [276]),
+        # The type of the dock is asked unless the product is known not to have it.
+        ("roborock.wdv.a109", (), [243]),
+        ("roborock.wdv.a109", (201, 205), []),
+        ("roborock.wdv.a109", (201, 205, 243, 276), [243, 276]),
+        ("roborock.wdv.a999", (201, 205, 243, 276), None),
+    ],
+)
+async def test_what_is_asked_only_of_some(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    model: str,
+    schema: tuple[int, ...],
+    extra: list[int] | None,
+) -> None:
+    source = FakeSource(model)
+    source.schema = schema
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    source.says({201: 3})
+    await settle(hass)
+    if extra is None:
+        assert source.queries == []
+        return
+    [query] = source.queries
+    assert [dp for dp in query if dp in {243, 276}] == extra
+
+
+async def test_the_battery_rose_since_the_vacuum_said_no(
+    manager: WetDryManager, source: FakeSource
+) -> None:
+    def rose() -> bool:
+        return manager.dock_state().battery_rose
+
+    source.says({201: 3, 209: 10})
+    source.says({209: 20})
+    assert not rose()  # nothing was said yet
+    source.says({276: 0})
+    source.says({209: 20})
+    source.says({209: 19})
+    assert not rose()
+    source.says({209: 21})
+    assert rose()
+    source.says({209: 5})
+    assert rose()
+    # Said anew, with the level in the same message.
+    source.says({209: 30, 276: 0})
+    source.says({209: 30})
+    assert not rose()
+    source.says({209: 31})
+    assert rose()
+    # The level from before a gap says nothing of now: the first one after counts.
+    source.is_online(False)
+    source.says({201: 3, 276: 0})
+    source.says({209: 50})
+    assert not rose()
+    source.says({209: 51})
+    assert rose()
+
+
+async def test_the_state_for_a_request_is_of_now(
+    manager: WetDryManager, source: FakeSource, freezer: FrozenDateTimeFactory
+) -> None:
+    assert (manager.dock_state().phase, manager.status_age()) == (None, None)
+    source.says({201: 3, 209: 90})
+    assert manager.dock_state().phase is Phase.DOCKED
+    assert manager.dock_state().values == {WetDryDp.STATUS: 3, WetDryDp.POWER: 90}
+    freezer.tick(20)
+    source.says({209: 90})
+    assert manager.status_age() == 20
+    source.is_online(False)
+    assert manager.dock_state().phase is None
+    source.is_online(True)
+    assert manager.dock_state().phase is None
+    source.says({201: 3})
+    assert (manager.dock_state().phase, manager.reachable) == (Phase.DOCKED, True)
+    source.is_connected = False
+    assert (manager.dock_state().phase, manager.reachable) == (None, False)
+    # Asking noted the loss: that the connection is back does not make the state sure.
+    source.is_connected = True
+    assert (manager.dock_state().phase, manager.reachable) == (None, True)
+    source.says({201: 3})
+    # A message that comes while the library says that it is not connected.
+    source.is_connected = False
+    source.says({201: 3})
+    assert manager.phase is Phase.DOCKED
+    assert manager.dock_state().phase is None
+    source.is_connected = True
+    await manager.async_stop()
+    assert (manager.dock_state().phase, manager.reachable) == (None, False)
+
+
+async def test_a_value_is_told_only_since_the_last_gap(
+    manager: WetDryManager, source: FakeSource
+) -> None:
+    source.says({201: 3, 242: 3})
+    assert manager.is_told({WetDryDp.SELF_CLEAN_WATER_TEMP_LEVEL_SET: 3})
+    assert not manager.is_told({WetDryDp.SELF_CLEAN_WATER_TEMP_LEVEL_SET: 4})
+    # All in the same second.
+    source.is_online(False)
+    source.says({201: 2})
+    assert not manager.is_told({WetDryDp.SELF_CLEAN_WATER_TEMP_LEVEL_SET: 3})
+    source.says({242: 3})
+    assert manager.is_told({WetDryDp.SELF_CLEAN_WATER_TEMP_LEVEL_SET: 3})
+    # Asleep off its dock, which is no gap, or out of reach: nobody can tell.
+    source.is_online(False)
+    assert not manager.is_told({WetDryDp.SELF_CLEAN_WATER_TEMP_LEVEL_SET: 3})
+
+
+async def test_messages_are_handed_on_once_the_state_took_them(
+    manager: WetDryManager, source: FakeSource, caplog: pytest.LogCaptureFixture
+) -> None:
+    heard: list[tuple[object, Phase | None]] = []
+
+    def fail(_values: object) -> None:
+        raise RuntimeError(SECRET)
+
+    manager.add_message_listener(fail)
+    remove = manager.add_message_listener(
+        lambda values: heard.append((values, manager.phase))
+    )
+    source.says({201: 4, 209: 90})
+    source.is_online(False)
+    assert heard[0] == ({201: 4, 209: 90}, Phase.SELF_CLEANING)
+    assert set(heard[1:]) == {(None, None)}
+    heard.clear()
+    # Also a notice that makes no gap.
+    source.says({201: 2})
+    source.is_online(False)
+    assert [values for values, _ in heard] == [{201: 2}, None]
+    heard.clear()
+    source.says({201: 3})
+    source.is_connected = False
+    manager.look()
+    assert [values for values, _ in heard] == [{201: 3}, None]
+    heard.clear()
+    await manager.async_stop()
+    assert [values for values, _ in heard] == [None]
+    await manager.async_stop()
+    remove()
+    remove()
+    assert len(heard) == 1
+    line = "A request to wet-dry vacuum ...ABCD did not take a message: RuntimeError"
+    assert caplog.messages.count(line) == 1
+    assert SECRET not in caplog.text
+
+
 async def test_values_from_before_the_query_do_not_answer_it(
     hass: HomeAssistant,
     manager: WetDryManager,
@@ -610,7 +786,7 @@ async def test_a_query_not_confirmed_as_sent_is_a_try(
     await settle(hass)
     assert len(source.queries) == 2
     # The packet may have gone out all the same, so its answer is one.
-    source.says({242: 3})
+    source.says({213: 1})
     freezer.tick(10 * MINUTES)
     source.says({209: 90})
     await settle(hass)

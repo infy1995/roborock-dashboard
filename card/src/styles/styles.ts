@@ -2099,7 +2099,7 @@ dialog > .viewer {
   margin-top: 12px;
 }
 /* A warning: its icon (the ink of the warning) and its text, in the strong ink. */
-.now-warnings li, .sheet-notice li, .part-notice li, .find-notice li, .tab-notices li {
+.now-warnings li, .sheet-notice li, .part-notice li, .find-notice li, .tab-notices li, .wet-dry-notice li {
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -2119,7 +2119,8 @@ dialog > .viewer {
 .now-warnings li.advised + li {
   margin-top: 10px;
 }
-.now-warnings li > .icon, .sheet-notice li > .icon, .part-notice li > .icon, .find-notice li > .icon, .tab-notices li > .icon {
+.now-warnings li > .icon, .sheet-notice li > .icon, .part-notice li > .icon, .find-notice li > .icon, .tab-notices li > .icon,
+.wet-dry-notice li > .icon {
   flex: none;
   color: var(--rr-warning-ink);
 }
@@ -2145,7 +2146,7 @@ dialog > .viewer {
   grid-column: 4;
 }
 /* A row that opens nothing is no button, and has no place for a chevron. */
-li.part {
+div.part {
   grid-template-columns: 24px minmax(0, 1fr) auto;
 }
 /* In a narrow card the word of a part that is due stands beside its name alone, so that
@@ -3610,7 +3611,7 @@ li.part {
   padding: 0;
 }
 /* The box of a row that opens something under it. */
-.setting-row, button.part {
+.setting-row, button.part, button.wet-dry-set {
   box-sizing: border-box;
   width: 100%;
   min-height: 44px;

@@ -33,17 +33,27 @@ describe('the demo of the card of a wet-dry vacuum', () => {
     expect(RECORDED_WET_DRY.sort()).toEqual(Object.keys(WET_DRY_SCENARIOS).sort());
   });
 
-  it.each(Object.keys(WET_DRY_SCENARIOS) as WetDryScenario[])('"%s" shows the vacuum, today and yesterday, and nothing to tap', async (scenario) => {
+  it.each(Object.keys(WET_DRY_SCENARIOS) as WetDryScenario[])('"%s" shows the vacuum, today and yesterday, and only its dock and its parts to tap', async (scenario) => {
     const { fake, root } = await open(scenario);
     expect(fake.coming()).toBe(0);
     expect(root.querySelector('.notice')).toBeNull();
     expect(root.querySelectorAll('section').length).toBeGreaterThan(1);
-    expect(root.querySelectorAll('button, a, input')).toHaveLength(0);
+    const buttons = root.querySelectorAll('button, a, input');
+    expect([...buttons].filter((one) => !one.matches('.wet-dry-dock :is(.station-action, .wet-dry-program), .wet-dry-parts .part'))).toEqual([]);
     const days = texts(root, '.last-clean-headline, .wet-dry-earlier time');
     expect(days.filter((day) => !/^(Today|Yesterday), /.test(day))).toEqual([]);
     // What the demo shows is of the day it is opened.
     const times = [...root.querySelectorAll('time')].map((time) => NOW - Date.parse(time.dateTime));
     expect(times.filter((ago) => ago < 0 || ago > 2 * 86_400_000)).toEqual([]);
+  });
+
+  it('lets a press of a button wait and then go without a confirmation', async () => {
+    const { root } = await open('wet-dry-docked');
+    root.querySelector<HTMLElement>('.wet-dry-dock button')!.click();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(texts(root, '[aria-busy="true"]')).toEqual(['Self-clean']);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(texts(root, '.wet-dry-notice')).toHaveLength(1);
   });
 
   it('steps to the next frame, and stays at the last one', async () => {

@@ -159,7 +159,8 @@ async def set_up(
 ) -> AsyncIterator[SetUpWetDry]:
     """Set a home with wet-dry vacuums up, and maybe a robot.
 
-    At the end nothing else may have been published to anyone.
+    At the end nothing else may have been published to anyone, and a command only to a
+    vacuum whose test expects one (`expects_commands`).
     """
     caplog.set_level(logging.DEBUG, logger=LOGGER)
     freezer.move_to(FROZEN_AT)
@@ -183,6 +184,7 @@ async def set_up(
         ours = [r.getMessage() for r in caplog.records if r.name.startswith(LOGGER)]
         for device in home.devices:
             assert device.others == []
+            assert device.expects_commands or device.commands == []
             assert device.listeners == 0
             assert not any(device.duid in line for line in ours)
         if home.robot is not None:

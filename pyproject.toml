@@ -163,6 +163,10 @@ modules = [
   "custom_components/roborock_dashboard/parsing/device_settings.py",
   # The word of the camera: live video and the consents in it are never changed.
   "custom_components/roborock_dashboard/parsing/camera_status.py",
+  # The allowlist of what may be written to a wet-dry vacuum, and when.
+  "custom_components/roborock_dashboard/parsing/wet_dry_commands.py",
+  # When a request to such a vacuum is sent, once, and what counts as done.
+  "custom_components/roborock_dashboard/wet_dry_control.py",
   # What the dock does, and whether it may be told to do a job.
   "custom_components/roborock_dashboard/parsing/dock_task.py",
   # Where a patrol took photos, and the answer with them: not all of it was seen on a

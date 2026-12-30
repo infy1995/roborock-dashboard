@@ -9,6 +9,23 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-31
+
+### Added
+
+- **The dock of a wet-dry vacuum can be run from the card.** Start, pause, resume and stop a self-clean, start and stop a
+  drying, change the dock program (water, intensity, drying) and reset the counter of the filter or the roller. The card
+  shows only what your model has, and sends something only when you tap. Set `controls: false` to hide all of it.
+
+  Good to know: on a real F25 Ultra only the water, the smart and deep intensity, and the start, pause and resume of a
+  self-clean were tried; everything else, and every other model, only on a simulated vacuum. If something does not work
+  on yours, please open an issue. More in the [card guide](https://github.com/infy1995/roborock-dashboard/blob/main/docs/card.md#buttons-and-the-dock-program).
+
+### Changed
+
+- **Check this if you limited who may change the vacuum's settings:** the option "Who can change the settings of the
+  vacuum" now also covers the dock program of a wet-dry vacuum. Its buttons and counters stay for everyone.
+
 ## [0.23.0] - 2026-12-29
 
 ### Added

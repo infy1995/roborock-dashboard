@@ -927,13 +927,115 @@
       "subscribe_wet_dry": {
         "type": "roborock_dashboard/subscribe_wet_dry",
         "device_id": "0123456789abcdef0123456789abcdef"
+      },
+      "wet_dry_control_start": {
+        "type": "roborock_dashboard/wet_dry_control",
+        "device_id": "0123456789abcdef0123456789abcdef",
+        "action": "start_self_clean"
+      },
+      "wet_dry_control_drying": {
+        "type": "roborock_dashboard/wet_dry_control",
+        "device_id": "0123456789abcdef0123456789abcdef",
+        "action": "set_program",
+        "setting": "drying",
+        "value": {
+          "kind": "quiet",
+          "minutes": null
+        },
+        "seen": {
+          "kind": "fast",
+          "minutes": null
+        }
+      },
+      "wet_dry_control_minutes": {
+        "type": "roborock_dashboard/wet_dry_control",
+        "device_id": "0123456789abcdef0123456789abcdef",
+        "action": "set_program",
+        "setting": "drying",
+        "value": {
+          "kind": "minutes",
+          "minutes": 120
+        },
+        "seen": null
+      },
+      "wet_dry_control_temperature": {
+        "type": "roborock_dashboard/wet_dry_control",
+        "device_id": "0123456789abcdef0123456789abcdef",
+        "action": "set_program",
+        "setting": "temperature",
+        "value": 4,
+        "seen": 3
+      },
+      "wet_dry_control_part": {
+        "type": "roborock_dashboard/wet_dry_control",
+        "device_id": "0123456789abcdef0123456789abcdef",
+        "action": "reset_part",
+        "part": "brush"
       }
     },
     "errors": {
       "wet_dry_devices": [],
-      "subscribe_wet_dry": ["not_found", "not_wet_dry"]
+      "subscribe_wet_dry": [
+        "not_found",
+        "not_wet_dry"
+      ],
+      "wet_dry_control": [
+        "not_found",
+        "not_wet_dry"
+      ]
     },
-    "waiting": { "state": "waiting" }
+    "waiting": {
+      "state": "waiting"
+    },
+    "answers": {
+      "wet_dry_control": [
+        {
+          "code": "ok"
+        },
+        {
+          "code": "refused",
+          "reason": "admins_only"
+        },
+        {
+          "code": "refused",
+          "reason": "state_changed"
+        },
+        {
+          "code": "refused",
+          "reason": "battery",
+          "needs": 15
+        },
+        {
+          "code": "refused",
+          "reason": "battery_vacuum"
+        },
+        {
+          "code": "refused",
+          "reason": "battery_unknown"
+        },
+        {
+          "code": "refused",
+          "reason": "not_offered"
+        },
+        {
+          "code": "refused",
+          "reason": "settings_changed"
+        },
+        {
+          "code": "refused",
+          "reason": "next_time_only"
+        },
+        {
+          "code": "busy"
+        },
+        {
+          "code": "timeout"
+        },
+        {
+          "code": "unavailable"
+        }
+      ]
+    }
   },
   "errors": {
     "control": [],

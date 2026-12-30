@@ -128,7 +128,8 @@ For every change that sends, builds or triggers a command or a core service
 that changes something on a vacuum ([AGENTS.md](../../../AGENTS.md), Scope and
 safety), check that:
 
-- it is in the allowlist: the command in `control.py`, or one of the core
+- it is in the allowlist: the command in `control.py`, for a wet-dry vacuum the message
+  in `parsing/wet_dry_commands.py` (`build`, `WRITABLE`), or one of the core
   services and dock switches the card may call. A new command or action has the
   owner's yes on its row and its confirmation;
 - only a user's request sends it. Try an update of core, a reconnect, a reload,
@@ -138,7 +139,11 @@ safety), check that:
   none of the things above does;
 - it is pinned: the command with its builder in
   `tests/integration/test_control.py` and in `WRITES` of
-  `tests/sim/commands.py`, and what the card sends on either path in a test.
+  `tests/sim/commands.py`, and what the card sends on either path in a test. For a
+  wet-dry vacuum: the message in `tests/parsing/test_wet_dry_commands.py`, when it goes and
+  what confirms it in `tests/integration/test_wet_dry_control.py`, and who may ask for it in
+  `tests/integration/test_websocket_wet_dry_control.py`. A simulated one fails a test that gets a
+  command and does not say so (`expects_commands`).
 
 `WRITES` holds names only: a command listed there passes in every simulated
 test, so who sends it and when needs a test of its own. Grep the change for

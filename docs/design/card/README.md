@@ -1033,8 +1033,9 @@ guard.
 
 ## Wet-dry vacuums
 
-What the card shows of a wet-dry vacuum, in its first, read-only form: no tabs and no buttons. A row that will open
-something in a later release only shows its value: no chevron, a neutral icon. The drawing stands in the place of the map; it is on the
+What the card shows of a wet-dry vacuum: no tabs. The five `now` boards below are of its first, read-only form, without
+buttons, where a row that opens something later only shows its value (no chevron, a neutral icon); the two boards of the
+dock controls add the buttons of the section Dock, the dock program and the parts that open. The drawing stands in the place of the map; it is on the
 dock or on the floor only while that is known, and grey without either when there is no connection. The names on them are
 names of models, the data is invented. While a clean goes on, its Timeline stands at the top of the column of the cleans (on a
 phone under This clean): when the vacuum was lifted off the dock, then the cleaning and the pauses in turn. Off the dock in an
@@ -1047,6 +1048,13 @@ open clean the pill says "Paused". A vacuum that sleeps in a pause keeps This cl
 | [wet-dry-docked-wide](wet-dry-docked-wide.html) | Wet-dry vacuum docked, wide | 1440 wide | docked | now |
 | [wet-dry-cleaning-wide](wet-dry-cleaning-wide.html) | Wet-dry vacuum cleaning, wide | 1440 wide | cleaning | now |
 | [wet-dry-docked-medium](wet-dry-docked-medium.html) | Wet-dry vacuum docked, medium layout | 900 wide | docked | now |
+| [wet-dry-dock-phone](wet-dry-dock-phone.html) | Wet-dry vacuum, the dock and the parts on a phone | 1672 wide (eight cards of 390) | docked, the dock program open, a part open, self-clean, self-clean paused, drying, battery too low for steam, waiting and then no answer | now |
+| [wet-dry-dock-wide](wet-dry-dock-wide.html) | Wet-dry vacuum docked, the dock program open, wide | 1440 wide | docked, the dock program open | now |
+
+For the section Dock (its buttons, the dock program and the notes under them) and for the parts, the two boards of the
+dock controls win over the five others, which still show both read-only. In all else the five others hold.
+No demo state covers a self-clean that is paused, a battery too low to start, or a button that waits and gets no
+answer; an open dock program and an open part are reached from `wet-dry-docked` by a tap.
 
 The guard shows the demo states `wet-dry-*` beside them. Three states have no board: the vacuum came back after a break and did not tell
 its state yet (`wet-dry-not-told`: grey, without a pill, with the line of when it was seen), a clean without a self-clean

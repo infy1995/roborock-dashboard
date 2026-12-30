@@ -24,6 +24,7 @@
   },
   "mode": null,
   "program": null,
+  "controls": null,
   "run": null,
   "dry": {
     "kind": "until",

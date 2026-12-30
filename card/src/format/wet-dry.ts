@@ -11,6 +11,7 @@ import type {
   WetDryProgram,
   WetDryRun,
   WetDrySession,
+  WetDrySetting,
   WetDryState,
 } from '../data/wet-dry';
 import type { MessageKey, Translate } from '../i18n';
@@ -155,25 +156,16 @@ const INTENSITIES: Readonly<Record<number, MessageKey>> = {
   1: 'wet_dry.intensity.standard', 2: 'wet_dry.intensity.deep', 3: 'wet_dry.intensity.smart',
 };
 
-/**
- * The water and the intensity of a self-clean; an unknown code says of what it is, and with
- * `named` the intensity does too, where nothing beside it says that it is of the self-clean.
- */
+/** The water and the intensity of a self-clean; an unknown code says of what it is. */
 function selfCleanSettings(
   { temperature, intensity }: Pick<WetDryProgram, 'temperature' | 'intensity'>,
   t: Translate,
-  named = false,
 ): (string | null)[] {
   const water = wordOf(TEMPERATURES, temperature, t);
   const depth = wordOf(INTENSITIES, intensity, t);
   return [
     water && (temperature! in TEMPERATURES ? water : t('detail.water', { value: water })),
-    depth &&
-      (!(intensity! in INTENSITIES)
-        ? t('wet_dry.intensity.other', { value: depth })
-        : named
-          ? t('wet_dry.self_clean_named', { name: depth })
-          : depth),
+    depth && (intensity! in INTENSITIES ? depth : t('wet_dry.intensity.other', { value: depth })),
   ];
 }
 
@@ -187,8 +179,27 @@ const dryingNamed = (drying: DryingName, t: Translate): string => t('wet_dry.dry
 
 /** The stored settings of the dock in one line, without what is not known. */
 export function programLine(program: WetDryProgram | null, t: Translate): string | null {
-  return program && joined([...selfCleanSettings(program, t, true), program.drying && dryingNamed(program.drying, t)]);
+  return program && joined([...selfCleanSettings(program, t), program.drying && dryingNamed(program.drying, t)]);
 }
+
+const TEMPERATURE_CHOICES: Readonly<Record<number, MessageKey>> = {
+  1: 'wet_dry.choice.cold', 2: 'wet_dry.choice.warm', 3: 'wet_dry.choice.hot', 4: 'wet_dry.choice.steam',
+};
+const INTENSITY_CHOICES: Readonly<Record<number, MessageKey>> = {
+  1: 'wet_dry.choice.standard', 2: 'wet_dry.choice.deep', 3: 'wet_dry.choice.smart',
+};
+
+/** What a setting of the dock program is called over its choices. */
+export const programSetting = (setting: WetDrySetting, t: Translate): string =>
+  t(setting === 'drying' ? 'wet_dry.drying' : `wet_dry.setting.${setting}`);
+
+/** A value of a setting of the dock program as a choice, whose name stands over it. */
+export const programChoice = (setting: WetDrySetting, value: number | DryingName, t: Translate): string =>
+  capitalize(
+    typeof value === 'object'
+      ? dryingShort(value, t)
+      : wordOf(setting === 'temperature' ? TEMPERATURE_CHOICES : INTENSITY_CHOICES, value, t)!,
+  );
 
 /** How the last drying ended. */
 export function dryLabel(dry: LastDrying | null, now: number, t: Translate, language: string): Labelled | null {

@@ -1,15 +1,12 @@
 // The parts of the vacuum and its dock in the group Maintenance of Settings: what is left
 // of each, how to clean it and the reset of its counter. The row Maintenance of "Now"
 // (panels/now/tiles.tsx) says in one line whether one of them is due.
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Controls } from '../../data/controls';
 import type { Part, PartKey } from '../../data/facts';
 import type { Translate } from '../../i18n';
 import { isCleaned, PART_HINTS, PartRow } from '../../ui/blocks';
-import { focusIfLost, holdsFocus } from '../../ui/focus';
-import { Question } from '../../ui/question';
+import { PartList } from '../../ui/part-list';
 import { Section } from '../../ui/section';
-import { WarningList } from '../../ui/warnings';
 
 /** What a part needs: 0 when it is due, 1 soon, 2 when nobody knows, 3 nothing. */
 const needOf = (part: Part) => (part.overdue ? 0 : part.soon ? 1 : part.percent === null ? 2 : 3);
@@ -54,117 +51,38 @@ export function Parts({
   tray?: boolean;
 }) {
   const shown = partsToShow(parts, unread);
-  const [open, setOpen] = useState<PartKey | null>(null);
-  const list = useRef<HTMLUListElement>(null);
-  const rows = useRef(new Map<PartKey, HTMLButtonElement>());
   const sending = controls?.partSending === true;
-  const wasSending = useRef(false);
-  const close = () => {
-    if (open !== null) {
-      rows.current.get(open)?.focus();
-      setOpen(null);
-    }
-  };
-  // What has the focus before this render: a row that moves in the order may lose it.
-  const focusWasIn = holdsFocus(list.current);
-  const focusWasInOpen = open !== null && holdsFocus(rows.current.get(open)?.parentElement ?? null);
-  const focused = focusWasIn ? ((list.current!.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement) : null;
-  // The answer closes the question; a focus in it goes back to the row.
-  useLayoutEffect(() => {
-    if (wasSending.current && !sending) {
-      if (focusWasInOpen) {
-        close();
-      }
-      setOpen(null);
-    }
-    wasSending.current = sending;
-  }, [sending]);
-  // An open row that a push took away closes. A focus lost as its row moved goes back to where it was,
-  // one lost with a row to the first one, and one lost with the question alone (the controls went) to its row.
-  useLayoutEffect(() => {
-    // Not while its reset is sent: the question is back with a row that was gone for a moment.
-    if (open !== null && !sending && !shown.some((part) => part.key === open)) {
-      setOpen(null);
-    }
-    if (focused && list.current?.contains(focused)) {
-      if (focusIfLost(focused)) {
-        console.debug('roborock-dashboard-card: parts: the focused row moved; it keeps the focus');
-      }
-      return;
-    }
-    const kept = focusWasInOpen && shown.some((part) => part.key === open) ? rows.current.get(open!) : undefined;
-    const next = kept ?? list.current?.querySelector<HTMLElement>('button');
-    if (focusWasIn && next && focusIfLost(next)) {
-      console.debug(
-        kept
-          ? 'roborock-dashboard-card: parts: the focused question went; focus to its row'
-          : 'roborock-dashboard-card: parts: the focused row went; focus to the first one',
-      );
-    }
-  });
+  // A part without a value has no question, but one whose reset is on its way keeps it.
+  const asks = (key: PartKey) => !!controls && (sending || !unread.includes(key));
   return (
     <Section class="parts" icon="parts" title={t('tiles.parts')}>
       {shown.length === 0 && <p class="control-note">{t('maintenance.no_parts')}</p>}
-      <ul
-        ref={list}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && open !== null && !sending) {
-            event.stopPropagation();
-            close();
-          }
-        }}
-      >
-        {shown.map((part) => {
-          const waiting = controls?.pendingPart === part.key;
-          const expanded = open === part.key;
-          const failed = controls?.resetNotice?.part === part.key ? controls.resetNotice.text : null;
-          return (
-            <PartRow
-              key={part.key}
-              part={part}
-              t={t}
-              language={language}
-              tray={tray}
-              expanded={expanded}
-              // Its ring stands in the question while that is open.
-              waiting={waiting && !(sending && expanded)}
-              // The question of a reset on its way stays until the answer.
-              disabled={sending || waiting}
-              buttonRef={(element) => {
-                if (element) rows.current.set(part.key, element);
-              }}
-              onToggle={() => (expanded ? close() : setOpen(part.key))}
-            >
-              {expanded && (
-                <div class="part-tile">
-                  <p>{t(PART_HINTS[part.key])}</p>
-                  {controls && (sending || !unread.includes(part.key)) && (
-                    <>
-                      {!isCleaned(part.key) && <p class="part-keep">{t('part.keep_counter')}</p>}
-                      <Question
-                        about={part.key}
-                        name={t('part.reset')}
-                        text={t(isCleaned(part.key) ? 'part.ask_cleaned' : 'part.ask_replaced')}
-                        confirm={t('part.reset')}
-                        cancel={t('part.cancel')}
-                        busy={controls.busy}
-                        sending={sending}
-                        onConfirm={() => controls.resetPart(part.key)}
-                        onCancel={close}
-                      />
-                    </>
-                  )}
-                </div>
-              )}
-              {failed !== null && !expanded && (
-                <div class="part-notice section-warning">
-                  <WarningList warnings={[]} notices={[failed]} t={t} />
-                </div>
-              )}
-            </PartRow>
-          );
-        })}
-      </ul>
+      <PartList
+        parts={shown}
+        pending={controls?.pendingPart ?? null}
+        sending={sending}
+        notice={controls?.resetNotice ?? null}
+        t={t}
+        row={(part, state) => <PartRow part={part} t={t} language={language} tray={tray} {...state} />}
+        about={({ key }) => (
+          <>
+            <p>{t(PART_HINTS[key])}</p>
+            {asks(key) && !isCleaned(key) && <p class="part-keep">{t('part.keep_counter')}</p>}
+          </>
+        )}
+        ask={({ key }) =>
+          asks(key)
+            ? {
+                name: t('part.reset'),
+                text: t(isCleaned(key) ? 'part.ask_cleaned' : 'part.ask_replaced'),
+                confirm: t('part.reset'),
+                cancel: t('part.cancel'),
+                busy: controls!.busy,
+                onConfirm: () => controls!.resetPart(key),
+              }
+            : null
+        }
+      />
     </Section>
   );
 }
