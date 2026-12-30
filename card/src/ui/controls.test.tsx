@@ -803,8 +803,30 @@ describe('the pills of the dock of a wet-dry vacuum', () => {
     expect(row.getAttribute('tabindex')).toBe('-1');
   });
 
-  it('has nowhere to give it in a section with neither', async () => {
-    await focusOn('none', []);
+  it('gives it to the section where that has neither', async () => {
+    const root = await focusOn('none', []);
+    expect(document.activeElement).toBe(root.querySelector('.wet-dry-dock'));
+    expect(debug.mock.calls).toContainEqual([LINE, 'the dock']);
+  });
+
+  it.each([
+    ['this-clean', 'this clean'],
+    ['panel', 'the panel'],
+  ])('gives it to .%s where the section went', async (place, name) => {
+    const at = (dock: boolean) => (
+      <div class="panel">{dock ? view(['dry'], 'text') : place === 'this-clean' && <section class="this-clean" />}</div>
+    );
+    const root = await mount(at(true));
+    root.querySelector<HTMLElement>('.action-dry')!.focus();
+    await act(() => render(at(false), root));
+    expect(document.activeElement).toBe(root.querySelector(`.${place}`));
+    expect(debug.mock.calls).toContainEqual([LINE, name]);
+  });
+
+  it('has nowhere to give it without any of them', async () => {
+    const root = await mount(view(['dry']));
+    root.querySelector<HTMLElement>('.action-dry')!.focus();
+    await act(() => render(null, root));
     expect(document.activeElement).toBe(document.body);
     expect(debug.mock.calls).toContainEqual([LINE, 'nothing']);
   });

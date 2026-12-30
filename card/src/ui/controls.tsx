@@ -13,7 +13,15 @@
 // vacuum's tank), each with what it does, are the same pills in Maintenance of Settings.
 import type { ComponentChildren, Ref } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { focusFirstIfLost, focusIfLost, held, holdsFocus, sectionFallbacks, useChoiceFocusFallback, useFocusFallback } from './focus';
+import {
+  focusFirstIfLost,
+  focusIfLost,
+  holdsFocus,
+  sectionFallbacks,
+  useChoiceFocusFallback,
+  useFocusFallback,
+  useWetDryFocusFallback,
+} from './focus';
 import { HALTS, type ButtonKind, type ControlButton, type Controls, type StationAction, type StationButton } from '../data/controls';
 import type { CleanAction } from '../data/clean-actions';
 import type { CleaningPayload, LivePayload } from '../data/types';
@@ -57,6 +65,7 @@ export function ActionButton({
   buttonRef,
   autofocus,
   halts = false,
+  describedBy,
   onPress,
 }: {
   class: string;
@@ -73,6 +82,8 @@ export function ActionButton({
   autofocus?: boolean;
   /** It stops, pauses or sends the vacuum home: `useSwapGuard` (ui/press.ts) never drops its tap. */
   halts?: boolean;
+  /** The id of a line beside it that says why it waits. */
+  describedBy?: string;
   onPress(event: MouseEvent): void;
 }) {
   // A button is never `disabled`: that would take the focus away from the one
@@ -85,6 +96,7 @@ export function ActionButton({
       aria-disabled={disabled || undefined}
       aria-busy={pending || undefined}
       aria-label={name}
+      aria-describedby={describedBy}
       autofocus={autofocus}
       data-halts={halts || undefined}
       onKeyDown={onceHeld}
@@ -146,6 +158,8 @@ export interface Pill {
   halts: boolean;
   disabled: boolean;
   pending: boolean;
+  /** The id of the line that says why it waits. */
+  describedBy?: string;
   /** Whether it was a Stop a moment ago, so that a press of it starts nothing. */
   justStopped?(): boolean;
   onPress(): void;
@@ -210,24 +224,10 @@ function JobPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) {
   return <ActionButton {...props} buttonRef={self} />;
 }
 
-/**
- * A pill of the dock of a wet-dry vacuum, which goes as what the dock does changes: its
- * focus goes to the first button of the same section, else to the row of the dock program,
- * where that is no button.
- */
+/** A pill of the dock of a wet-dry vacuum, which goes as what the dock does changes (`useWetDryFocusFallback`). */
 function WetDryPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) {
   const self = useRef<HTMLButtonElement>(null);
-  useFocusFallback(
-    self,
-    (root) => [
-      root.querySelector<HTMLElement>('.wet-dry-dock button'),
-      held(root, '.wet-dry-dock .wet-dry-program:not(button)'),
-    ],
-    (next) => [
-      'roborock-dashboard-card: controls: the focused button of the dock went; the focus goes to %s',
-      next ? (next.matches('.wet-dry-program') ? 'the dock program' : 'the first button') : 'nothing',
-    ],
-  );
+  useWetDryFocusFallback(self, 'button of the dock');
   return <ActionButton {...props} buttonRef={self} />;
 }
 
@@ -237,12 +237,12 @@ const PILL_VIEW = { dock: ActionButton, clean: CleanPill, area: AreaPill, job: J
 /** One pill, drawn by what it is of. Its taps go through the `useStopGuard` of what holds it. */
 function PillView({ pill, of }: { pill: Pill; of: keyof typeof PILL_VIEW }) {
   const View = PILL_VIEW[of];
-  const { key, stop, halts, icon, label, disabled, pending, onPress } = pill;
+  const { key, stop, halts, icon, label, disabled, pending, describedBy, onPress } = pill;
   return (
     <View
       class={`control control-secondary station-action action-${key}${stop ? ' station-stop' : ''}`}
       size={18}
-      {...{ icon, label, halts, disabled, pending, onPress }}
+      {...{ icon, label, halts, disabled, pending, describedBy, onPress }}
     />
   );
 }

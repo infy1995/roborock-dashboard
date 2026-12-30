@@ -39,7 +39,8 @@ export const WET_DRY_STYLES = `
 .wet-dry-floor {
   stroke: var(--divider-color);
 }
-/* A setting that is only shown: its icon, its name and its value under it. */
+/* A setting: its icon, its name and its value under it; one that opens has a chevron and its
+   icon in the primary colour. */
 .wet-dry-set {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr);
@@ -47,8 +48,19 @@ export const WET_DRY_STYLES = `
   align-items: center;
   min-height: 48px;
 }
+button.wet-dry-set {
+  grid-template-columns: 24px minmax(0, 1fr) 20px;
+  min-height: 48px;
+  padding: 0;
+}
 .wet-dry-set > .icon {
   color: var(--secondary-text-color);
+}
+button.wet-dry-set > .icon:first-child {
+  color: var(--primary-color);
+}
+.wet-dry-set-name, .wet-dry-set-value {
+  display: block;
 }
 .wet-dry-set-name {
   font-weight: 500;
@@ -79,7 +91,7 @@ export const WET_DRY_STYLES = `
   height: 4px;
   border-radius: 2px;
 }
-.wet-dry-station > :is(dl, .wet-dry-notice, .station-actions) ~ .wet-dry-set {
+.wet-dry-station > :is(dl, .wet-dry-notice, .station-actions) ~ .wet-dry-program-box {
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--divider-color);
@@ -89,6 +101,15 @@ export const WET_DRY_STYLES = `
 }
 .wet-dry-station > .section-head + :is(.wet-dry-notice, .station-actions) {
   margin-top: 0;
+}
+/* The open program: 12px between its row, a notice, the settings and the lines under them. */
+.wet-dry-program-box, .wet-dry-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.wet-dry-choices > .control-note {
+  margin: 0;
 }
 /* What the last press left to say, in the ink of a warning without its tint, as on the boards. */
 .wet-dry-notice li {

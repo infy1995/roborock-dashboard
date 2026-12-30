@@ -19,6 +19,11 @@ describe('the chips of a setting', () => {
     expect(onChoose.mock.calls).toEqual([['low']]);
   });
 
+  it('are described by the line that says why they wait', async () => {
+    const root = await mount(<Choice options={OPTIONS} pressed="low" name="Water" off describedBy="why" onChoose={() => {}} />);
+    expect(root.querySelector('[role="group"]')!.getAttribute('aria-describedby')).toBe('why');
+  });
+
   it('take no tap while off', async () => {
     const onChoose = vi.fn();
     const root = await mount(<Choice options={OPTIONS} pressed={null} name="Water" off onChoose={onChoose} />);

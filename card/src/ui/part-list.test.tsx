@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { createTranslator } from '../i18n';
 import { mount, texts } from '../testing/fake-hass';
-import { PartList, type PartAsk } from './part-list';
+import { PartList, type PartAsk, type PartRowState } from './part-list';
 
 describe('the list of parts whose rows open', () => {
   const PARTS = [{ key: 'one' }, { key: 'two' }] as const;
@@ -86,6 +86,23 @@ describe('the list of parts whose rows open', () => {
     await act(() => render(view({ pending: 'one' }), root));
     expect([open(), row('one').getAttribute('aria-busy')]).toEqual([[], 'true']);
     expect(document.activeElement).toBe(row('one'));
+  });
+
+  it('closes where no row may be opened, with the focus on the plain row, and stays closed', async () => {
+    root = await mount(view());
+    await tap(row('two'));
+    pills()[0].focus();
+    const plain = ({ key }: { key: string }, { buttonRef, children }: PartRowState) => (
+      <li>
+        <div ref={buttonRef}>{key}</div>
+        {children}
+      </li>
+    );
+    await act(() => render(view({ opens: false, row: plain }), root));
+    expect([open(), pills()]).toEqual([[], []]);
+    expect(document.activeElement!.outerHTML).toBe('<div tabindex="-1">two</div>');
+    await act(() => render(view(), root));
+    expect([open(), document.activeElement]).toEqual([[], row('two')]);
   });
 
   it('says the notice under its row, unless that row is open', async () => {

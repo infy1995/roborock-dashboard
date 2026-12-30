@@ -254,37 +254,75 @@ export function PartLine({
 }
 
 /**
- * A part as the maintenance screen of the Roborock app shows it (`PartLine`): the hours left of its
- * life (the hours used, once it is due) and the share left. Without a share it says "no data" there;
- * in a unit that is not one of a time, Home Assistant's words of the time left stand below its name.
- * The row is a button with a chevron that opens and closes what stands under it (`children`).
+ * A row of a list of parts (ui/part-list.tsx) with its `PartLine`: a button with a chevron that opens and
+ * closes what stands under it (`children`), or plain text where nothing `opens`.
  */
-export function PartRow({
-  part,
-  t,
-  language,
-  tray = false,
+export function PartItem({
+  look,
+  opens = true,
   expanded = false,
   waiting = false,
   disabled = false,
   buttonRef,
   onToggle,
   children,
-}: {
-  part: Part;
-  t: Translate;
-  language: string;
-  /** The dock has a cleaning tray (`partLook`). */
-  tray?: boolean;
+  ...line
+}: Omit<Parameters<typeof PartLine>[0], 'children'> & {
+  /** The class `part`, with `due` or `soon`. */
+  look: string;
+  opens?: boolean;
   /** Whether what stands under the row is open. */
   expanded?: boolean;
   /** The row waits for its new value: a ring in the place of the chevron, so that nothing moves. */
   waiting?: boolean;
   /** A tap does nothing now. */
   disabled?: boolean;
-  buttonRef?: Ref<HTMLButtonElement>;
+  buttonRef?: (element: HTMLElement | null) => void;
   onToggle: () => void;
   children?: ComponentChildren;
+}) {
+  return (
+    <li>
+      {opens ? (
+        <button
+          ref={buttonRef}
+          type="button"
+          class={look}
+          aria-expanded={expanded}
+          aria-disabled={disabled || undefined}
+          aria-busy={waiting || undefined}
+          onClick={() => !disabled && onToggle()}
+        >
+          <PartLine {...line}>{waiting ? <Spinner size={20} /> : <Icon name={expanded ? 'collapse' : 'next'} size={20} />}</PartLine>
+        </button>
+      ) : (
+        <div ref={buttonRef} class={look}>
+          <PartLine {...line} />
+        </div>
+      )}
+      {children}
+    </li>
+  );
+}
+
+/**
+ * A part as the maintenance screen of the Roborock app shows it (`PartLine`): the hours left of its
+ * life (the hours used, once it is due) and the share left. Without a share it says "no data" there;
+ * in a unit that is not one of a time, Home Assistant's words of the time left stand below its name.
+ * The row opens what stands under it (`PartItem`).
+ */
+export function PartRow({
+  part,
+  t,
+  language,
+  tray = false,
+  ...row
+}: Omit<Parameters<typeof PartItem>[0], 'look' | Exclude<keyof Parameters<typeof PartLine>[0], 'children'>> & {
+  part: Part;
+  t: Translate;
+  language: string;
+  /** The dock has a cleaning tray (`partLook`). */
+  tray?: boolean;
 }) {
   const cleaned = isCleaned(part.key);
   const { name, icon } = partLook(part.key, tray);
@@ -305,30 +343,17 @@ export function PartRow({
         : null;
   const look = part.overdue ? 'part due' : part.soon ? 'part soon' : 'part';
   return (
-    <li>
-      <button
-        ref={buttonRef}
-        type="button"
-        class={look}
-        aria-expanded={expanded}
-        aria-disabled={disabled || undefined}
-        aria-busy={waiting || undefined}
-        onClick={() => !disabled && onToggle()}
-      >
-        <PartLine
-          icon={icon}
-          name={t(name)}
-          detail={detail}
-          soon={part.soon ? t(cleaned ? 'part.clean_soon' : 'part.replace_soon') : null}
-          due={part.overdue}
-          share={share}
-          left={part.left}
-        >
-          {waiting ? <Spinner size={20} /> : <Icon name={expanded ? 'collapse' : 'next'} size={20} />}
-        </PartLine>
-      </button>
-      {children}
-    </li>
+    <PartItem
+      look={look}
+      icon={icon}
+      name={t(name)}
+      detail={detail}
+      soon={part.soon ? t(cleaned ? 'part.clean_soon' : 'part.replace_soon') : null}
+      due={part.overdue}
+      share={share}
+      left={part.left}
+      {...row}
+    />
   );
 }
 

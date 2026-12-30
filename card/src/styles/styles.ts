@@ -2146,7 +2146,7 @@ dialog > .viewer {
   grid-column: 4;
 }
 /* A row that opens nothing is no button, and has no place for a chevron. */
-li.part {
+div.part {
   grid-template-columns: 24px minmax(0, 1fr) auto;
 }
 /* In a narrow card the word of a part that is due stands beside its name alone, so that
@@ -3611,7 +3611,7 @@ li.part {
   padding: 0;
 }
 /* The box of a row that opens something under it. */
-.setting-row, button.part {
+.setting-row, button.part, button.wet-dry-set {
   box-sizing: border-box;
   width: 100%;
   min-height: 44px;

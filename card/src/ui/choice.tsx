@@ -12,6 +12,7 @@ export function Choice({
   name,
   off = false,
   pending = null,
+  describedBy,
   onChoose,
 }: {
   options: readonly { value: string; text: string }[];
@@ -22,10 +23,12 @@ export function Choice({
   off?: boolean;
   /** The change that is not shown yet: its option, and whether it is on its way or waits for its turn. */
   pending?: { option: string; sending: boolean } | null;
+  /** The id of the line that says why it waits. */
+  describedBy?: string;
   onChoose(value: string): void;
 }) {
   return (
-    <div class="setting-options" role="group" aria-label={name} aria-disabled={off || undefined}>
+    <div class="setting-options" role="group" aria-label={name} aria-disabled={off || undefined} aria-describedby={describedBy}>
       {options.map((option) => (
         <button
           key={option.value}

@@ -48,6 +48,19 @@ export function WarningRow({ icon, text, advice }: { icon: IconName; text: strin
   );
 }
 
+/** What a control that was refused or failed may have done; with `quiet` it is only shown, not announced. */
+export function NoticeRow({ text, more, quiet = false }: { text: string; more?: string; quiet?: boolean }) {
+  return (
+    <li role={quiet ? undefined : 'status'}>
+      <Icon name="warning" size={20} />
+      <span>
+        {text}
+        {more && <span class="warning-advice">{more}</span>}
+      </span>
+    </li>
+  );
+}
+
 /** The warnings, each with its advice where it has one, then the notices; each with its icon. */
 export function WarningList({
   warnings,
@@ -80,13 +93,7 @@ export function WarningList({
         );
       })}
       {notices.map((text, index) => (
-        <li key={text} role={repeated ? undefined : 'status'}>
-          <Icon name="warning" size={20} />
-          <span>
-            {text}
-            {more && index === notices.length - 1 && <span class="warning-advice">{more}</span>}
-          </span>
-        </li>
+        <NoticeRow key={text} text={text} more={index === notices.length - 1 ? more : undefined} quiet={repeated} />
       ))}
     </ul>
   );

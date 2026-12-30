@@ -3,7 +3,16 @@ import cleaning from '../../../tests/fixtures/websocket/wet_dry_cleaning.json';
 import docked from '../../../tests/fixtures/websocket/wet_dry_docked.json';
 import drying from '../../../tests/fixtures/websocket/wet_dry_drying.json';
 import offline from '../../../tests/fixtures/websocket/wet_dry_offline.json';
-import { parseWetDry, serverNow, type WetDryModel, type WetDryRun, type WetDrySession, type WetDryState } from '../data/wet-dry';
+import {
+  parseWetDry,
+  serverNow,
+  type DryingName,
+  type WetDryModel,
+  type WetDryRun,
+  type WetDrySession,
+  type WetDrySetting,
+  type WetDryState,
+} from '../data/wet-dry';
 import { createTranslator } from '../i18n';
 import {
   cleanHeadline,
@@ -16,6 +25,7 @@ import {
   noticeText,
   partName,
   phaseLabel,
+  programChoice,
   programLine,
   runLabel,
   seenLine,
@@ -194,9 +204,9 @@ describe('programLine', () => {
   });
 
   it.each([
-    [1, 'standard self-clean', 'samoczyszczenie standardowe'],
-    [2, 'deep self-clean', 'samoczyszczenie głębokie'],
-    [3, 'smart self-clean', 'samoczyszczenie inteligentne'],
+    [1, 'standard', 'standardowe'],
+    [2, 'deep', 'głębokie'],
+    [3, 'smart', 'inteligentne'],
     [8, 'self-clean: code 8', 'samoczyszczenie: kod 8'],
   ])('words intensity %i', (code, english, polish) => {
     expect(line(null, code, null)).toEqual([english, polish]);
@@ -214,9 +224,33 @@ describe('programLine', () => {
   });
 
   it('puts them in one line, and has none without any', () => {
-    expect(line(4, 3, name('fast'))).toEqual(['steam, smart self-clean, fast drying', 'para, samoczyszczenie inteligentne, suszenie szybkie']);
+    expect(line(4, 3, name('fast'))).toEqual(['steam, smart, fast drying', 'para, inteligentne, suszenie szybkie']);
     expect(line(null, null, null)).toEqual([null, null]);
     expect(programLine(null, en)).toBeNull();
+  });
+});
+
+describe('programChoice', () => {
+  const chip = (setting: WetDrySetting, value: number | DryingName) => both((t) => programChoice(setting, value, t));
+
+  it.each<[WetDrySetting, number | DryingName, string, string]>([
+    ['temperature', 1, 'Cold', 'Zimna'],
+    ['temperature', 2, 'Warm', 'Ciepła'],
+    ['temperature', 3, 'Hot', 'Gorąca'],
+    ['temperature', 4, 'Steam', 'Para'],
+    ['temperature', 8, 'Code 8', 'Kod 8'],
+    ['intensity', 1, 'Standard', 'Standardowa'],
+    ['intensity', 2, 'Deep', 'Głęboka'],
+    ['intensity', 3, 'Smart', 'Inteligentna'],
+    ['intensity', 8, 'Code 8', 'Kod 8'],
+    ['drying', name('fast'), 'Fast', 'Szybkie'],
+    ['drying', name('quiet'), 'Quiet', 'Ciche'],
+    ['drying', name('turbo'), 'Turbo', 'Turbo'],
+    ['drying', name('deep'), 'Deep', 'Głębokie'],
+    ['drying', minutes(60), '60 min', '60 min'],
+    ['drying', minutes(120), '2 h', '2 h'],
+  ])('words %s %o', (setting, value, english, polish) => {
+    expect(chip(setting, value)).toEqual([english, polish]);
   });
 });
 
@@ -526,7 +560,7 @@ describe('the examples of the integration', () => {
     };
   };
   const auto = { label: 'Auto', value: 'suction: standard, water: medium' };
-  const program = 'hot water, standard self-clean, fast drying';
+  const program = 'hot water, standard, fast drying';
 
   it('say what the boards say', () => {
     expect(lines(docked)).toEqual({
@@ -539,7 +573,7 @@ describe('the examples of the integration', () => {
     });
     expect(lines(cleaning)).toEqual({ phase: 'Cleaning', mode: auto, program, run: null, dry: null, missing: null, last: null });
     expect(lines(drying)).toMatchObject({
-      phase: 'Docked · drying', program: 'hot water, smart self-clean, quiet drying',
+      phase: 'Docked · drying', program: 'hot water, smart, quiet drying',
       run: { label: 'Fast drying', value: '42%, about 3 min left' },
     });
     expect(lines(offline)).toEqual({
@@ -554,7 +588,7 @@ describe('the examples of the integration', () => {
 
   it('say it in Polish', () => {
     expect(lines(docked, pl)).toMatchObject({
-      phase: 'W stacji', program: 'gorąca woda, samoczyszczenie standardowe, suszenie szybkie', dry: 'Wysuszony',
+      phase: 'W stacji', program: 'gorąca woda, standardowe, suszenie szybkie', dry: 'Wysuszony',
       last: [
         { label: 'Sprzątanie, 5 min', value: 'Automatyczny' },
         { label: 'Samoczyszczenie, 2 min', value: 'gorąca woda, standardowe' },

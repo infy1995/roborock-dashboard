@@ -24,7 +24,8 @@ const BUTTON_ACTIONS = [
 ] as const;
 /** Why the battery holds a start back. */
 const BLOCKS = ['battery', 'battery_vacuum', 'battery_unknown'] as const;
-const SETTINGS = ['temperature', 'intensity', 'drying'] as const;
+/** The settings of the dock program, in the order that the card shows them. */
+export const SETTINGS = ['temperature', 'intensity', 'drying'] as const;
 
 /** What the vacuum does; `unknown` goes with the code of the state. */
 export type WetDryPhase = (typeof PHASES)[number];

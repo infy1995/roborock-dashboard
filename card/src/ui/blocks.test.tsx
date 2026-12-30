@@ -9,6 +9,7 @@ import {
   FactList,
   FigureList,
   IconButton,
+  PartItem,
   PartLine,
   PartRow,
   RecordRow,
@@ -17,7 +18,6 @@ import {
   StatGrid,
 } from './blocks';
 import { STYLES } from '../styles/styles';
-import { Icon } from './icon';
 import { ICONS } from './icons';
 import { Section } from './section';
 
@@ -256,13 +256,13 @@ describe('PartLine', () => {
   });
 
   it('has the place of a chevron only where it has one', async () => {
-    const line = <PartLine icon="filter" name="Filter" detail={null} soon={null} due={false} share="59%" left={0.59} />;
-    const root = await mount(<ul><li class="part">{line}</li><li><button class="part">{line}<Icon name="next" /></button></li></ul>);
+    const line = { look: 'part', icon: 'filter', name: 'Filter', detail: null, soon: null, due: false, share: '59%', left: 0.59 } as const;
+    const root = await mount(<ul>{[false, true].map((opens) => <PartItem key={opens} {...line} opens={opens} onToggle={() => {}} />)}</ul>);
     // The rule that puts an icon into the fourth column, and that of a row without it.
     const chevron = /\n([^\n{]+) \{\n {2}grid-column: 4;/.exec(STYLES)![1];
     const plain = /\n([^\n{]+) \{\n {2}grid-template-columns: 24px minmax\(0, 1fr\) auto;/.exec(STYLES)![1];
     const [row, button] = root.querySelectorAll('.part');
-    expect([...root.querySelectorAll(chevron)]).toEqual([button.lastElementChild]);
+    expect([...root.querySelectorAll(chevron)]).toEqual([button.querySelector('.part-left + .icon')]);
     expect([row.matches(plain), button.matches(plain)]).toEqual([true, false]);
   });
 });

@@ -1048,13 +1048,13 @@ open clean the pill says "Paused". A vacuum that sleeps in a pause keeps This cl
 | [wet-dry-docked-wide](wet-dry-docked-wide.html) | Wet-dry vacuum docked, wide | 1440 wide | docked | now |
 | [wet-dry-cleaning-wide](wet-dry-cleaning-wide.html) | Wet-dry vacuum cleaning, wide | 1440 wide | cleaning | now |
 | [wet-dry-docked-medium](wet-dry-docked-medium.html) | Wet-dry vacuum docked, medium layout | 900 wide | docked | now |
-| [wet-dry-dock-phone](wet-dry-dock-phone.html) | Wet-dry vacuum, the dock and the parts on a phone | 1672 wide (eight cards of 390) | docked, the dock program open, a part open, self-clean, self-clean paused, drying, battery too low for steam, waiting and then no answer | redesign |
-| [wet-dry-dock-wide](wet-dry-dock-wide.html) | Wet-dry vacuum docked, the dock program open, wide | 1440 wide | docked, the dock program open | redesign |
+| [wet-dry-dock-phone](wet-dry-dock-phone.html) | Wet-dry vacuum, the dock and the parts on a phone | 1672 wide (eight cards of 390) | docked, the dock program open, a part open, self-clean, self-clean paused, drying, battery too low for steam, waiting and then no answer | now |
+| [wet-dry-dock-wide](wet-dry-dock-wide.html) | Wet-dry vacuum docked, the dock program open, wide | 1440 wide | docked, the dock program open | now |
 
 For the section Dock (its buttons, the dock program and the notes under them) and for the parts, the two boards of the
 dock controls win over the five others, which still show both read-only. In all else the five others hold.
 No demo state covers a self-clean that is paused, a battery too low to start, or a button that waits and gets no
-answer; an open dock program and an open part are reached from `wet-dry-docked` by a tap, once the card has them.
+answer; an open dock program and an open part are reached from `wet-dry-docked` by a tap.
 
 The guard shows the demo states `wet-dry-*` beside them. Three states have no board: the vacuum came back after a break and did not tell
 its state yet (`wet-dry-not-told`: grey, without a pill, with the line of when it was seen), a clean without a self-clean

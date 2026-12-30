@@ -1,8 +1,8 @@
 // The card of one wet-dry vacuum: its head, then the sections of its state in the three
-// zones of a panel. It shows what the integration tells, and only a tap on a button of the
-// dock asks something of the vacuum (data/wet-dry-controls.ts). Its times are worked out as it
-// is drawn, which Home Assistant has it do at every change of a state, and the integration at
-// every message.
+// zones of a panel. It shows what the integration tells, and only a tap in the section of the
+// dock or on the reset of a part asks something of the vacuum (data/wet-dry-controls.ts). Its
+// times are worked out as it is drawn, which Home Assistant has it do at every change of a
+// state, and the integration at every message.
 import { useRef, useState } from 'preact/hooks';
 import type { Hass } from '../data/hass';
 import { serverNow, useWetDry, type WetDryState } from '../data/wet-dry';
@@ -65,9 +65,13 @@ interface PanelProps {
 export function WetDryPanel({ state, controls, now, t, language, form, memory }: PanelProps) {
   const scene = sceneOf(state);
   const shown = { state, now, t, language };
+  const notice = controls?.notice ?? null;
+  // Whether the place of the notice is on the card: a part, or the dock with its program.
+  const hasPlace =
+    notice?.at === 'dock' || notice?.at === 'program' ? scene.main === 'dock' : state.parts.some(({ key }) => key === notice?.at);
   const main = (
     <>
-      <ErrorSection {...shown} />
+      <ErrorSection {...shown} notice={notice && !hasPlace ? notice.text : null} />
       <WetDryDrawing {...scene.drawn} />
       {scene.main === 'dock' && <DockSection {...shown} controls={controls} />}
       {scene.main === 'clean' && <ThisCleanSection {...shown} />}
@@ -92,7 +96,7 @@ export function WetDryPanel({ state, controls, now, t, language, form, memory }:
   const mode = scene.mode && <ModeSection {...shown} />;
   const timeline = scene.main === 'clean' && <TimelineSection {...shown} />;
   const last = scene.last && <LastCleanSection {...shown} />;
-  const parts = <PartsSection {...shown} />;
+  const parts = <PartsSection {...shown} controls={controls} />;
   const earlier = <EarlierSection {...shown} />;
   // The timeline and the cleans stand in Details on both widths with columns, so that
   // nothing of them is drawn anew between the two; the empty place of the mode, which a
