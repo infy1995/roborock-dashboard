@@ -1827,7 +1827,8 @@ same but shows no state in the head, only the "Last seen" line, until the vacuum
 
 The vacuum keeps no list of its cleans. The integration records each clean, self-clean and drying from the messages of
 the vacuum, so recording starts when the integration is installed, or updated to a version that records, and the card
-shows nothing from before. It records also while no card is open.
+shows nothing from before. It records also while no card is open. The records stay until you remove the integration, at
+most 10,000 cleans, self-cleans and dryings per vacuum; the oldest go first.
 
 A clean can be missed or cut short: while Home Assistant or the integration is not running, while the vacuum or Home
 Assistant has no connection. The card then says "Last recorded clean" where a newer one may have been missed, and "end
