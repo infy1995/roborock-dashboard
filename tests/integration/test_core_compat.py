@@ -13,6 +13,7 @@ from typing import Any
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.roborock import binary_sensor as binary_sensor_module
 from homeassistant.components.roborock import button as button_module
 from homeassistant.components.roborock import const as core_const
@@ -57,6 +58,7 @@ from roborock.device_features import (
 )
 from roborock.devices.device import RoborockDevice
 from roborock.devices.rpc import v1_channel
+from roborock.devices.rpc.a01_channel import send_decoded_command
 from roborock.devices.traits.a01 import A01Api, DyadApi, convert_dyad_value
 from roborock.devices.traits.v1 import PropertiesApi
 from roborock.devices.traits.v1.clean_summary import (
@@ -87,6 +89,8 @@ from roborock.exceptions import (
     RoborockUnsupportedFeature,
 )
 from roborock.mqtt import health_manager, roborock_session
+from roborock.mqtt.roborock_session import RoborockMqttSession
+from roborock.mqtt.session import MqttParams
 from roborock.protocols.v1_protocol import (
     RequestMessage,
     SecurityData,
@@ -102,6 +106,7 @@ from roborock.roborock_message import (
     RoborockMessageProtocol,
 )
 from roborock.roborock_typing import RoborockCommand
+from roborock.testing.channel import FakeChannel
 from vacuum_map_parser_base.map_data import MapData
 
 from custom_components.roborock_dashboard import source as source_module
@@ -135,6 +140,7 @@ from custom_components.roborock_dashboard.parsing.wet_dry import (
     PART_LIFE_MINUTES,
     WetDryDp,
 )
+from custom_components.roborock_dashboard.parsing.wet_dry_commands import WRITABLE
 from custom_components.roborock_dashboard.source import (
     DEVICE_READS,
     FEATURE_CLEAN_MOTOR_MODE,
@@ -142,6 +148,7 @@ from custom_components.roborock_dashboard.source import (
     ONLINE_PROTOCOL,
     RawCommandSource,
     RobotTimeout,
+    WetDrySource,
     robot_answered,
 )
 from tests.live_helpers import core_device_info
@@ -1351,6 +1358,55 @@ def test_library_still_asks_a_wet_dry_vacuum_as_the_source_does() -> None:
     assert "{RoborockDyadDataProtocol.ID_QUERY: protocols}" in query
     assert "value_encoder=json.dumps" in query
     assert RoborockDyadDataProtocol.ID_QUERY == 10000
+
+
+async def test_the_source_writes_to_a_wet_dry_vacuum_as_the_library_does(
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    # The time is in the message.
+    freezer.move_to("2026-12-30T12:00:00+00:00")
+    assert "send_decoded_command(self._channel, params)" in inspect.getsource(
+        DyadApi.set_value
+    )
+    channel = FakeChannel()
+    source = WetDrySource(
+        SimpleNamespace(
+            duid="made-up-device-ABCD",
+            device=SimpleNamespace(product=SimpleNamespace(model="made-up")),
+            api=DyadApi(channel),
+        )
+    )
+    # All of them: the library must know each by the same number.
+    sends = dict.fromkeys(sorted(WRITABLE), 1)
+    assert await source.async_send(sends) is True
+    await send_decoded_command(
+        channel,  # type: ignore[arg-type]  # the library's own fake
+        {RoborockDyadDataProtocol(dp): value for dp, value in sends.items()},
+    )
+    ours, theirs = channel.published_messages
+    assert ours.payload == theirs.payload
+    assert (ours.version, ours.protocol) == (theirs.version, theirs.protocol)
+    assert channel.publish.await_args_list[0].kwargs == {}
+    # We give no quality of service: the library gives the default.
+    default = inspect.signature(mqtt_channel.MqttChannel.publish).parameters["qos"]
+    assert channel.publish.await_args_list[1].kwargs == {"qos": default.default}
+
+
+async def test_a_cancelled_publish_leaves_nothing_in_the_library_s_session() -> None:
+    # A command is cancelled when the vacuum does something else before it went out.
+    session = RoborockMqttSession(
+        MqttParams(host="", port=0, tls=False, username="", password="")
+    )
+    client = Mock(publish=AsyncMock())
+    session._client = client
+    async with session._client_lock:
+        publishing = asyncio.create_task(session.publish("made-up", b"cancelled"))
+        await asyncio.sleep(0)
+        publishing.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await publishing
+    await session.publish("made-up", b"next")
+    assert [call.args[1] for call in client.publish.await_args_list] == [b"next"]
 
 
 def test_library_turns_the_use_of_a_part_into_seconds_left() -> None:

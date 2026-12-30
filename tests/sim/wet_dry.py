@@ -3,16 +3,19 @@
 `SimulatedWetDry` is python-roborock's `DyadSimulator` with a model of ours, the data
 points that core and we ask for, and a record of all that was published to it. It
 answers as a real F25 Ultra was seen to: a long query in two messages, and none while
-it is offline or `silent`. `WetDryScript` plays its messages in the order of the real
-one, on the frozen clock. Every value is made up.
+it is offline or `silent`. It does what a command asks (`commands`) and tells it in the
+messages of the real one, unless `answers` or `refuse` says otherwise; the echo of a
+reset was never seen on a real one. `WetDryScript` plays its messages in the order of
+the real one, on the frozen clock. Every value is made up.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Mapping
-from typing import Any
+from collections.abc import Callable, Mapping
+from functools import partial
+from typing import Any, Literal
 
 from freezegun.api import FrozenDateTimeFactory
 from roborock.data import (
@@ -27,6 +30,8 @@ from roborock.roborock_message import RoborockDyadDataProtocol, RoborockMessage
 from roborock.testing.a01_simulator import DyadSimulator
 from roborock.testing.channel import FakeChannel
 from roborock.testing.simulator import DEFAULT_LOCAL_KEY
+
+from custom_components.roborock_dashboard.parsing.wet_dry_commands import WRITABLE
 
 DUID = "sim-wet-dry-0001"
 MODEL = "roborock.wdv.a194"
@@ -71,6 +76,10 @@ _STATUS: dict[int, int] = {
 _ONE_MESSAGE = 6
 _ID_QUERY = int(RoborockDyadDataProtocol.ID_QUERY)
 _ONLINE_PROTOCOL = 500
+# A reset, and the use of the part that it starts again.
+_RESETS = {218: 214, 219: 215}
+# A drying with a setting up to this one is fast.
+_FAST_DRYING_MAX = 15
 
 
 class SimulatedWetDry(DyadSimulator):
@@ -104,10 +113,18 @@ class SimulatedWetDry(DyadSimulator):
         )
         # The data points of each query it got, in order, also of an unanswered one.
         self.queries: list[list[int]] = []
+        # What was written to it, in order, also what it did not do.
+        self.commands: list[dict[int, int]] = []
+        # The fixture `set_up` lets no command go to a vacuum that does not say this.
+        self.expects_commands = False
         # Anything else that was published to it: there must be nothing.
         self.others: list[object] = []
-        # It hears a query, but does not answer.
+        # It hears a query or a command, but does nothing.
         self.silent = False
+        # It does a command at once, not at all, or only when the test calls `confirm`.
+        self.answers: Literal["obey", "silent", "late"] = "obey"
+        self._refused: set[int] = set()
+        self._late: list[Callable[[], None]] = []
 
     @property
     def our_queries(self) -> list[list[int]]:
@@ -134,6 +151,16 @@ class SimulatedWetDry(DyadSimulator):
             )
         )
 
+    def refuse(self, dp: int) -> None:
+        """From now on it takes no value of this data point, and does not tell so."""
+        self._refused.add(int(dp))
+
+    def confirm(self) -> None:
+        """Do and tell now what it was asked while `answers` was "late"."""
+        late, self._late = self._late, []
+        for do in late:
+            do()
+
     def lose_cloud(self) -> None:
         """Home Assistant loses its connection: nothing goes out or comes in."""
         self.close()
@@ -152,6 +179,13 @@ class SimulatedWetDry(DyadSimulator):
         except RoborockException as err:
             self.others.append(type(err).__name__)
             return
+        if (
+            published
+            and published.keys() <= WRITABLE
+            and all(type(value) is int for value in published.values())
+        ):
+            self._take_command(published)
+            return
         query = published.get(_ID_QUERY)
         if set(published) != {_ID_QUERY} or not isinstance(query, list):
             self.others.append(published)
@@ -167,6 +201,46 @@ class SimulatedWetDry(DyadSimulator):
                 asyncio.get_running_loop().call_soon(
                     self.push_dps, {dp: self.status[dp] for dp in part}
                 )
+
+    def _take_command(self, values: dict[int, int]) -> None:
+        self.commands.append(values)
+        if self.silent or self.answers == "silent":
+            return
+        do = partial(
+            self._obey,
+            {dp: value for dp, value in values.items() if dp not in self._refused},
+        )
+        if self.answers == "late":
+            self._late.append(do)
+        else:
+            # Later, as the answer to a query.
+            asyncio.get_running_loop().call_soon(do)
+
+    def _obey(self, values: dict[int, int]) -> None:
+        """Do what a command asks, and tell it as the real one does."""
+        start = values.pop(200, None)
+        if start is None:
+            for reset in _RESETS.keys() & values.keys():
+                self.status[_RESETS[reset]] = 0
+            if values:
+                self.push(values)
+        elif start == 0:
+            self.push({200: 0, 201: 3})
+        elif start == 2:
+            self.push({200: 2, 201: 13})
+        elif 204 in values:
+            drying = self.status[225]
+            fast = drying <= _FAST_DRYING_MAX
+            self.push({200: 1, 201: 10, 204: 2 if fast else 1, 247: 0})
+            self.push({272: drying})
+        elif self.status[201] == 13:
+            # It does not tell that it cleans again.
+            self.status[201] = 4
+            self.push({200: 1})
+        else:
+            self.status.update(values)
+            self.push({271: self.status[242]})
+            self.push({200: 1, 201: 4})
 
 
 class WetDryScript:

@@ -231,7 +231,9 @@ and wants to end by the frozen instant.
 A wet-dry vacuum has a setup of its own, `setup_simulated_wet_dry` (`tests/sim/core.py`), with or without a robot
 beside it. `SimulatedWetDry.push` sends values as the vacuum does, `WetDryScript` plays whole runs (each step moves
 the clock), and `until` waits for what they set off. A test asserts on `queries` that core's polls and our one query
-are all that went out.
+are all that was asked. What was written is in `commands`: a test that sends one sets `expects_commands`, else the
+fixture fails it. `answers` makes the vacuum do a command at once, not at all or at `confirm()`, and `refuse` makes it
+leave out a data point.
 
 #### Scenario snapshots
 
