@@ -85,8 +85,9 @@ class _Wait:
         self._send = send
         self._came: set[WetDryDp] = set()
         self.confirmed = False
-        # Why nothing more is waited for, without a confirmation.
-        self.why = "no answer"
+        # What ended it before the time; with a confirmation the message that waited did
+        # not go.
+        self.why: str | None = None
         self.over = asyncio.Event()
         self.stopped = asyncio.Event()
         # What came with the message that confirmed it, and later.
@@ -179,10 +180,9 @@ async def _async_send(
         finally:
             send.cancel()
             await asyncio.gather(send, return_exceptions=True)
+        if wait.why is not None or not wait.confirmed:
+            _note(manager, request, f"given up: {wait.why or 'no answer'}")
         if not wait.confirmed:
-            _note(manager, request, f"given up: {wait.why}")
-            if request.action == "set_program":
-                manager.note_unconfirmed_program()
             return WetDryResult("timeout")
         if (
             request.action == "reset_part"
@@ -197,6 +197,9 @@ async def _async_send(
         return WetDryResult("ok")
     finally:
         remove()
+        # Also when the request was cancelled.
+        if request.action == "set_program" and not wait.confirmed:
+            manager.note_unconfirmed_program()
 
 
 def _is_stop(command: Command) -> bool:

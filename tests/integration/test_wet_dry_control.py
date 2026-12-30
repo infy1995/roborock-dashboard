@@ -326,6 +326,40 @@ async def test_a_value_that_is_set_already_is_not_sent(
     assert caplog.messages.count(line) == 2
 
 
+@pytest.mark.parametrize("cancelled", [False, True])
+async def test_a_change_in_doubt_makes_the_value_before_it_doubtful(
+    dock: Dock, caplog: pytest.LogCaptureFixture, cancelled: bool
+) -> None:
+    """The vacuum may have taken it, and only its echo was lost."""
+    dock.vacuum.answers = "silent"
+    task = dock.ask(temperature(4, 3))
+    await dock.sent()
+    if cancelled:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await dock.result(task)
+    else:
+        await dock.wait(10)
+        assert await dock.result(task) == TIMEOUT
+    line = (
+        "Query of wet-dry vacuum ...0001 due: a program change that was not confirmed"
+    )
+    assert caplog.messages.count(line) == 1
+    dock.vacuum.answers = "obey"
+    assert await dock.do(temperature(3, 3)) == OK
+    assert dock.vacuum.commands == [{242: 4}, {242: 3}]
+    # Its echo tells the value again.
+    assert await dock.do(temperature(3, 3)) == OK
+    assert len(dock.vacuum.commands) == 2
+
+
+async def test_a_confirmed_change_leaves_no_query_due(
+    dock: Dock, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert await dock.do(temperature(4, 3)) == OK
+    assert "a program change that was not confirmed" not in caplog.text
+
+
 async def test_two_at_once_send_one_message(
     dock: Dock, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -486,8 +520,9 @@ async def test_a_vacuum_that_cleans_by_now_is_not_stopped(
         (temperature(4, 3), DOCKED, SELF_CLEANING, "timeout"),
     ],
 )
-async def test_a_message_that_waits_does_not_go_once_the_phase_changed(
+async def test_a_message_that_waits_does_not_go_once_the_phase_changed(  # noqa: PLR0913, PLR0917 - the columns of the table
     dock: Dock,
+    caplog: pytest.LogCaptureFixture,
     action: Action | Request,
     before: dict[int, int],
     told: dict[int, int],
@@ -505,6 +540,9 @@ async def test_a_message_that_waits_does_not_go_once_the_phase_changed(
     if action == "stop_self_clean":
         await dock.wait_out(task)
     assert (await dock.result(task)).code == code
+    # Also when it is over as asked: nothing else tells that nothing went out.
+    line = "of ...0001 given up: the vacuum does something else"
+    assert caplog.text.count(line) == 1
     assert dock.is_free()
     await dock.wait(1)
     assert dock.vacuum.commands == []

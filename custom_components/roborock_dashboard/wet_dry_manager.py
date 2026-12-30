@@ -164,7 +164,7 @@ class WetDryManager:
         # The open session as it was last stored, and when (``time.monotonic()``).
         self._stored: Session | None = None
         self._stored_tick = 0.0
-        # The data points told since the last gap or sleep.
+        # The data points told since the last gap or sleep and the last write of them.
         self._current: set[WetDryDp] = set()
         # When the last status came (``time.monotonic()``).
         self._status_tick: float | None = None
@@ -273,7 +273,7 @@ class WetDryManager:
         )
 
     def is_told(self, values: Mapping[WetDryDp, int | None]) -> bool:
-        """Whether the vacuum told just these values, and since the last gap."""
+        """Whether the vacuum told just these values, since the last gap and command."""
         numbers = self.numbers
         return all(
             dp in self._current and numbers.get(dp) == value
@@ -291,7 +291,9 @@ class WetDryManager:
 
         Only ``wet_dry_control.py`` calls it, for a user's request that it judged. It
         begins before this returns, so no message comes between that and the send.
+        What was told of these data points before is in doubt until they are told again.
         """
+        self._current.difference_update(values)
         self._send_task = self.entry.async_create_background_task(
             self.hass,
             self._source.async_send(values),

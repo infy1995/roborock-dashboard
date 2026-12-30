@@ -2707,7 +2707,7 @@ confirms it is in `parsing/wet_dry_commands.py`; `WetDryManager` tells the state
 
 - One request at a time per vacuum (`control_lock`). Another one is `busy` at once, nobody waits for the lock.
 - In this order: `busy`; `unavailable` when no command could go out or be answered (`reachable`); the rules (`build`), which
-  refuse with a reason; `ok` without a send for a setting that is as asked and was told since the last gap (`is_told`); and
+  refuse with a reason; `ok` without a send for a setting that is as asked and was told since the last gap and since the last command that wrote it (`is_told`); and
   for a stop `unavailable` when the last status is older than `WET_DRY_STOP_STATUS_SECONDS` (`status_age`), as a short loss of the
   connection or of one message passes unseen.
 - `dock_state` looks at the connection first (`known_dock_state` does not), so a loss that nobody saw becomes a gap, and gives a phase only when it is of now:
@@ -2724,11 +2724,13 @@ confirms it is in `parsing/wet_dry_commands.py`; `WetDryManager` tells the state
 - After a confirmed pause or stop of a self-clean the lock is held `WET_DRY_SETTLE_SECONDS` more, within the request; only
   the stop of the manager cuts that short.
 - `note_reset` shows a part as unused after its reset, until the vacuum tells a value. `note_unconfirmed_program` makes the
-  query due.
+  query due, also after a request that was cancelled.
 - `async_stop` cancels the send and waits for that, not for the request, which ends by itself.
 - An old "no" of what may start (276) counts until the battery rose since it came, as nobody asks for it again (`battery_rose`).
 - Known limits: a stop just after a lift whose message was lost can go for up to `WET_DRY_STOP_STATUS_SECONDS`. A command
-  cancelled after the library handed it to its client may have gone. A firmware update, which the app checks, is told only by
+  cancelled after the library handed it to its client may have gone. A lost connection to the cloud is noticed during a
+  wait only at a message, at a changed state of core's entities or by `look`, so a publish held through a short loss can
+  still go within its `WET_DRY_ANSWER_SECONDS`. A firmware update, which the app checks, is told only by
   data points above 9999, which are never read, so it is not seen. Only the F25 Ultra was tried.
 
 ## What the card of a wet-dry vacuum gets
