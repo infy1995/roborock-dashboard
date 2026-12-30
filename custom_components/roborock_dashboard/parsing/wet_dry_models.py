@@ -10,6 +10,10 @@ library's ``DyadCleanMode.dehydration`` and ``power_saving``; the values are the
 same. The library has no groups or features of these models; ``WetDryGroup`` is
 ours, named for what its vacuums can do.
 
+What the dock can be told to do is here too: whether a self-clean can be paused,
+the water temperatures and intensities of the program, the drying modes and times,
+and the battery levels the app asks for before a start.
+
 A model is told by the end of its name (``a194``), as the prefix differs
 (``roborock.wdv.`` or ``roborock.wetdryvac.``). One that is not in the table, or
 that the app marks as not available, is basic: it has no modes, no programs and no
@@ -21,18 +25,22 @@ Pure Python, no Home Assistant; nothing here sends or logs anything.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import IntEnum, StrEnum
 from types import MappingProxyType
 from typing import Final, Literal
 
+from .wet_dry import has_feature
+
 __all__ = [
     "MODELS",
+    "BatteryLimits",
     "CleanMode",
     "DryingKind",
     "WetDryFeatures",
     "WetDryGroup",
     "WetDryModel",
+    "drying_choices",
     "drying_name",
     "features_of",
 ]
@@ -47,6 +55,8 @@ class WetDryGroup(StrEnum):
     TURBO_DRYING = "turbo_drying"
     # Suction and water can be chosen.
     ADJUSTABLE = "adjustable"
+    # The same, but a drying takes a chosen time and the warm water has three steps.
+    TIMED_DRYING = "timed_drying"
     # The same, and the temperature and drying of the current run are reported.
     ADJUSTABLE_LIVE_RUN = "adjustable_live_run"
     # Steam and hot-water modes; suction 2 is "eco".
@@ -76,6 +86,46 @@ class WetDryModel:
 
 
 @dataclass(frozen=True)
+class BatteryLimits:
+    """The lowest battery level, in percent, for a start on the dock; 0: not checked.
+
+    A drying is fast with a code up to 15 (DP 225); the caller tells which it is.
+    What is not known counts as the value with the higher limit.
+    """
+
+    self_clean: int
+    # With the steam temperature.
+    steam: int = 0
+    # With auto drying, which then dries quietly or fast.
+    auto_quiet: int = 0
+    auto_fast: int = 0
+    steam_auto_fast: int = 0
+    dry_quiet: int = 0
+    dry_fast: int = 0
+
+    def for_self_clean(
+        self, *, auto_dry: bool | None, steam: bool | None, fast: bool | None
+    ) -> int:
+        """The limit of a self-clean: the highest of those that apply."""
+        auto = auto_dry is not False
+        hot = steam is not False
+        quick = fast is not False
+        return max(
+            self.self_clean,
+            self.steam if hot else 0,
+            self.auto_quiet if auto and fast is not True else 0,
+            self.auto_fast if auto and quick else 0,
+            self.steam_auto_fast if hot and auto and quick else 0,
+        )
+
+    def for_drying(self, *, fast: bool | None) -> int:
+        """The limit of a drying."""
+        if fast is None:
+            return max(self.dry_quiet, self.dry_fast)
+        return self.dry_fast if fast else self.dry_quiet
+
+
+@dataclass(frozen=True)
 class WetDryFeatures:
     """What a model has, for reading it and for showing it."""
 
@@ -95,6 +145,17 @@ class WetDryFeatures:
     turbo_drying: bool
     # The data points of the one query; none when basic.
     query: tuple[int, ...]
+    # A self-clean can be paused and resumed.
+    pause: bool
+    # The codes of the water temperature of a self-clean (DP 242); none: not set.
+    temperatures: tuple[int, ...]
+    # The intensities of a self-clean, "smart" (3) first.
+    intensities: tuple[int, ...]
+    # The drying modes and times (DP 225); none where they go by the type of the
+    # dock (``turbo_drying``). ``drying_choices`` tells which are offered.
+    dryings: tuple[int, ...]
+    # The battery levels for a start; ``None`` when basic.
+    battery: BatteryLimits | None
 
 
 # (group, available, suffixes of the models)
@@ -109,9 +170,9 @@ _ROWS: Final[tuple[tuple[WetDryGroup, bool, str], ...]] = (
     (
         WetDryGroup.ADJUSTABLE,
         True,
-        "a150 a151 a173 a174 a238 a251 a252 a319 a320 a341 a342 "
-        "a365 a366 a367 a368 a369 a370 a398 a399 a400",
+        "a150 a151 a173 a174 a238 a251 a252 a319 a320 a341 a342 a398 a399 a400",
     ),
+    (WetDryGroup.TIMED_DRYING, True, "a365 a366 a367 a368 a369 a370"),
     (
         WetDryGroup.ADJUSTABLE,
         False,
@@ -137,6 +198,52 @@ MODELS: Final[Mapping[str, WetDryModel]] = MappingProxyType(
     }
 )
 
+# The battery limits of the models that differ from those of their group.
+_BATTERY_ROWS: Final[tuple[tuple[BatteryLimits, str], ...]] = (
+    # Dagger.
+    (BatteryLimits(20), "a109 a110 a111 a132"),
+    (
+        BatteryLimits(15, auto_quiet=25, auto_fast=25, dry_quiet=15, dry_fast=20),
+        "a319 a320",
+    ),
+    (BatteryLimits(10, steam=15, dry_quiet=10, dry_fast=10), "a194"),
+    (
+        BatteryLimits(10, auto_quiet=15, auto_fast=20, dry_quiet=5, dry_fast=5),
+        "a256 a257",
+    ),
+    (
+        BatteryLimits(
+            10,
+            steam=15,
+            auto_quiet=15,
+            auto_fast=20,
+            steam_auto_fast=25,
+            dry_quiet=5,
+            dry_fast=10,
+        ),
+        "a321 a322 a396",
+    ),
+    (
+        BatteryLimits(
+            10,
+            steam=15,
+            auto_quiet=15,
+            auto_fast=20,
+            steam_auto_fast=25,
+            dry_quiet=5,
+            dry_fast=5,
+        ),
+        "a356 a357 a393",
+    ),
+)
+_BATTERY: Final[Mapping[str, BatteryLimits]] = MappingProxyType(
+    {
+        suffix: limits
+        for limits, suffixes in _BATTERY_ROWS
+        for suffix in suffixes.split()
+    }
+)
+
 _BASIC: Final = WetDryFeatures(
     basic=True,
     modes=(),
@@ -146,6 +253,11 @@ _BASIC: Final = WetDryFeatures(
     fast_estimate=False,
     turbo_drying=False,
     query=(),
+    pause=False,
+    temperatures=(),
+    intensities=(),
+    dryings=(),
+    battery=None,
 )
 
 # What every model is asked for, then what some are asked for besides.
@@ -156,11 +268,23 @@ _QUERY_PROGRAM: Final = (239, 242)
 _QUERY_ADJUSTABLE: Final = (244, 247)
 # The temperature and the drying of the current run.
 _QUERY_CURRENT: Final = (271, 272)
+# The type of the dock, which decides the drying modes and times.
+_QUERY_DOCK: Final = (243,)
+
+# Intensities: 3 is "smart", 1 standard, 2 deep.
+_INTENSITIES: Final = (3, 1, 2)
+# The drying modes: fast (5) and quiet (22).
+_DRYING_MODES: Final = (5, 22)
 
 
-def _features(
+def _features(  # noqa: PLR0913 - one keyword per feature that the groups differ in
     modes: tuple[CleanMode, ...],
     *extra_query: tuple[int, ...],
+    battery: BatteryLimits,
+    temperatures: tuple[int, ...] = (),
+    intensities: tuple[int, ...] = _INTENSITIES,
+    dryings: tuple[int, ...] = _DRYING_MODES,
+    pause: bool = True,
     adjustable: bool = False,
     eco_suction: bool = False,
     fast_estimate: bool = False,
@@ -175,6 +299,11 @@ def _features(
         fast_estimate=fast_estimate,
         turbo_drying=turbo_drying,
         query=tuple(sorted(sum(extra_query, _QUERY))),
+        pause=pause,
+        temperatures=temperatures,
+        intensities=intensities,
+        dryings=dryings,
+        battery=battery,
     )
 
 
@@ -194,42 +323,78 @@ _HEATED_QUERY: Final = (_QUERY_PROGRAM, _QUERY_ADJUSTABLE, _QUERY_CURRENT)
 
 _FEATURES: Final[Mapping[WetDryGroup, WetDryFeatures]] = {
     WetDryGroup.FIXED_MODES: _features(
-        (CleanMode.AUTO, CleanMode.MAX, CleanMode.SPONGE, CleanMode.ECO)
+        (CleanMode.AUTO, CleanMode.MAX, CleanMode.SPONGE, CleanMode.ECO),
+        battery=BatteryLimits(10),
+        intensities=(1, 2),
+        dryings=(60, 120, 180, 240, 300, 360),
     ),
     WetDryGroup.TURBO_DRYING: _features(
         (CleanMode.AUTO, CleanMode.MAX, CleanMode.ECO),
         _QUERY_PROGRAM,
+        _QUERY_DOCK,
+        battery=BatteryLimits(10),
+        temperatures=(1, 2, 3),
+        dryings=(),
+        pause=False,
         turbo_drying=True,
     ),
     WetDryGroup.ADJUSTABLE: _features(
-        _ADJUSTABLE_MODES, _QUERY_PROGRAM, _QUERY_ADJUSTABLE, adjustable=True
+        _ADJUSTABLE_MODES,
+        _QUERY_PROGRAM,
+        _QUERY_ADJUSTABLE,
+        battery=BatteryLimits(15, dry_quiet=15, dry_fast=15),
+        temperatures=(1, 3),
+        adjustable=True,
+    ),
+    WetDryGroup.TIMED_DRYING: _features(
+        _ADJUSTABLE_MODES,
+        _QUERY_PROGRAM,
+        _QUERY_ADJUSTABLE,
+        battery=BatteryLimits(10),
+        temperatures=(1, 2, 3),
+        dryings=(30, 60, 90),
+        adjustable=True,
     ),
     WetDryGroup.ADJUSTABLE_LIVE_RUN: _features(
         _ADJUSTABLE_MODES,
         _QUERY_PROGRAM,
         _QUERY_ADJUSTABLE,
         _QUERY_CURRENT,
+        battery=BatteryLimits(
+            10, auto_quiet=15, auto_fast=20, dry_quiet=10, dry_fast=10
+        ),
+        temperatures=(1, 3),
         adjustable=True,
     ),
     WetDryGroup.HEATED: _features(
         _HEATED_MODES,
         *_HEATED_QUERY,
+        battery=BatteryLimits(10, dry_quiet=5, dry_fast=5),
+        temperatures=(3, 4),
         adjustable=True,
         eco_suction=True,
         fast_estimate=True,
     ),
     WetDryGroup.HEATED_GENTLE: _features(
-        _HEATED_MODES, *_HEATED_QUERY, adjustable=True, fast_estimate=True
+        _HEATED_MODES,
+        *_HEATED_QUERY,
+        battery=BatteryLimits(10, dry_quiet=5, dry_fast=5),
+        temperatures=(1, 3),
+        adjustable=True,
+        fast_estimate=True,
     ),
 }
 
 
 def features_of(model: str) -> WetDryFeatures:
     """What the model has, by the end of its name; basic when we do not know it."""
-    known = MODELS.get(model.rsplit(".", 1)[-1].lower())
+    suffix = model.rsplit(".", 1)[-1].lower()
+    known = MODELS.get(suffix)
     if known is None or not known.available:
         return _BASIC
-    return _FEATURES[known.group]
+    features = _FEATURES[known.group]
+    battery = _BATTERY.get(suffix)
+    return features if battery is None else replace(features, battery=battery)
 
 
 type DryingKind = Literal["fast", "quiet", "turbo", "deep", "minutes"]
@@ -240,6 +405,31 @@ _DRY_TURBO_FAST: Final = 15
 _DRY_QUIET: Final = 22
 _DRY_DEEP: Final = 13
 _DRY_MINUTES: Final = range(30, 361)
+
+
+# The dock types (DP 243) of a model with a turbo drying.
+_DOCK_NORMAL: Final = 1
+_DOCK_TURBO: Final = 2
+# The bit of DP 235 that adds the deep drying to a turbo dock.
+_DEEP_BIT: Final = 0
+
+
+def drying_choices(
+    features: WetDryFeatures, *, dock_type: int | None, feature_info: int | None
+) -> tuple[int, ...]:
+    """The drying modes and times (DP 225) to choose from, in the app's order.
+
+    With a turbo drying they go by the dock; none while its type is not known.
+    """
+    if not features.turbo_drying:
+        return features.dryings
+    if dock_type == _DOCK_NORMAL:
+        return (30, 60, 90)
+    if dock_type != _DOCK_TURBO:
+        return ()
+    if has_feature(feature_info, _DEEP_BIT):
+        return (_DRY_SHORT, _DRY_DEEP, _DRY_TURBO_FAST)
+    return (_DRY_SHORT, _DRY_TURBO_FAST)
 
 
 def drying_name(

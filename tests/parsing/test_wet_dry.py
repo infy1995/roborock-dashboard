@@ -10,6 +10,7 @@ from custom_components.roborock_dashboard.parsing.wet_dry import (
     Phase,
     WetDryDp,
     clean_values,
+    has_feature,
     percent_left,
     phase_of,
     shows_percent,
@@ -77,10 +78,43 @@ def test_names_agree_with_the_library() -> None:
     for dp in WetDryDp:
         if dp.value in library:
             assert dp.name.lower() == library[dp.value]
-    # The one the library does not have, as the module says.
+    # The ones the library does not have, as the module says.
     assert [dp for dp in WetDryDp if dp.value not in library] == [
-        WetDryDp.SELF_CLEAN_PROGRESS
+        WetDryDp.SELF_CLEAN_PROGRESS,
+        WetDryDp.START_ALLOWED,
     ]
+
+
+@pytest.mark.parametrize(
+    ("dp", "number"),
+    [
+        (WetDryDp.SELF_CLEAN_LEVEL, 203),
+        (WetDryDp.WARM_LEVEL, 204),
+        (WetDryDp.MESH_RESET, 218),
+        (WetDryDp.BRUSH_RESET, 219),
+        (WetDryDp.DOCK_TYPE, 243),
+        (WetDryDp.START_ALLOWED, 276),
+    ],
+)
+def test_the_data_points_of_the_dock(dp: WetDryDp, number: int) -> None:
+    assert dp == number
+    assert clean_values({number: "1"}) == {dp: 1}
+
+
+@pytest.mark.parametrize(
+    ("feature_info", "bit", "has"),
+    [
+        (None, 0, None),
+        (None, 10, None),
+        (0, 0, False),
+        (1, 0, True),
+        (2, 0, False),
+        (1 << 10, 10, True),
+        (1 << 10, 6, False),
+    ],
+)
+def test_has_feature(feature_info: int | None, bit: int, has: bool | None) -> None:
+    assert has_feature(feature_info, bit) is has
 
 
 @pytest.mark.parametrize(

@@ -7,9 +7,11 @@ from roborock.data.dyad.dyad_code_mappings import DyadCleanMode
 
 from custom_components.roborock_dashboard.parsing.wet_dry_models import (
     MODELS,
+    BatteryLimits,
     CleanMode,
     WetDryFeatures,
     WetDryGroup,
+    drying_choices,
     drying_name,
     features_of,
 )
@@ -23,11 +25,17 @@ BASIC = WetDryFeatures(
     fast_estimate=False,
     turbo_drying=False,
     query=(),
+    pause=False,
+    temperatures=(),
+    intensities=(),
+    dryings=(),
+    battery=None,
 )
 COMMON_QUERY = (201, 205, 206, 207, 212, 213, 223, 225, 235, 237)
 FIXED = WetDryGroup.FIXED_MODES
 TURBO = WetDryGroup.TURBO_DRYING
 ADJUSTABLE = WetDryGroup.ADJUSTABLE
+TIMED = WetDryGroup.TIMED_DRYING
 LIVE_RUN = WetDryGroup.ADJUSTABLE_LIVE_RUN
 HEATED = WetDryGroup.HEATED
 GENTLE = WetDryGroup.HEATED_GENTLE
@@ -106,12 +114,12 @@ EXPECTED = {
     "a362": (HEATED, True),
     "a363": (HEATED, False),
     "a364": (HEATED, False),
-    "a365": (ADJUSTABLE, True),
-    "a366": (ADJUSTABLE, True),
-    "a367": (ADJUSTABLE, True),
-    "a368": (ADJUSTABLE, True),
-    "a369": (ADJUSTABLE, True),
-    "a370": (ADJUSTABLE, True),
+    "a365": (TIMED, True),
+    "a366": (TIMED, True),
+    "a367": (TIMED, True),
+    "a368": (TIMED, True),
+    "a369": (TIMED, True),
+    "a370": (TIMED, True),
     "a393": (HEATED, True),
     "a396": (HEATED, True),
     "a397": (HEATED, True),
@@ -190,9 +198,9 @@ def test_dyad_pro_has_no_suction() -> None:
         # Fixed modes
         ("a83", (1, 2, 3, 4), False, (), False),
         ("a80", (1, 2, 3, 4), False, (), False),
-        # Turbo drying
-        ("a137", (1, 2, 4), False, (239, 242), True),
-        ("a132", (1, 2, 4), False, (239, 242), True),
+        # Turbo drying, which goes by the type of the dock
+        ("a137", (1, 2, 4), False, (239, 242, 243), True),
+        ("a132", (1, 2, 4), False, (239, 242, 243), True),
         # Adjustable
         ("a370", (1, 2, 4, 3), True, (239, 242, 244, 247), False),
         ("a151", (1, 2, 4, 3), True, (239, 242, 244, 247), False),
@@ -262,3 +270,159 @@ def test_clean_modes_agree_with_the_library() -> None:
     known = {mode.value for mode in DyadCleanMode} - {DyadCleanMode.unknown.value}
 
     assert {mode.value for mode in CleanMode} == known
+
+
+@pytest.mark.parametrize(
+    ("models", "auto", "steam", "fast", "limit"),
+    [
+        ("a55 a56 a61 a80 a81 a82 a83 a99 a107 a108 a137 a138", False, False, True, 10),
+        ("a109 a110 a111 a132", False, False, True, 20),
+        ("a365 a366 a367 a368 a369 a370", True, False, False, 10),
+        (
+            "a150 a151 a173 a174 a238 a251 a252 a341 a342 a398 a399 a400",
+            True,
+            False,
+            True,
+            15,
+        ),
+        ("a319 a320", False, False, True, 15),
+        ("a319 a320", True, False, False, 25),
+        ("a259 a260", False, False, True, 10),
+        ("a259 a260", True, False, False, 15),
+        ("a259 a260", True, False, True, 20),
+        ("a194", True, False, True, 10),
+        ("a194", False, True, True, 15),
+        ("a193 a202 a299 a300 a362 a397", True, True, True, 10),
+        ("a256 a257", True, True, False, 15),
+        ("a256 a257", True, True, True, 20),
+        ("a256 a257", False, True, True, 10),
+        ("a321 a322 a356 a357 a393 a396", False, True, True, 15),
+        ("a321 a322 a356 a357 a393 a396", True, False, False, 15),
+        ("a321 a322 a356 a357 a393 a396", True, False, True, 20),
+        ("a321 a322 a356 a357 a393 a396", True, True, True, 25),
+        # What is not known counts as the value with the higher limit.
+        ("a194", None, None, None, 15),
+        ("a321", None, None, None, 25),
+        ("a319", None, False, False, 25),
+    ],
+)
+def test_battery_limit_of_a_self_clean(
+    models: str,
+    auto: bool | None,
+    steam: bool | None,
+    fast: bool | None,
+    limit: int,
+) -> None:
+    for suffix in models.split():
+        battery = features_of(f"roborock.wdv.{suffix}").battery
+        assert battery is not None
+        found = battery.for_self_clean(auto_dry=auto, steam=steam, fast=fast)
+        assert found == limit, suffix
+
+
+@pytest.mark.parametrize(
+    ("models", "quiet", "fast"),
+    [
+        # Not checked: Combo, Halberd, Saber, Saber Plus, Dagger, Marvis.
+        (
+            "a55 a56 a61 a80 a81 a82 a83 a99 a107 a108 a137 a138 a109 a110 a111 a132 "
+            "a365 a366 a367 a368 a369 a370",
+            0,
+            0,
+        ),
+        ("a150 a151 a173 a174 a238 a251 a252 a341 a342 a398 a399 a400", 15, 15),
+        ("a319 a320", 15, 20),
+        ("a259 a260", 10, 10),
+        ("a194", 10, 10),
+        ("a193 a202 a299 a300 a362 a397 a256 a257 a356 a357 a393", 5, 5),
+        ("a321 a322 a396", 5, 10),
+    ],
+)
+def test_battery_limit_of_a_drying(models: str, quiet: int, fast: int) -> None:
+    for suffix in models.split():
+        battery = features_of(f"roborock.wdv.{suffix}").battery
+        assert battery is not None
+        assert battery.for_drying(fast=False) == quiet, suffix
+        assert battery.for_drying(fast=True) == fast, suffix
+        assert battery.for_drying(fast=None) == max(quiet, fast), suffix
+
+
+def test_a_limit_of_zero_is_not_checked() -> None:
+    limits = BatteryLimits(self_clean=10)
+
+    assert limits.for_self_clean(auto_dry=None, steam=None, fast=None) == 10
+    assert limits.for_drying(fast=None) == 0
+
+
+@pytest.mark.parametrize(
+    ("model", "temperatures", "intensities", "pause"),
+    [
+        ("a56", (), (1, 2), True),
+        ("a111", (1, 2, 3), (3, 1, 2), False),
+        ("a138", (1, 2, 3), (3, 1, 2), False),
+        ("a366", (1, 2, 3), (3, 1, 2), True),
+        ("a151", (1, 3), (3, 1, 2), True),
+        ("a320", (1, 3), (3, 1, 2), True),
+        ("a260", (1, 3), (3, 1, 2), True),
+        ("a194", (3, 4), (3, 1, 2), True),
+        ("a202", (1, 3), (3, 1, 2), True),
+    ],
+)
+def test_what_the_dock_program_offers(
+    model: str,
+    temperatures: tuple[int, ...],
+    intensities: tuple[int, ...],
+    pause: bool,
+) -> None:
+    features = features_of(f"roborock.wdv.{model}")
+
+    assert features.temperatures == temperatures
+    assert features.intensities == intensities
+    assert features.pause is pause
+
+
+@pytest.mark.parametrize(
+    ("model", "dock", "info", "codes"),
+    [
+        ("a56", None, None, (60, 120, 180, 240, 300, 360)),
+        ("a194", None, None, (5, 22)),
+        ("a320", 2, 1, (5, 22)),
+        ("a260", None, None, (5, 22)),
+        ("a202", None, None, (5, 22)),
+        ("a366", None, None, (30, 60, 90)),
+        ("a111", 1, 1, (30, 60, 90)),
+        ("a111", 2, 0, (5, 15)),
+        ("a111", 2, 1, (5, 13, 15)),
+        ("a138", 2, 1, (5, 13, 15)),
+        ("a111", 2, None, (5, 15)),
+        ("a111", None, 1, ()),
+        ("a111", 0, 1, ()),
+        ("a999", 2, 1, ()),
+    ],
+)
+def test_drying_choices(
+    model: str, dock: int | None, info: int | None, codes: tuple[int, ...]
+) -> None:
+    features = features_of(f"roborock.wdv.{model}")
+
+    assert drying_choices(features, dock_type=dock, feature_info=info) == codes
+
+
+def test_every_offered_model_has_limits_and_names_for_its_dryings() -> None:
+    for suffix, model in MODELS.items():
+        features = features_of(f"roborock.wdv.{suffix}")
+        if not model.available:
+            assert features == BASIC, suffix
+            continue
+        assert features.battery is not None, suffix
+        codes = {
+            code
+            for dock in (None, 0, 1, 2)
+            for code in drying_choices(features, dock_type=dock, feature_info=1)
+        }
+        assert codes, suffix
+        assert all(drying_name(features, code) for code in codes), suffix
+
+
+def test_a_basic_model_offers_no_dryings() -> None:
+    assert drying_choices(BASIC, dock_type=2, feature_info=1) == ()
