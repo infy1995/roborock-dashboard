@@ -112,4 +112,26 @@ describe('the list of parts whose rows open', () => {
     await tap(row('two'));
     expect(texts(root, '.part-notice')).toEqual([]);
   });
+
+  it('scrolls the tile of the row that opens into view, only with `reveals`', async () => {
+    // jsdom has no scrolling: what is asked of the browser is all there is to see.
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      root = await mount(view());
+      await tap(row('one'));
+      expect(scroll).not.toHaveBeenCalled();
+      await tap(row('one'));
+      await act(() => render(view({ reveals: true }), root));
+      await tap(row('two'));
+      expect(scroll.mock.contexts).toEqual([root.querySelector('.part-tile')]);
+      expect(scroll.mock.calls).toEqual([[{ block: 'nearest', behavior: 'instant' }]]);
+      // Closing it, and what comes while it stays open, move nothing.
+      await act(() => render(view({ reveals: true, pending: 'two', sending: true }), root));
+      await act(() => render(view({ reveals: true }), root));
+      expect(scroll).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
 });

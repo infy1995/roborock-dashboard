@@ -173,6 +173,16 @@ for (const width of [390, 900, 1440]) {
   });
 }
 
+// Only a browser says whether what opens under the last row of a card is on the screen.
+test('brings the question of a part into view after a tap on the last one', { tag: '@phone' }, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  const card = await openDemo(page, { state: 'wet-dry-docked' });
+  const row = card.locator('.wet-dry-parts button.part').last();
+  await row.evaluate((button) => button.scrollIntoView({ block: 'end' }));
+  await row.tap();
+  await expect(card.locator('.part-question')).toBeInViewport({ ratio: 0.99 });
+});
+
 // The notice comes over the buttons and moves them under the finger: only a browser says what
 // a touch then hits. The guard is `useSwapGuard` of src/ui/press.ts.
 test('drops a touch on a button that a notice has just moved', { tag: '@phone' }, async ({ page }) => {

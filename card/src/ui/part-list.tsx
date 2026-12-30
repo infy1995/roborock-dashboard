@@ -40,6 +40,7 @@ export function PartList<P extends { readonly key: string }>({
   parts,
   opens = true,
   guarded = false,
+  reveals = false,
   pending,
   sending,
   notice,
@@ -54,6 +55,11 @@ export function PartList<P extends { readonly key: string }>({
   opens?: boolean;
   /** A quick press after a row opened or closed is dropped, as that moves what is under it (`useSwapGuard`, strict). */
   guarded?: boolean;
+  /**
+   * The tile of a row that opens is scrolled into view where it is not whole in it, at once and no
+   * further than that. It moves what is under a finger, so it goes with `guarded`.
+   */
+  reveals?: boolean;
   /** The part whose reset is on its way, or whose new value has not come. */
   pending: P['key'] | null;
   /** A reset is on its way: its question stays and no other row opens. */
@@ -72,6 +78,12 @@ export function PartList<P extends { readonly key: string }>({
   const rows = useRef(new Map<P['key'], HTMLElement>());
   const wasSending = useRef(false);
   useSwapGuard(guarded ? String(open) : '', () => list.current, true);
+  useLayoutEffect(() => {
+    if (reveals && open !== null) {
+      // `nearest` moves nothing that is in view already; `instant`, so there is no motion to reduce.
+      rows.current.get(open)?.parentElement!.querySelector('.part-tile')?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+    }
+  }, [open]);
   const close = () => {
     if (open !== null) {
       const row = rows.current.get(open);

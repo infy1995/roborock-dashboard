@@ -432,6 +432,7 @@ export function PartsSection({ state, controls, t, language }: Shown & { control
       <PartList
         parts={state.parts}
         guarded
+        reveals
         // The question of a reset on its way stays until the answer.
         opens={controls !== null && (reset !== null || state.controls?.parts === true)}
         pending={reset}

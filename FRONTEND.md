@@ -227,7 +227,9 @@ unknown state or mode shows its number. It has besides:
   alone. It stays open after a choice and closes by a second tap or Esc, or once nothing may be changed. A change
   goes with the value that the user saw.
 - A part's row opens the question of its counter (`PartList`) while the vacuum can be asked, else it is plain text. A
-  reset on its way keeps its question until the answer.
+  reset on its way keeps its question until the answer. An opened tile that is not whole in view is scrolled into it,
+  at once and no further than that (`reveals` of `PartList`, off on a robot's card); the half second below covers
+  what that moves.
 - What a request left to say stands where it was tapped: over the buttons, under the program's row, or under the part
   (the part notice of a robot's card). That of Dock has the warning ink and triangle without the tint, as on the boards
   (the one exception to rule 7). A notice whose place has gone stands in the warnings. It goes with the next tap, once
