@@ -2317,11 +2317,14 @@ comes 3 s later than that, while the dock still collects dirty water; the new st
 | `refused` | Nothing was sent, for the `reason` below. |
 | `busy` | Another request to this vacuum is under way. Nothing was sent, and it does not wait for its turn. |
 | `timeout` | The vacuum did not confirm. It may have done it all the same: the subscription tells, also later. |
-| `unavailable` | Nothing was sent: the vacuum is not set up (yet), Home Assistant has no connection to it, or, for a stop, its last status is older than 150 s. |
+| `unavailable` | Nothing was sent: the vacuum is not set up (yet), Home Assistant has no connection to the Roborock cloud, or, for a stop, the last status of the vacuum is older than 150 s. A vacuum that is offline itself is `state_changed`. |
+
+They are judged in this order: a vacuum that is not set up (`unavailable`), `admins_only`, a `seen` that is not the stored setting
+(`settings_changed`), `busy`, no connection (`unavailable`), then the other reasons, and last the age of the status.
 
 | `reason` | Meaning |
 | --- | --- |
-| `admins_only` | `set_program` only: the user may not change it (`locked`). Judged first of all. |
+| `admins_only` | `set_program` only: the user may not change it (`locked`). |
 | `state_changed` | The vacuum does something else than the action needs, or its state is not of now. |
 | `battery` | The battery is below the level that this start needs, which is in `needs`: `{"code": "refused", "reason": "battery", "needs": 15}`. |
 | `battery_vacuum` | The vacuum itself says that it may not start yet. |

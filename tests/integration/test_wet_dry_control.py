@@ -353,6 +353,44 @@ async def test_a_change_in_doubt_makes_the_value_before_it_doubtful(
     assert len(dock.vacuum.commands) == 2
 
 
+async def test_a_late_level_of_another_request_confirms_no_intensity(
+    dock: Dock,
+) -> None:
+    def intensity(value: int) -> Request:
+        return Request("set_program", setting="intensity", value=value, seen=1)
+
+    dock.vacuum.answers = "silent"
+    task = dock.ask(intensity(2))
+    await dock.sent()
+    await dock.wait(10)
+    assert await dock.result(task) == TIMEOUT
+    # Back to the one that is still held.
+    task = dock.ask(intensity(1))
+    await dock.sent(2)
+    dock.vacuum.push({203: 2})
+    await dock.wait(5)
+    assert not task.done()
+    dock.vacuum.push({203: 1, 223: 1})
+    assert await dock.result(task) == OK
+
+
+async def test_a_confirmed_change_tells_also_what_its_echo_left_out(
+    dock: Dock,
+) -> None:
+    dock.vacuum.refuse(239)  # unchanged, so it does not repeat it
+    change = Request("set_program", setting="intensity", value=2, seen=1)
+    assert await dock.do(change) == OK
+    again = Request("set_program", setting="intensity", value=2, seen=2)
+    assert await dock.do(again) == OK
+    assert dock.vacuum.commands == [{203: 2, 223: 2, 239: 0}]
+    # Not past a gap.
+    dock.vacuum.online(False)
+    dock.vacuum.online(True)
+    dock.vacuum.push(DOCKED)
+    assert await dock.do(again) == OK
+    assert len(dock.vacuum.commands) == 2
+
+
 async def test_a_confirmed_change_leaves_no_query_due(
     dock: Dock, caplog: pytest.LogCaptureFixture
 ) -> None:

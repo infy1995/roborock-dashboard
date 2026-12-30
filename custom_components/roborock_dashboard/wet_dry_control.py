@@ -112,6 +112,8 @@ class _Wait:
             self._end("the vacuum does something else")
         if confirmed(self._command, phase, self._manager.numbers, self._came):
             self.confirmed = True
+            # Also what it left out as unchanged.
+            self._manager.note_told(self._command.echo)
             self.later.update(values)
             self.over.set()
 

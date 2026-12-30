@@ -701,8 +701,17 @@ def test_a_refusal_says_why() -> None:
             program("intensity", 2, 3),
             Phase.DOCKED,
             {203: 2, 223: 2, 239: 0},
-            {203},
+            {223},
             True,
+        ),
+        # The level of a run alone may be a late echo of another request.
+        (
+            Phase.DOCKED,
+            program("intensity", 2, 3),
+            Phase.DOCKED,
+            {203: 2, 223: 2, 239: 0},
+            {203},
+            False,
         ),
         (
             Phase.DOCKED,
@@ -839,14 +848,14 @@ def test_a_command_cannot_be_changed(request_: Request) -> None:
             values[WetDryDp.START] = 0  # type: ignore[index]  # that is the point
 
 
-def test_an_intensity_as_asked_from_before_is_confirmed_by_its_level_alone() -> None:
+def test_an_unchanged_value_of_an_intensity_that_came_alone_confirms_it() -> None:
     """The known limit that ``confirmed`` names."""
     command = build(state(Phase.DOCKED), program("intensity", 1, 1))
     held = {
         WetDryDp.AUTO_SELF_CLEAN_SET_MODE: 1,
         WetDryDp.AUTO_SMART_SELF_CLEAN_SET: 0,
     }
-    came = {WetDryDp.SELF_CLEAN_LEVEL}
+    came = {WetDryDp.AUTO_SMART_SELF_CLEAN_SET}
     assert confirmed(command, Phase.DOCKED, held, came)
 
 

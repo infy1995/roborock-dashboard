@@ -17,8 +17,10 @@ Where this differs from python-roborock 7.26.1, whose ``DyadApi`` has ``start_dr
 - It waits for an answer of the vacuum and takes any for a success. ``Command`` says
   what the vacuum has to tell instead (``confirmed``).
 
-It goes once core ships a python-roborock with these rules. Known limits: only the F25
-Ultra (a194) was tried on a device, and the echo of a reset was never seen on one.
+It goes once core ships a python-roborock with these rules. Known limits: only
+the water, the intensity (smart and deep) and the start, the pause and the resume of a
+self-clean were tried by command, on an F25 Ultra (a194). So the echo of a reset was
+never seen.
 
 Pure Python, no Home Assistant; nothing here sends or logs anything.
 """
@@ -137,8 +139,8 @@ class Command:
     # Reaching one of them confirms. None is the phase that the request needed, so one
     # held from before the send never does.
     phases: frozenset[Phase]
-    # Confirmed when at least one data point of ``sends`` came after the send, and
-    # these are as asked. ``None``: any value, but it must be this very data point that
+    # Confirmed when at least one of these data points came after the send, and all are
+    # as asked. ``None``: any value, but it must be this very data point that
     # came after the send.
     echo: Mapping[WetDryDp, int | None]
     # The dock still collects dirty water for a moment after it was confirmed.
@@ -255,7 +257,9 @@ def build(state: DockState, request: Request) -> Command:
     """The one message of a request, or ``CommandRefused`` with the first reason.
 
     In this order: what the model does not offer, the phase, a setting that is not the
-    one the user saw, a change that would end the self-clean, the battery.
+    one the user saw, a change that would end the self-clean, the battery. A request of
+    the card has its right and the setting that the user saw judged before this
+    (``websocket_wet_dry.py``).
     """
     if state.features.basic:
         raise CommandRefused("not_offered")
@@ -288,14 +292,14 @@ def confirmed(
 
     ``phase`` and ``values`` are as last told, ``came`` the data points received since
     the send. An action is judged by its phase alone: that ``START`` came back proves
-    nothing. A setting may leave out what did not change, so one data point of the
-    message is enough when the held values are as asked. One known limit: when those
-    from before a gap are as asked already, a lone ``SELF_CLEAN_LEVEL`` that came for
-    another reason confirms an intensity.
+    nothing. A setting may leave out what did not change, so one data point of ``echo``
+    is enough when the held values are as asked. ``SELF_CLEAN_LEVEL`` is not one, as a
+    late one may be of another request. One known limit: when the held values are as
+    asked already, any of ``echo`` that came for another reason confirms an intensity.
     """
     if command.phases:
         return phase in command.phases
-    return any(dp in came for dp in command.sends) and all(
+    return any(dp in came for dp in command.echo) and all(
         dp in came if wanted is None else values.get(dp) == wanted
         for dp, wanted in command.echo.items()
     )

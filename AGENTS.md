@@ -662,12 +662,13 @@ state of a board says so (FRONTEND rule 10).
   refused (`admins_only`) before the request takes its turn, and the state says so per connection, at every push (`locked`). The
   self-cleans, the dryings and the counters are for every signed-in user.
 - Known limits of these writes. A stop can reach a vacuum that was lifted when the message of the lift was lost, for up to
-  150 s after its last status. A stop is refused when core does not poll the vacuum, as with all its entities disabled. A lost
+  150 s after its last status, and the up to 10 s more that its message may wait for the connection. A stop is refused when core does not poll the vacuum, as with all its entities disabled. A lost
   connection to the cloud is seen only at a message, a change of core's entities or a request, so a message that waits through a
   short one can still go within its 10 s, and one that was handed to the MQTT client may be out although it was cancelled. A
-  firmware update, which the app checks, is not seen, as only a data point above 9999 tells it. Tried by hand on one F25 Ultra: the settings of the
-  program and the start, the pause and the resume of a self-clean. All else, also every other model, was tried on the simulated
-  vacuum only.
+  firmware update, which the app checks, is not seen, as only a data point above 9999 tells it.
+- Tried by hand on one F25 Ultra: the water (both values), the intensity (smart and deep), and the start, the pause and the
+  resume of a self-clean. All else was tried on the simulated vacuum only: the intensity standard, the drying setting, every
+  stop, the start of a drying, the resets, and every other model.
 - There is one card (`custom:roborock-dashboard-card`). It takes a robot by `entity` or any vacuum by `device`
   (`entity` wins), and shows a device as a robot only when core has a vacuum entity on it, decided from the registry
   alone, without a request. For a wet-dry vacuum it sends the two commands that read and, on a user's tap,

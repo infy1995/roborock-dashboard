@@ -302,6 +302,11 @@ class WetDryManager:
         return self._send_task
 
     @callback
+    def note_told(self, dps: Iterable[WetDryDp]) -> None:
+        """The held values are those of now: the vacuum confirmed a change to them."""
+        self._current.update(dps)
+
+    @callback
     def note_reset(self, part: Literal["filter", "brush"]) -> None:
         """A part starts anew: unused, until the vacuum tells a value."""
         self.values = {**self.values, PART_USE[part]: Known(0, int(unix_now()))}

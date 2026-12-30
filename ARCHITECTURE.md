@@ -2706,7 +2706,10 @@ confirms it is in `parsing/wet_dry_commands.py`; `WetDryManager` tells the state
 `WetDrySource.async_send` publishes. The danger is the stop: the same message ends a clean of the floor.
 
 - One request at a time per vacuum (`control_lock`). Another one is `busy` at once, nobody waits for the lock.
-- In this order: `busy`; `unavailable` when no command could go out or be answered (`reachable`); the rules (`build`), which
+- The websocket command answers three things before a request comes here, in this order: `unavailable` without a manager,
+  `admins_only`, and a refusal of a `seen` that is not the held setting (`_judge` of `websocket_wet_dry.py`). So those go
+  before `busy`, a lost connection and `state_changed`.
+- Then in this order: `busy`; `unavailable` when no command could go out or be answered (`reachable`); the rules (`build`), which
   refuse with a reason; `ok` without a send for a setting that is as asked and was told since the last gap and since the last command that wrote it (`is_told`); and
   for a stop `unavailable` when the last status is older than `WET_DRY_STOP_STATUS_SECONDS` (`status_age`), as a short loss of the
   connection or of one message passes unseen.
@@ -2718,7 +2721,8 @@ confirms it is in `parsing/wet_dry_commands.py`; `WetDryManager` tells the state
   waits for the connection, a message that takes the vacuum out of the phases of the command (`Command.during`) cancels it
   right there, not a turn later, when the connection could be free. A gap, an offline notice and the stop of the manager do
   the same and end the request.
-- Only what came after the send confirms (`confirmed`). Without that the answer is `timeout`, at the latest
+- Only what came after the send confirms (`confirmed`). A confirmed setting counts as told in full, also what its echo left
+  out as unchanged (`note_told`). Without a confirmation the answer is `timeout`, at the latest
   `WET_DRY_ANSWER_SECONDS` after the send, also when the library did not confirm the send: it may have gone out. A late
   confirmation shows as the state.
 - After a confirmed pause or stop of a self-clean the lock is held `WET_DRY_SETTLE_SECONDS` more, within the request; only
@@ -2727,11 +2731,14 @@ confirms it is in `parsing/wet_dry_commands.py`; `WetDryManager` tells the state
   query due, also after a request that was cancelled.
 - `async_stop` cancels the send and waits for that, not for the request, which ends by itself.
 - An old "no" of what may start (276) counts until the battery rose since it came, as nobody asks for it again (`battery_rose`).
-- Known limits: a stop just after a lift whose message was lost can go for up to `WET_DRY_STOP_STATUS_SECONDS`. A command
+- Known limits: a stop just after a lift whose message was lost can go for up to `WET_DRY_STOP_STATUS_SECONDS`, and
+  the up to `WET_DRY_ANSWER_SECONDS` more that its message may wait for the connection. A command
   cancelled after the library handed it to its client may have gone. A lost connection to the cloud is noticed during a
   wait only at a message, at a changed state of core's entities or by `look`, so a publish held through a short loss can
   still go within its `WET_DRY_ANSWER_SECONDS`. A firmware update, which the app checks, is told only by
-  data points above 9999, which are never read, so it is not seen. Only the F25 Ultra was tried.
+  data points above 9999, which are never read, so it is not seen. What was tried on
+  a real vacuum, an F25 Ultra, is in [AGENTS.md](AGENTS.md#scope-and-safety): the water, the intensity (smart and deep), and
+  the start, the pause and the resume of a self-clean.
 
 ## What the card of a wet-dry vacuum gets
 
