@@ -1,10 +1,12 @@
 // The card of one wet-dry vacuum: its head, then the sections of its state in the three
-// zones of a panel. It only shows what the integration tells: nothing in it can be tapped,
-// and nothing is asked of the vacuum. Its times are worked out as it is drawn, which Home
-// Assistant has it do at every change of a state, and the integration at every message.
+// zones of a panel. It shows what the integration tells, and only a tap on a button of the
+// dock asks something of the vacuum (data/wet-dry-controls.ts). Its times are worked out as it
+// is drawn, which Home Assistant has it do at every change of a state, and the integration at
+// every message.
 import { useRef, useState } from 'preact/hooks';
 import type { Hass } from '../data/hass';
 import { serverNow, useWetDry, type WetDryState } from '../data/wet-dry';
+import { useWetDryControls, type WetDryCommands } from '../data/wet-dry-controls';
 import { noticeText, phaseLabel, seenLine } from '../format/wet-dry';
 import type { Translate } from '../i18n';
 import { Battery } from '../ui/battery';
@@ -16,6 +18,7 @@ import { PanelLayout } from '../ui/panel-layout';
 import { sayOnChange } from '../ui/said';
 import { ShellFrame } from '../ui/shell-frame';
 import { forClean, type StickMemory, useStickToEnd } from '../ui/stick';
+import { useTapGuard } from '../ui/taps';
 import { WetDryDrawing } from './drawing';
 import { isAway, sceneOf } from './scene';
 import {
@@ -49,6 +52,8 @@ function pillOf(state: WetDryState, t: Translate) {
 
 interface PanelProps {
   state: WetDryState;
+  /** What asks something of the vacuum; null for a card that only shows. */
+  controls: WetDryCommands | null;
   now: number;
   t: Translate;
   language: string;
@@ -57,14 +62,14 @@ interface PanelProps {
 }
 
 /** The sections, each in the zone that the form of the card gives it; one that has nothing to say draws nothing. */
-export function WetDryPanel({ state, now, t, language, form, memory }: PanelProps) {
+export function WetDryPanel({ state, controls, now, t, language, form, memory }: PanelProps) {
   const scene = sceneOf(state);
   const shown = { state, now, t, language };
   const main = (
     <>
       <ErrorSection {...shown} />
       <WetDryDrawing {...scene.drawn} />
-      {scene.main === 'dock' && <DockSection {...shown} />}
+      {scene.main === 'dock' && <DockSection {...shown} controls={controls} />}
       {scene.main === 'clean' && <ThisCleanSection {...shown} />}
     </>
   );
@@ -119,13 +124,28 @@ export function WetDryPanel({ state, now, t, language, form, memory }: PanelProp
   );
 }
 
-export function WetDryShell({ hass, device, panel, t }: { hass: Hass; device: string; panel: boolean; t: Translate }) {
+export function WetDryShell({
+  hass,
+  device,
+  panel,
+  controls,
+  t,
+}: {
+  hass: Hass;
+  device: string;
+  panel: boolean;
+  /** Whether the card has what asks something of the vacuum. */
+  controls: boolean;
+  t: Translate;
+}) {
   const frame = useRef<HTMLDivElement>(null);
   const memory = useRef({}).current;
   const { form, full } = useForm(frame);
   const fixed = useFixed(panel, form, useTall());
+  useTapGuard(frame);
   const answer = useWetDry(hass, device);
   const state = answer.status === 'ready' && answer.data.state === 'ready' ? answer.data : null;
+  const commands = useWetDryControls(hass, device, state);
   const now = state && serverNow(state);
   const seen = state && seenLine(state, now!, t, hass.language);
   sayOnChange(
@@ -143,7 +163,15 @@ export function WetDryShell({ hass, device, panel, t }: { hass: Hass; device: st
       />
       <div class="panel">
         {state ? (
-          <WetDryPanel state={state} now={now!} t={t} language={hass.language} form={form} memory={memory} />
+          <WetDryPanel
+            state={state}
+            controls={controls ? commands : null}
+            now={now!}
+            t={t}
+            language={hass.language}
+            form={form}
+            memory={memory}
+          />
         ) : answer.status === 'loading' ? (
           <Notice>{t('notice.loading')}</Notice>
         ) : answer.status === 'ready' ? (

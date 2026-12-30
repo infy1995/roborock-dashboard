@@ -1,0 +1,206 @@
+// What the user asks of the dock of a wet-dry vacuum (`roborock_dashboard/wet_dry_control`,
+// docs/websocket.md). Only a tap sends: one request, once. Nothing is sent again after silence,
+// a rejection or a lost connection, and nothing waits for its turn. The integration judges the
+// vacuum's state itself; the answer says what came of it.
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { formatPercent } from '../format/values';
+import { createTranslator, type Translate } from '../i18n';
+import { CONNECTION_LOST, failed } from './client';
+import type { Hass, HassConnection } from './hass';
+import type { WetDryButton, WetDryPart, WetDryProgram, WetDrySetting, WetDryState } from './wet-dry';
+
+export const WET_DRY_CONTROL = 'roborock_dashboard/wet_dry_control';
+
+/** A change of one setting of the dock program: `seen` is the value that the user saw. */
+type ProgramRequest = {
+  [K in WetDrySetting]: { action: 'set_program'; setting: K; value: NonNullable<WetDryProgram[K]>; seen: WetDryProgram[K] };
+}[WetDrySetting];
+export type WetDryRequest = { action: WetDryButton['action'] } | ProgramRequest | { action: 'reset_part'; part: WetDryPart['key'] };
+
+/** What came of a request: the `code` of the integration, or `rejected` with the code of the error as its `reason`. */
+export interface WetDryAnswer {
+  code: string;
+  reason: string | null;
+  needs: number | null;
+}
+
+/** Sends one request, once. It always resolves. */
+export function requestWetDry(hass: Hass, device: string, request: WetDryRequest): Promise<WetDryAnswer> {
+  return hass.callWS<Partial<WetDryAnswer> | null>({ type: WET_DRY_CONTROL, device_id: device, ...request }).then(
+    // Without a code nobody knows what became of it.
+    (answer) => ({ code: answer?.code ?? 'no code', reason: answer?.reason ?? null, needs: answer?.needs ?? null }),
+    (error: unknown) => ({ code: 'rejected', reason: failed(WET_DRY_CONTROL, error), needs: null }),
+  );
+}
+
+/** Why the battery holds a start back. */
+export function batteryText(
+  action: WetDryRequest['action'],
+  reason: NonNullable<WetDryButton['blocked']>,
+  needs: number | null,
+  t: Translate,
+): string {
+  if (reason === 'battery_unknown') {
+    return t('wet_dry.battery_unknown');
+  }
+  return reason === 'battery' && needs !== null
+    ? t(action === 'start_drying' ? 'wet_dry.battery_drying' : 'wet_dry.battery_self_clean', { needs: formatPercent(needs) })
+    : t('wet_dry.battery_vacuum');
+}
+
+/** That the vacuum did not confirm it: it may have done it all the same. */
+function unconfirmedText({ action }: WetDryRequest, t: Translate): string {
+  switch (action) {
+    case 'start_self_clean':
+    case 'start_drying':
+      return t('wet_dry.unconfirmed_start');
+    case 'set_program':
+      return t('wet_dry.unconfirmed_change');
+    case 'reset_part':
+      return t('wet_dry.unconfirmed_reset');
+    default:
+      return t('wet_dry.unconfirmed');
+  }
+}
+
+/** What an answer says; null for a request that was done. */
+export function wetDryNotice(request: WetDryRequest, { code, reason, needs }: WetDryAnswer, t: Translate): string | null {
+  switch (code) {
+    case 'ok':
+      return null;
+    case 'busy':
+      return t('wet_dry.busy');
+    case 'unavailable':
+      return t('wet_dry.unavailable');
+    case 'refused':
+      switch (reason) {
+        case 'admins_only':
+        case 'state_changed':
+        case 'not_offered':
+        case 'settings_changed':
+        case 'next_time_only':
+          return t(`wet_dry.${reason}`);
+        case 'battery':
+        case 'battery_vacuum':
+        case 'battery_unknown':
+          return batteryText(request.action, reason, needs, t);
+        default:
+          return t('controls.failed_plain');
+      }
+    case 'rejected':
+      switch (reason) {
+        // The integration is not loaded, or does not have the vacuum yet.
+        case 'unknown_command':
+        case 'not_found':
+          return t('wet_dry.unavailable');
+        case 'not_wet_dry':
+        case 'invalid_format':
+          return t('wet_dry.not_offered');
+      }
+  }
+  // Silence, a lost connection, and what this card does not know: it may have been done.
+  return unconfirmedText(request, t);
+}
+
+/** Where a request was tapped, and where its notice stands. */
+type Place = 'dock' | 'program' | WetDryPart['key'];
+const placeOf = (request: WetDryRequest): Place =>
+  request.action === 'set_program' ? 'program' : request.action === 'reset_part' ? request.part : 'dock';
+
+/** What takes a notice away as it changes: what the vacuum does, and what the request was to change. */
+function signOf({ phase, program, parts }: WetDryState, at: Place): string {
+  const own = at === 'program' ? program : at === 'dock' ? null : (parts.find(({ key }) => key === at)?.left_hours ?? null);
+  return JSON.stringify([phase, own]);
+}
+
+export interface WetDryCommands {
+  /** The request on its way: one at a time, and everything else waits for it. */
+  pending: WetDryRequest | null;
+  /** The buttons of the dock: while a request is on its way those of the tap. */
+  buttons: readonly WetDryButton[];
+  /** What the last request left to say, and where: until the next one, or a change that answers it. */
+  notice: { at: Place; text: string } | null;
+  /** Sends a request on a user's tap; nothing while another one is on its way. */
+  send(request: WetDryRequest): void;
+}
+
+/** A request with what the card showed as it went, and its answer once there is one. */
+interface Sent {
+  device: string;
+  connection: HassConnection;
+  request: WetDryRequest;
+  buttons: readonly WetDryButton[];
+  answer: WetDryAnswer | null;
+  /** `signOf` as the answer came. */
+  sign: string | null;
+}
+
+const say = (request: WetDryRequest, what: string) =>
+  console.debug('roborock-dashboard-card: wet-dry control %s: %s', request.action, what);
+
+/** The requests to one wet-dry vacuum, in memory only: another vacuum or connection starts anew. */
+export function useWetDryControls(hass: Hass, device: string, state: WetDryState | null): WetDryCommands {
+  const [sent, setSent] = useState<Sent | null>(null);
+  // The one that waits for its answer, set at once: a second tap before the next render finds it.
+  const out = useRef<Sent | null>(null);
+  // The last state that there was: the integration may be away as an answer comes.
+  const latest = useRef({ hass, device, state });
+  latest.current = { hass, device, state: state ?? latest.current.state };
+  const isOwn = (one: Sent | null) => one !== null && one.device === device && one.connection === hass.connection;
+
+  const own = isOwn(sent) ? sent : null;
+  const waits = own !== null && own.answer === null;
+  const over = own?.answer && state && signOf(state, placeOf(own.request)) !== own.sign ? own : null;
+  useEffect(() => {
+    // Gone for good, also when the vacuum comes back to where it was.
+    if (over) {
+      setSent((now) => (now === over ? null : now));
+    }
+  }, [over]);
+
+  const send = (request: WetDryRequest) => {
+    const { hass: at, device: to, state: seen } = latest.current;
+    const waiting = out.current;
+    if (waiting && waiting.device === to && waiting.connection === at.connection) {
+      say(request, 'not sent, another one is on its way');
+      return;
+    }
+    const mine: Sent = {
+      device: to,
+      connection: at.connection,
+      request,
+      buttons: seen?.controls?.buttons ?? [],
+      answer: null,
+      sign: null,
+    };
+    const settle = (answer: WetDryAnswer) => {
+      const now = latest.current.state;
+      setSent({ ...mine, answer, sign: now && signOf(now, placeOf(request)) });
+    };
+    // The frontend may keep a message until the connection is back, and send it then.
+    if (at.connected === false) {
+      say(request, `not sent, ${CONNECTION_LOST}`);
+      settle({ code: 'unavailable', reason: null, needs: null });
+      return;
+    }
+    out.current = mine;
+    setSent(mine);
+    say(request, 'sent');
+    void requestWetDry(at, to, request).then((answer) => {
+      say(request, answer.reason === null ? answer.code : `${answer.code} (${answer.reason})`);
+      // Unless another vacuum has taken its place.
+      if (out.current === mine) {
+        out.current = null;
+        settle(answer);
+      }
+    });
+  };
+
+  const text = own?.answer && !over ? wetDryNotice(own.request, own.answer, createTranslator(hass.language)) : null;
+  return {
+    pending: waits ? own.request : null,
+    buttons: waits ? own.buttons : (state?.controls?.buttons ?? []),
+    notice: text === null ? null : { at: placeOf(own!.request), text },
+    send,
+  };
+}

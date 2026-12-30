@@ -467,6 +467,12 @@ describe('the vacuum of a device', () => {
     expect(texts(root, 'header .name')[0]).toBe('Vacuum');
   });
 
+  it.each([[undefined, 2], [true, 2], [false, 0]])('has the buttons of the dock of a wet-dry vacuum with controls: %s', async (controls, count) => {
+    const { root } = await add({ ...byDevice, controls }, hassWith());
+    await settle(() => fake.subscriptions[0].send(wetDry));
+    expect(root.querySelectorAll('.panel button')).toHaveLength(count);
+  });
+
   it('says that it loads, then that it waits for the vacuum, and heals by itself', async () => {
     const { root } = await add(byDevice, hassWith());
     expect(said(root)).toBe('Loading…');

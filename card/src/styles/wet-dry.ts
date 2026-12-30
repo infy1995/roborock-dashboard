@@ -1,5 +1,5 @@
 // What the card of a wet-dry vacuum has besides the shared styles (styles.ts): its
-// drawing, a setting that is only shown, and the columns of its zones.
+// drawing, a setting that is only shown, the buttons of its dock, and the columns of its zones.
 
 export const WET_DRY_STYLES = `
 /* Without a state there is no pill: the line of when it was seen has its row on a phone,
@@ -56,7 +56,8 @@ export const WET_DRY_STYLES = `
 .wet-dry-set-value {
   color: var(--secondary-text-color);
 }
-/* The dock: its row, the bar of a drying 12px under it, and the program under a line. */
+/* The dock: its row, the bar of a drying, a notice and the buttons 12px under each other, and
+   the program under a line. */
 .wet-dry-station > dl {
   margin-top: 0;
 }
@@ -78,10 +79,25 @@ export const WET_DRY_STYLES = `
   height: 4px;
   border-radius: 2px;
 }
-.wet-dry-station > dl ~ .wet-dry-set {
+.wet-dry-station > :is(dl, .wet-dry-notice, .station-actions) ~ .wet-dry-set {
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--divider-color);
+}
+.wet-dry-station > :is(.wet-dry-notice, .station-actions) {
+  margin-top: 12px;
+}
+.wet-dry-station > .section-head + :is(.wet-dry-notice, .station-actions) {
+  margin-top: 0;
+}
+/* What the last press left to say, in the ink of a warning without its tint, as on the boards. */
+.wet-dry-notice li {
+  color: var(--rr-warning-ink);
+  font-size: 13px;
+}
+/* Why a button waits: a line for each. */
+.wet-dry-station > .control-note + .control-note {
+  margin-top: 4px;
 }
 /* A line of the last clean: that it had no self-clean, or that there is none yet. */
 .wet-dry-line {

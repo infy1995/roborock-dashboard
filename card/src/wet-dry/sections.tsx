@@ -1,6 +1,8 @@
-// The sections of the card of a wet-dry vacuum. All of them only show: nothing here is a
-// button or a link. What is not known has no row, and a section without a row is left out.
-import type { WetDryClean, WetDryPart, WetDrySession, WetDryState } from '../data/wet-dry';
+// The sections of the card of a wet-dry vacuum. They show its state, and only the dock has
+// buttons. What is not known has no row, and a section without a row is left out.
+import { useRef } from 'preact/hooks';
+import type { WetDryButton, WetDryClean, WetDryPart, WetDrySession, WetDryState } from '../data/wet-dry';
+import { batteryText, type WetDryCommands } from '../data/wet-dry-controls';
 import { dayAndTime, isoOf } from '../format/dates';
 import { capitalize, formatPercent, formatWhole } from '../format/values';
 import {
@@ -22,13 +24,15 @@ import {
   workedSeconds,
   type Labelled,
 } from '../format/wet-dry';
-import type { Translate } from '../i18n';
+import type { MessageKey, Translate } from '../i18n';
 import { FactList, PartLine, Stat, StatGrid } from '../ui/blocks';
+import { ActionPills, type Pill } from '../ui/controls';
 import { Icon } from '../ui/icon';
 import type { IconName } from '../ui/icons';
+import { useSwapGuard } from '../ui/press';
 import { Section } from '../ui/section';
 import { StepsSection } from '../ui/timeline';
-import { WarningRow } from '../ui/warnings';
+import { WarningList, WarningRow } from '../ui/warnings';
 import { isAway } from './scene';
 import { WetDrySteps } from './steps';
 
@@ -53,9 +57,9 @@ export function ErrorSection({ state, t }: Shown) {
 }
 
 /** A setting that is only shown: its icon, its name and under it what it is set to. */
-function SetRow({ icon, label, value }: Labelled & { icon: IconName }) {
+function SetRow({ icon, label, value, class: name }: Labelled & { icon: IconName; class?: string }) {
   return (
-    <div class="wet-dry-set">
+    <div class={name ? `wet-dry-set ${name}` : 'wet-dry-set'}>
       <Icon name={icon} size={24} />
       <div>
         <div class="wet-dry-set-name">{label}</div>
@@ -65,8 +69,45 @@ function SetRow({ icon, label, value }: Labelled & { icon: IconName }) {
   );
 }
 
-/** What the dock does or how the last drying ended, the error of before, and the program of the dock. */
-export function DockSection({ state, now, t, language }: Shown) {
+/** How each button of the dock looks. What `halts` ends or holds what runs; a `stop` also has the look of one. */
+const BUTTONS: Record<WetDryButton['action'], { label: MessageKey; icon: IconName; halts: boolean; stop?: boolean }> = {
+  start_self_clean: { label: 'wet_dry.self_clean', icon: 'mopWash', halts: false },
+  pause_self_clean: { label: 'controls.pause', icon: 'pause', halts: true },
+  resume_self_clean: { label: 'controls.resume', icon: 'start', halts: false },
+  stop_self_clean: { label: 'controls.stop', icon: 'stop', halts: true, stop: true },
+  start_drying: { label: 'wet_dry.dry', icon: 'mopDry', halts: false },
+  stop_drying: { label: 'controls.stop_dry', icon: 'stop', halts: true, stop: true },
+};
+
+/** The pills of the dock: one that is blocked waits, as all of them do while a request is on its way. */
+const dockPills = ({ buttons, pending, send }: WetDryCommands, t: Translate): Pill[] =>
+  buttons.map(({ action, blocked }) => {
+    const { label, ...look } = BUTTONS[action];
+    const disabled = pending !== null || blocked !== null;
+    return {
+      key: action,
+      ...look,
+      label: t(label),
+      disabled,
+      pending: pending?.action === action,
+      onPress: () => {
+        if (!disabled) {
+          send({ action });
+        }
+      },
+    };
+  });
+
+/**
+ * What the dock does or how the last drying ended, the error of before, its buttons with what the
+ * last press left to say over them and why one waits under them, and the program of the dock.
+ */
+export function DockSection({ state, controls, now, t, language }: Shown & { controls: WetDryCommands | null }) {
+  const section = useRef<HTMLElement>(null);
+  const buttons = controls?.buttons ?? [];
+  // Pause and Stop come where a start was pressed, and get its focus: a second press is not for them.
+  useSwapGuard(buttons.map(({ action }) => action).join(' '), () => section.current, true);
+  const notice = controls?.notice?.at === 'dock' ? controls.notice.text : null;
   const { phase, run } = state;
   const away = isAway(state);
   const does = away ? null : runLabel(state, now, t);
@@ -76,14 +117,23 @@ export function DockSection({ state, now, t, language }: Shown) {
   ].filter((row) => row !== null);
   const percent = does && run ? run.percent : null;
   const program = !away && phase === 'drying' ? null : programLine(state.program, t);
-  return rows.length === 0 && program === null ? null : (
-    <Section class="station wet-dry-station" icon="station" title={t('tiles.station')}>
+  return rows.length === 0 && program === null && buttons.length === 0 && notice === null ? null : (
+    <Section class="station wet-dry-station wet-dry-dock" icon="station" title={t('tiles.station')} sectionRef={section}>
       {/* A run without its time or percent keeps its name. */}
       {rows.length > 0 && <FactList rows={rows.map(({ label, value }) => [label, value ?? ''])} />}
       {percent !== null && (
         <div class="progress-bar" aria-hidden="true" style={{ '--done': String(Math.min(Math.max(percent, 0), 100) / 100) }} />
       )}
-      {program !== null && <SetRow icon="dockProgram" label={t('wet_dry.program')} value={program} />}
+      {notice !== null && (
+        <div class="wet-dry-notice">
+          <WarningList warnings={[]} notices={[notice]} t={t} />
+        </div>
+      )}
+      {controls && buttons.length > 0 && <ActionPills of="wetDry" pills={dockPills(controls, t)} />}
+      {buttons.map(({ action, blocked, needs }) => blocked && (
+        <p key={action} class="control-note">{batteryText(action, blocked, needs, t)}</p>
+      ))}
+      {program !== null && <SetRow class="wet-dry-program" icon="dockProgram" label={t('wet_dry.program')} value={program} />}
     </Section>
   );
 }

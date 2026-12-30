@@ -2099,7 +2099,7 @@ dialog > .viewer {
   margin-top: 12px;
 }
 /* A warning: its icon (the ink of the warning) and its text, in the strong ink. */
-.now-warnings li, .sheet-notice li, .part-notice li, .find-notice li, .tab-notices li {
+.now-warnings li, .sheet-notice li, .part-notice li, .find-notice li, .tab-notices li, .wet-dry-notice li {
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -2119,7 +2119,8 @@ dialog > .viewer {
 .now-warnings li.advised + li {
   margin-top: 10px;
 }
-.now-warnings li > .icon, .sheet-notice li > .icon, .part-notice li > .icon, .find-notice li > .icon, .tab-notices li > .icon {
+.now-warnings li > .icon, .sheet-notice li > .icon, .part-notice li > .icon, .find-notice li > .icon, .tab-notices li > .icon,
+.wet-dry-notice li > .icon {
   flex: none;
   color: var(--rr-warning-ink);
 }
