@@ -5,13 +5,14 @@ Commands of the Home Assistant websocket API serve the live clean, the
 [obstacle photos](photos.md) of a vacuum. They exist for the
 [dashboard card](card.md). The API is unstable while the integration is at
 version 0.x. Like other websocket commands they need an authenticated
-connection. Two commands serve the card of a wet-dry vacuum:
-[`subscribe_wet_dry`](#roborock_dashboardsubscribe_wet_dry) gives its state and its last cleans, and
+connection. Three commands serve the card of a wet-dry vacuum:
+[`subscribe_wet_dry`](#roborock_dashboardsubscribe_wet_dry) gives its state and its last cleans,
+[`wet_dry_control`](#roborock_dashboardwet_dry_control) starts and stops the work of its dock, sets the dock's program and resets the counters of its parts, and
 [`wet_dry_devices`](#roborock_dashboardwet_dry_devices) lists these vacuums. None needs an administrator, with three exceptions: a
 [`reset_room_settings`](#reset_room_settings) of anybody else is always refused (`admins_only`); with the option
 "Who can change the settings of the vacuum" set to administrators only, the
 integration refuses a [`set_device_setting`](#set_device_setting), a [`switch_schedule`](#switch_schedule),
-a [`delete_schedule`](#delete_schedule) and a [`save_schedule`](#save_schedule) of anybody else
+a [`delete_schedule`](#delete_schedule), a [`save_schedule`](#save_schedule) and a change of the dock program of a wet-dry vacuum (`set_program` of [`wet_dry_control`](#roborock_dashboardwet_dry_control)) of anybody else
 (`admins_only`), and unless "Who can change the settings of the camera" is set to
 all users, one of the group `camera`, turning on a schedule that starts no clean,
 a [`photo_delete`](#roborock_dashboardphoto_delete) of anybody else and
@@ -68,10 +69,11 @@ that the read cannot switch the maps.
 | [`roborock_dashboard/refresh`](#roborock_dashboardrefresh) | A code only; it has core read the vacuum once more. |
 | [`roborock_dashboard/wet_dry_devices`](#roborock_dashboardwet_dry_devices) | The devices of the wet-dry vacuums. |
 | [`roborock_dashboard/subscribe_wet_dry`](#roborock_dashboardsubscribe_wet_dry) | The state and the last cleans of a wet-dry vacuum, on every change. |
+| [`roborock_dashboard/wet_dry_control`](#roborock_dashboardwet_dry_control) | The answer to a request to the dock of a wet-dry vacuum: a self-clean, a drying, the dock program or the counter of a part. |
 
 ## Input
 
-Every command but the two for wet-dry vacuums takes an `entity_id`: normally the vacuum entity of the core
+Every command but the three for wet-dry vacuums takes an `entity_id`: normally the vacuum entity of the core
 Roborock integration. Any entity on the same vacuum device works, including the
 entities of this integration.
 
@@ -2192,6 +2194,7 @@ Times are Unix times in seconds, by the clock of Home Assistant. What is not kno
 | `error` | object or null | `code`, 0 for none, and `at`, when that came. |
 | `mode` | object or null | The mode set for cleaning: `mode` (1 auto, 2 max, 3 sponge, 4 eco, 5 hot water, 6 steam, any other is unknown), `suction` and `water`, see the codes below. Null suction or water: not known, or not to be chosen in this mode (only auto has both, and sponge a suction). Null for a `basic` model. |
 | `program` | object or null | The stored settings of the dock, for the next runs: `temperature` and `intensity` of the self-clean, see the codes below, and `drying`, see there too. |
+| `controls` | object or null | What may be asked of the dock now with [`wet_dry_control`](#roborock_dashboardwet_dry_control), see below; null for a `basic` model. |
 | `run` | object or null | The self-clean or the drying that goes on, also a paused one, see below. |
 | `dry` | object or null | How the last drying ended: `kind` and `at`. `dried`: complete, and on the dock since. `last_complete`: complete, but not all that came after it was seen. `stopped`: seen to stop before that, at `percent` (null in the others). `until`: it is over, nobody knows whether it was complete, as always when the vacuum did not say by the end of that drying that it tells the percent. Null without one, during a drying or a self-clean, and when a complete one was followed by something that wets the brush. |
 | `self_clean` | object or null | That the last clean had no self-clean: `kind` is `none`, or `unseen` when there may have been one in a gap. To be said only from the time `from` on, which may lie ahead for `none`; `unseen` is said at once, without a look at `from`, which is the time of the gap. |
@@ -2211,6 +2214,37 @@ The other codes, for every place in which they stand (compared with the app plug
 | `water` | 1 off, 2 low, 3 medium, 4 high. |
 | `temperature` | 1 room temperature, 2 warm, 3 high, 4 steam. Which of them can be chosen depends on the model. |
 | `intensity` | 1 standard, 2 deep, 3 smart (the vacuum chooses by the dirt). |
+
+`controls`:
+
+```json
+{
+  "buttons": [
+    {"action": "start_self_clean", "blocked": "battery", "needs": 15},
+    {"action": "start_drying", "blocked": null, "needs": null}
+  ],
+  "program": {
+    "choices": {
+      "temperature": [3, 4],
+      "intensity": [3, 1, 2],
+      "drying": [{"kind": "fast", "minutes": null}, {"kind": "quiet", "minutes": null}]
+    },
+    "editable": ["temperature", "intensity", "drying"],
+    "locked": false,
+    "next_time": false
+  },
+  "parts": true
+}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `buttons` | list | The actions that fit what the dock does, in their order: `start_self_clean` and `start_drying` while `docked`, `pause_self_clean` (not on every model) and `stop_self_clean` during a self-clean, `resume_self_clean` and `stop_self_clean` while it is paused, `stop_drying` during a drying. Empty in any other state and in one that is not of now (`fresh` false or no connection). `blocked` is null, or why the battery holds a start back: `battery`, with the level it needs in `needs` (else null), `battery_vacuum` or `battery_unknown`, see the reasons of the command. |
+| `program.choices` | object | The values to choose from for each setting, in the order of the app: `temperature` and `intensity` as codes, `drying` by its names. A setting without a choice on this model is missing, as is `drying` where it goes by the type of the dock while that is not known. The value set now is in `program` of the state, and may be none of these. |
+| `program.editable` | list | The settings that may be changed now. During a self-clean `temperature` and `intensity` only on a vacuum that keeps them for the next one; none during a drying, off the dock or in a state that is not of now. |
+| `program.locked` | boolean | Whether the user of this connection may not change the program: no administrator, with the [option](entities.md#options) "Who can change the settings of the vacuum" set to administrators only. Worked out at each payload. `editable` does not look at it. |
+| `program.next_time` | boolean | Whether a self-clean is on or paused, so that a change of the program is for the next one. |
+| `parts` | boolean | Whether the counter of a part may be reset: the vacuum is connected and its state is known and of now. |
 
 `run`:
 
@@ -2257,19 +2291,64 @@ A session shorter than 30 seconds is stored but not given in `last` and `earlier
 When the stored sessions cannot be read, the state looks like that of a vacuum without sessions (`last` null and `earlier` empty), and no new one
 is stored. Only the debug log tells (`file unreadable, left as it is`).
 
+## `roborock_dashboard/wet_dry_control`
+
+```json
+{"id": 33, "type": "roborock_dashboard/wet_dry_control", "device_id": "0123456789abcdef0123456789abcdef", "action": "start_self_clean"}
+{"id": 34, "type": "roborock_dashboard/wet_dry_control", "device_id": "0123456789abcdef0123456789abcdef", "action": "set_program", "setting": "drying", "value": {"kind": "quiet", "minutes": null}, "seen": {"kind": "fast", "minutes": null}}
+{"id": 35, "type": "roborock_dashboard/wet_dry_control", "device_id": "0123456789abcdef0123456789abcdef", "action": "reset_part", "part": "brush"}
+```
+
+A user's request to the dock. It sends the vacuum one message, once, and nothing is ever sent again, also after silence. A client must not repeat it by itself either.
+
+| `action` | Fields | What it does |
+| --- | --- | --- |
+| `start_self_clean`, `pause_self_clean`, `resume_self_clean`, `stop_self_clean` | none | The self-clean. Each goes only in the state that it needs (`buttons` of `controls`), so a tap on an old picture does nothing else. |
+| `start_drying`, `stop_drying` | none | The drying, in the stored mode. |
+| `set_program` | `setting`, `value`, `seen` | Stores one setting of the dock program, also used when the dock starts by itself. `setting` is `temperature`, `intensity` or `drying`, `value` one of its `choices`, and `seen` the value of `program` that the user saw, null when that was null: integers, and for `drying` the object with `kind` and `minutes`. |
+| `reset_part` | `part` | The counter of the `filter` or the `brush` starts again. That cannot be undone. |
+
+The answer comes once the vacuum confirmed the request by what it tells, at most 10 s after the send. After a pause or a stop of a self-clean it
+comes 3 s later than that, while the dock still collects dirty water; the new state is in the subscription before. It is a result with a `code`:
+
+| `code` | Meaning |
+| --- | --- |
+| `ok` | The vacuum did it, or the setting was so already (then nothing was sent). |
+| `refused` | Nothing was sent, for the `reason` below. |
+| `busy` | Another request to this vacuum is under way. Nothing was sent, and it does not wait for its turn. |
+| `timeout` | The vacuum did not confirm. It may have done it all the same: the subscription tells, also later. |
+| `unavailable` | Nothing was sent: the vacuum is not set up (yet), Home Assistant has no connection to the Roborock cloud, or, for a stop, the last status of the vacuum is older than 150 s. A vacuum that is offline itself is `state_changed`. |
+
+They are judged in this order: a vacuum that is not set up (`unavailable`), `admins_only`, for an offered value a `seen` that is not the stored setting
+(`settings_changed`), `busy`, no connection (`unavailable`), then the other reasons, and last the age of the status.
+
+| `reason` | Meaning |
+| --- | --- |
+| `admins_only` | `set_program` only: the user may not change it (`locked`). |
+| `state_changed` | The vacuum does something else than the action needs, or its state is not of now. |
+| `battery` | The battery is below the level that this start needs, which is in `needs`: `{"code": "refused", "reason": "battery", "needs": 15}`. |
+| `battery_vacuum` | The vacuum itself says that it may not start yet. |
+| `battery_unknown` | The battery level, or whether the vacuum lets it start, is not known. |
+| `not_offered` | The model does not have this action, setting, value or part. |
+| `settings_changed` | The setting is not the one in `seen` any more. |
+| `next_time_only` | During a self-clean: this vacuum would have to end it for the change. |
+
+Errors are `not_found` and `not_wet_dry`, as for [`subscribe_wet_dry`](#roborock_dashboardsubscribe_wet_dry), and `invalid_format` for a malformed request, such as
+a field that is not of its action or a number that is no integer.
+
 ## Errors
 
 | Code | When |
 | --- | --- |
 | `not_found` ("Vacuum not found") | The entity does not exist, has no device, or its device is not a vacuum this integration currently manages (for example while the integration is not loaded). `photo_update`, `photo_delete`, `obstacle_photo` and `record_map` answer `unavailable` instead (for a photo change `not_found` says only that the photo is gone), and the last two have codes of their own ([`obstacle_photo`](#roborock_dashboardobstacle_photo), [`record_map`](#roborock_dashboardrecord_map)). |
-| `not_found` ("Vacuum not found"), `not_wet_dry` ("Not a wet-dry vacuum") | `subscribe_wet_dry` only, see [there](#roborock_dashboardsubscribe_wet_dry). |
+| `not_found` ("Vacuum not found"), `not_wet_dry` ("Not a wet-dry vacuum") | `subscribe_wet_dry` and `wet_dry_control` only, see [there](#roborock_dashboardsubscribe_wet_dry). |
 | `not_found` ("Record not found") | `record` only: the id is neither stored nor in the robot's list of past cleans. |
 | `unavailable` ("Record not available now; try again later") | `record` only: the record is not stored and cannot be read now, or `fetch` is false (see above). |
 | `unavailable` ("Not available now") | `subscribe_statistics` only: the first payload could not be worked out. The client may subscribe again. |
 | `admins_only` ("only an administrator may delete photos") | `photo_update` and `photo_delete` only: the user may not delete photos (`can_delete_photos`), and the request would delete one or take the star that alone keeps it. Nothing was changed. |
 | `not_found` ("no such photo") | `photo_update` and `photo_delete` only: there is no saved photo with this `uid`. |
 | `unavailable` ("the index is unreadable", "the index was not written" or "Vacuum not found") | `photo_update` and `photo_delete` only: the list of saved photos cannot be used or written, or the vacuum is not loaded or `entity_id` matches none. Nothing was changed. |
-| `invalid_format` | The request is malformed, for example `entity_id` is missing or not an entity id (Home Assistant's standard check), `limit` is out of range, `record_id` is not an integer, `fetch` or `starred` is not a boolean, `uid` is not 20 lowercase hexadecimal digits, or a [`control`](#roborock_dashboardcontrol) has another `action` or fields outside those of its action. |
+| `invalid_format` | The request is malformed, for example `entity_id` is missing or not an entity id (Home Assistant's standard check), `limit` is out of range, `record_id` is not an integer, `fetch` or `starred` is not a boolean, `uid` is not 20 lowercase hexadecimal digits, or a [`control`](#roborock_dashboardcontrol) has another `action` or fields outside those of its action (so has [`wet_dry_control`](#roborock_dashboardwet_dry_control)). |
 
 `record_map` has its own [codes](#roborock_dashboardrecord_map): it answers
 `unavailable` for a vacuum that is not loaded, like `obstacle_photo`,

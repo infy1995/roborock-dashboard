@@ -270,3 +270,14 @@ WET_DRY_QUERY_SECONDS = 600
 WET_DRY_QUERY_TRIES = 3
 # An open session that only goes on is stored at most every this many seconds.
 WET_DRY_OPEN_SAVE_SECONDS = 60
+
+# A request to a wet-dry vacuum (``wet_dry_control.py``): how long the vacuum has to
+# tell that it did it, from the send on.
+WET_DRY_ANSWER_SECONDS = 10
+# How long the next request is held off after a pause or a stop of a self-clean: the
+# dock still collects dirty water.
+WET_DRY_SETTLE_SECONDS = 3
+# A stop needs a status at most this old. It would also end a clean of the floor, and a
+# short loss of the connection or of a message is not seen; core's poll brings a status
+# every minute.
+WET_DRY_STOP_STATUS_SECONDS = 150

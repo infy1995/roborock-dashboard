@@ -3,9 +3,9 @@ is in, and how much of a part is left, compared with the app plugin.
 
 Where this differs from python-roborock 7.26.1:
 
-- The library's ``RoborockDyadDataProtocol`` has no ``SELF_CLEAN_PROGRESS`` (251).
-  The other members of ``WetDryDp`` have its names, and ``WetDryDp`` holds only
-  those we use.
+- The library's ``RoborockDyadDataProtocol`` has no ``SELF_CLEAN_PROGRESS`` (251)
+  and no ``START_ALLOWED`` (276). The other members of ``WetDryDp`` have its names,
+  and ``WetDryDp`` holds only those we use.
 - ``Phase`` groups the codes of the status and names them by what the vacuum does,
   not as ``RoborockDyadStateCode`` does (``charging`` is ``docked``, ``reserving``
   is ``scheduled``, ``dusting_mode`` is ``handheld``). The library has no 11 (a
@@ -28,6 +28,7 @@ __all__ = [
     "Phase",
     "WetDryDp",
     "clean_values",
+    "has_feature",
     "percent_left",
     "phase_of",
     "shows_percent",
@@ -35,10 +36,12 @@ __all__ = [
 
 
 class WetDryDp(IntEnum):
-    """The data points we read, by their numbers."""
+    """The data points we use, by their numbers."""
 
     START = 200
     STATUS = 201
+    SELF_CLEAN_LEVEL = 203
+    WARM_LEVEL = 204
     CLEAN_MODE = 205
     SUCTION = 206
     WATER_LEVEL = 207
@@ -48,17 +51,21 @@ class WetDryDp(IntEnum):
     MESH_LEFT = 214
     BRUSH_LEFT = 215
     ERROR = 216
+    MESH_RESET = 218
+    BRUSH_RESET = 219
     AUTO_SELF_CLEAN_SET_MODE = 223
     SILENT_DRY_DURATION = 225
     FEATURE_INFO = 235
     DRY_COUNTDOWN = 237
     AUTO_SMART_SELF_CLEAN_SET = 239
     SELF_CLEAN_WATER_TEMP_LEVEL_SET = 242
+    DOCK_TYPE = 243
     WATER_MODE_SUCTION = 244
     DRYING_RATE = 247
     SELF_CLEAN_PROGRESS = 251
     SELF_CLEAN_CUR_TEMP = 271
     DRY_CUR_MODE = 272
+    START_ALLOWED = 276
 
 
 class Phase(StrEnum):
@@ -95,7 +102,7 @@ _MAX_DIGITS: Final = 18
 # The life of the filter and of the brush, in minutes of use.
 PART_LIFE_MINUTES: Final = 6000
 # The bit of ``WetDryDp.FEATURE_INFO``: the vacuum tells the percent of a drying.
-_PERCENT_BIT: Final = 1 << 1
+_PERCENT_BIT: Final = 1
 
 
 def phase_of(code: int) -> Phase:
@@ -136,8 +143,13 @@ def percent_left(used_minutes: int) -> int:
     return max(0, min(100, -(-left * 100 // PART_LIFE_MINUTES)))
 
 
-def shows_percent(feature_info: int | None) -> bool | None:
-    """Whether the vacuum tells the percent of a drying; ``None`` while unknown."""
+def has_feature(feature_info: int | None, bit: int) -> bool | None:
+    """Whether a bit of ``WetDryDp.FEATURE_INFO`` is set; ``None`` while unknown."""
     if feature_info is None:
         return None
-    return bool(feature_info & _PERCENT_BIT)
+    return bool(feature_info & 1 << bit)
+
+
+def shows_percent(feature_info: int | None) -> bool | None:
+    """Whether the vacuum tells the percent of a drying; ``None`` while unknown."""
+    return has_feature(feature_info, _PERCENT_BIT)

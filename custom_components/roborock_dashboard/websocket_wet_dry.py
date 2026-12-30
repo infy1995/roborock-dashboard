@@ -1,8 +1,9 @@
 """Websocket commands that give the state of a wet-dry vacuum to its card.
 
-They only read what the manager of the vacuum holds: nothing is sent to the vacuum. The
-payload has facts and codes, no numbers of data points; what may be said of the sessions
-is worked out in ``parsing/wet_dry_view.py``.
+All but one only read what the manager of the vacuum holds, and send nothing to the
+vacuum. The payload has facts and codes, no numbers of data points; what may be said of
+the sessions is worked out in ``parsing/wet_dry_view.py``. ``wet_dry_control`` hands a
+user's request to ``wet_dry_control.py``, and is the place that knows the user.
 """
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, get_args
 
 import probatio
 from homeassistant.components import websocket_api
@@ -27,6 +28,7 @@ from .const import (
     WET_DRY_SHORT_SECONDS,
 )
 from .entity import async_get_core_device
+from .options import ROBOT_GROUP, may_change
 from .parsing.wet_dry import (
     PART_LIFE_MINUTES,
     Phase,
@@ -34,7 +36,25 @@ from .parsing.wet_dry import (
     percent_left,
     shows_percent,
 )
-from .parsing.wet_dry_models import CleanMode, WetDryFeatures, drying_name
+from .parsing.wet_dry_commands import (
+    Action,
+    CommandRefused,
+    Request,
+    Setting,
+    battery_block,
+    buttons,
+    can_reset,
+    editable_settings,
+    held_setting,
+    is_for_next_time,
+    program_choices,
+)
+from .parsing.wet_dry_models import (
+    CleanMode,
+    DryingKind,
+    WetDryFeatures,
+    drying_name,
+)
 from .parsing.wet_dry_sessions import Session, SessionKind, intensity_of, suction_of
 from .parsing.wet_dry_view import (
     CleanChain,
@@ -48,8 +68,10 @@ from .parsing.wet_dry_view import (
 )
 from .photos import unix_now
 from .util import short_id
-from .websocket import follow_manager
+from .websocket import check_fields, follow_manager, integer
+from .wet_dry_control import WetDryResult, async_wet_dry_control, log_result
 from .wet_dry_manager import (
+    PART_USE,
     Known,
     WetDryManager,
     async_get_wet_dry_managers,
@@ -60,6 +82,7 @@ _LOGGER = logging.getLogger(__name__)
 
 COMMAND_WET_DRY_DEVICES = "roborock_dashboard/wet_dry_devices"
 COMMAND_SUBSCRIBE_WET_DRY = "roborock_dashboard/subscribe_wet_dry"
+COMMAND_WET_DRY_CONTROL = "roborock_dashboard/wet_dry_control"
 
 type Refusal = Literal["not_found", "not_wet_dry"]
 
@@ -75,12 +98,49 @@ _SELF_CLEAN_PHASES: Final = frozenset({Phase.SELF_CLEANING, Phase.SELF_CLEAN_PAU
 # How many cleans before the last one are given.
 _EARLIER: Final = 3
 
-# The parts, by the name the card knows them by.
-_PARTS: Final[Mapping[str, WetDryDp]] = {
-    "filter": WetDryDp.MESH_LEFT,
-    "brush": WetDryDp.BRUSH_LEFT,
-}
 _LIFE_HOURS: Final = PART_LIFE_MINUTES // 60
+
+# Home Assistant logs what a schema refuses: these hold types only, whether the model
+# has a value is judged later.
+_CODE = probatio.All(integer, probatio.Range(min=0))
+_DRYING = probatio.Schema(
+    {
+        probatio.Required("kind"): probatio.In(get_args(DryingKind.__value__)),
+        probatio.Required("minutes"): probatio.Any(None, _CODE),
+    }
+)
+
+
+def _change_of(settings: list[Setting], value: Any) -> probatio.Schema:
+    """A change of one of the settings, whose values are of this form."""
+    return probatio.Schema(
+        {
+            probatio.Required("setting"): probatio.In(settings),
+            probatio.Required("value"): value,
+            # As the state gave it; null for one that was not known.
+            probatio.Required("seen"): probatio.Any(None, value),
+        }
+    )
+
+
+_CONTROL_FIELDS: Final[Mapping[str, probatio.Schema]] = {
+    **{
+        action: probatio.Schema({})
+        for action in get_args(Action.__value__)
+        if action not in {"set_program", "reset_part"}
+    },
+    "set_program": probatio.Schema(
+        probatio.Any(
+            _change_of(["temperature", "intensity"], _CODE),
+            _change_of(["drying"], _DRYING),
+        )
+    ),
+    "reset_part": probatio.Schema(
+        {probatio.Required("part"): probatio.In(list(PART_USE))}
+    ),
+}
+# What every request has; the rest is the action's.
+_CONTROL_BASE: Final = ("id", "type", "device_id", "action")
 
 
 def _connection(online: bool | None) -> str:
@@ -147,6 +207,39 @@ def _program_payload(manager: WetDryManager) -> dict[str, Any] | None:
     return program if told else None
 
 
+def _named(features: WetDryFeatures, setting: Setting, code: int | None) -> Any:
+    """A value of a setting of the dock as the card gets it and sends it back."""
+    return _drying(features, code) if setting == "drying" else code
+
+
+def _controls_payload(manager: WetDryManager, *, locked: bool) -> dict[str, Any] | None:
+    """What a user may ask of the dock now, by the rules that judge the request.
+
+    Nothing for a model we do not know. ``locked``: the user may not change the program.
+    """
+    features = manager.features
+    if features.basic:
+        return None
+    state = manager.known_dock_state()
+    offered = []
+    for action in buttons(state):
+        blocked, needs = battery_block(state, action) or (None, None)
+        offered.append({"action": action, "blocked": blocked, "needs": needs})
+    return {
+        "buttons": offered,
+        "program": {
+            "choices": {
+                setting: [_named(features, setting, code) for code in codes]
+                for setting, codes in program_choices(state).items()
+            },
+            "editable": list(editable_settings(state)),
+            "locked": locked,
+            "next_time": is_for_next_time(state),
+        },
+        "parts": can_reset(state),
+    }
+
+
 def _run_payload(manager: WetDryManager) -> dict[str, Any] | None:
     """The self-clean or the drying that goes on."""
     session, features = manager.session, manager.features
@@ -185,7 +278,7 @@ def _run_payload(manager: WetDryManager) -> dict[str, Any] | None:
 def _parts_payload(manager: WetDryManager) -> list[dict[str, Any]]:
     values = _numbers(manager.values)
     parts = []
-    for key, dp in _PARTS.items():
+    for key, dp in PART_USE.items():
         if (used := values.get(dp)) is None:
             continue
         percent = percent_left(used)
@@ -284,8 +377,10 @@ def _say(manager: WetDryManager) -> _Said:
     )
 
 
-def wet_dry_payload(manager: WetDryManager | None) -> dict[str, Any]:
+def wet_dry_payload(manager: WetDryManager | None, *, locked: bool) -> dict[str, Any]:
     """Return what the card shows of a wet-dry vacuum; ``None`` is not known.
+
+    ``locked``: the user it goes to may not change the program of the dock.
 
     ``waiting`` without a manager that works: core has not set the vacuum up (yet), or
     ours is being loaded again.
@@ -320,6 +415,7 @@ def wet_dry_payload(manager: WetDryManager | None) -> dict[str, Any]:
         "error": _told("code", values.get(WetDryDp.ERROR)),
         "mode": _mode_payload(manager),
         "program": _program_payload(manager),
+        "controls": _controls_payload(manager, locked=locked),
         "run": _run_payload(manager),
         "dry": dry and {"kind": dry.kind, "at": dry.at, "percent": dry.percent},
         "self_clean": self_clean and {"kind": self_clean[0], "from": self_clean[1]},
@@ -354,6 +450,29 @@ def _find_vacuum(hass: HomeAssistant, device_id: str) -> tuple[str, Refusal | No
             ):
                 return duid, "not_wet_dry"
     return duid, None
+
+
+def _refuse(
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    duid: str,
+    refusal: Refusal,
+) -> None:
+    _LOGGER.debug("%s of %s refused: %s", msg["type"], short_id(duid), refusal)
+    connection.send_error(msg["id"], refusal, _MESSAGES[refusal])
+
+
+def _manager_of(hass: HomeAssistant, duid: str) -> WetDryManager | None:
+    return next((m for m in async_get_wet_dry_managers(hass) if m.duid == duid), None)
+
+
+def _may_change_program(
+    manager: WetDryManager, connection: websocket_api.ActiveConnection
+) -> bool:
+    """Whether the user of the connection may change the program of the dock now."""
+    return may_change(
+        manager.entry.options, ROBOT_GROUP, is_admin=connection.user.is_admin
+    )
 
 
 @websocket_api.websocket_command(
@@ -394,8 +513,7 @@ def ws_subscribe_wet_dry(
     msg_id = msg["id"]
     duid, refusal = _find_vacuum(hass, msg["device_id"])
     if refusal is not None:
-        _LOGGER.debug("%s of %s refused: %s", msg["type"], short_id(duid), refusal)
-        connection.send_error(msg_id, refusal, _MESSAGES[refusal])
+        _refuse(connection, msg, duid, refusal)
         return
     # What was sent last, without its time; and the last line logged.
     sent: dict[str, Any] | None = None
@@ -412,7 +530,10 @@ def ws_subscribe_wet_dry(
         # Called from inside a callback of the library, so it never raises.
         nonlocal sent
         try:
-            payload = wet_dry_payload(manager)
+            locked = manager is not None and not _may_change_program(
+                manager, connection
+            )
+            payload = wet_dry_payload(manager, locked=locked)
         except Exception as err:  # the text may hold what the vacuum sent
             log(f"no payload, {type(err).__name__}")
             return
@@ -422,9 +543,7 @@ def ws_subscribe_wet_dry(
             sent = facts
             connection.send_message(websocket_api.event_message(msg_id, payload))
 
-    manager = next(
-        (m for m in async_get_wet_dry_managers(hass) if m.duid == duid), None
-    )
+    manager = _manager_of(hass, duid)
     if manager is not None:
         # Before it listens, so that what this finds is in the first payload only.
         manager.look()
@@ -440,8 +559,85 @@ def ws_subscribe_wet_dry(
     send(manager)
 
 
+def _request_of(manager: WetDryManager, msg: dict[str, Any]) -> Request:
+    """What a message asks for, with the values as the vacuum has them.
+
+    ``seen`` is compared in the form in which the card got it, as a code without a name
+    has none there. A value that is not offered is left out, which refuses the request.
+    """
+    action: Action = msg["action"]
+    if action != "set_program":
+        return Request(action, part=msg.get("part"))
+    features, state = manager.features, manager.known_dock_state()
+    setting: Setting = msg["setting"]
+    held = held_setting(state, setting)
+    for code in program_choices(state).get(setting, ()):
+        if _named(features, setting, code) == msg["value"]:
+            if _named(features, setting, held) != msg["seen"]:
+                raise CommandRefused("settings_changed")
+            return Request(action, setting=setting, value=code, seen=held)
+    return Request(action, setting=setting)
+
+
+def _judge(
+    manager: WetDryManager | None,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> tuple[WetDryManager, Request] | WetDryResult:
+    """What to ask of which vacuum, or the answer when it does not come to that."""
+    if manager is None or manager.stopped:
+        return WetDryResult("unavailable")
+    if msg["action"] == "set_program" and not _may_change_program(manager, connection):
+        return WetDryResult("refused", "admins_only")
+    try:
+        return manager, _request_of(manager, msg)
+    except CommandRefused as err:
+        return WetDryResult("refused", err.reason)
+
+
+@websocket_api.websocket_command(
+    probatio.All(
+        probatio.Schema(
+            {
+                probatio.Required("type"): COMMAND_WET_DRY_CONTROL,
+                probatio.Required("device_id"): cv.string,
+                probatio.Required("action"): probatio.In(list(_CONTROL_FIELDS)),
+            },
+            extra=probatio.ALLOW_EXTRA,
+        ),
+        check_fields(_CONTROL_FIELDS, _CONTROL_BASE),
+    )
+)
+@websocket_api.async_response
+async def ws_wet_dry_control(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Answer a user's request to the dock of a wet-dry vacuum.
+
+    Every answer about the vacuum is a result with its code; errors are a device that is
+    none (as for the subscription) and a malformed request. The program is for those
+    who may change the settings of the vacuum, the rest for everybody: a user who may
+    not is refused here, before the request takes its turn.
+    """
+    duid, refusal = _find_vacuum(hass, msg["device_id"])
+    if refusal is not None:
+        _refuse(connection, msg, duid, refusal)
+        return
+    judged = _judge(_manager_of(hass, duid), connection, msg)
+    if isinstance(judged, WetDryResult):
+        result = judged
+        log_result(msg["action"], duid, result)
+    else:
+        # In the same turn of the loop, so by the values that were just compared.
+        result = await async_wet_dry_control(*judged)
+    connection.send_result(msg["id"], result.payload())
+
+
 @callback
 def async_register_wet_dry_commands(hass: HomeAssistant) -> None:
     """Register the commands (once per Home Assistant start)."""
     websocket_api.async_register_command(hass, ws_wet_dry_devices)
     websocket_api.async_register_command(hass, ws_subscribe_wet_dry)
+    websocket_api.async_register_command(hass, ws_wet_dry_control)

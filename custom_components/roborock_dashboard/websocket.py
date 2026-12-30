@@ -1386,7 +1386,7 @@ def _fraction(value: object) -> float:
     return float(value)
 
 
-def _integer(value: object) -> int:
+def integer(value: object) -> int:
     """An integer; a boolean, a text or a float is none."""
     if type(value) is not int:
         raise probatio.Invalid("not an integer")
@@ -1415,24 +1415,24 @@ def _area(value: list[int]) -> list[int]:
 _LAST = probatio.Schema(
     {
         probatio.Optional("fan"): probatio.All(
-            _integer, probatio.Range(min=101, max=110)
+            integer, probatio.Range(min=101, max=110)
         ),
         probatio.Optional("water"): probatio.All(
-            _integer, probatio.Range(min=200, max=250)
+            integer, probatio.Range(min=200, max=250)
         ),
         probatio.Optional("route"): probatio.All(
-            _integer, probatio.Range(min=300, max=306)
+            integer, probatio.Range(min=300, max=306)
         ),
     }
 )
-_REPEAT = probatio.All(_integer, probatio.Range(min=1, max=3))
+_REPEAT = probatio.All(integer, probatio.Range(min=1, max=3))
 # A map flag: 63 is the robot's "no map" (``NO_MAP``), so a real one is below.
-_MAP = probatio.All(_integer, probatio.Range(min=0, max=NO_MAP - 1))
+_MAP = probatio.All(integer, probatio.Range(min=0, max=NO_MAP - 1))
 # The ``version`` of ``map_rooms``: 16 lowercase hexadecimal digits.
 _MAP_ROOMS_VERSION = cv.matches_regex(r"[0-9a-f]{16}\Z")
 # The ``version`` of ``room_settings``, of the same form.
 _SETTINGS_VERSION = _MAP_ROOMS_VERSION
-_ROOM_ID = probatio.All(_integer, probatio.Range(min=1, max=MAX_ROOM_ID))
+_ROOM_ID = probatio.All(integer, probatio.Range(min=1, max=MAX_ROOM_ID))
 # Drawn on the picture; their size and place are the row's to check.
 _ZONES = probatio.All(
     [probatio.ExactSequence([_fraction] * 4)],
@@ -1442,11 +1442,11 @@ _ZONES = probatio.All(
 # may keep one no mode offers.
 _ROOM_VALUES = {
     probatio.Required("mode"): probatio.All(str, probatio.Length(min=1, max=64)),
-    probatio.Required("fan"): _integer,
-    probatio.Required("water"): _integer,
+    probatio.Required("fan"): integer,
+    probatio.Required("water"): integer,
     # None on a robot without routes.
-    probatio.Required("route"): probatio.Any(None, _integer),
-    probatio.Required("passes"): _integer,
+    probatio.Required("route"): probatio.Any(None, integer),
+    probatio.Required("passes"): integer,
 }
 # Home Assistant logs what a schema refuses: these hold types and bounds only, the rest
 # is the row's to refuse.
@@ -1610,7 +1610,7 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
                 probatio.Required("time"): cv.matches_regex(rf"{_TIME_OF_DAY}\Z"),
                 # 0 is Sunday.
                 probatio.Optional("days"): probatio.All(
-                    [probatio.All(_integer, probatio.Range(min=0, max=6))],
+                    [probatio.All(integer, probatio.Range(min=0, max=6))],
                     probatio.Length(min=1, max=7),
                 ),
                 # Of one that runs once, as the user saw it (2026-12-25).
@@ -1627,7 +1627,7 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
         {
             # The place the card shows: a room, or an area added during the clean.
             probatio.Required("place"): probatio.All(
-                _integer, probatio.Range(min=1, max=MAX_PLACE_ID)
+                integer, probatio.Range(min=1, max=MAX_PLACE_ID)
             ),
         }
     ),
@@ -1635,7 +1635,7 @@ CONTROL_FIELDS: dict[str, probatio.Schema] = {
         {
             probatio.Required("map"): _MAP,
             probatio.Required("area"): probatio.All(
-                probatio.ExactSequence([_integer] * 4), _area
+                probatio.ExactSequence([integer] * 4), _area
             ),
         }
     ),
@@ -1648,11 +1648,20 @@ SCHEDULE_ACTIONS: Final = frozenset(
 )
 
 
-def _control_fields(msg: dict[str, Any]) -> dict[str, Any]:
-    """Check the fields of the message's action with that action's schema."""
-    fields = {key: value for key, value in msg.items() if key not in _CONTROL_BASE}
-    checked: dict[str, Any] = CONTROL_FIELDS[msg["action"]](fields)
-    return {key: msg[key] for key in _CONTROL_BASE if key in msg} | checked
+def check_fields(
+    schemas: Mapping[str, probatio.Schema], base: Collection[str]
+) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """A check of a message's fields by the schema of its action.
+
+    ``base``: the fields that a message of every action has.
+    """
+
+    def check(msg: dict[str, Any]) -> dict[str, Any]:
+        fields = {key: value for key, value in msg.items() if key not in base}
+        checked: dict[str, Any] = schemas[msg["action"]](fields)
+        return {key: msg[key] for key in base if key in msg} | checked
+
+    return check
 
 
 @websocket_api.websocket_command(
@@ -1665,7 +1674,7 @@ def _control_fields(msg: dict[str, Any]) -> dict[str, Any]:
             },
             extra=probatio.ALLOW_EXTRA,
         ),
-        _control_fields,
+        check_fields(CONTROL_FIELDS, _CONTROL_BASE),
     )
 )
 @websocket_api.async_response

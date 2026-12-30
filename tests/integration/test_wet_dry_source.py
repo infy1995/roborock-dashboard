@@ -1,4 +1,4 @@
-"""Listening to a wet-dry vacuum on core's channel, and the one query to it."""
+"""Listening to a wet-dry vacuum on core's channel, and what is sent to it."""
 
 from __future__ import annotations
 
@@ -22,7 +22,9 @@ from roborock.roborock_message import RoborockMessage, RoborockMessageProtocol
 from roborock.testing.channel import FakeChannel
 
 from custom_components.roborock_dashboard.parsing.wet_dry import WetDryDp
+from custom_components.roborock_dashboard.parsing.wet_dry_commands import WRITABLE
 from custom_components.roborock_dashboard.source import WetDrySource
+from tests.sim.wet_dry import SimulatedWetDry
 
 DUID = "made-up-device-ABCD"
 MODEL = "roborock.wetdryvac.a194"
@@ -271,6 +273,7 @@ async def test_a_library_without_the_channel(caplog: pytest.LogCaptureFixture) -
     with pytest.raises(RoborockException):
         await Heard().listen(source)
     assert await source.async_query([201]) is False
+    assert await source.async_send({WetDryDp.START: 0}) is False
     assert source.is_connected is True
     assert source.snapshot() == ({}, None)
     assert (
@@ -349,6 +352,246 @@ async def test_a_query_that_could_not_go_out(
         in caplog.messages
     )
     assert SECRET not in caplog.text
+
+
+async def test_a_command_is_one_message_of_plain_integers(
+    channel: FakeChannel, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Nobody answers, and nothing waits for it. The order is that of the caller.
+    sends = {WetDryDp.WARM_LEVEL: 1, WetDryDp.START: 1}
+    assert await make_source(channel).async_send(sends) is True
+    [message] = channel.published_messages
+    assert message.protocol == RoborockMessageProtocol.RPC_REQUEST
+    assert message.payload is not None
+    assert message.payload.startswith(b'{"dps": {"204": 1, "200": 1}, "t": ')
+    channel.subscribe.assert_not_called()
+    assert "Command to wet-dry vacuum ...ABCD sent: 2 data points" in caplog.messages
+
+
+@pytest.mark.parametrize(
+    "sends",
+    [
+        {},
+        {WetDryDp.POWER: 1},
+        # One that may be written does not take another one along.
+        {WetDryDp.START: 0, WetDryDp.AUTO_DRY: 0},
+        {10000: 1},
+    ],
+)
+async def test_what_may_not_be_written_is_not_sent(
+    channel: FakeChannel, caplog: pytest.LogCaptureFixture, sends: dict[WetDryDp, int]
+) -> None:
+    assert await make_source(channel).async_send(sends) is False
+    channel.publish.assert_not_called()
+    assert (
+        "Command to wet-dry vacuum ...ABCD not sent: not one that may be written"
+        in caplog.messages
+    )
+
+
+async def test_unanswered_commands_do_not_count_for_the_shared_connection() -> None:
+    channel = FakeChannel()  # with the library's own counter
+    source = make_source(channel)
+    for _ in range(2):
+        await channel.health_manager.on_timeout()
+    for _ in range(3):
+        assert await source.async_send({WetDryDp.START: 0}) is True
+    channel.restart.assert_not_awaited()
+    # Nor did they start the count again.
+    await channel.health_manager.on_timeout()
+    channel.restart.assert_awaited_once()
+
+
+@pytest.mark.parametrize("error", [RoborockException, RuntimeError])
+async def test_a_command_that_could_not_go_out(
+    channel: FakeChannel,
+    caplog: pytest.LogCaptureFixture,
+    error: type[Exception],
+) -> None:
+    channel.publish.side_effect = error(SECRET)
+    assert await make_source(channel).async_send({WetDryDp.START: 0}) is False
+    # Never a second try.
+    channel.publish.assert_awaited_once()
+    assert channel.health_manager.mock_calls == []
+    assert (
+        f"Command to wet-dry vacuum ...ABCD not confirmed as sent: {error.__name__}"
+        in caplog.messages
+    )
+    assert SECRET not in caplog.text
+
+
+async def test_a_cancelled_command_does_not_go_out_later(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # As in the library's session: a publish first waits for the connection's lock.
+    lock, waits, sent = asyncio.Lock(), asyncio.Event(), []
+
+    async def publish(_topic: str, message: bytes, **_kwargs: Any) -> None:
+        waits.set()
+        async with lock:
+            sent.append(message)
+
+    channel = MqttChannel(
+        Mock(publish=publish),
+        DUID,
+        LOCAL_KEY,
+        Mock(u="made-up"),
+        Mock(username="made-up"),
+    )
+    source = make_source(channel)
+    async with lock:
+        sending = asyncio.create_task(source.async_send({WetDryDp.START: 0}))
+        await waits.wait()
+        sending.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await sending
+    # The lock is free again: the next one goes, and it alone.
+    assert await source.async_send({WetDryDp.START: 2}) is True
+    assert len(sent) == 1
+    assert sum("Command to" in line for line in caplog.messages) == 1
+
+
+def test_whether_the_product_names_a_data_point(channel: FakeChannel) -> None:
+    source = make_source(channel, (201, 276))
+    assert (source.lists(276), source.lists(243)) == (True, False)
+    # An account that tells nothing of the product names none.
+    assert make_source(channel).lists(276) is False
+
+
+class Obeying:
+    """A simulated vacuum with our source on its channel."""
+
+    def __init__(self) -> None:
+        self.vacuum = SimulatedWetDry()
+        self.source = WetDrySource(
+            SimpleNamespace(
+                duid=self.vacuum.duid,
+                device=SimpleNamespace(product=self.vacuum.product),
+                api=DyadApi(self.vacuum.mqtt_channel),
+            )
+        )
+        self.heard = Heard()
+
+    async def send(self, sends: dict[WetDryDp, int]) -> list[dict[int, object]]:
+        """Send it, and give what the vacuum tells."""
+        self.heard.values.clear()
+        assert await self.source.async_send(sends) is True
+        # Never while it is being sent.
+        assert self.heard.values == []
+        await asyncio.sleep(0)
+        return list(self.heard.values)
+
+    async def ask(self, dps: list[int]) -> dict[int, object]:
+        self.heard.values.clear()
+        assert await self.source.async_query(dps) is True
+        await asyncio.sleep(0)
+        return {dp: value for part in self.heard.values for dp, value in part.items()}
+
+
+@pytest.fixture
+async def obeying() -> Obeying:
+    obeying = Obeying()
+    await obeying.heard.listen(obeying.source)
+    return obeying
+
+
+async def test_the_simulated_vacuum_does_a_self_clean(obeying: Obeying) -> None:
+    start = {WetDryDp.SELF_CLEAN_LEVEL: 1, WetDryDp.START: 1}
+    assert await obeying.send(start) == [{271: 3}, {200: 1, 201: 4}]
+    assert await obeying.send({WetDryDp.START: 2}) == [{200: 2, 201: 13}]
+    # It does not tell that it cleans again, but knows it.
+    assert await obeying.send({WetDryDp.START: 1}) == [{200: 1}]
+    assert await obeying.ask([200, 201]) == {200: 1, 201: 4}
+    assert await obeying.send({WetDryDp.START: 0}) == [{200: 0, 201: 3}]
+    vacuum = obeying.vacuum
+    assert vacuum.commands == [{203: 1, 200: 1}, {200: 2}, {200: 1}, {200: 0}]
+    assert (vacuum.queries, vacuum.others) == ([[200, 201]], [])
+
+
+@pytest.mark.parametrize(("setting", "told"), [(5, 2), (22, 1)])
+async def test_the_simulated_vacuum_dries(
+    obeying: Obeying, setting: int, told: int
+) -> None:
+    obeying.vacuum.status[225] = setting
+    assert await obeying.send({WetDryDp.WARM_LEVEL: 1, WetDryDp.START: 1}) == [
+        {200: 1, 201: 10, 204: told, 247: 0},
+        {272: setting},
+    ]
+    assert await obeying.send({WetDryDp.START: 0}) == [{200: 0, 201: 3}]
+
+
+async def test_the_simulated_vacuum_keeps_what_is_written(obeying: Obeying) -> None:
+    intensity = {
+        WetDryDp.SELF_CLEAN_LEVEL: 2,
+        WetDryDp.AUTO_SELF_CLEAN_SET_MODE: 2,
+        WetDryDp.AUTO_SMART_SELF_CLEAN_SET: 0,
+    }
+    assert await obeying.send(intensity) == [{203: 2, 223: 2, 239: 0}]
+    assert await obeying.send({WetDryDp.SILENT_DRY_DURATION: 22}) == [{225: 22}]
+    assert await obeying.ask([223, 225]) == {223: 2, 225: 22}
+    # A reset starts the use of the part again.
+    obeying.vacuum.status.update({214: 100, 215: 200})
+    assert await obeying.send({WetDryDp.MESH_RESET: 1}) == [{218: 1}]
+    assert await obeying.ask([214, 215]) == {214: 0, 215: 200}
+    assert await obeying.send({WetDryDp.BRUSH_RESET: 1}) == [{219: 1}]
+    assert await obeying.ask([214, 215]) == {214: 0, 215: 0}
+
+
+async def test_a_simulated_vacuum_that_does_not_do_it(obeying: Obeying) -> None:
+    vacuum = obeying.vacuum
+    before = dict(vacuum.status)
+    vacuum.answers = "silent"
+    assert await obeying.send({WetDryDp.START: 1}) == []
+    vacuum.answers = "obey"
+    vacuum.online(False)
+    assert await obeying.send({WetDryDp.START: 1}) == []
+    vacuum.online(True)
+    vacuum.refuse(WetDryDp.START)
+    assert await obeying.send({WetDryDp.START: 1}) == []
+    assert vacuum.status == before
+    # The rest of the message is done.
+    vacuum.refuse(WetDryDp.AUTO_SMART_SELF_CLEAN_SET)
+    smart = {
+        WetDryDp.AUTO_SELF_CLEAN_SET_MODE: 1,
+        WetDryDp.AUTO_SMART_SELF_CLEAN_SET: 1,
+    }
+    assert await obeying.send(smart) == [{223: 1}]
+    assert vacuum.status[239] == 0
+    assert vacuum.commands == [{200: 1}] * 3 + [{223: 1, 239: 1}]
+
+
+async def test_a_simulated_vacuum_that_does_it_late(obeying: Obeying) -> None:
+    vacuum = obeying.vacuum
+    vacuum.answers = "late"
+    assert await obeying.send({WetDryDp.START: 1}) == []
+    assert await obeying.send({WetDryDp.START: 2}) == []
+    assert await obeying.ask([201]) == {201: 3}
+    obeying.heard.values.clear()
+    vacuum.confirm()
+    assert obeying.heard.values == [{271: 3}, {200: 1, 201: 4}, {200: 2, 201: 13}]
+    # Once only.
+    vacuum.confirm()
+    assert len(obeying.heard.values) == 3
+
+
+async def test_the_simulated_vacuum_tells_a_write_that_is_none_of_ours(
+    obeying: Obeying,
+) -> None:
+    channel = obeying.vacuum.mqtt_channel
+    written: list[dict[int, object]] = [{205: 1}, {200: "1"}, {200: 1, 10000: [201]}]
+    for values in written:
+        await channel.publish(encode_mqtt_payload(values))  # type: ignore[arg-type]  # not of ours
+    assert obeying.vacuum.others == written
+    assert (obeying.vacuum.commands, obeying.vacuum.queries) == ([], [])
+    assert obeying.vacuum.status[200] == 0
+
+
+async def test_every_data_point_that_may_be_written_goes_out(
+    obeying: Obeying,
+) -> None:
+    for dp in sorted(WRITABLE):
+        await obeying.send({dp: 1})
+    assert obeying.vacuum.commands == [{int(dp): 1} for dp in sorted(WRITABLE)]
 
 
 async def test_whether_home_assistant_is_connected(channel: FakeChannel) -> None:

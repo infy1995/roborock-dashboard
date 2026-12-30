@@ -1,10 +1,12 @@
 """One wet-dry vacuum: its state as it tells it, and the record of its sessions.
 
-It listens, and asks once after a start and once after a lost connection to the
-cloud, as only then may something have been missed that the vacuum does not tell again
-by itself. There is no timer: a lost connection is seen at a message, at a changed state
-of core's entities of the vacuum and when a card asks (``look``). A vacuum that goes
-offline off its dock is asleep, which is no gap (``SessionTracker.sleep``).
+It hands a user's request (``wet_dry_control.py``) to the source and the messages that
+come to who waits for them, and writes nothing by itself. It listens, and asks once
+after a start, once after a lost connection to the cloud and once after a program change
+that was not confirmed, as only then may something have been missed that the vacuum does
+not tell again by itself. There is no timer: a lost connection is seen at a message, a
+changed state of core's entities of the vacuum and when a card asks (``look``). A vacuum
+that goes offline off its dock is asleep, which is no gap (``SessionTracker.sleep``).
 """
 
 from __future__ import annotations
@@ -14,7 +16,8 @@ import logging
 import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from typing import Any, Final
+from types import MappingProxyType
+from typing import Any, Final, Literal
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import (
@@ -36,6 +39,7 @@ from .const import (
 )
 from .entity import async_get_core_device
 from .parsing.wet_dry import Phase, WetDryDp, clean_values
+from .parsing.wet_dry_commands import DockState
 from .parsing.wet_dry_models import WetDryFeatures, features_of
 from .parsing.wet_dry_sessions import Session, SessionTracker
 from .parsing.wet_dry_view import Moment
@@ -55,16 +59,18 @@ WET_DRY_MANAGERS: HassKey[dict[str, list[WetDryManager]]] = HassKey(
 
 # What tells that the query was answered: the vacuum does not send these by itself.
 # Not the drying mode (225), which it sends as it is put on its dock, nor the time left
-# of a drying (237), which a model that tells no percent may send while it dries.
+# of a drying (237), which a model that tells no percent may send while it dries, and
+# nothing that a request of a user writes, as that comes back as an echo.
 _ANSWERS: Final = frozenset(
     {
         WetDryDp.AUTO_SELF_CLEAN_SET,
         WetDryDp.AUTO_DRY,
-        WetDryDp.AUTO_SELF_CLEAN_SET_MODE,
         WetDryDp.FEATURE_INFO,
-        WetDryDp.AUTO_SMART_SELF_CLEAN_SET,
-        WetDryDp.SELF_CLEAN_WATER_TEMP_LEVEL_SET,
     }
+)
+# How long each part was used, in minutes.
+PART_USE: Final[Mapping[Literal["filter", "brush"], WetDryDp]] = MappingProxyType(
+    {"filter": WetDryDp.MESH_LEFT, "brush": WetDryDp.BRUSH_LEFT}
 )
 # What counts only in the run it came in. The temperature (271) and the drying mode
 # (272) of a run are those of ``session``: they also come just before its status.
@@ -83,6 +89,9 @@ _WET: Final = frozenset(
 )
 # Those of a self-clean.
 _SELF_CLEAN: Final = frozenset({Phase.SELF_CLEANING, Phase.SELF_CLEAN_PAUSED})
+
+# What a message told; ``None``: from here on messages may be missed.
+type MessageListener = Callable[[Mapping[WetDryDp, int] | None], None]
 
 
 @dataclass(frozen=True)
@@ -145,6 +154,8 @@ class WetDryManager:
         self.stopped = False
         # The queries that were confirmed as sent, since the start.
         self.queries_sent = 0
+        # Held by the one request of a user that goes on; nobody waits for it.
+        self.control_lock = asyncio.Lock()
 
         self._started = False
         self._tracker = SessionTracker()
@@ -153,6 +164,14 @@ class WetDryManager:
         # The open session as it was last stored, and when (``time.monotonic()``).
         self._stored: Session | None = None
         self._stored_tick = 0.0
+        # The data points told since the last gap or sleep and the last write of them.
+        self._current: set[WetDryDp] = set()
+        # When the last status came (``time.monotonic()``).
+        self._status_tick: float | None = None
+        # The battery level as ``START_ALLOWED`` came, or the first one after it, and
+        # whether it was higher since.
+        self._allowed_level: int | None = None
+        self._battery_rose = False
         # Not connected since the last message that came while connected.
         self._lost = False
         # What the vacuum is asked for, and what of it tells that it answered.
@@ -160,6 +179,8 @@ class WetDryManager:
         self._answers: frozenset[int] = frozenset()
         self._ask: _Ask | None = None
         self._ask_task: asyncio.Task[None] | None = None
+        # The last command that was sent.
+        self._send_task: asyncio.Task[bool] | None = None
         # When the last try of any query began (``time.monotonic()``): a new loss of the
         # connection makes another one due, but none goes sooner for it.
         self._asked: float | None = None
@@ -167,6 +188,7 @@ class WetDryManager:
         self._entity_ids: frozenset[str] = frozenset()
         self._untrack: Callable[[], None] | None = None
         self._listeners: list[Callable[[], None]] = []
+        self._message_listeners: list[MessageListener] = []
         # Whether the listeners are told from inside a callback of the library.
         self._in_callback = False
         # The lines that are logged once.
@@ -207,6 +229,95 @@ class WetDryManager:
 
         return remove
 
+    def add_message_listener(self, listener: MessageListener) -> Callable[[], None]:
+        """Hand each message to ``listener`` once the state took it.
+
+        It gets the values that came, and ``None`` at a gap, at a notice that the vacuum
+        is offline and at the stop. It runs inside a callback of the library.
+        """
+        self._message_listeners.append(listener)
+
+        def remove() -> None:
+            if listener in self._message_listeners:
+                self._message_listeners.remove(listener)
+
+        return remove
+
+    @property
+    def reachable(self) -> bool:
+        """Whether a command could go out and its answer be heard."""
+        return self.listening and not self.stopped and self._source.is_connected
+
+    @property
+    def numbers(self) -> dict[WetDryDp, int]:
+        """The last value of each data point, without its time."""
+        return {dp: known.value for dp, known in self.values.items()}
+
+    @callback
+    def dock_state(self) -> DockState:
+        """What the rules of a request need, once the connection was looked at."""
+        self.look()
+        return self.known_dock_state()
+
+    def known_dock_state(self) -> DockState:
+        """What the rules need, as it is known; the phase only when it is of now.
+
+        It notes nothing, so it may be asked while the listeners are told.
+        """
+        sure = self.reachable and self.online is not False
+        return DockState(
+            features=self.features,
+            phase=self.phase if sure else None,
+            values=self.numbers,
+            battery_rose=self._battery_rose,
+        )
+
+    def is_told(self, values: Mapping[WetDryDp, int | None]) -> bool:
+        """Whether the vacuum told just these values, since the last gap and command."""
+        numbers = self.numbers
+        return all(
+            dp in self._current and numbers.get(dp) == value
+            for dp, value in values.items()
+        )
+
+    def status_age(self) -> float | None:
+        """The seconds since the last message with a status; ``None`` without one."""
+        if self._status_tick is None:
+            return None
+        return time.monotonic() - self._status_tick
+
+    def start_send(self, values: Mapping[WetDryDp, int]) -> asyncio.Task[bool]:
+        """Send one command, once; the task may be cancelled.
+
+        Only ``wet_dry_control.py`` calls it, for a user's request that it judged. It
+        begins before this returns, so no message comes between that and the send.
+        What was told of these data points before is in doubt until they are told again.
+        """
+        self._current.difference_update(values)
+        self._send_task = self.entry.async_create_background_task(
+            self.hass,
+            self._source.async_send(values),
+            f"{DOMAIN} command {self._short}",
+        )
+        return self._send_task
+
+    @callback
+    def note_told(self, dps: Iterable[WetDryDp]) -> None:
+        """The held values are those of now: the vacuum confirmed a change to them."""
+        self._current.update(dps)
+
+    @callback
+    def note_reset(self, part: Literal["filter", "brush"]) -> None:
+        """A part starts anew: unused, until the vacuum tells a value."""
+        self.values = {**self.values, PART_USE[part]: Known(0, int(unix_now()))}
+        self._notify()
+
+    @callback
+    def note_unconfirmed_program(self) -> None:
+        """Nobody knows whether the program changed: the vacuum is asked for it."""
+        if not self.stopped:
+            self._make_due("a program change that was not confirmed")
+
     async def async_start(self) -> None:
         """Read the sessions, end the open one, and listen to the vacuum.
 
@@ -238,7 +349,11 @@ class WetDryManager:
             if spoke is not None
             else max((row.last for row in rows), default=None)
         )
-        self._query = self._source.supported(self.features.query)
+        query = self.features.query
+        # Never tried on a vacuum without it, so only where it is known to be.
+        if not self.features.basic and self._source.lists(WetDryDp.START_ALLOWED):
+            query = (*query, WetDryDp.START_ALLOWED)
+        self._query = self._source.supported(query)
         self._answers = _ANSWERS.intersection(self._query)
         self._gap("a start", int(unix_now()), time.monotonic())
         self._make_due("a start")
@@ -279,6 +394,9 @@ class WetDryManager:
         # delay, writes it when this one is cancelled.
         if first and self.session is not None:
             self._upsert([self.session])
+        if first:
+            # A request that waits ends by itself; it is not waited for.
+            self._hand_on(None)
         try:
             try:
                 # The library would skip its next listener if ours went during its
@@ -287,8 +405,8 @@ class WetDryManager:
                     await asyncio.sleep(0)
             finally:
                 self._let_go()
-            if self._ask_task is not None:
-                await asyncio.gather(self._ask_task, return_exceptions=True)
+            tasks = [t for t in (self._ask_task, self._send_task) if t is not None]
+            await asyncio.gather(*tasks, return_exceptions=True)
             await self.store.async_flush()
         finally:
             if first:
@@ -296,8 +414,9 @@ class WetDryManager:
 
     def _let_go(self) -> None:
         """Hear neither the vacuum nor core's entities any more, and ask nothing."""
-        if self._ask_task is not None:
-            self._ask_task.cancel()
+        for task in (self._ask_task, self._send_task):
+            if task is not None:
+                task.cancel()
         unlisten, self._unlisten = self._unlisten, None
         if unlisten is not None:
             unlisten()
@@ -335,6 +454,10 @@ class WetDryManager:
         values = clean_values(raw)
         came = {dp: Known(value, now) for dp, value in values.items()}
         self.values = {**self.values, **came}
+        self._current.update(values)
+        if WetDryDp.STATUS in values:
+            self._status_tick = tick
+        self._note_battery(values)
         before = self._tracker.open
         rows = self._tracker.message(values, now, tick)
         if self._tracker.open is not None:
@@ -342,6 +465,7 @@ class WetDryManager:
         self._note_phase(values, now)
         self._note_run(before, came)
         self._store(rows, tick)
+        self._hand_on(values)
         self._notify(in_callback=True)
         if self.stopped:  # by a listener
             return
@@ -360,6 +484,9 @@ class WetDryManager:
             # No reason for a query: core's next poll brings the status.
             self._go_offline(now, tick)
         self.online = online
+        if not online:
+            self._current.clear()
+            self._hand_on(None)
         if changed:
             self._notify(in_callback=True)
 
@@ -391,7 +518,26 @@ class WetDryManager:
         self.gap = self._moment(now)
         self.phase_since = None
         self.run_values = {}
+        self._current.clear()
         self._store(self._tracker.gap(), tick)
+        self._hand_on(None)
+
+    def _note_battery(self, values: Mapping[WetDryDp, int]) -> None:
+        """See whether the battery rose since the vacuum told what may start."""
+        if WetDryDp.START_ALLOWED in values:
+            self._battery_rose = False
+            power = WetDryDp.POWER
+            # One from before a gap says nothing of now.
+            known = self.values.get(power) if power in self._current else None
+            self._allowed_level = None if known is None else known.value
+            return
+        level = values.get(WetDryDp.POWER)
+        if level is None or WetDryDp.START_ALLOWED not in self.values:
+            return
+        if self._allowed_level is None:
+            self._allowed_level = level
+        elif level > self._allowed_level:
+            self._battery_rose = True
 
     def _note_phase(self, values: Mapping[WetDryDp, int], now: int) -> None:
         phase = self.phase
@@ -472,6 +618,17 @@ class WetDryManager:
                 self._short,
                 type(err).__name__,
             )
+
+    def _hand_on(self, values: Mapping[WetDryDp, int] | None) -> None:
+        for listener in tuple(self._message_listeners):
+            try:
+                listener(values)
+            except Exception as err:  # never raise into the library
+                self._log_once(
+                    "A request to wet-dry vacuum %s did not take a message: %s",
+                    self._short,
+                    type(err).__name__,
+                )
 
     def _notify(self, *, in_callback: bool = False) -> None:
         # A listener may make this tell the listeners again, still inside the callback.

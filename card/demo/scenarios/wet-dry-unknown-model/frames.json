@@ -18,6 +18,7 @@
    "error": {"code": 0, "at": 1796671800},
    "mode": null,
    "program": null,
+   "controls": null,
    "run": null,
    "dry": {"kind": "until", "at": 1796841869, "percent": null},
    "self_clean": null,

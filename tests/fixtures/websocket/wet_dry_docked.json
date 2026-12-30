@@ -35,6 +35,51 @@
       "minutes": null
     }
   },
+  "controls": {
+    "buttons": [
+      {
+        "action": "start_self_clean",
+        "blocked": null,
+        "needs": null
+      },
+      {
+        "action": "start_drying",
+        "blocked": null,
+        "needs": null
+      }
+    ],
+    "program": {
+      "choices": {
+        "temperature": [
+          3,
+          4
+        ],
+        "intensity": [
+          3,
+          1,
+          2
+        ],
+        "drying": [
+          {
+            "kind": "fast",
+            "minutes": null
+          },
+          {
+            "kind": "quiet",
+            "minutes": null
+          }
+        ]
+      },
+      "editable": [
+        "temperature",
+        "intensity",
+        "drying"
+      ],
+      "locked": false,
+      "next_time": false
+    },
+    "parts": true
+  },
   "run": null,
   "dry": {
     "kind": "dried",

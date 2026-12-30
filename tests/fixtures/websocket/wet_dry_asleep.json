@@ -35,6 +35,36 @@
       "minutes": null
     }
   },
+  "controls": {
+    "buttons": [],
+    "program": {
+      "choices": {
+        "temperature": [
+          3,
+          4
+        ],
+        "intensity": [
+          3,
+          1,
+          2
+        ],
+        "drying": [
+          {
+            "kind": "fast",
+            "minutes": null
+          },
+          {
+            "kind": "quiet",
+            "minutes": null
+          }
+        ]
+      },
+      "editable": [],
+      "locked": false,
+      "next_time": false
+    },
+    "parts": false
+  },
   "run": null,
   "dry": null,
   "self_clean": null,
