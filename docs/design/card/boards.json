@@ -1266,6 +1266,26 @@
       "height": null,
       "stage": "now",
       "demo": [{ "state": "wet-dry-docked", "view": "card", "width": 852 }]
+    },
+    {
+      "file": "wet-dry-dock-phone.html",
+      "title": "Wet-dry vacuum, the dock and the parts on a phone",
+      "width": 1672,
+      "height": null,
+      "stage": "redesign",
+      "demo": [
+        { "state": "wet-dry-docked", "view": "card" },
+        { "state": "wet-dry-self-clean", "view": "card" },
+        { "state": "wet-dry-drying", "view": "card" }
+      ]
+    },
+    {
+      "file": "wet-dry-dock-wide.html",
+      "title": "Wet-dry vacuum docked, the dock program open, wide",
+      "width": 1440,
+      "height": null,
+      "stage": "redesign",
+      "demo": [{ "state": "wet-dry-docked", "view": "card", "width": 1392 }]
     }
   ]
 }
