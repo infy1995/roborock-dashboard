@@ -7,7 +7,8 @@
 A Home Assistant custom integration and dashboard card for your Roborock
 vacuums, built on the core Roborock integration. It adds the clean history and the live clean timeline as entities, plus
 a card with **Now**, **Schedule**, **History**, **Photos** and **Settings** views. The same card shows wet-dry vacuums
-too, in a view of their own that only shows. There is no account or connection of its own.
+too, in a view of their own, with the buttons of their dock. The card is in English and Polish. There is no account or
+connection of its own.
 
 <table align="center"><tr>
 <td valign="top"><img alt="The Now view in the wide layout during a clean: chosen rooms on the map, the controls, the buttons of the clean, the timeline and the cleans before" src="docs/images/card-now-wide-dark.png" width="640"></td>
@@ -29,7 +30,8 @@ too, in a view of their own that only shows. There is no account or connection o
   statistics, from when each room was last cleaned to when to replace the parts. Patrols
   are listed apart, with their map and photos.
 - **Obstacle photos.** If your robot takes them and you turn saving on, they are
-  kept in Home Assistant by kind and day, with favorites and delete.
+  kept in Home Assistant by kind and day, with favorites and delete. A tap on an obstacle of the map shows its photo,
+  also with saving off.
 - **Control from the card.** On supported robots: start, pause and send the
   vacuum to the dock, change suction, water, route and passes, clean the whole
   home, rooms or drawn zones, set the order and, in Customize, the settings of the rooms,
@@ -41,14 +43,18 @@ too, in a view of their own that only shows. There is no account or connection o
   the bin, wash the mop, or send the vacuum back to cleaning.
 - **Entities for automations.** Events for a finished clean and for each step of
   a live clean, a sensor for the latest step and, off at first, three dock settings.
-- **Wet-dry vacuums.** The same card shows what the vacuum does, its last cleans, drying, parts and errors.
+- **Wet-dry vacuums.** The same card shows what the vacuum does, its last cleans, drying, parts and errors. It can
+  run a self-clean and a drying, change the dock program and reset the counters of the filter and the roller. Cleans are
+  recorded from the installation on, while Home Assistant has a connection, and there are no entities for them. A model
+  the card does not know has no mode, dock program or buttons.
 
 ## Safe to try
 
-The integration changes something on a vacuum only when a signed-in user taps a control or your automation changes one
-of its three dock settings, and only what its allowlist holds. By itself, on a timer, a reload or a retry, it changes
+The integration changes something on a vacuum only when a signed-in user taps a control, or when one of its three dock
+settings is changed through its entity (by a person, an automation or HomeKit), and only what its allowlist holds. By itself, on a timer, a reload or a retry, it changes
 nothing. It uses core's connection, so there is no second login and no credential of its own. History, photos and maps
-stay in your Home Assistant. To use the card for watching only, set `controls: false` and all controls are hidden.
+stay in your Home Assistant. To use the card for watching only, set `controls: false` and all controls of the vacuum are hidden (saved
+photos can still be starred and deleted).
 
 ## Get started
 
@@ -63,13 +69,15 @@ stay in your Home Assistant. To use the card for watching only, set `controls: f
 ```yaml
 type: custom:roborock-dashboard-card
 entity: vacuum.my_vacuum
-controls: false  # optional: hides all vacuum controls
+controls: false  # optional: hides all controls of the vacuum
 ```
 
 [![Open your Home Assistant instance and open a repository inside the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=infy1995&repository=roborock-dashboard&category=integration)
 
 Retention, obstacle photos and kept maps are set in **Configure** on the integration (defaults: 30 past cleans,
-photos not saved, maps kept, saved photos for 7 days). Cleans of a wet-dry vacuum stay until you remove the integration.
+photos not saved, maps kept, saved photos for 7 days; favorites stay, and at most 500 others per vacuum are kept).
+Cleans of a wet-dry vacuum stay until you remove the integration, at most 10,000 cleans, self-cleans and dryings per
+vacuum, the oldest going first.
 
 ## Requirements
 
@@ -77,7 +85,8 @@ photos not saved, maps kept, saved photos for 7 days). Cleans of a wet-dry vacuu
 - The core Roborock integration, set up.
 - For a robot in the card and for the entities, a vacuum that uses the Roborock V1 protocol. The live timeline needs support
   from the robot; it is verified on a Roborock Saros 10R only.
-- For a wet-dry vacuum in the card, a Roborock wet-dry vacuum (A01 protocol, "Dyad"); only the F25 Ultra was tried on a real one.
+- For a wet-dry vacuum in the card, a Roborock wet-dry vacuum (A01 protocol, "Dyad"); only the F25 Ultra was tried on a real one, and not every
+  button on it.
 
 ## Privacy
 

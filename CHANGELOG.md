@@ -9,6 +9,17 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- **Wet-dry vacuums can be controlled from the card:** start, pause, resume and stop a self-clean, start and stop a
+  drying, change the dock program, and reset the counter of the filter or the roller. `controls: false` hides all of
+  it. On a real F25 Ultra only the water, the smart and deep intensity and the start, pause and resume of a self-clean
+  were tried.
+
+### Changed
+
+- The option "Who can change the settings of the vacuum" now also covers the dock program of a wet-dry vacuum.
+
 ## [0.23.0] - 2026-12-29
 
 ### Added
