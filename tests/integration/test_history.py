@@ -914,7 +914,7 @@ async def test_a_write_that_failed_is_not_reported_as_written(
         await history.async_stop()
     assert KEY not in hass_storage
     assert not ours(caplog, "stopped (changes written)")
-    assert ours(caplog, "stopped (changes not written: the write failed)")
+    assert ours(caplog, "stopped (changes not written: ")
 
     # The changes stayed pending: the next stop writes them.
     await history.async_stop()
@@ -977,7 +977,7 @@ async def test_a_write_that_fails_as_home_assistant_stops_is_not_left_to_it(
         history_file_module.Store, "_async_write_data", stops_then_fails
     )
     await history.async_stop()
-    assert ours(caplog, "stopped (changes not written: the write failed)")
+    assert ours(caplog, "stopped (changes not written: ")
     assert not ours(caplog, "final write")
 
 

@@ -1062,7 +1062,7 @@ It is `refused` with these reasons, and sends nothing:
 
 | `reason` | When |
 | --- | --- |
-| `robot_busy` | The robot updates, builds a map, is in error, offline, shutting down, locked, on patrol, driven by hand or by remote, going to a spot, in a voice call, stopping the air drying, in its egg state or being located, its state is unknown (also one the library does not know, such as tidying up), core or the robot's answer has no suction of it, or its cleaning sequence cannot be told. |
+| `robot_busy` | The robot updates, builds a map, is in error, offline, shutting down, locked, on patrol, driven by hand or by remote, going to a spot, in a voice call, stopping the air drying, in its egg state, dancing, tidying up, having its arm steered or drawn in, or being located, its state is unknown (also one the library does not know), core or the robot's answer has no suction of it, or its cleaning sequence cannot be told. |
 | `not_offered` | The option is not one of those the current mode offers, the mode is not offered, the setting is not changed in this mode (all in SmartPlan and custom, more than one pass in vac then mop), or the robot does not keep the passes. |
 
 A setting may change during a clean, a pause and the station's work, as in the

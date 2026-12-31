@@ -43,6 +43,7 @@ from tests.integration.test_manager_live import (
 from tests.live_helpers import (
     ACTIVE,
     IDLE,
+    NEWER_STATES,
     FakeCoordinator,
     FakeStatus,
     make_timeline,
@@ -151,6 +152,7 @@ def test_the_first_new_state_begins_an_unconfirmed_clean(
         status(RoborockStateCode.manual_mode),
         status(RoborockStateCode.remote_control_active),
         status(RoborockStateCode.unknown),
+        *(status(state) for state in NEWER_STATES),
         status(None),
         status(RoborockStateCode.attaching_the_mop, None),
     ],

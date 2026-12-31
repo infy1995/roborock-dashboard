@@ -9,8 +9,9 @@ sends a request or logs; the caller passes the time in.
 
 from __future__ import annotations
 
+from collections.abc import Set
 from datetime import datetime
-from typing import Any
+from typing import Any, Final
 
 from roborock import RoborockInCleaning, RoborockStateCode
 
@@ -69,9 +70,15 @@ _STOPPED_STATES = frozenset(
 )
 
 # States in which the robot drives without cleaning, for somebody else: they are no
-# preparation of a start of ours.
-_NO_PREPARATION_STATES = frozenset(
+# preparation of a start of ours. Four are codes, as the library names them only from
+# Home Assistant 2027.1 (``unknown`` before): dancing, tidying up, and its arm steered
+# or drawn in.
+_NO_PREPARATION_STATES: Final[frozenset[int]] = frozenset(
     {
+        37,
+        38,
+        39,
+        41,
         RoborockStateCode.patrol,
         RoborockStateCode.manual_mode,
         RoborockStateCode.remote_control_active,
@@ -118,7 +125,7 @@ def read_attr(obj: Any, name: str) -> Any:
         return None
 
 
-def _state_in(status: Any, states: frozenset[RoborockStateCode]) -> bool:
+def _state_in(status: Any, states: Set[int]) -> bool:
     state = read_attr(status, "state")
     return isinstance(state, int) and state in states
 

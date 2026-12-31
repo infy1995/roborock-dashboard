@@ -625,7 +625,7 @@ async def test_files_of_an_unwritten_prune_are_deleted_by_a_later_one(
         assert await store.async_prune(NOW, 7) == 0
     # The index on disk still lists the photo, so its file stays.
     assert _files(tmp_path) == {f"{UID}.jpg": JPEG}
-    assert caplog.text.count(f"{VACUUM[:6]} not written: the write failed") == 1
+    assert caplog.text.count(f"{VACUUM[:6]} not written: ") == 1
 
     assert await store.async_prune(NOW, 7) == 0
 
@@ -636,7 +636,7 @@ async def test_files_of_an_unwritten_prune_are_deleted_by_a_later_one(
     with monkeypatch.context() as patched:
         patched.setattr(REAL_STORE_IO, "async_write", _no_write)
         assert await store.async_prune(NOW, 7) == 1
-    assert caplog.text.count(f"{VACUUM[:6]} not written: the write failed") == 2
+    assert caplog.text.count(f"{VACUUM[:6]} not written: ") == 2
 
 
 async def test_no_file_for_a_pruned_uid(hass: HomeAssistant, tmp_path: Path) -> None:

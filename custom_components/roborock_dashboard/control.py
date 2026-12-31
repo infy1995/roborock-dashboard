@@ -516,8 +516,9 @@ class AlreadySet(Exception):
 # builds a map, is in error, offline, shutting down, locked, on patrol, driven by
 # hand or by remote, going to a spot, in a voice call, stopping the air drying or
 # in its egg state; and while it is being located (``is_locating``, below). An
-# unknown state is refused too: a code the library does not know (tidying up,
-# for one) is ``unknown``.
+# unknown state is refused too: a code the library does not know is ``unknown``.
+# The library of Home Assistant 2027.1 has names for four such codes, and they stay
+# refused: the robot dances, tidies up, or its arm is steered or drawn in.
 _BUSY_STATES: Final = frozenset(
     {
         "unknown",
@@ -534,6 +535,10 @@ _BUSY_STATES: Final = frozenset(
         "locked",
         "air_drying_stopping",
         "egg_attack",
+        "dancing_mode",
+        "sorting_items",
+        "remote_control_to_pick_up",
+        "retracting_the_arm",
     }
 )
 # The command of each single setting, as the app sends it on the Saros 10R

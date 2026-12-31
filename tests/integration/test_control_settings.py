@@ -35,7 +35,7 @@ from custom_components.roborock_dashboard.source import (
     ControlTimeout,
     RobotTimeout,
 )
-from tests.live_helpers import set_update_success
+from tests.live_helpers import NEWER_STATES, set_update_success
 from tests.parsing.test_clean_modes import SAROS_10R
 from tests.photo_robot import SHORT, Setup
 
@@ -588,9 +588,10 @@ async def test_every_model_changes_its_settings_by_its_own_rules(
         {"state": RoborockStateCode.patrol},
         {"state": RoborockStateCode.shutting_down},
         {"state": RoborockStateCode.egg_attack},
-        # Being located; a state the library does not know (tidying up) is unknown.
         {"is_locating": 1},
+        # Unknown to the library of today, with a name in that of 2027.1.
         {"state": RoborockStateCode(37)},
+        *({"state": state} for state in NEWER_STATES),
         {"state": None},
         {"fan_power": None},
         {"fan_power": "104"},
