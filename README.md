@@ -41,9 +41,9 @@ the buttons of their dock, their suction and water and their settings. There is 
   the bin, wash the mop, or send the vacuum back to cleaning.
 - **Entities for automations.** Events for a finished clean and for each step of
   a live clean, a sensor for the latest step and, off at first, three dock settings.
-- **Wet-dry vacuums.** The same card shows what the vacuum does, its last cleans, drying, parts and errors. It can
-  run a self-clean and a drying, change the dock program, the suction and the water, reset the counters of the parts
-  and, in its **Settings** tab, change what the vacuum does by itself, its light and its sound.
+- **Wet-dry vacuums.** The same card shows what the vacuum does, its recorded cleans with statistics, its parts and
+  errors. It can run a self-clean and a drying, change the dock program, the suction and the water, reset the counters of
+  the parts and, in its **Settings** tab, change what the vacuum does by itself, its light and its sound.
 
 ## Safe to try
 

@@ -47,9 +47,35 @@ describe('the demo of the card of a wet-dry vacuum', () => {
     expect(times.filter((ago) => ago < 0 || ago > 2 * 86_400_000)).toEqual([]);
   });
 
+  it.each(Object.keys(WET_DRY_SCENARIOS) as WetDryScenario[])('"%s" has its recorded cleans up to today, and their figures', async (scenario) => {
+    const { root } = await open(scenario);
+    root.querySelectorAll<HTMLElement>('nav button')[1].click();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(root.querySelector('.panel .notice')).toBeNull();
+    if (scenario === 'wet-dry-no-clean') {
+      expect(texts(root, '.wet-dry-unrecorded p')[0]).toBe('No cleans recorded yet.');
+      return;
+    }
+    expect(texts(root, '.day-label')[0]).toMatch(/^(Today|Yesterday)$/);
+    expect(root.querySelector('.recorded-since')!.textContent).toContain(' since ');
+    root.querySelectorAll<HTMLElement>('.clean-tabs [role="radio"]')[1].click();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(root.querySelectorAll('.bar').length).toBeGreaterThan(0);
+    expect(texts(root, '.section-title')).toHaveLength(3);
+  });
+
+  it('moves the start of the record with its cleans', async () => {
+    const { root } = await open('wet-dry-history');
+    root.querySelectorAll<HTMLElement>('nav button')[1].click();
+    await vi.advanceTimersByTimeAsync(100);
+    const [first] = texts(root, '.day-label').slice(-1);
+    const [, since] = /since (\d+ \w+( \d+)?)\./.exec(root.querySelector('.recorded-since')!.textContent!)!;
+    expect(first).toContain(since);
+  });
+
   it('leaves the hours of the screen as they were recorded', async () => {
     const { root } = await open('wet-dry-timed');
-    root.querySelectorAll<HTMLElement>('nav button')[1].click();
+    root.querySelectorAll<HTMLElement>('nav button')[2].click();
     await vi.advanceTimersByTimeAsync(100);
     root.querySelector<HTMLElement>('[data-setting="screen_off"] .setting-row')!.click();
     await vi.advanceTimersByTimeAsync(100);

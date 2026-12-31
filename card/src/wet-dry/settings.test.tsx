@@ -47,7 +47,7 @@ async function open(raw: object = docked, { language = 'en', width = PHONE, conn
   const push = (next: object) => settle(() => fake.subscriptions.at(-1)!.send(next));
   await push(raw);
   const tab = (at: number) => act(() => root.querySelectorAll<HTMLElement>('nav button')[at].click());
-  await tab(1);
+  await tab(2);
   const answer = (code: string, reason: string | null = null, call = calls.length - 1) => settle(() => calls[call].resolve({ code, reason }));
   const sent = () => calls.map(({ message }) => message);
   const press = (label: string) => act(() => button(root, label)!.click());
@@ -280,7 +280,7 @@ describe('a choice', () => {
     await tab(0);
     await answer('timeout');
     expect(root.textContent).not.toContain("didn't confirm");
-    await tab(1);
+    await tab(2);
     expect(notices(root)).toEqual([unconfirmed('Dry after a self-clean')]);
   });
 });

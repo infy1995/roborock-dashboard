@@ -2370,17 +2370,17 @@ div.part {
    itself (panels/history/list.tsx). The grid of Photos does the same in three
    columns, so that the photo beside it stays in view. In a fixed view each
    fills its row. */
-:is(.medium, .wide) .zones-history > .zone-list, .wide.full .zones-photos > .zone-stage {
+:is(.medium, .wide) :is(.zones-history, .zones-wet-dry-history) > .zone-list, .wide.full .zones-photos > .zone-stage {
   max-height: min(100dvh, max(28rem, 100dvh - 14rem));
 }
-:is(.medium, .wide) .zones-history .history-scroll, .wide.full .zones-photos > .zone-stage {
+:is(.medium, .wide) :is(.zones-history, .zones-wet-dry-history) .history-scroll, .wide.full .zones-photos > .zone-stage {
   overflow: auto;
 }
-:is(.medium, .wide) .zones-history .history-scroll {
+:is(.medium, .wide) :is(.zones-history, .zones-wet-dry-history) .history-scroll {
   min-height: 0;
   overflow-anchor: none;
 }
-:is(.medium, .wide) .zones-history > .zone-list > :is(.clean-tabs, .totals) {
+:is(.medium, .wide) :is(.zones-history, .zones-wet-dry-history) > .zone-list > :is(.clean-tabs, .totals) {
   flex: none;
 }
 /* The heading of a past clean: 24px, on a phone 16px as that of a schedule, how it ended beside it (CleanHeadline).
@@ -2403,7 +2403,7 @@ div.part {
 .clean-facts dl:first-child {
   margin-top: 0;
 }
-:is(.medium, .wide) .zones-history dl > div {
+:is(.medium, .wide) :is(.zones-history, .zones-wet-dry-history) dl > div {
   grid-template-columns: minmax(0, min(40%, 16rem)) minmax(0, 1fr);
 }
 /* History's three columns (the board history-wide): List; the map, then the
@@ -2458,7 +2458,7 @@ div.part {
 }
 /* Inside the row, as the list cuts off what stands out of it; so too the tiles
    of Photos' grid where it scrolls on its own in a card (three columns). */
-:is(.medium, .wide) :is(.zones-history, .zones-statistics) > .zone-list button:focus-visible,
+:is(.medium, .wide) :is(.zones-history, .zones-wet-dry-history, .zones-statistics) > .zone-list button:focus-visible,
 .wide.full .zones-photos > .zone-stage button:focus-visible {
   outline-offset: -2px;
 }
@@ -2784,20 +2784,20 @@ div.part {
 .over-time .stat {
   padding: 8px;
 }
-.over-time dl {
+:is(.over-time, .statistics-part) dl {
   max-width: none;
   margin-top: 0;
 }
-.over-time dt {
+:is(.over-time, .statistics-part) dt {
   font-size: inherit;
 }
-.over-time dl > div {
+:is(.over-time, .statistics-part) dl > div {
   grid-template-columns: minmax(0, 1fr) auto;
 }
-.over-time dl > div:first-child {
+:is(.over-time, .statistics-part) dl > div:first-child {
   padding-top: 0;
 }
-.over-time dl > div:last-child {
+:is(.over-time, .statistics-part) dl > div:last-child {
   padding-bottom: 0;
 }
 .period-title {
@@ -4846,10 +4846,10 @@ dialog.settings-sheet[data-more]:has(.sheet-foot) {
   }
   /* In a fixed view History's list and Photos' grid fill their row, as List of
      "Now" does. */
-  .shell.fixed .zones-history > .zone-list, .shell.fixed .zones-photos > .zone-stage {
+  .shell.fixed :is(.zones-history, .zones-wet-dry-history) > .zone-list, .shell.fixed .zones-photos > .zone-stage {
     max-height: none;
   }
-  .shell.fixed .zones-history .history-scroll {
+  .shell.fixed :is(.zones-history, .zones-wet-dry-history) .history-scroll {
     flex: 1;
   }
   /* The statistics scroll under the switch, each column on its own. */

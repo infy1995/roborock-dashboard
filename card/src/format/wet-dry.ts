@@ -29,7 +29,7 @@ export interface Labelled {
   value: string | null;
 }
 
-const joined = (parts: (string | null)[]): string | null => parts.filter((part) => part !== null).join(', ') || null;
+export const joined = (parts: (string | null)[]): string | null => parts.filter((part) => part !== null).join(', ') || null;
 
 /** The word of a code; an unknown one is its number, and one that is not known null. */
 function wordOf(words: Readonly<Record<number, MessageKey>>, code: number | null, t: Translate): string | null {
@@ -132,6 +132,15 @@ export const waterText = (code: number | null, t: Translate): string | null => w
 /** Whether the mode has a suction and a water that nobody can choose; not of one that this card does not know. */
 export const isFixedMode = (mode: number | null): boolean => mode !== null && mode in MODES && mode !== AUTO && mode !== SPONGE;
 
+/** The suction and the water in words, each only where it can be chosen: on this model, in this mode. */
+export function chosenIn({ mode, suction, water }: WetDryMode, model: WetDryModel, t: Translate): { suction: string | null; water: string | null } {
+  const chosen = model.adjustable && (mode === AUTO || mode === SPONGE);
+  return {
+    suction: chosen ? suctionText(suction, model, t) : null,
+    water: chosen && mode === AUTO ? waterText(water, t) : null,
+  };
+}
+
 /**
  * The mode of cleaning with its suction and water. A model on which they cannot be chosen
  * says nothing of them, nor does an unknown mode, of which nobody knows whether they are fixed.
@@ -141,15 +150,10 @@ export function modeLine(set: WetDryMode | null, model: WetDryModel, t: Translat
   if (!set || label === null) {
     return null;
   }
-  const { mode } = set;
-  if (!model.adjustable || !(mode! in MODES)) {
-    return { label, value: null };
-  }
-  if (isFixedMode(mode)) {
+  if (model.adjustable && isFixedMode(set.mode)) {
     return { label, value: t('wet_dry.fixed_settings') };
   }
-  const suction = suctionText(set.suction, model, t);
-  const water = mode === AUTO ? waterText(set.water, t) : null;
+  const { suction, water } = chosenIn(set, model, t);
   return {
     label,
     value: joined([suction && t('detail.suction', { value: suction }), water && t('detail.water', { value: water })]),
@@ -302,7 +306,7 @@ export function workedSeconds({ session, phase, last_seen: seen }: WetDryState, 
 }
 
 /** Whether only a part of a session was seen, so that it took at least its time. */
-const isPartial = (session: WetDrySession): boolean => session.start_unknown || session.end_unknown;
+const isPartial = (session: Pick<WetDrySession, 'start_unknown' | 'end_unknown'>): boolean => session.start_unknown || session.end_unknown;
 
 /** How long something took or goes on, at least a minute: also what has just begun. */
 const lasted = (seconds: number, t: Translate): string => formatDuration(Math.max(60, seconds), t);
@@ -315,7 +319,7 @@ const surely = (seconds: number, t: Translate): string | null =>
  * How long a session took, `seconds` of it: "at least" where its start or end was not seen,
  * and null where that is less than a minute or nothing is known.
  */
-export function timeText(session: WetDrySession, seconds: number | null, t: Translate): string | null {
+export function timeText(session: Pick<WetDrySession, 'start_unknown' | 'end_unknown'>, seconds: number | null, t: Translate): string | null {
   if (seconds === null) {
     return null;
   }
@@ -324,6 +328,12 @@ export function timeText(session: WetDrySession, seconds: number | null, t: Tran
   }
   const value = surely(seconds, t);
   return value && atLeast(value, true, t);
+}
+
+/** The same of what goes on, `seconds` of it by the last answer: that many at least. */
+export function openTime(seconds: number | null, t: Translate): string | null {
+  const value = seconds === null ? null : surely(seconds, t);
+  return value && t('wet_dry.so_far_at_least', { time: value });
 }
 
 /** The minutes that the drying still takes: those it told, less what passed since, at least 1. */
@@ -368,10 +378,18 @@ export function runLabel(state: WetDryState, now: number, t: Translate): Labelle
   };
 }
 
-/** What a step is called; how it ended is said only of a drying, and only where it is known. */
-function stepName({ kind, complete, percent }: WetDrySession, t: Translate): string {
+/** A session of the state, or one of the record, which tells more of it. */
+export type WetDryStep = WetDrySession & {
+  /** Of a self-clean: it ended before its end. */
+  stopped?: boolean;
+  /** Of a clean: its settings are only the last ones. */
+  changed?: boolean;
+};
+
+/** What a step is called; how it ended is said only where it is known. */
+function stepName({ kind, complete, percent, stopped: cut }: WetDryStep, t: Translate): string {
   if (kind !== 'drying') {
-    return t(kind === 'clean' ? 'region.clean' : 'wet_dry.self_clean');
+    return t(kind === 'clean' ? 'region.clean' : cut ? 'wet_dry.self_clean_stopped' : 'wet_dry.self_clean');
   }
   if (complete === null) {
     return t('wet_dry.drying');
@@ -383,16 +401,19 @@ function stepName({ kind, complete, percent }: WetDrySession, t: Translate): str
   return percent === null ? stopped : `${stopped} ${t('wet_dry.at_percent', { percent: formatPercent(percent) })}`;
 }
 
-/** A clean, a self-clean or a drying of the last clean, with its time and what it was set to. */
-export function stepLabel(session: WetDrySession, t: Translate): Labelled {
+/** The mode of a clean; null where it was changed meanwhile, as only the last one is told. */
+export const modeOfAll = ({ mode, changed }: WetDryStep, t: Translate): string | null => (changed ? null : modeName(mode, t));
+
+/** A clean, a self-clean or a drying of a clean, with its time and what it was set to; one that goes on took so long at least. */
+export function stepLabel(session: WetDryStep, t: Translate): Labelled {
   const set =
     session.kind === 'clean'
-      ? [modeName(session.mode, t)]
+      ? [modeOfAll(session, t)]
       : session.kind === 'self_clean'
         ? selfCleanSettings(session, t)
         : [session.drying && dryingShort(session.drying, t)];
   return {
-    label: joined([stepName(session, t), timeText(session, session.seconds, t)])!,
+    label: joined([stepName(session, t), session.end === null ? openTime(session.seconds, t) : timeText(session, session.seconds, t)])!,
     value: joined([...set, session.end_unknown ? t('wet_dry.end_unknown') : null]),
   };
 }

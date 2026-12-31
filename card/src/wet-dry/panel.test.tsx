@@ -1521,11 +1521,11 @@ describe('the tabs', () => {
     return card;
   };
 
-  it('are Now and Settings, with Now open', async () => {
+  it('are Now, History and Settings, with Now open', async () => {
     const { root } = await open(docked, { language: 'pl' });
-    expect(tabs(root)).toEqual(['Teraz', 'Ustawienia']);
+    expect(tabs(root)).toEqual(['Teraz', 'Historia', 'Ustawienia']);
     expect(current(root)).toEqual(['Teraz']);
-    expect([...root.querySelectorAll('nav path')].map((path) => path.getAttribute('d'))).toEqual([ICONS.wetDryVacuum, ICONS.settings]);
+    expect([...root.querySelectorAll('nav path')].map((path) => path.getAttribute('d'))).toEqual([ICONS.wetDryVacuum, ICONS.history, ICONS.settings]);
     // Under the head, as those of a robot.
     expect(root.querySelector('header')!.nextElementSibling!.tagName).toBe('NAV');
   });
@@ -1535,10 +1535,13 @@ describe('the tabs', () => {
     ['a card without controls', docked, false],
     ['an integration without settings', withSettings(null), true],
     ['a vacuum without a setting', withSettings({ rows: [], editable: true, locked: false }), true],
-  ])('are not there for %s', async (_, raw, controls) => {
-    const { root } = await open(raw, { controls });
-    expect(root.querySelector('nav')).toBeNull();
+  ])('are Now and History for %s', async (_, raw, controls) => {
+    const { root, press } = await open(raw, { controls });
+    expect([tabs(root), current(root)]).toEqual([['Now', 'History'], ['Now']]);
     expect(titles(root)).toContain(PARTS);
+    await press('History');
+    expect(current(root)).toEqual(['History']);
+    expect(titles(root)).not.toContain(PARTS);
   });
 
   it('change what is under them, and keep the head', async () => {
@@ -1572,7 +1575,7 @@ describe('the tabs', () => {
   it('stay, with the open one, while the integration has no state or is away', async () => {
     const { fake, root, push } = await inSettings();
     await push({ state: 'waiting' });
-    expect([tabs(root), current(root), titles(root)]).toEqual([['Now', 'Settings'], ['Settings'], []]);
+    expect([tabs(root), current(root), titles(root)]).toEqual([['Now', 'History', 'Settings'], ['Settings'], []]);
     await push(docked);
     expect(current(root)).toEqual(['Settings']);
     await push(offline);
@@ -1583,20 +1586,22 @@ describe('the tabs', () => {
 
   it('go to Now for good once there are no settings, with a lost focus on the panel', async () => {
     const { root, push } = await inSettings();
-    root.querySelectorAll<HTMLElement>('nav button')[1].focus();
+    root.querySelectorAll<HTMLElement>('nav button')[2].focus();
     await push(withSettings(null));
-    expect(root.querySelector('nav')).toBeNull();
+    expect(tabs(root)).toEqual(['Now', 'History']);
     expect(titles(root)).toContain(PARTS);
     expect(document.activeElement).toBe(root.querySelector('.panel'));
     await push(docked);
     expect(current(root)).toEqual(['Now']);
   });
 
-  it('leave the focus on the panel also as the tab Now goes', async () => {
-    const { root, push } = await open();
-    root.querySelector<HTMLElement>('nav button')!.focus();
+  it.each(['Now', 'History'])('leave %s open, with its focus, as Settings goes', async (name) => {
+    const { root, push, press } = await open();
+    await press(name);
+    button(root, name)!.focus();
     await push(withSettings(null));
-    expect(document.activeElement).toBe(root.querySelector('.panel'));
+    expect(current(root)).toEqual([name]);
+    expect(document.activeElement).toBe(button(root, name));
   });
 
   it('take no focus as they go that the user has elsewhere, or that was nowhere', async () => {
@@ -1609,7 +1614,7 @@ describe('the tabs', () => {
     const { root, hass } = await inSettings();
     const draw = (controls: boolean) => mount(<WetDryShell hass={hass} device={DEVICE} panel={false} controls={controls} t={createTranslator('en')} />, root);
     await draw(false);
-    expect(root.querySelector('nav')).toBeNull();
+    expect([tabs(root), current(root)]).toEqual([['Now', 'History'], ['Now']]);
     await draw(true);
     expect(current(root)).toEqual(['Now']);
   });

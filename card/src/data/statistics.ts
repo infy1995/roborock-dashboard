@@ -16,19 +16,19 @@ const CLOCK_SLACK_MS = 60_000;
 const BEHIND_MS = 5 * 60_000;
 
 /**
- * The figures of the cleans, subscribed while `wanted` (they are on screen); what
- * came before stays without it. The integration sends them when a clean changes them
- * and not when the day turns, so they are subscribed anew at the first render of
- * another day in Home Assistant's zone, the old ones staying until the answer. An
- * answer still of the day before (the clock here is ahead) is asked for again at a
- * later render, not sooner than `BEHIND_MS` after the last request.
+ * Counts the days in Home Assistant's zone, by which figures are asked for anew: a day that
+ * began here, and an answer still of the day before (the clock here is ahead), for which it is
+ * at a later render, not sooner than `BEHIND_MS` after the last request.
  */
-export function useStatistics(
-  hass: Hass,
-  entityId: string,
-  wanted: boolean,
-): Loadable<StatisticsPayload> {
-  const { connection } = hass;
+export function useDayTurns(hass: Hass): {
+  turned: number;
+  /** Why it counted last, for the log. */
+  cause: string;
+  /** To be called as the figures are asked for. */
+  asked(): void;
+  /** The day of what is shown; null for nothing. */
+  told(today: string | null): void;
+} {
   const now = new Date(Date.now() - CLOCK_SLACK_MS);
   const home = wallTime(hass.config.time_zone ?? null, now)?.date;
   // The browser's day where the zone is not known or not a zone.
@@ -50,19 +50,40 @@ export function useStatistics(
   ) {
     turn('the answer was of the day before');
   }
+  return {
+    turned: days.current.turned,
+    cause: days.current.cause,
+    asked: () => (asked.current = Date.now()),
+    told: (today) => (told.current = today),
+  };
+}
+
+/**
+ * The figures of the cleans, subscribed while `wanted` (they are on screen); what
+ * came before stays without it. The integration sends them when a clean changes them
+ * and not when the day turns, so they are subscribed anew at the first render of
+ * another day (`useDayTurns`), the old ones staying until the answer.
+ */
+export function useStatistics(
+  hass: Hass,
+  entityId: string,
+  wanted: boolean,
+): Loadable<StatisticsPayload> {
+  const { connection } = hass;
+  const days = useDayTurns(hass);
   const figures = useLoadable<StatisticsPayload>(hass, entityId, {
     command: SUBSCRIBE_STATISTICS,
     subject: entityId,
     detail: 0,
-    retries: days.current.turned,
-    retryCause: days.current.cause,
+    retries: days.turned,
+    retryCause: days.cause,
     standing: true,
     wanted,
     start: (handlers) => {
-      asked.current = Date.now();
+      days.asked();
       return subscribeStatistics(connection, entityId, handlers);
     },
   });
-  told.current = figures.status === 'ready' ? figures.data.today : null;
+  days.told(figures.status === 'ready' ? figures.data.today : null);
   return figures;
 }

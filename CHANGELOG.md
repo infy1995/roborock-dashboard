@@ -9,6 +9,16 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- **A History tab for wet-dry vacuums.** All recorded cleans with their time, mode, battery and timeline, and whether a
+  self-clean and a drying followed each. Statistics show the cleaning time by week or month, the average time and how many
+  cleans had no self-clean.
+
+  Good to know: cleans are recorded since 0.23.0 of this integration, and for those from before this version the card
+  cannot say that there was no self-clean, only that it is not known. Tried on a simulated vacuum only. More in the
+  [card guide](https://github.com/infy1995/roborock-dashboard/blob/main/docs/card.md#recorded-cleans).
+
 ### Fixed
 
 - **A self-clean of a wet-dry vacuum stays with its clean.** Now no longer loses it when you lift the vacuum off its dock

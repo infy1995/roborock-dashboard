@@ -3,7 +3,7 @@
 // timeline.
 import type { WetDrySession } from '../data/wet-dry';
 import { formatTime, isoOf } from '../format/dates';
-import { cleanStepLabel, cleanSteps, modeName, stepLabel, type CleanStep, type Labelled } from '../format/wet-dry';
+import { cleanStepLabel, cleanSteps, modeOfAll, stepLabel, type CleanStep, type Labelled, type WetDryStep } from '../format/wet-dry';
 import type { Translate } from '../i18n';
 import { Icon } from '../ui/icon';
 import type { IconName } from '../ui/icons';
@@ -31,10 +31,10 @@ const rowOf = (kind: keyof typeof STEP_ICONS, start: number, startUnknown: boole
 
 /**
  * A clean that goes on, or one that was lifted off the dock or paused, by its parts; any
- * other session in one row. A clean that is over says its mode, and that its end is not
- * known; one that goes on tells its mode in "This clean".
+ * other session in one row. A clean that is over says its mode, unless that was changed
+ * meanwhile, and that its end is not known; one that goes on tells its mode in "This clean".
  */
-function rowsOf(session: WetDrySession, now: number, worked: number | null, t: Translate): Row[] {
+function rowsOf(session: WetDryStep, now: number, worked: number | null, t: Translate): Row[] {
   const { kind, end, lifted, pauses } = session;
   const open = end === null;
   if (kind !== 'clean' || (!open && lifted === null && pauses.length === 0)) {
@@ -43,7 +43,7 @@ function rowsOf(session: WetDrySession, now: number, worked: number | null, t: T
   const steps = cleanSteps(session, now, worked);
   const first = steps.find((step) => step.kind === 'cleaning');
   return steps.map((step) => {
-    const mode = step === first && !open ? modeName(session.mode, t) : null;
+    const mode = step === first && !open ? modeOfAll(session, t) : null;
     const unknown = step.endUnknown ? t('wet_dry.end_unknown') : null;
     const value = [mode, unknown].filter((part) => part !== null).join(', ') || null;
     return rowOf(step.kind, step.start, step.startUnknown, { label: cleanStepLabel(step, t), value });
@@ -56,7 +56,7 @@ export function WetDrySteps({
   worked = null,
   t,
 }: {
-  steps: readonly WetDrySession[];
+  steps: readonly WetDryStep[];
   /** The time at Home Assistant, in Unix seconds. */
   now: number;
   /** The time worked of a clean that goes on. */

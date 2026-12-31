@@ -215,9 +215,24 @@ of this file; what this file says of the map, the tabs and the controls is of th
 Content); a value that is not known has no row or words, not a dash (but for the suction and the water, below), and a section without a row is left out; and an
 unknown state or mode shows its number. It has besides:
 
-- It has the tabs Now and Settings (`TabBar`) where its vacuum has settings and the card its controls, else no tab bar. Now is
+- It has the tabs Now and History (`TabBar`), and Settings where its vacuum has settings and the card its controls. Now is
   first after each load, and nothing of it is stored. A reload of the integration or a lost connection leaves the open tab;
-  settings that go for good open Now. The points below are of Now but where they name Settings.
+  settings that go for good while they are open bring back Now. The points below are of Now but where they name another tab.
+- History is that of a robot in its parts: `EntryRow` by day, the opened entry in the place of the list on a phone and beside it on
+  the others, the newest at once. A wide card has three equal columns: the list, the heading with the tiles, the steps; a medium one two.
+  A row says what became of the self-clean and of the drying, each by its icon and a word, never by a colour or an icon alone. "None"
+  stands only where it is sure, and in the primary text colour; what nobody knows is "not known". What ran without a clean has a quieter
+  row, without these words, and no tiles when opened. A clean whose settings were changed says so and has no suction and water. At the end
+  of the list stands since when cleans are recorded.
+- Its Statistics are those of a robot in their parts too (`PeriodChart`, the rows of figures), with the switch List and Statistics over them:
+  the cleans over time, the last 30 days, all since the first record. A wide card has the three beside each other, a medium one the last two under each
+  other at the right. A week or month without a clean says "No data" where one may have been missed, and 0 only where not. The figure of cleans
+  without a self-clean names of how many that is known, and a line how many more are not.
+- List or Statistics, the opened entry and the chosen week or month stay through another tab and a reload of the integration, until the
+  page is loaded again or the card shows another vacuum; choosing List or Statistics closes the entry. An opened one of an older page
+  stays open though the list comes back without that page. What comes back takes the focus only where the panel had it as it went (of the statistics
+  the chosen bar), and so does the sentence in the place of a list that goes as it is read anew. A first read that was refused has "Try again", as in the History of a robot,
+  but where the integration does not know the command: then it is older than the card, and the sentence says to restart Home Assistant.
 - Settings has the sections Dock, Vacuum and Sound (Sound and screen where the vacuum has hours for it), only those with a row: three columns
   on a wide card, Dock beside the other two on a medium one, and the two columns of a robot's settings where there are two.
   The rows are those of `SettingList`, one open in the whole tab. They stay open to a tap while a request is on its way: a
@@ -533,7 +548,10 @@ Checking) and does not renumber this rule as 6. -->
     star that alone keeps a photo; `danger` for what is deleted), Save and Cancel of a draft
     `SaveRow` (`ui/save-row.tsx`: the order, the suggestion for the rooms, the form of a schedule; Cancel has no icon anywhere, as the × closes or removes), what a button of Room settings opens over them
     `RoomPage` (`ui/room-page.tsx`: the suggestion and the deletion, in the place of the Clean section or in the sheet of a phone), the choice of one of a
-    few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History shows, weeks or months, the goals of a suggestion with a `note` under each; its arrow keys are `onRadioKey`), a value as a level that a list compares `Level` (`ui/level.tsx`: an icon and a few bars, with the value in words as its name), one figure over time as bars of which one is chosen `Bars` (`ui/bars.tsx`: the statistics), the one choice of a
+    few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History shows, weeks or months, the goals of a suggestion with a `note` under each; its arrow keys are `onRadioKey`), a value as a level that a list compares `Level` (`ui/level.tsx`: an icon and a few bars, with the value in words as its name), one figure over time as bars of which one is chosen `Bars` (`ui/bars.tsx`: the statistics),
+    the weeks or months of a statistic with their switch and the figures of the chosen one `PeriodChart` (`ui/period-chart.tsx`, with `usePeriodFocus`, which keeps the focus on them), an entry
+    of a list of History `EntryRow` of `ui/entry-row.tsx` (`RecordRow` of `ui/blocks.tsx` is that of a clean of a robot; the one of `ui/setting-list.tsx`
+    has a switch beside it) with the place, the focus and the opened entry of such a list, `useListPlace`, `useOlderFocus`, `useShownEntry` and `focusList` (`ui/list-place.ts`), a list or figures that were refused with "Try again" `RefusalNotice` with `useRefusal` (`ui/refusal.tsx`), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`; its chips alone are `Choice` and the block around them `ChoiceGroup`, `ui/choice.tsx`), the list of parts whose rows
     open a tile with the question of the counter `PartList` (`ui/part-list.tsx`: one row open, Esc, the focus, the notice of a
@@ -1667,7 +1685,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   `card/e2e/settings.spec.ts` holds the columns of Settings at each form, its groups and
   a switch, `card/e2e/schedule.spec.ts` the columns of Schedule, its way back,
   Save at the bottom of a phone and of a medium card, rooms by touch, the form by keyboard and the two targets of a row on a phone, and the focus of the question of Delete.
-  `card/e2e/wet-dry.spec.ts` holds the order of the sections of the view of a wet-dry vacuum at three widths, its columns in a panel view, its head and Dock with a text twice as large, the open dock program, the open suction and an open choice and the hours of its settings inside their sections and high enough for a finger, a finger along its volume that sends once and does not move the page, what opens under a row scrolled into view, and a touch on a button that a notice has just moved.
+  `card/e2e/wet-dry.spec.ts` holds the order of the sections of the view of a wet-dry vacuum at three widths, its columns in a panel view, its head and Dock with a text twice as large, the open dock program, the open suction and an open choice and the hours of its settings inside their sections and high enough for a finger, a finger along its volume that sends once and does not move the page, what opens under a row scrolled into view, a touch on a button that a notice has just moved, and of History its longest Polish rows on a phone, also with a text twice as large, and the list of a wide card that scrolls on its own and stays as another clean opens.
 - `scripts/wsl_mockup_guard.sh` (rule 10) puts each board beside the demo; it
   does not fail on a difference, so whoever runs it looks at the pictures. Which demo
   state, panel and width belong to each board is in the table of the boards'

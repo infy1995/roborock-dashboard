@@ -1,6 +1,7 @@
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import recorded from '../../../tests/fixtures/websocket/live_active.json';
 import wetDry from '../../../tests/fixtures/websocket/wet_dry_docked.json';
+import wetDryHistory from '../../../tests/fixtures/websocket/wet_dry_history.json';
 import type { Hass } from '../data/hass';
 import {
   fakeConnection,
@@ -384,7 +385,7 @@ describe('the vacuum of a device', () => {
   ])('is shown as a wet-dry vacuum where the device has %s', async (_what, entities) => {
     const { root } = await add(byDevice, hassWith(entities as Hass['entities']));
     expect(sent()).toEqual([expect.objectContaining({ device_id: DEVICE })]);
-    expect(root.querySelector('nav')).toBeNull();
+    expect(texts(root, 'nav button')).toEqual(['Now', 'History']);
     expect(styled(root)).toBe(true);
     expect(console.debug).toHaveBeenCalledWith(shownAs, 'a wet-dry vacuum');
   });
@@ -457,12 +458,28 @@ describe('the vacuum of a device', () => {
     expect(fake.subscriptions[0].unsubscribe).toHaveBeenCalled();
   });
 
+  it('begins its History anew for another wet-dry vacuum', async () => {
+    const { element, root } = await add(byDevice, hassWith({}, { callWS: vi.fn().mockResolvedValue(wetDryHistory) }));
+    const openHistory = async () => {
+      await settle(() => fake.subscriptions.at(-1)!.send(wetDry));
+      await settle(() => root.querySelectorAll<HTMLElement>('nav button')[1].click());
+      await settle(() => {});
+    };
+    const clean = () => root.querySelector<HTMLElement>('[data-record]');
+    await openHistory();
+    await settle(() => clean()!.click());
+    expect([clean(), root.querySelector('.back')]).toEqual([null, expect.anything()]);
+    await settle(() => element.setConfig({ ...byDevice, device: 'other' }));
+    await openHistory();
+    expect([clean(), root.querySelector('.back')]).toEqual([expect.anything(), null]);
+  });
+
   describe('with the tab Settings of a wet-dry vacuum open', () => {
     const current = (root: ParentNode) => texts(root, 'nav [aria-current="page"]');
     const inSettings = async (hass = hassWith()) => {
       const { element, root } = await add(byDevice, hass);
       await settle(() => fake.subscriptions[0].send(wetDry));
-      await settle(() => root.querySelectorAll<HTMLElement>('nav button')[1].click());
+      await settle(() => root.querySelectorAll<HTMLElement>('nav button')[2].click());
       expect(current(root)).toEqual(['Settings']);
       return { element, root };
     };
@@ -470,12 +487,12 @@ describe('the vacuum of a device', () => {
     it('begins at Now for another vacuum, wet-dry or a robot', async () => {
       const { element, root } = await inSettings(hassWith(ofDevice(VACUUM, 'roborock', 'robot-device')));
       await settle(() => element.setConfig({ ...byDevice, device: 'other' }));
-      expect(root.querySelector('nav')).toBeNull();
+      expect([texts(root, 'nav button'), current(root)]).toEqual([['Now', 'History'], ['Now']]);
       await settle(() => fake.subscriptions[1].send(wetDry));
       expect(current(root)).toEqual(['Now']);
       await settle(() => element.setConfig({ ...byDevice, device: 'robot-device' }));
       await settle(() => element.setConfig(byDevice));
-      expect(root.querySelector('nav')).toBeNull();
+      expect([texts(root, 'nav button'), current(root)]).toEqual([['Now', 'History'], ['Now']]);
       await settle(() => fake.subscriptions.at(-1)!.send(wetDry));
       expect(current(root)).toEqual(['Now']);
     });
@@ -485,7 +502,7 @@ describe('the vacuum of a device', () => {
       await settle(() => element.setConfig({ ...byDevice, room_colors: 'vivid' }));
       expect(current(root)).toEqual(['Settings']);
       await settle(() => element.setConfig({ ...byDevice, controls: false }));
-      expect(root.querySelector('nav')).toBeNull();
+      expect([texts(root, 'nav button'), current(root)]).toEqual([['Now', 'History'], ['Now']]);
       await settle(() => element.setConfig(byDevice));
       expect(current(root)).toEqual(['Now']);
     });

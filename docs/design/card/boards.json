@@ -1338,6 +1338,43 @@
       "height": null,
       "stage": "now",
       "demo": [{ "state": "wet-dry-docked", "view": "card", "width": 852, "tab": "Settings", "click": "button:has-text('Volume')", "wait": "input[type=range]" }]
+    },
+    {
+      "file": "wet-dry-history-phone.html",
+      "title": "Wet-dry vacuum, History on a phone",
+      "width": 1672,
+      "height": null,
+      "stage": "now",
+      "demo": [
+        { "state": "wet-dry-history", "view": "card", "tab": "History" },
+        { "state": "wet-dry-history", "view": "card", "tab": "History", "click": ".record >> nth=7", "wait": ".facts" },
+        { "state": "wet-dry-history", "view": "card", "tab": "History", "click": ".clean-tabs [role=radio] >> nth=1", "wait": ".bar" },
+        { "state": "wet-dry-no-clean", "view": "card", "click": "nav button >> nth=1", "wait": ".wet-dry-unrecorded" }
+      ]
+    },
+    {
+      "file": "wet-dry-history-wide.html",
+      "title": "Wet-dry vacuum, History, wide",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "demo": [{ "state": "wet-dry-history", "view": "card", "width": 1392, "tab": "History" }]
+    },
+    {
+      "file": "wet-dry-history-medium.html",
+      "title": "Wet-dry vacuum, History, medium layout",
+      "width": 900,
+      "height": null,
+      "stage": "now",
+      "demo": [{ "state": "wet-dry-history", "view": "card", "width": 852, "tab": "History" }]
+    },
+    {
+      "file": "wet-dry-history-statistics-wide.html",
+      "title": "Wet-dry vacuum, Statistics, wide",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "demo": [{ "state": "wet-dry-history", "view": "card", "width": 1392, "tab": "History", "click": ".clean-tabs [role=radio] >> nth=1", "wait": ".bar" }]
     }
   ]
 }
