@@ -325,6 +325,7 @@ async def test_a_tray_clean_without_a_clean_asks_the_robot_for_nothing(
     assert not any(active)
     asked = [method for method, _ in dock.vacuum.sent[before:]]
     assert "get_rt_clean_detail" not in asked
-    # Core's two polls and no refresh that we asked for.
-    assert asked.count("get_status") == 2
+    # Core's two polls and no refresh that we asked for. Told by a read that only a
+    # poll has, as a newer library reads the status by itself after some pushes.
+    assert asked.count("get_consumable") == 2
     assert not [m for m in caplog.messages if "after dock work" in m]

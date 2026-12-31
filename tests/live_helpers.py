@@ -4,7 +4,7 @@ import asyncio
 import time
 from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Self
 from unittest.mock import AsyncMock
 
 from homeassistant.components.roborock.models import get_device_info
@@ -189,6 +189,29 @@ ACTIVE = {
     "state": RoborockStateCode.cleaning,
 }
 IDLE = {"in_cleaning": RoborockInCleaning.complete, "state": RoborockStateCode.charging}
+
+
+class NewerState(int):
+    """A state as a newer library gives it: a code with a name, unknown to ours."""
+
+    name: str
+
+    def __new__(cls, code: int, name: str) -> Self:
+        state = super().__new__(cls, code)
+        state.name = name
+        return state
+
+    def __repr__(self) -> str:
+        return self.name
+
+
+# The states that python-roborock names in Home Assistant 2027.1.
+NEWER_STATES = (
+    NewerState(37, "dancing_mode"),
+    NewerState(38, "sorting_items"),
+    NewerState(39, "remote_control_to_pick_up"),
+    NewerState(41, "retracting_the_arm"),
+)
 
 
 def timeline_event(

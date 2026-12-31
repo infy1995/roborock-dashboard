@@ -9,6 +9,11 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Ready for new states of robots in Home Assistant 2027.1.** While a robot tidies up with its arm or dances (G20S Ultra,
+  G30 Space), a change of the cleaning settings is still refused, as before. Without this update it would be sent there.
+
 ## [0.26.0] - 2026-12-31
 
 ### Added

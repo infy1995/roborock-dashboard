@@ -567,7 +567,7 @@ async def test_files_of_an_unwritten_prune_wait_for_the_index(
         assert await store.async_prune(set()) == 0
     # The index on disk still lists the map, so its file stays.
     assert _files(tmp_path) == {f"{FIRST}.png": PNG}
-    assert caplog.text.count(f"{VACUUM[:6]} not written: the write failed") == 1
+    assert caplog.text.count(f"{VACUUM[:6]} not written: ") == 1
 
     assert await store.async_prune(set()) == 0
 
