@@ -57,6 +57,8 @@ OPEN = Session(
     lifted=START - 10,
     pauses=((START + 60, START + 90), (START + 150, None)),
     over=START + 160,
+    gap_before=False,
+    stopped=True,
 )
 CLEAN = Session(
     SessionKind.CLEAN,
@@ -72,6 +74,7 @@ CLEAN = Session(
     lifted=START - 8,
     pauses=((START + 100, START + 160),),
     over=START + 610,
+    gap_before=True,
 )
 SELF_CLEAN = Session(
     SessionKind.SELF_CLEAN,
@@ -82,6 +85,8 @@ SELF_CLEAN = Session(
     temperature=2,
     intensity=3,
     from_setting=True,
+    gap_before=False,
+    stopped=True,
 )
 DRYING = Session(
     SessionKind.DRYING,
@@ -114,15 +119,15 @@ async def loaded(hass: HomeAssistant) -> WetDrySessionStore:
 CLEAN_JSON = (
     '["clean",1800000000,1800000600,540,1800000600,false,false,90,70,null,'
     "1,2,3,null,null,null,false,null,false,false,"
-    "1799999992,[[1800000100,1800000160]],1800000610]"
+    "1799999992,[[1800000100,1800000160]],1800000610,true,false]"
 )
 SELF_CLEAN_JSON = (
     '["self_clean",1800000700,1800000900,200,1800000900,false,false,null,null,'
-    "null,null,null,null,2,3,null,true,null,false,false,null,[],null]"
+    "null,null,null,null,2,3,null,true,null,false,false,null,[],null,false,true]"
 )
 DRYING_JSON = (
     '["drying",1800001000,1800008200,7200,1800008200,false,true,null,null,null,'
-    "null,null,null,null,null,1,false,55,false,false,null,[],null]"
+    "null,null,null,null,null,1,false,55,false,false,null,[],null,null,false]"
 )
 
 
@@ -163,7 +168,115 @@ async def test_a_row_without_the_time_it_was_over_is_read(
 
     store = await loaded(hass)
 
-    assert store.rows() == [replace(CLEAN, over=None)]
+    assert store.rows() == [replace(CLEAN, over=None, gap_before=None)]
+
+
+# Rows as the releases before wrote them: 0.23.0 without and with the pauses, then
+# 0.24.0 and 0.25.0.
+OLD_CLEAN_JSON = {
+    "lifted": (
+        '["clean",1700000000,1700000600,540,1700000600,false,false,90,70,null,'
+        "1,2,3,null,null,null,false,null,true,false]"
+    ),
+    "over": (
+        '["clean",1700000000,1700000600,540,1700000600,false,false,90,70,null,'
+        "1,2,3,null,null,null,false,null,true,false,"
+        "1699999992,[[1700000100,1700000160]]]"
+    ),
+    "gap_before": (
+        '["clean",1700000000,1700000600,540,1700000600,false,false,90,70,null,'
+        "1,2,3,null,null,null,false,null,true,false,"
+        "1699999992,[[1700000100,1700000160]],1700000610]"
+    ),
+}
+OLD_CLEAN = Session(
+    SessionKind.CLEAN,
+    start=1700000000,
+    end=1700000600,
+    seconds=540,
+    last=1700000600,
+    battery_start=90,
+    battery_end=70,
+    mode=1,
+    suction=2,
+    water=3,
+    changed=True,
+)
+OLD_PAUSES = ((1700000100, 1700000160),)
+# What each of them has besides.
+OLD_LAST: dict[str, dict[str, Any]] = {
+    "lifted": {},
+    "over": {"lifted": 1699999992, "pauses": OLD_PAUSES},
+    "gap_before": {"lifted": 1699999992, "pauses": OLD_PAUSES, "over": 1700000610},
+}
+# The same as it is written again, in the length of now.
+OLD_SAVED = {
+    "lifted": [None, [], None, None, False],
+    "over": [1699999992, [[1700000100, 1700000160]], None, None, False],
+    "gap_before": [1699999992, [[1700000100, 1700000160]], 1700000610, None, False],
+}
+
+
+@pytest.mark.parametrize("length", ["lifted", "over", "gap_before"])
+async def test_a_row_of_an_older_release_is_read(
+    hass: HomeAssistant, hass_storage: dict[str, Any], length: str
+) -> None:
+    """``length``: the first field that the release did not have."""
+    names = [field.name for field in fields(Session)]
+    assert len(json.loads(OLD_CLEAN_JSON[length])) == names.index(length)
+    seed(hass_storage, {"rows": [OLD_CLEAN_JSON[length]]})
+
+    store = await loaded(hass)
+
+    old = replace(OLD_CLEAN, **OLD_LAST[length])
+    assert store.rows() == [old]
+    assert (old.gap_before, old.stopped) == (None, False)
+    # Saved with a new row beside it.
+    assert store.upsert([SELF_CLEAN]) == (1, 0)
+    await store.async_flush()
+    assert hass_storage[KEY]["version"] == 1
+    kept, new = stored(hass_storage)
+    assert json.loads(kept) == [
+        *json.loads(OLD_CLEAN_JSON["lifted"]),
+        *OLD_SAVED[length],
+    ]
+    assert new == SELF_CLEAN_JSON
+
+
+async def test_a_file_with_old_and_new_rows_is_read(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    old = [
+        line.replace('"clean",1700000000', f'"clean",{1699999993 + number}')
+        for number, line in enumerate(OLD_CLEAN_JSON.values())
+    ]
+    seed(hass_storage, {"rows": [*old, CLEAN_JSON, SELF_CLEAN_JSON]})
+
+    store = await loaded(hass)
+
+    assert (store.readable, store.count) == (True, 5)
+    assert [row.gap_before for row in store.rows()] == [None, None, None, True, False]
+    assert store.rows()[3:] == [CLEAN, SELF_CLEAN]
+
+
+@pytest.mark.parametrize("mark", [0, "x"])
+async def test_a_gap_mark_of_another_kind_is_refused(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+    mark: Any,
+) -> None:
+    seed(hass_storage, {"rows": [changed_json(23, mark)]})
+    before = copy.deepcopy(hass_storage[KEY])
+    caplog.set_level(logging.DEBUG)
+
+    store = await loaded(hass)
+    store.upsert([SELF_CLEAN])
+    await store.async_flush()
+
+    assert (store.readable, store.count) == (False, 0)
+    assert hass_storage[KEY] == before
+    assert "file unreadable, left as it is" in caplog.text
 
 
 async def test_a_clean_with_the_clock_set_back_in_a_sleep_is_stored(
@@ -193,7 +306,8 @@ async def test_a_row_without_the_pauses_is_read(
     hass: HomeAssistant, hass_storage: dict[str, Any], end: int | None
 ) -> None:
     """One that was stored before a row had them, also an open paused one."""
-    old = replace(CLEAN, end=end, paused=end is None, lifted=None, pauses=(), over=None)
+    old = replace(CLEAN, end=end, paused=end is None, lifted=None, pauses=())
+    old = replace(old, over=None, gap_before=None)
     row = json.loads(CLEAN_JSON)[:20]
     row[2], row[19] = end, end is None
     seed(hass_storage, {"rows": [json.dumps(row), DRYING_JSON]})
@@ -329,6 +443,8 @@ def changed_json(position: int, value: Any) -> str:
         ({"rows": [changed_json(21, [[START + 100, START + 601]])]}, 1),
         ({"rows": [changed_json(22, "1800000610")]}, 1),
         ({"rows": [changed_json(22, START + 599)]}, 1),
+        ({"rows": [json.dumps(json.loads(CLEAN_JSON)[:24])]}, 1),
+        ({"rows": [changed_json(24, None)]}, 1),
     ],
 )
 async def test_a_file_that_is_not_ours_is_never_written(
@@ -363,6 +479,9 @@ async def test_a_file_that_is_not_ours_is_never_written(
         (replace(CLEAN, seconds=2**63), "not a number"),
         (replace(CLEAN, percent=-(2**64)), "not a number"),
         (replace(CLEAN, changed=cast(bool, 1)), "not a flag"),
+        (replace(CLEAN, gap_before=cast(bool, 0)), "not a flag"),
+        (replace(CLEAN, gap_before=cast(bool, "x")), "not a flag"),
+        (replace(CLEAN, stopped=cast(bool, None)), "not a flag"),
         (replace(CLEAN, lifted=START + 1), "lifted after it starts"),
         (replace(CLEAN, pauses=((START, 2**63),)), "not a pause"),
         (replace(CLEAN, pauses=OPEN.pauses), "a pause without an end"),

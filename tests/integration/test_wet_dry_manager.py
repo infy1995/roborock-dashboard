@@ -1961,3 +1961,61 @@ async def test_the_log_tells_the_changes_and_no_values(
         assert caplog.messages.count(line) == count, line
     for hidden in (DUID, SECRET, "87654"):
         assert hidden not in caplog.text
+
+
+async def test_a_gap_is_kept_on_the_session_after_it(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+
+    def cleans(status: int = 3) -> None:
+        for told in (3, 1, status):
+            freezer.tick(60)
+            source.says({201: told})
+
+    cleans()
+    cleans(2)
+    # Asleep off its dock, which is no gap.
+    source.is_online(False)
+    cleans()
+    assert [row.gap_before for row in rows(manager)] == [True, False, False]
+    # Offline on its dock.
+    source.is_online(False)
+    cleans()
+    cleans()
+    assert [row.gap_before for row in rows(manager)][3:] == [True, False]
+    await manager.async_stop()
+    again = make_manager(hass, entry, source)
+    await again.async_start()
+    cleans()
+    assert [row.gap_before for row in rows(again)][4:] == [False, True]
+
+
+@pytest.mark.parametrize(
+    ("model", "stopped"),
+    [
+        ("roborock.wetdryvac.a194", True),
+        # Without the setting, though it answers when asked for it.
+        ("roborock.wetdryvac.a150", False),
+        ("roborock.wetdryvac.a999", False),
+    ],
+)
+async def test_a_self_clean_is_told_as_stopped_only_where_a_drying_was_to_follow(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    model: str,
+    stopped: bool,
+) -> None:
+    source = FakeSource(model)
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    for values in ({201: 3, 213: 1}, {201: 4}, {201: 3}):
+        freezer.tick(60)
+        source.says(values)
+    (row,) = rows(manager)
+    assert (row.kind, row.stopped) == (SessionKind.SELF_CLEAN, stopped)

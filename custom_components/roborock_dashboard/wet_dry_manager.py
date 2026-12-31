@@ -372,6 +372,7 @@ class WetDryManager:
         self._tracker = SessionTracker(
             open_=self.store.open(),
             starts=[(row.kind, row.start) for row in rows],
+            auto_dry="auto_dry" in self.features.settings,
         )
         self._recorded = rows[-1].key if rows else None
         held, spoke = self._source.snapshot()

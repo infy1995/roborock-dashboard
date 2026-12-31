@@ -2673,6 +2673,11 @@ card asks (`look`, which sends nothing). The setup attaches it (see [Attaching](
   connection of Home Assistant to the cloud. It ends the open session with an unknown end, but for a
   clean off the dock, whose last exit from cleaning was seen, and the state
   is not `fresh` until a status comes, by itself or by core's poll. The values stay. Silence is no gap.
+- Each session keeps whether there was a gap since the one recorded before it (`Session.gap_before`, true for the first one of a
+  start), as later nobody could tell. A sleep is none. The mark stands on the later session, so no row that ended is written again.
+- `Session.stopped` is a self-clean that went straight to the dock at rest while the vacuum was to dry after it (213 is 1). The
+  manager tells the tracker whether the model has that setting (`auto_dry`), as every model is asked for 213 and one without it may answer too.
+  The tracker forgets 213 at a gap, as a change made meanwhile was not heard. Lifted, offline or cut off by a gap is not told as stopped.
 - An offline notice off the dock (`_go_offline`) is taken for a sleep and is no gap: the vacuum was left alone for 5 minutes, and nothing
   happens to a vacuum asleep before it wakes. The open clean and the lift are kept and `gap` is not moved, so nothing is said to have been
   missed after the clean; only the state is not `fresh`. Settings and the battery from before count as old, as after a gap. A gap
@@ -2806,9 +2811,10 @@ in the entry (`async_delete_wet_dry_sessions`), also of one that core no longer 
   `battery_start`, `battery_end`, `error`, `mode`, `suction`, `water`,
   `temperature`, `intensity`, `drying`, `from_setting`, `percent`, `changed`,
   `paused`, `lifted`, `pauses` (each a start and an end, null in the last one of a
-  paused clean) and `over` (when a clean was seen to be over off the dock; the first
-  self-clean or drying after it joins it by the time since then). A row without the
-  last one or the last three, from before they were kept, loads with their defaults. A field added to `Session` goes last and needs the load of the older
+  paused clean), `over` (when a clean was seen to be over off the dock; the first
+  self-clean or drying after it joins it by the time since then), `gap_before` and `stopped`
+  (see [Following a wet-dry vacuum](#following-a-wet-dry-vacuum)). A row without the
+  last two, three or five, from before they were kept, loads with their defaults. A field added to `Session` goes last and needs the load of the older
   rows with it.
 - The key is `Session.key`, the start and the kind. The rows stay in the order in which they were
   recorded, in memory and in the file (`by_key=False`), as a wall clock that was set back makes a later start smaller. A newer row of a key replaces the old one whole, but an
@@ -2819,6 +2825,14 @@ in the entry (`async_delete_wet_dry_sessions`), also of one that core no longer 
   order or after the end, `over` before it) is skipped and logged by
   `upsert`; in a file it makes the whole file unreadable, so it is left as it is.
 - `open` gives the row without an end that was recorded last.
+
+The last two fields came after 0.25.0, without a new version of the file and without a migration:
+
+| Data | What happens |
+| --- | --- |
+| rows of 0.23.0 to 0.25.0 | read, never changed; `gap_before` unknown, `stopped` false |
+| the session open during the update | ended by the start as at any start; the next one has `gap_before` true |
+| going back to 0.25.0 or older | that release refuses the longer rows as "not a row", leaves the file as it is and records nothing: what is cleaned meanwhile is lost. Updating again reads the file whole, and the next row has `gap_before` true |
 
 ## Statistics
 

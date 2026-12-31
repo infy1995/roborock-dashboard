@@ -45,13 +45,17 @@ def _closed(rows: list[Session]) -> list[Session]:
 
 
 def _clean(start: int, last: int, seconds: int, **fields: object) -> Session:
-    """A clean that ended when it was last seen to clean, unless told otherwise."""
+    """A clean that ended when it was last seen to clean, unless told otherwise.
+
+    It is the first session of its tracker, which has a gap before it.
+    """
     row = Session(
         SessionKind.CLEAN,
         start=T0 + start,
         end=T0 + last,
         seconds=seconds,
         last=T0 + last,
+        gap_before=True,
     )
     return replace(row, **fields)  # type: ignore[arg-type]  # any field, by its name
 
@@ -101,6 +105,7 @@ def test_a_normal_clean_with_self_clean_and_drying() -> None:
         battery_end=85,
         temperature=3,
         intensity=2,
+        gap_before=False,
     )
     drying = _dock_run(
         SessionKind.DRYING,
@@ -110,6 +115,7 @@ def test_a_normal_clean_with_self_clean_and_drying() -> None:
         battery_end=90,
         drying=5,
         percent=100,
+        gap_before=False,
     )
     # A new row as it opens, and the old one before the new one.
     assert rows == [
@@ -322,7 +328,7 @@ def test_an_answer_while_docked_tells_the_next_runs_their_modes() -> None:
             temperature=4,
             intensity=3,
         ),
-        _dock_run(SessionKind.DRYING, 200, 300, drying=5),
+        _dock_run(SessionKind.DRYING, 200, 300, drying=5, gap_before=False),
     ]
 
 
@@ -711,6 +717,7 @@ def test_a_use_as_the_vacuum_tells_it() -> None:
             battery_start=90,
             battery_end=90,
             temperature=2,
+            gap_before=False,
         ),
         _dock_run(
             SessionKind.DRYING,
@@ -720,6 +727,7 @@ def test_a_use_as_the_vacuum_tells_it() -> None:
             battery_end=80,
             drying=13,
             percent=WET_DRY_DRIED_PERCENT,
+            gap_before=False,
         ),
     ]
 
@@ -883,7 +891,8 @@ def test_a_clean_has_the_time_at_which_it_was_lifted(status: int) -> None:
     # Nothing to store until it cleans.
     assert tracker.open is None
     (row,) = _feed(tracker, (900, {201: 1}))
-    assert row == _clean(900, 900, 0, end=None, lifted=T0 + 150)
+    first = status not in {4, 10}
+    assert row == _clean(900, 900, 0, end=None, lifted=T0 + 150, gap_before=first)
     # The next one was not lifted: it cleaned at once.
     rows = _feed(tracker, (950, {201: 2}), (1000, {201: 3}), (1100, {201: 1}))
     assert [row.lifted for row in rows] == [T0 + 150, None]
@@ -1250,7 +1259,7 @@ def test_a_mode_received_in_the_clean_before_counts(pause: list[Step]) -> None:
     end = 150 if pause else 200
     assert _closed(rows) == [
         _clean(100, end, end - 100, mode=1, over=T0 + 200 if pause else None),
-        _clean(300, 400, 100, mode=2, changed=True),
+        _clean(300, 400, 100, mode=2, changed=True, gap_before=False),
     ]
 
 
@@ -1362,3 +1371,110 @@ def test_no_start_of_a_stored_session_is_given_again() -> None:
     assert row.start == T0 + 102
     # One of another kind may.
     assert _feed(tracker, (100, {201: 9}))[-1].start == T0 + 100
+
+
+def _marks(rows: list[Session]) -> list[bool | None]:
+    """Whether something may have been missed before each session that ended."""
+    return [row.gap_before for row in _closed(rows)]
+
+
+def test_a_gap_is_marked_on_the_session_after_it() -> None:
+    tracker = SessionTracker()
+    clean, dock = {201: 1}, {201: 3}
+    rows = _feed(tracker, (0, dock), (100, clean), (200, dock), (300, clean))
+    # The open one has it too, from its first row on.
+    assert [row.gap_before for row in rows] == [True, True, False]
+    rows = _feed(tracker, (400, dock))
+    assert tracker.gap() == []
+    rows += _feed(tracker, (500, dock), (600, clean), (700, dock))
+    rows += _feed(tracker, (800, clean), (900, dock))
+    assert _marks(rows) == [False, True, False]
+
+
+def test_a_sleep_is_no_gap_before_the_next_session() -> None:
+    tracker = _docked()
+    rows = _feed(tracker, (100, {201: 1}), (200, {201: 2}))
+    assert tracker.sleep()
+    rows += _feed(tracker, (9000, {201: 3}), (9100, {201: 1}), (9200, {201: 3}))
+    assert _marks(rows) == [True, False]
+
+
+def test_a_gap_in_a_session_is_marked_on_the_next_one() -> None:
+    tracker = _docked()
+    rows = _feed(tracker, (100, {201: 1}), (200, {201: 3}), (300, {201: 4}))
+    rows += tracker.gap()
+    rows += _feed(tracker, (400, {201: 4}), (500, {201: 3}), (600, {201: 10}))
+    rows += _feed(tracker, (700, {201: 3}))
+    assert _marks(rows) == [True, False, True, False]
+
+
+def test_a_session_after_one_from_disk_has_a_gap_before_it() -> None:
+    tracker = SessionTracker(open_=_clean(0, 0, 0, end=None))
+    tracker.gap()
+    rows = _feed(tracker, (100, {201: 3}), (200, {201: 1}), (300, {201: 3}))
+    assert _marks(rows) == [True]
+
+
+@pytest.mark.parametrize(
+    ("steps", "stopped"),
+    [
+        pytest.param([(0, {213: 1}), (100, {201: 4}), (200, {201: 10})], False),
+        pytest.param([(0, {213: 1}), (100, {201: 4}), (200, {201: 3})], True),
+        pytest.param([(100, {201: 4}), (150, {213: 1}), (200, {201: 3})], True),
+        pytest.param([(0, {213: 0}), (100, {201: 4}), (200, {201: 3})], False),
+        pytest.param([(100, {201: 4}), (200, {201: 3})], False, id="never told"),
+        # Whether it was turned on before the end is not known.
+        pytest.param([(100, {201: 4}), (200, {201: 3, 213: 1})], False, id="with 3"),
+        pytest.param(
+            [(0, {213: 1}), (100, {201: 4}), (200, {201: 3, 213: 0})],
+            False,
+            id="turned off",
+        ),
+        pytest.param([(0, {213: 1}), (100, {201: 4}), (200, {201: 2})], False),
+        pytest.param([(0, {213: 1}), (100, {201: 4}), (200, {201: 99})], False),
+        pytest.param(
+            [(0, {213: 1}), (100, {201: 4}), (150, {201: 13}), (200, {201: 3})], True
+        ),
+    ],
+)
+def test_a_self_clean_without_the_drying_that_was_to_follow_was_stopped(
+    steps: list[Step], stopped: bool
+) -> None:
+    tracker = SessionTracker(auto_dry=True)
+    rows = _feed(tracker, (0, {201: 3}), *steps)
+    assert _closed(rows)[0].kind is SessionKind.SELF_CLEAN
+    assert _closed(rows)[0].stopped is stopped
+
+
+def test_the_drying_after_a_self_clean_is_forgotten_at_a_gap() -> None:
+    """It may have been turned off meanwhile; asleep, nobody can."""
+    tracker = SessionTracker(auto_dry=True)
+    _feed(tracker, (0, {201: 3, 213: 1}))
+    tracker.gap()
+    rows = _feed(tracker, (100, {201: 3}), (200, {201: 4}), (300, {201: 3}))
+    assert _closed(rows)[0].stopped is False
+    _feed(tracker, (400, {201: 2, 213: 1}))
+    assert tracker.sleep()
+    rows = _feed(tracker, (500, {201: 3}), (600, {201: 4}), (700, {201: 3}))
+    assert _closed(rows)[0].stopped is True
+
+
+def test_a_self_clean_cut_off_by_a_gap_is_not_told_as_stopped() -> None:
+    tracker = SessionTracker(auto_dry=True)
+    _feed(tracker, (0, {201: 3, 213: 1}), (100, {201: 4}))
+    (row,) = tracker.gap()
+    assert (row.end_unknown, row.stopped) == (True, False)
+
+
+def test_only_a_self_clean_and_only_of_a_model_that_dries_is_stopped() -> None:
+    steps: list[Step] = [(0, {201: 3, 213: 1}), (100, {201: 4}), (200, {201: 3})]
+    # Every model is asked for 213, so a value alone proves nothing.
+    assert _closed(_feed(SessionTracker(), *steps))[0].stopped is False
+    others: list[Step] = [
+        (100, {201: 1}),
+        (200, {201: 3}),
+        (300, {201: 10}),
+        (400, {201: 3}),
+    ]
+    rows = _feed(SessionTracker(auto_dry=True), steps[0], *others)
+    assert [row.stopped for row in _closed(rows)] == [False, False]
