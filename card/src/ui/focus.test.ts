@@ -1,6 +1,47 @@
-import { focusFirstIfLost, focusIfLost, holdsFocus } from './focus';
+import { h, render } from 'preact';
+import { act } from 'preact/test-utils';
+import { useRef } from 'preact/hooks';
+import { CLEANING_PLACES, DOCK_PLACES, focusFirstIfLost, focusIfLost, holdsFocus, useWetDryFocusFallback } from './focus';
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.restoreAllMocks();
+});
+
+describe('useWetDryFocusFallback', () => {
+  function Part({ places }: { places: typeof DOCK_PLACES }) {
+    const self = useRef<HTMLButtonElement>(null);
+    useWetDryFocusFallback(self, 'part', places);
+    return h('button', { ref: self });
+  }
+  const PILL = '<button class="station-action"></button>';
+  const dock = (inside: string) => `<section class="wet-dry-dock">${inside}</section>`;
+  const clean = (inside: string) => `<section class="wet-dry-clean">${inside}</section>`;
+  const PROGRAM = '<div class="wet-dry-program"></div>';
+  const THIS = '<section class="this-clean"></section>';
+
+  it.each<[string, typeof DOCK_PLACES, string, string, string]>([
+    ['the dock', DOCK_PLACES, dock(PROGRAM + PILL) + clean('<button class="setting-row"></button>'), '.station-action', 'the first button'],
+    ['the dock', DOCK_PLACES, dock(PROGRAM) + THIS, '.wet-dry-program', 'the dock program'],
+    ['the dock', DOCK_PLACES, dock(''), '.wet-dry-dock', 'the dock'],
+    ['the dock', DOCK_PLACES, THIS, '.this-clean', 'this clean'],
+    ['the dock', DOCK_PLACES, clean('<button class="setting-row"></button>'), '.panel', 'the panel'],
+    ['the cleaning', CLEANING_PLACES, dock(PILL) + clean('<div class="setting-row"></div><button class="setting-row"></button>'), 'button.setting-row', 'a row of Clean'],
+    ['the cleaning', CLEANING_PLACES, dock(PILL) + clean('<div class="setting-row"></div>'), '.setting-row', 'a row of Clean'],
+    ['the cleaning', CLEANING_PLACES, dock(PILL) + '<section class="this-clean"><button class="setting-row"></button></section>', '.setting-row', 'a row of This clean'],
+    ['the cleaning', CLEANING_PLACES, dock(PILL) + THIS, '.this-clean', 'this clean'],
+    ['the cleaning', CLEANING_PLACES, dock(PILL), '.panel', 'the panel'],
+  ])('goes in the order of %s (%#)', async (_, places, others, selector, name) => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    document.body.innerHTML = `<div class="panel">${others}</div><div id="part"></div>`;
+    const root = document.getElementById('part')!;
+    await act(() => render(h(Part, { places }), root));
+    root.querySelector('button')!.focus();
+    await act(() => render(null, root));
+    expect(document.activeElement).toBe(document.querySelector(selector));
+    expect(debug.mock.calls).toEqual([['roborock-dashboard-card: controls: the focused part went; the focus goes to %s', name]]);
+  });
+});
 
 describe('focusIfLost', () => {
   it('focuses the target only when nothing on the page has the focus', () => {

@@ -1,8 +1,8 @@
 // The card of one wet-dry vacuum: its head, then the sections of its state in the three
 // zones of a panel. It shows what the integration tells, and only a tap in the section of the
-// dock or on the reset of a part asks something of the vacuum (data/wet-dry-controls.ts). Its
-// times are worked out as it is drawn, which Home Assistant has it do at every change of a
-// state, and the integration at every message.
+// dock, on a suction or a water or on the reset of a part asks something of the vacuum
+// (data/wet-dry-controls.ts). Its times are worked out as it is drawn, which Home Assistant has
+// it do at every change of a state, and the integration at every message.
 import type { RefObject } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import type { Hass } from '../data/hass';
@@ -27,12 +27,17 @@ import {
   DockSection,
   EarlierSection,
   ErrorSection,
+  hasCleaningRow,
   LastCleanSection,
   ModeSection,
   PartsSection,
+  saysFixed,
   ThisCleanSection,
   TimelineSection,
+  useOpenCleaning,
   useOpenProgram,
+  type OpenCleaning,
+  type OpenRow,
 } from './sections';
 
 /** The name of a device as its page of Home Assistant has it; null where the frontend does not know it. */
@@ -55,9 +60,15 @@ function pillOf(state: WetDryState, t: Translate) {
 
 /**
  * What the places of the controls go by, for `useSwapGuard`: the buttons and why one waits, a notice and
- * an error, and what of the program and the parts opens. Not the figures and times, which move nothing.
+ * an error, what of the program and the parts opens, the rows of the suction and the water with their notes,
+ * and which row is open. Not the figures and times, which move nothing.
  */
-const layoutOf = (state: WetDryState, controls: WetDryCommands | null): string =>
+const layoutOf = (
+  state: WetDryState,
+  controls: WetDryCommands | null,
+  program: OpenRow<'program'>,
+  cleaning: OpenCleaning,
+): string =>
   JSON.stringify([
     sceneOf(state).main,
     state.phase,
@@ -66,6 +77,11 @@ const layoutOf = (state: WetDryState, controls: WetDryCommands | null): string =
     controls?.notice,
     state.controls?.program.editable,
     state.controls?.parts,
+    program.open,
+    cleaning,
+    // The rows and the note of the mode, and that of a clean.
+    saysFixed(state, controls),
+    state.controls?.cleaning?.mode,
   ]);
 
 interface PanelProps {
@@ -83,22 +99,27 @@ interface PanelProps {
 
 /** The sections, each in the zone that the form of the card gives it; one that has nothing to say draws nothing. */
 export function WetDryPanel({ state, controls, now, t, language, form, memory, frame }: PanelProps) {
-  // Pause and Stop come where a start was pressed, and a notice moves what is under it: a quick press
-  // after that was for what stood there before.
-  useSwapGuard(layoutOf(state, controls), () => frame.current, true);
   const scene = sceneOf(state);
   const shown = { state, now, t, language };
   const program = useOpenProgram(state, controls, scene.main === 'dock', t);
+  const cleaning = useOpenCleaning(state, controls);
+  // Pause and Stop come where a start was pressed, and a notice or an open row moves what is under it: a
+  // quick press after that was for what stood there before.
+  useSwapGuard(layoutOf(state, controls, program, cleaning), () => frame.current, true);
   const notice = controls?.notice ?? null;
-  // Whether the place of the notice is on the card: a part, or the dock with its program.
+  // Whether the place of the notice is on the card: a part, the dock with its program, or the row of the suction or the water.
   const hasPlace =
-    notice?.at === 'dock' || notice?.at === 'program' ? scene.main === 'dock' : state.parts.some(({ key }) => key === notice?.at);
+    notice?.at === 'dock' || notice?.at === 'program'
+      ? scene.main === 'dock'
+      : notice?.at === 'cleaning'
+        ? hasCleaningRow(state, cleaning, notice.setting)
+        : state.parts.some(({ key }) => key === notice?.at);
   const main = (
     <>
       <ErrorSection {...shown} notice={notice && !hasPlace ? notice.text : null} />
       <WetDryDrawing {...scene.drawn} />
       {scene.main === 'dock' && <DockSection {...shown} controls={controls} program={program} />}
-      {scene.main === 'clean' && <ThisCleanSection {...shown} />}
+      {scene.main === 'clean' && <ThisCleanSection {...shown} controls={controls} cleaning={cleaning} />}
     </>
   );
   // The column of the timeline stays at its newest step, as Details of a robot's "Now" does:
@@ -117,7 +138,7 @@ export function WetDryPanel({ state, controls, now, t, language, form, memory, f
     atEnd,
     () => details.current!.querySelector(':scope > .wet-dry-timeline'),
   );
-  const mode = scene.mode && <ModeSection {...shown} />;
+  const mode = scene.mode && <ModeSection {...shown} controls={controls} cleaning={cleaning} />;
   const timeline = scene.main === 'clean' && <TimelineSection {...shown} />;
   const last = scene.last && <LastCleanSection {...shown} />;
   const parts = <PartsSection {...shown} controls={controls} />;

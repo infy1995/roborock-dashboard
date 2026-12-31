@@ -116,6 +116,30 @@ button.wet-dry-set > .icon:first-child {
   color: var(--rr-warning-ink);
   font-size: 13px;
 }
+/* The rows of the suction and the water, on every width: the space of the first and the last one
+   is that of the section. The first rule has to win over the margin after a head in the zones. */
+.wet-dry-clean > .section-head + .wet-dry-rows {
+  margin-top: -6px;
+}
+.wet-dry-rows {
+  margin-bottom: -8px;
+}
+.wet-dry-rows + .control-note {
+  margin-top: 12px;
+}
+.this-clean-headline + .wet-dry-rows {
+  margin-top: 6px;
+}
+/* One that does not open has its value at the edge, as no chevron stands there. */
+.wet-dry-rows div.setting-row > .setting-value {
+  grid-column: 3 / -1;
+}
+.wet-dry-rows div.setting-row > span:empty {
+  display: none;
+}
+.wet-dry-rows .wet-dry-notice {
+  padding: 4px 0 12px;
+}
 /* Why a button waits: a line for each. */
 .wet-dry-station > .control-note + .control-note {
   margin-top: 4px;
