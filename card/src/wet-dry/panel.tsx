@@ -1,10 +1,11 @@
-// The card of one wet-dry vacuum: its head, then the sections of its state in the three
-// zones of a panel. It shows what the integration tells, and only a tap in the section of the
-// dock, on a suction or a water or on the reset of a part asks something of the vacuum
+// The card of one wet-dry vacuum: its head, its tabs where it has settings, and under them Now, the
+// sections of its state in the three zones of a panel, or Settings (settings.tsx). It shows what the
+// integration tells, and only a tap in the section of the dock, on a suction or a water, on the
+// reset of a part or on a setting asks something of the vacuum
 // (data/wet-dry-controls.ts). Its times are worked out as it is drawn, which Home Assistant has
 // it do at every change of a state, and the integration at every message.
 import type { RefObject } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Hass } from '../data/hass';
 import { serverNow, useWetDry, type WetDryState } from '../data/wet-dry';
 import { useWetDryControls, type WetDryCommands } from '../data/wet-dry-controls';
@@ -12,12 +13,14 @@ import { noticeText, phaseLabel, seenLine } from '../format/wet-dry';
 import type { Translate } from '../i18n';
 import { Battery } from '../ui/battery';
 import { useFixed } from '../ui/fixed';
+import { focusable, focusIfLost, holdsFocus } from '../ui/focus';
 import { useForm, useTall, type Form } from '../ui/form';
 import { Header, StatePill } from '../ui/header';
 import { ErrorNotice, Notice } from '../ui/notice';
 import { PanelLayout } from '../ui/panel-layout';
 import { sayOnChange } from '../ui/said';
 import { ShellFrame } from '../ui/shell-frame';
+import { TabBar, type Tab } from '../ui/tab-bar';
 import { forClean, type StickMemory, useStickToEnd } from '../ui/stick';
 import { useSwapGuard } from '../ui/press';
 import { useTapGuard } from '../ui/taps';
@@ -38,6 +41,7 @@ import {
   type OpenCleaning,
   type OpenRow,
 } from './sections';
+import { WetDrySettings } from './settings';
 
 /** The name of a device as its page of Home Assistant has it; null where the frontend does not know it. */
 const deviceName = (hass: Hass, id: string): string | null => {
@@ -81,7 +85,7 @@ const layoutOf = (
     cleaning,
   ]);
 
-interface PanelProps {
+export interface PanelProps {
   state: WetDryState;
   /** What asks something of the vacuum; null for a card that only shows. */
   controls: WetDryCommands | null;
@@ -103,7 +107,8 @@ export function WetDryPanel({ state, controls, now, t, language, form, memory, f
   // Pause and Stop come where a start was pressed, and a notice or an open row moves what is under it: a
   // quick press after that was for what stood there before.
   useSwapGuard(layoutOf(state, controls, program, cleaning), () => frame.current, true);
-  const notice = controls?.notice ?? null;
+  // That of a setting stands in its own tab.
+  const notice = controls?.notice?.at === 'settings' ? null : (controls?.notice ?? null);
   // Whether the place of the notice is on the card: a part, the dock with its program, or the row of the suction or the water.
   const hasPlace =
     notice?.at === 'dock' || notice?.at === 'program'
@@ -170,6 +175,42 @@ export function WetDryPanel({ state, controls, now, t, language, form, memory, f
   );
 }
 
+type TabKey = 'now' | 'settings';
+const TABS: readonly Tab<TabKey>[] = [
+  { key: 'now', icon: 'wetDryVacuum', titleKey: 'panel.now' },
+  { key: 'settings', icon: 'settings', titleKey: 'tab.settings' },
+];
+
+/**
+ * The open tab, Now at first; null for a card without tabs: one that only shows, or of a vacuum without
+ * settings. While there is no state the last one decides, so that a reload of the integration or a lost
+ * connection leaves the tab open. Once Settings is gone for good, Now is open and stays so, and the
+ * `panel` takes a focus that went with it.
+ */
+function useTab(state: WetDryState | null, controls: boolean, frame: RefObject<HTMLElement | null>, panel: RefObject<HTMLElement | null>) {
+  const [open, setOpen] = useState<TabKey>('now');
+  const hasSettings = useRef(false);
+  if (state) {
+    hasSettings.current = (state.controls?.settings?.rows.length ?? 0) > 0;
+  }
+  const tabbed = controls && hasSettings.current;
+  const focusWasIn = holdsFocus(frame.current);
+  useLayoutEffect(() => {
+    if (tabbed) {
+      return;
+    }
+    if (open !== 'now') {
+      console.debug('roborock-dashboard-card: the wet-dry vacuum: no settings any more, back to Now');
+      setOpen('now');
+    }
+    if (focusWasIn) {
+      // After the parts that went have looked for a place of their own.
+      queueMicrotask(() => focusIfLost(focusable(panel.current!)));
+    }
+  }, [tabbed]);
+  return { tab: tabbed ? open : null, setOpen };
+}
+
 export function WetDryShell({
   hass,
   device,
@@ -192,6 +233,8 @@ export function WetDryShell({
   const answer = useWetDry(hass, device);
   const state = answer.status === 'ready' && answer.data.state === 'ready' ? answer.data : null;
   const commands = useWetDryControls(hass, device, state);
+  const place = useRef<HTMLDivElement>(null);
+  const { tab, setOpen } = useTab(state, controls, frame, place);
   const now = state && serverNow(state);
   const seen = state && seenLine(state, now!, t, hass.language);
   sayOnChange(
@@ -199,6 +242,7 @@ export function WetDryShell({
     'roborock-dashboard-card: the wet-dry vacuum: %s',
     state ? `${state.phase ?? 'no state'}${state.phase === 'unknown' ? ` (code ${state.code})` : ''}${isAway(state) ? ', not of now' : ''}` : answer.status === 'ready' ? 'waiting' : answer.status,
   );
+  const shown = state && { state, now: now!, t, language: hass.language, form, memory, frame };
   return (
     <ShellFrame form={form} full={full} fixed={fixed} frameRef={frame}>
       <Header
@@ -207,18 +251,14 @@ export function WetDryShell({
         end={state?.battery && <Battery level={state.battery.level} charging={false} t={t} />}
         below={seen}
       />
-      <div class="panel">
+      {tab && <TabBar tabs={TABS} current={tab} onSelect={(key) => setOpen(key)} t={t} />}
+      <div class="panel" ref={place}>
         {state ? (
-          <WetDryPanel
-            state={state}
-            controls={controls ? commands : null}
-            now={now!}
-            t={t}
-            language={hass.language}
-            form={form}
-            memory={memory}
-            frame={frame}
-          />
+          tab === 'settings' ? (
+            <WetDrySettings {...shown!} controls={commands} />
+          ) : (
+            <WetDryPanel {...shown!} controls={controls ? commands : null} />
+          )
         ) : answer.status === 'loading' ? (
           <Notice>{t('notice.loading')}</Notice>
         ) : answer.status === 'ready' ? (

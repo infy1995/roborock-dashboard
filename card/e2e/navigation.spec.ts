@@ -56,10 +56,11 @@ const tabBoxes = (card: Locator) =>
     }),
   );
 
-// The Polish names, the longest, on a vacuum without schedules and on one with them.
-test('a phone has the icon of a tab above its name, also with five tabs', { tag: '@phone' }, async ({ page }) => {
+// The Polish names, the longest, on a vacuum without schedules, on one with them and on a wet-dry vacuum.
+test('a phone has the icon of a tab above its name, also with two tabs and with five', { tag: '@phone' }, async ({ page }) => {
   for (const { state, names } of [
     { state: 'dock-settings', names: ['Teraz', 'Historia', 'Zdjęcia', 'Ustawienia'] },
+    { state: 'wet-dry-docked', names: ['Teraz', 'Ustawienia'] },
     { state: 'schedules', names: ['Teraz', 'Harmonogram', 'Historia', 'Zdjęcia', 'Ustawienia'] },
   ] as const) {
     const count = names.length;
@@ -83,11 +84,18 @@ test('a phone has the icon of a tab above its name, also with five tabs', { tag:
         }
       }
       expect(tabs.at(-1)!.button.right, what).toBeLessThanOrEqual(nav.x + nav.width + 0.5);
-      if (count === 4) {
+      if (count !== 5) {
         for (const tab of tabs) {
-          expect(Math.abs(tab.button.width - nav.width / 4), `${what}: ${tab.name}`).toBeLessThanOrEqual(1);
+          expect(Math.abs(tab.button.width - nav.width / count), `${what}: ${tab.name}`).toBeLessThanOrEqual(1);
         }
       }
+    }
+    if (count === 2) {
+      // Whole halves of the smallest phone are hit too.
+      await resize(page, 320);
+      await card.locator('nav button').last().tap();
+      await expect(card.locator('.settings-body')).toBeVisible();
+      await expect(card.locator('.wet-dry-drawing')).toHaveCount(0);
     }
   }
 });

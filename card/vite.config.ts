@@ -70,6 +70,8 @@ export default defineConfig(({ command }) => ({
         'src/ui/header.tsx': CRITICAL,
         'src/ui/shell-frame.tsx': CRITICAL,
         'src/ui/battery.tsx': CRITICAL,
+        // The tabs of a card.
+        'src/ui/tab-bar.tsx': CRITICAL,
         'src/ui/fixed.ts': CRITICAL,
         // The pins of a map and the focus that stays with them.
         'src/ui/obstacles.tsx': CRITICAL,

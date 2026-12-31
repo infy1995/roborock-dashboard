@@ -1033,7 +1033,9 @@ guard.
 
 ## Wet-dry vacuums
 
-What the card shows of a wet-dry vacuum: no tabs. The five `now` boards below are of its first, read-only form, without
+What the card shows of a wet-dry vacuum: the tabs Now and Settings where the vacuum has settings and the card its controls.
+The first seven boards below were drawn before the tab bar: it stands under their head as on the boards of the suction and water
+and of the settings, which win over them in that. The first five are of the first, read-only form of Now, without
 buttons, where a row that opens something later only shows its value (no chevron, a neutral icon); the two boards of the
 dock controls add the buttons of the section Dock, the dock program and the parts that open. The drawing stands in the place of the map; it is on the
 dock or on the floor only while that is known, and grey without either when there is no connection. The names on them are
@@ -1050,12 +1052,22 @@ open clean the pill says "Paused". A vacuum that sleeps in a pause keeps This cl
 | [wet-dry-docked-medium](wet-dry-docked-medium.html) | Wet-dry vacuum docked, medium layout | 900 wide | docked | now |
 | [wet-dry-dock-phone](wet-dry-dock-phone.html) | Wet-dry vacuum, the dock and the parts on a phone | 1672 wide (eight cards of 390) | docked, the dock program open, a part open, self-clean, self-clean paused, drying, battery too low for steam, waiting and then no answer | now |
 | [wet-dry-dock-wide](wet-dry-dock-wide.html) | Wet-dry vacuum docked, the dock program open, wide | 1440 wide | docked, the dock program open | now |
-| [wet-dry-cleaning-settings-phone](wet-dry-cleaning-settings-phone.html) | Wet-dry vacuum, suction and water on a phone | 1672 wide (six cards of 390) | docked in Auto with the suction open, docked in Sponge, docked in Steam, cleaning, off the dock without a clean, paused in a clean | now, but for the tab bar (a later stage) |
-| [wet-dry-now-tabs-wide](wet-dry-now-tabs-wide.html) | Wet-dry vacuum, Now with the tabs, wide | 1440 wide | docked in Auto, the water open | redesign: the tab bar is not built yet |
+| [wet-dry-cleaning-settings-phone](wet-dry-cleaning-settings-phone.html) | Wet-dry vacuum, suction and water on a phone | 1672 wide (six cards of 390) | docked in Auto with the suction open, docked in Sponge, docked in Steam, cleaning, off the dock without a clean, paused in a clean | now |
+| [wet-dry-now-tabs-wide](wet-dry-now-tabs-wide.html) | Wet-dry vacuum, Now with the tabs, wide | 1440 wide | docked in Auto, the water open | now |
+| [wet-dry-settings-phone](wet-dry-settings-phone.html) | Wet-dry vacuum, Settings on a phone | 1672 wide (six cards of 390) | awake on the dock, a model with fixed modes with the hours of the screen open, asleep, not an administrator, one value not known, a change on its way with the one before not confirmed | now |
+| [wet-dry-settings-wide](wet-dry-settings-wide.html) | Wet-dry vacuum, Settings, wide | 1440 wide | docked, the cleaning solution open | now |
+| [wet-dry-settings-medium](wet-dry-settings-medium.html) | Wet-dry vacuum, Settings, medium layout | 900 wide | docked, the volume open | now |
 
 For the section Dock (its buttons, the dock program and the notes under them) and for the parts, the two boards of the
 dock controls win over the five others, which still show both read-only. For the section Clean and for the suction and the water in This clean the two boards of suction
-and water win: they are rows that open, and under them the notes. No board shows a pause in which another mode was chosen on the handle: the row of the mode stands over them then, as in Clean. In all else the five others hold.
+and water win: they are rows that open, and under them the notes. No board shows a pause in which another mode was chosen on the handle: the row of the mode stands over them then, as in Clean. In all else the five others hold,
+also for the steps of Last clean, which the boards of the suction and water show as one step.
+On the boards of the settings a row that waits keeps the old value beside the ring, and a value that is not known can be opened. No demo
+state covers these two, nor a user who is not an administrator. No board shows the light with three choices (one model: a row that opens
+a list, as the cleaning solution), a card with `controls: false` (no tabs, and Now as on the first five boards),
+a volume that is not known (a plain row), a model with two sections (the two columns of a robot's settings), the sentences over the rows but that
+of the vacuum that sleeps and that for administrators (no connection, not known what the vacuum does: the same line), the notice of a change
+that was not sent as another one was on its way (as that of one not confirmed), nor an error over Settings (the section of Now, over the rows).
 No demo state covers a mode with fixed suction and water (Steam), a self-clean that is paused, a battery too low to start, or a button that waits and gets no
 answer; an open dock program, an open part and an open suction or water are reached from `wet-dry-docked` by a tap.
 

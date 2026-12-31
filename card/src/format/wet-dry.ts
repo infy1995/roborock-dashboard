@@ -9,11 +9,13 @@ import type {
   WetDryMode,
   WetDryModel,
   WetDryPart,
+  WetDryPeriod,
   WetDryProgram,
   WetDryRun,
   WetDrySession,
   WetDrySetting,
   WetDrySettingKey,
+  WetDrySettingRow,
   WetDryState,
 } from '../data/wet-dry';
 import type { MessageKey, Translate } from '../i18n';
@@ -234,6 +236,34 @@ export function cleaningRows({ mode, suction, water }: WetDryCleaning): { settin
 /** What a setting of what the vacuum does by itself is called. */
 export const settingName = (key: WetDrySettingKey, t: Translate): string =>
   t(key === 'volume' ? 'device.volume' : `wet_dry.setting.${key}`);
+
+const ON_OFF: Readonly<Record<number, MessageKey>> = { 0: 'device.off', 1: 'device.on' };
+const SETTING_CHOICES: Partial<Record<WetDrySettingKey, Readonly<Record<number, MessageKey>>>> = {
+  solution: { 0: 'wet_dry.solution.off', 1: 'wet_dry.solution.low', 2: 'wet_dry.solution.standard', 3: 'wet_dry.solution.high' },
+  wheel_assist: { 1: 'wet_dry.wheels.light', 2: 'wet_dry.wheels.medium', 3: 'wet_dry.wheels.strong' },
+};
+/** The light of the models with a choice between on and off. */
+const LIGHT_CHOICES: Readonly<Record<number, MessageKey>> = { 0: 'device.off', 1: 'wet_dry.light.when_needed', 2: 'wet_dry.light.always' };
+
+const clock = (minutes: number): string => [Math.floor(minutes / 60), minutes % 60].map((n) => String(n).padStart(2, '0')).join(':');
+/** The hours as the form of a period has them, `22:00-07:00`. */
+export const hoursOf = ({ from, to }: WetDryPeriod): string => `${clock(from)}-${clock(to)}`;
+/** The hours of such a text, on or off. */
+export function periodOf(on: boolean, hours: string): WetDryPeriod {
+  const [from, to] = hours.split('-').map((time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3)));
+  return { on, from, to };
+}
+
+/** A value of a setting as its row and a choice have it; one outside the choices is its code. */
+export function settingChoice({ key, choices }: Pick<WetDrySettingRow, 'key' | 'choices'>, value: number | WetDryPeriod, t: Translate): string {
+  if (typeof value === 'object') {
+    return value.on ? hoursOf(value).replace('-', '–') : t('device.off');
+  }
+  if (key === 'volume') {
+    return formatPercent(value);
+  }
+  return wordOf(key === 'dirt_light' && choices?.includes(2) ? LIGHT_CHOICES : (SETTING_CHOICES[key] ?? ON_OFF), value, t)!;
+}
 
 /** How the last drying ended. */
 export function dryLabel(dry: LastDrying | null, now: number, t: Translate, language: string): Labelled | null {

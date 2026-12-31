@@ -57,3 +57,7 @@ export const ownRoute =
 /** The shell of a battery with the bolt beside it; `ui/battery.tsx` draws the level inside. */
 export const ownBatteryCharging =
   'M5.5 1.5H9.5A0.5 0.5 0 0 1 10 2V3.5A0.5 0.5 0 0 1 9.5 4H5.5A0.5 0.5 0 0 1 5 3.5V2A0.5 0.5 0 0 1 5.5 1.5ZM4 3H11A2 2 0 0 1 13 5V20A2 2 0 0 1 11 22H4A2 2 0 0 1 2 20V5A2 2 0 0 1 4 3ZM4 5V20H11V5ZM20 5L14.5 13.2H17.6L16.8 19.5L22.5 11H19.2Z';
+
+/** A wet-dry vacuum on its handle, after `wet-dry/drawing.tsx`. */
+export const ownWetDry =
+  'M13 1.5H17.1Q19.2 1.5 18.7 3.6L17.3 9L15.4 8.5L16.7 3.5H13ZM13.1 7.9L16.9 8.5Q18 8.7 17.85 9.8L16.9 16.2Q16.7 17.3 15.6 17.15L11.8 16.6Q10.7 16.4 10.85 15.3L11.8 8.9Q12 7.75 13.1 7.9ZM13.6 9.8L13.2 12.6L15.6 12.95L16 10.15ZM5.6 18H17.5A2.25 2.25 0 0 1 17.5 22.5H5.6A2.25 2.25 0 0 1 5.6 18ZM4.4 20.25a1.2 1.2 0 0 0 2.4 0a1.2 1.2 0 0 0 -2.4 0Z';

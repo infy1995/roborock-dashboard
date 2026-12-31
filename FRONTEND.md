@@ -215,7 +215,20 @@ of this file; what this file says of the map, the tabs and the controls is of th
 Content); a value that is not known has no row or words, not a dash (but for the suction and the water, below), and a section without a row is left out; and an
 unknown state or mode shows its number. It has besides:
 
-- It has no tab, no link and no service. What it asks of the vacuum goes by `roborock_dashboard/wet_dry_control`, on a
+- It has the tabs Now and Settings (`TabBar`) where its vacuum has settings and the card its controls, else no tab bar. Now is
+  first after each load, and nothing of it is stored. A reload of the integration or a lost connection leaves the open tab;
+  settings that go for good open Now. The points below are of Now but where they name Settings.
+- Settings has the sections Dock, Vacuum and Sound (Sound and screen where the vacuum has hours for it), only those with a row: three columns
+  on a wide card, Dock beside the other two on a medium one, and the two columns of a robot's settings where there are two.
+  The rows are those of `SettingList`, one open in the whole tab. They stay open to a tap while a request is on its way: a
+  change tapped then, or without a connection, is not sent, then or later, the notice over the tab says so, and a slider goes back to
+  where the vacuum is. That notice stays once the other request is done, until the next one or a change of that value, other than to
+  what the request on its way asked of the same setting; one that failed has its own notice instead. A tap on the value that is on its way already does nothing. A step of the arrow keys goes with the value that the card shows as it is sent. The row of the request keeps the old value with the ring until the answer.
+- A value of Settings that is not known says "Unknown" and can be tried, for which the integration asks the vacuum; only the volume has
+  no slider then. A switch with such a value, or with a code that is neither on nor off, is a list of the two.
+  A vacuum that cannot be asked now has its rows dimmed under one sentence, which says how to wake one that sleeps, or that it is not known what the vacuum is doing; for a user who may not
+  change them they are plain, under the sentence for administrators alone.
+- It has no link and no service. What it asks of the vacuum goes by `roborock_dashboard/wet_dry_control`, on a
   tap only: one request, once, never again after silence or a lost connection, and nothing waits in a queue. With
   `controls: false` there is nothing to tap: no buttons, the program and the parts are plain rows, and the mode, the
   suction and the water are one plain row of Clean and the tiles of This clean, as with an integration that does not tell what
@@ -507,7 +520,7 @@ Checking) and does not renumber this rule as 6. -->
     `DayGroups`, `IconButton`, `FigureList`: things by their name with a figure at the right and small lines under it, and
     `PartLine`, the inside of the row of a part, a button with a chevron or an `li` that opens nothing),
     the box of a card with the classes of its layout `ShellFrame` (`ui/shell-frame.tsx`), its head `Header` with the
-    state in a pill `StatePill` (`ui/header.tsx`) and the battery `Battery` (`ui/battery.tsx`),
+    state in a pill `StatePill` (`ui/header.tsx`), the battery `Battery` (`ui/battery.tsx`) and the tabs `TabBar` (`ui/tab-bar.tsx`),
     `Section`, `PanelLayout`, `Icon`, `Timeline`, `MapPicture`, the one photo
     viewer `MediaViewer` with the one `Picture` of the card
     (`ui/media-viewer.tsx`: no other `<img>` of a photo in `ui/` or the panels; the
@@ -1654,7 +1667,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   `card/e2e/settings.spec.ts` holds the columns of Settings at each form, its groups and
   a switch, `card/e2e/schedule.spec.ts` the columns of Schedule, its way back,
   Save at the bottom of a phone and of a medium card, rooms by touch, the form by keyboard and the two targets of a row on a phone, and the focus of the question of Delete.
-  `card/e2e/wet-dry.spec.ts` holds the order of the sections of the view of a wet-dry vacuum at three widths, its columns in a panel view, its head and Dock with a text twice as large, the open dock program and the open suction inside their sections and high enough for a finger, what opens under a row scrolled into view, and a touch on a button that a notice has just moved.
+  `card/e2e/wet-dry.spec.ts` holds the order of the sections of the view of a wet-dry vacuum at three widths, its columns in a panel view, its head and Dock with a text twice as large, the open dock program, the open suction and an open choice and the hours of its settings inside their sections and high enough for a finger, a finger along its volume that sends once and does not move the page, what opens under a row scrolled into view, and a touch on a button that a notice has just moved.
 - `scripts/wsl_mockup_guard.sh` (rule 10) puts each board beside the demo; it
   does not fail on a difference, so whoever runs it looks at the pictures. Which demo
   state, panel and width belong to each board is in the table of the boards'

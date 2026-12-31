@@ -54,7 +54,7 @@ const pill = (root: ParentNode) => {
   return chip && [chip.textContent, chip.classList.contains('chip-primary') ? 'primary' : 'neutral', chip.querySelector('.chip-dot')!.classList.contains('success')];
 };
 /** What of the card may be tapped. */
-const tappable = (root: ParentNode) => texts(root, ':is(button, a, input, [role="button"], [tabindex]):not(.part, .wet-dry-program, .setting-row)');
+const tappable = (root: ParentNode) => texts(root, '.panel :is(button, a, input, [role="button"], [tabindex]):not(.part, .wet-dry-program, .setting-row)');
 /** The rows that open. */
 const rows = (root: ParentNode) => texts(root, 'button.wet-dry-program .wet-dry-set-name, button.part .part-name');
 /** The controls with these buttons. */
@@ -510,7 +510,7 @@ async function open(raw: object = docked, { controls = true, language = 'en', wi
   const sent = () => calls.map(({ message }) => message.action);
   const pills = () => texts(root, '.wet-dry-dock .station-action');
   const press = (label: string) => act(() => button(root, label)!.click());
-  return { fake, calls, root, push, answer, sent, pills, press, size };
+  return { fake, hass, calls, root, push, answer, sent, pills, press, size };
 }
 const selfCleaning = { ...drying, ...SELF_CLEANING, run: run('self_clean') };
 const paused = { ...drying, ...PAUSED, run: run('self_clean') };
@@ -1508,5 +1508,120 @@ describe('a quick press after something moved', () => {
     await push({ ...docked, battery: { level: 50, at: 1 }, last_seen: docked.last_seen + 60 });
     await tapOn(button(root, 'Dry')!);
     expect(sent()).toEqual(['start_drying']);
+  });
+});
+
+describe('the tabs', () => {
+  const tabs = (root: ParentNode) => texts(root, 'nav button');
+  const current = (root: ParentNode) => texts(root, 'nav [aria-current="page"]');
+  const withSettings = (settings: object | null) => ({ ...docked, controls: { ...docked.controls, settings } });
+  const inSettings = async (raw: object = docked, options = {}) => {
+    const card = await open(raw, options);
+    await card.press('Settings');
+    return card;
+  };
+
+  it('are Now and Settings, with Now open', async () => {
+    const { root } = await open(docked, { language: 'pl' });
+    expect(tabs(root)).toEqual(['Teraz', 'Ustawienia']);
+    expect(current(root)).toEqual(['Teraz']);
+    expect([...root.querySelectorAll('nav path')].map((path) => path.getAttribute('d'))).toEqual([ICONS.wetDryVacuum, ICONS.settings]);
+    // Under the head, as those of a robot.
+    expect(root.querySelector('header')!.nextElementSibling!.tagName).toBe('NAV');
+  });
+
+  it.each<[string, object, boolean]>([
+    ['a basic model', basic, true],
+    ['a card without controls', docked, false],
+    ['an integration without settings', withSettings(null), true],
+    ['a vacuum without a setting', withSettings({ rows: [], editable: true, locked: false }), true],
+  ])('are not there for %s', async (_, raw, controls) => {
+    const { root } = await open(raw, { controls });
+    expect(root.querySelector('nav')).toBeNull();
+    expect(titles(root)).toContain(PARTS);
+  });
+
+  it('change what is under them, and keep the head', async () => {
+    const { root, press } = await open();
+    const before = root.querySelector('header')!.outerHTML;
+    const sections = titles(root);
+    await press('Settings');
+    expect(current(root)).toEqual(['Settings']);
+    expect(titles(root)).not.toEqual(sections);
+    expect(root.querySelector('.wet-dry-drawing')).toBeNull();
+    expect(root.querySelector('header')!.outerHTML).toBe(before);
+    await press('Now');
+    expect(titles(root)).toEqual(sections);
+  });
+
+  it('begin at Now with each load, as nothing is stored', async () => {
+    const stored = vi.spyOn(Storage.prototype, 'setItem');
+    await inSettings();
+    expect(current((await open()).root)).toEqual(['Now']);
+    expect(stored).not.toHaveBeenCalled();
+  });
+
+  it('have an error on both', async () => {
+    const { root, press } = await open({ ...docked, error: { code: 20001, at: docked.now } });
+    const warning = texts(root, '.part-warnings');
+    expect(warning).toHaveLength(1);
+    await press('Settings');
+    expect(texts(root, '.part-warnings')).toEqual(warning);
+  });
+
+  it('stay, with the open one, while the integration has no state or is away', async () => {
+    const { fake, root, push } = await inSettings();
+    await push({ state: 'waiting' });
+    expect([tabs(root), current(root), titles(root)]).toEqual([['Now', 'Settings'], ['Settings'], []]);
+    await push(docked);
+    expect(current(root)).toEqual(['Settings']);
+    await push(offline);
+    expect(current(root)).toEqual(['Settings']);
+    await settle(() => fake.lose());
+    expect(current(root)).toEqual(['Settings']);
+  });
+
+  it('go to Now for good once there are no settings, with a lost focus on the panel', async () => {
+    const { root, push } = await inSettings();
+    root.querySelectorAll<HTMLElement>('nav button')[1].focus();
+    await push(withSettings(null));
+    expect(root.querySelector('nav')).toBeNull();
+    expect(titles(root)).toContain(PARTS);
+    expect(document.activeElement).toBe(root.querySelector('.panel'));
+    await push(docked);
+    expect(current(root)).toEqual(['Now']);
+  });
+
+  it('leave the focus on the panel also as the tab Now goes', async () => {
+    const { root, push } = await open();
+    root.querySelector<HTMLElement>('nav button')!.focus();
+    await push(withSettings(null));
+    expect(document.activeElement).toBe(root.querySelector('.panel'));
+  });
+
+  it('take no focus as they go that the user has elsewhere, or that was nowhere', async () => {
+    const { push } = await inSettings();
+    await push(withSettings(null));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('go to Now as the card loses its controls', async () => {
+    const { root, hass } = await inSettings();
+    const draw = (controls: boolean) => mount(<WetDryShell hass={hass} device={DEVICE} panel={false} controls={controls} t={createTranslator('en')} />, root);
+    await draw(false);
+    expect(root.querySelector('nav')).toBeNull();
+    await draw(true);
+    expect(current(root)).toEqual(['Now']);
+  });
+
+  it('let a request of the dock go on, whose notice is only on Now', async () => {
+    const { root, press, answer, sent } = await open();
+    await press('Self-clean');
+    await press('Settings');
+    await answer('timeout');
+    expect(root.textContent).not.toContain("didn't confirm");
+    await press('Now');
+    expect(texts(root, '.wet-dry-notice li')).toEqual(["The vacuum didn't confirm the start. It may have started anyway."]);
+    expect(sent()).toEqual(['start_self_clean']);
   });
 });

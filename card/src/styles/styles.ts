@@ -4305,10 +4305,11 @@ button.setting-row {
 }
 .setting-time label {
   display: flex;
-  flex: 1 1 88px;
+  /* 88 to 120px at its own size, and wider with a larger text. */
+  flex: 1 1 7.4em;
   flex-direction: column;
   gap: 4px;
-  max-width: 120px;
+  max-width: 10em;
   color: var(--secondary-text-color);
   font-size: 12px;
 }

@@ -45,6 +45,10 @@ const TIMES = ['now', 'last_seen', 'phase_since', 'at', 'from', 'start', 'end', 
 
 /** A copy of a payload with its times `by` seconds later. */
 function moved(value: unknown, by: number, field = ''): unknown {
+  // The value of a setting: the hours of the screen are no times.
+  if (field === 'value') {
+    return value;
+  }
   if (Array.isArray(value)) {
     return value.map((item) => moved(item, by));
   }

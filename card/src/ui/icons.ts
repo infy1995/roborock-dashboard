@@ -94,6 +94,7 @@ import {
   ownStrainer,
   ownTimeline,
   ownTray,
+  ownWetDry,
 } from './own-icons';
 
 /** The glyph of each meaning; no two meanings share one. */
@@ -129,6 +130,8 @@ export const ICONS = {
   mopDry: ownMopDry,
   stop: mdiStop,
   station: ownStation,
+  // The wet-dry vacuum itself: its tab and what it has of its own (the glyphs of a vacuum cleaner are `suction` and `vacuumCarpets`).
+  wetDryVacuum: ownWetDry,
   // On the way to the dock: To the dock, and End and go to the dock. The dock itself is `station`.
   toDock: mdiHomeImportOutline,
   warning: mdiAlertOutline,
