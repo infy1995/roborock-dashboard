@@ -22,7 +22,7 @@ import {
 import type { CleaningPayload } from '../data/types';
 import type { Translate } from '../i18n';
 import { DASH } from '../format/values';
-import { Choice } from './choice';
+import { Choice, ChoiceGroup } from './choice';
 import { focusIfLost, holdsFocus } from './focus';
 import { Icon } from './icon';
 import type { IconName } from './icons';
@@ -80,8 +80,7 @@ export function SettingChoice({
 }) {
   const off = disabled || group.waiting;
   return (
-    <div class={`setting-group${off ? ' off' : ''}${pending !== null ? ' pending' : ''}`}>
-      {(heading ?? group.label) !== null && <span class="setting-group-label">{heading ?? group.label}</span>}
+    <ChoiceGroup label={heading ?? group.label} off={off} pending={pending !== null}>
       {group.options.length === 0 ? (
         // Nothing to choose from yet (the mode is not read): a dash, dimmed, not an empty strip.
         <p class="setting-empty">{DASH}</p>
@@ -108,7 +107,7 @@ export function SettingChoice({
           onChoose={onChoose}
         />
       )}
-    </div>
+    </ChoiceGroup>
   );
 }
 

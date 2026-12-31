@@ -1,13 +1,23 @@
-// What the user asks of the dock of a wet-dry vacuum (`roborock_dashboard/wet_dry_control`,
+// What the user asks of a wet-dry vacuum and its dock (`roborock_dashboard/wet_dry_control`,
 // docs/websocket.md). Only a tap sends: one request, once. Nothing is sent again after silence,
 // a rejection or a lost connection, and nothing waits for its turn. The integration judges the
 // vacuum's state itself; the answer says what came of it.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { formatPercent } from '../format/values';
+import { cleaningSetting, settingName } from '../format/wet-dry';
 import { createTranslator, type Translate } from '../i18n';
 import { CONNECTION_LOST, failed } from './client';
 import type { Hass, HassConnection } from './hass';
-import type { WetDryButton, WetDryPart, WetDryProgram, WetDrySetting, WetDryState } from './wet-dry';
+import type {
+  WetDryButton,
+  WetDryCleaning,
+  WetDryPart,
+  WetDryPeriod,
+  WetDryProgram,
+  WetDrySetting,
+  WetDrySettingKey,
+  WetDryState,
+} from './wet-dry';
 
 export const WET_DRY_CONTROL = 'roborock_dashboard/wet_dry_control';
 
@@ -15,7 +25,27 @@ export const WET_DRY_CONTROL = 'roborock_dashboard/wet_dry_control';
 type ProgramRequest = {
   [K in WetDrySetting]: { action: 'set_program'; setting: K; value: NonNullable<WetDryProgram[K]>; seen: WetDryProgram[K] };
 }[WetDrySetting];
-export type WetDryRequest = { action: WetDryButton['action'] } | ProgramRequest | { action: 'reset_part'; part: WetDryPart['key'] };
+/** A change of the suction or the water of the cleaning mode that the user saw, `mode`. */
+type CleaningRequest = {
+  action: 'set_cleaning';
+  setting: WetDryCleaning['editable'][number];
+  value: number;
+  seen: number | null;
+  mode: number;
+};
+/** A change of one setting of what the vacuum does by itself. */
+type SettingRequest = {
+  action: 'set_setting';
+  setting: WetDrySettingKey;
+  value: number | WetDryPeriod;
+  seen: number | WetDryPeriod | null;
+};
+export type WetDryRequest =
+  | { action: WetDryButton['action'] }
+  | ProgramRequest
+  | CleaningRequest
+  | SettingRequest
+  | { action: 'reset_part'; part: WetDryPart['key'] };
 
 /** What came of a request: the `code` of the integration, or `rejected` with the code of the error as its `reason`. */
 export interface WetDryAnswer {
@@ -49,13 +79,17 @@ export function batteryText(
 }
 
 /** That the vacuum did not confirm it: it may have done it all the same. */
-function unconfirmedText({ action }: WetDryRequest, t: Translate): string {
-  switch (action) {
+function unconfirmedText(request: WetDryRequest, t: Translate): string {
+  switch (request.action) {
     case 'start_self_clean':
     case 'start_drying':
       return t('wet_dry.unconfirmed_start');
     case 'set_program':
       return t('wet_dry.unconfirmed_change');
+    case 'set_cleaning':
+      return t('wet_dry.unconfirmed_setting', { name: cleaningSetting(request.setting, t) });
+    case 'set_setting':
+      return t('wet_dry.unconfirmed_setting', { name: settingName(request.setting, t) });
     case 'reset_part':
       return t('wet_dry.unconfirmed_reset');
     default:
@@ -65,6 +99,8 @@ function unconfirmedText({ action }: WetDryRequest, t: Translate): string {
 
 /** What an answer says; null for a request that was done. */
 export function wetDryNotice(request: WetDryRequest, { code, reason, needs }: WetDryAnswer, t: Translate): string | null {
+  // The dock program has words of its own for what it shares with the other settings.
+  const ofSetting = settingOf(request) !== undefined;
   switch (code) {
     case 'ok':
       return null;
@@ -75,9 +111,12 @@ export function wetDryNotice(request: WetDryRequest, { code, reason, needs }: We
     case 'refused':
       switch (reason) {
         case 'admins_only':
+          return t(ofSetting ? 'device.admins_only' : 'wet_dry.admins_only');
+        case 'settings_changed':
+          return t(ofSetting ? 'wet_dry.setting_changed' : 'wet_dry.settings_changed');
         case 'state_changed':
         case 'not_offered':
-        case 'settings_changed':
+        case 'not_known':
         case 'next_time_only':
           return t(`wet_dry.${reason}`);
         case 'battery':
@@ -103,19 +142,45 @@ export function wetDryNotice(request: WetDryRequest, { code, reason, needs }: We
 }
 
 /** Where a request was tapped, and where its notice stands. */
-type Place = 'dock' | 'program' | WetDryPart['key'];
-const placeOf = (request: WetDryRequest): Place =>
-  request.action === 'set_program' ? 'program' : request.action === 'reset_part' ? request.part : 'dock';
+type Place = 'dock' | 'program' | 'cleaning' | 'settings' | WetDryPart['key'];
+function placeOf(request: WetDryRequest): Place {
+  switch (request.action) {
+    case 'set_program':
+      return 'program';
+    case 'set_cleaning':
+      return 'cleaning';
+    case 'set_setting':
+      return 'settings';
+    case 'reset_part':
+      return request.part;
+    default:
+      return 'dock';
+  }
+}
 
 /** What takes a notice away as it changes: what the vacuum does, and what the request was to change. */
-function signOf({ phase, program, parts }: WetDryState, at: Place): string {
-  const own = at === 'program' ? program : at === 'dock' ? null : (parts.find(({ key }) => key === at)?.left_hours ?? null);
-  return JSON.stringify([phase, own]);
+function signOf({ phase, program, parts, controls }: WetDryState, request: WetDryRequest): string {
+  switch (request.action) {
+    case 'set_program':
+      return JSON.stringify([phase, program]);
+    case 'set_cleaning': {
+      const cleaning = controls?.cleaning;
+      return JSON.stringify([phase, cleaning?.mode, cleaning?.suction.value, cleaning?.water?.value]);
+    }
+    case 'set_setting':
+      // These do not go by what the vacuum does.
+      return JSON.stringify(controls?.settings?.rows.find(({ key }) => key === request.setting)?.value ?? null);
+    case 'reset_part':
+      return JSON.stringify([phase, parts.find(({ key }) => key === request.part)?.left_hours]);
+    default:
+      return JSON.stringify([phase]);
+  }
 }
 
 /**
  * Whether what an answer says of the vacuum does not hold any more: that it was not known what it does,
- * or that the battery held the button back. Of any other answer this tells nothing.
+ * that the battery held the button back, or that the vacuum had not told what a change needs, which
+ * any message after it may have told. Of any other answer this tells nothing.
  */
 function isPast({ action }: WetDryRequest, { code, reason }: WetDryAnswer, hass: Hass, state: WetDryState): boolean {
   if (code === 'unavailable' || (code === 'rejected' && (reason === 'unknown_command' || reason === 'not_found'))) {
@@ -123,10 +188,14 @@ function isPast({ action }: WetDryRequest, { code, reason }: WetDryAnswer, hass:
   }
   return (
     code === 'refused' &&
-    (reason === 'battery' || reason === 'battery_vacuum' || reason === 'battery_unknown') &&
-    state.controls?.buttons.find((button) => button.action === action)?.blocked === null
+    (reason === 'not_known' ||
+      ((reason === 'battery' || reason === 'battery_vacuum' || reason === 'battery_unknown') &&
+        state.controls?.buttons.find((button) => button.action === action)?.blocked === null))
   );
 }
+
+/** How long it stays that something was not known: the vacuum may answer the query at once, before the words are read. */
+const NOT_KNOWN_READ_MS = 10_000;
 
 export interface WetDryCommands {
   /** The request on its way: one at a time, and everything else waits for it. */
@@ -134,7 +203,13 @@ export interface WetDryCommands {
   /** The buttons of the dock: while a request is on its way those of the tap. */
   buttons: readonly WetDryButton[];
   /** What the last request left to say, and where: until the next one, or a change that answers it. Each request has its own `id`. */
-  notice: { at: Place; text: string; id: number } | null;
+  notice: {
+    at: Place;
+    /** The setting of `cleaning` or `settings` that it was to change, whose row has the notice. */
+    setting?: CleaningRequest['setting'] | WetDrySettingKey;
+    text: string;
+    id: number;
+  } | null;
   /** Sends a request on a user's tap; nothing while another one is on its way. */
   send(request: WetDryRequest): void;
 }
@@ -147,14 +222,21 @@ interface Sent {
   request: WetDryRequest;
   buttons: readonly WetDryButton[];
   answer: WetDryAnswer | null;
+  /** When the answer came, by the clock of this browser. */
+  answeredAt?: number;
   /** `signOf` as the answer came. */
   sign: string | null;
   /** The last message of the vacuum by then, where the card did not see what the answer says (`isPast`); else undefined. */
   unseen?: number | null;
 }
 
-const say = (request: WetDryRequest, what: string) =>
-  console.debug('roborock-dashboard-card: wet-dry control %s: %s', request.action, what);
+const settingOf = (request: WetDryRequest) =>
+  request.action === 'set_cleaning' || request.action === 'set_setting' ? request.setting : undefined;
+
+function say(request: WetDryRequest, what: string): void {
+  const setting = settingOf(request);
+  console.debug('roborock-dashboard-card: wet-dry control %s: %s', setting ? `${request.action} ${setting}` : request.action, what);
+}
 
 /** The requests to one wet-dry vacuum, in memory only: another vacuum or connection starts anew. */
 export function useWetDryControls(hass: Hass, device: string, state: WetDryState | null): WetDryCommands {
@@ -169,11 +251,12 @@ export function useWetDryControls(hass: Hass, device: string, state: WetDryState
 
   const own = isOwn(sent) ? sent : null;
   const waits = own !== null && own.answer === null;
+  const isUnread = own?.answer?.reason === 'not_known' && Date.now() - (own.answeredAt ?? 0) < NOT_KNOWN_READ_MS;
   const over =
     own?.answer &&
     state &&
-    (signOf(state, placeOf(own.request)) !== own.sign ||
-      (isPast(own.request, own.answer, hass, state) && state.last_seen !== own.unseen))
+    (signOf(state, own.request) !== own.sign ||
+      (isPast(own.request, own.answer, hass, state) && state.last_seen !== own.unseen && !isUnread))
       ? own
       : null;
   useEffect(() => {
@@ -212,7 +295,8 @@ export function useWetDryControls(hass: Hass, device: string, state: WetDryState
       setSent({
         ...mine,
         answer,
-        sign: now && signOf(now, placeOf(request)),
+        answeredAt: Date.now(),
+        sign: now && signOf(now, request),
         unseen: now && isPast(request, answer, by, now) ? now.last_seen : undefined,
       });
     };
@@ -239,7 +323,7 @@ export function useWetDryControls(hass: Hass, device: string, state: WetDryState
   return {
     pending: waits ? own.request : null,
     buttons: waits ? own.buttons : (state?.controls?.buttons ?? []),
-    notice: text === null ? null : { at: placeOf(own!.request), text, id: own!.id },
+    notice: text === null ? null : { at: placeOf(own!.request), setting: settingOf(own!.request), text, id: own!.id },
     send,
   };
 }

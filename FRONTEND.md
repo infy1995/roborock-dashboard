@@ -212,12 +212,14 @@ does today.
 The one card shows a robot or a wet-dry vacuum: with `entity`, or a `device` that has a vacuum entity of core, the
 robot; with any other `device` the wet-dry vacuum. The view of the latter (`card/src/wet-dry/`) keeps the numbered rules
 of this file; what this file says of the map, the tabs and the controls is of the view of a robot. It differs in three points: it words the states of its vacuum itself (see
-Content); a value that is not known has no row or words, not a dash, and a section without a row is left out; and an
+Content); a value that is not known has no row or words, not a dash (but for the suction and the water, below), and a section without a row is left out; and an
 unknown state or mode shows its number. It has besides:
 
 - It has no tab, no link and no service. What it asks of the vacuum goes by `roborock_dashboard/wet_dry_control`, on a
   tap only: one request, once, never again after silence or a lost connection, and nothing waits in a queue. With
-  `controls: false` there is nothing to tap: no buttons, the program and the parts are plain rows.
+  `controls: false` there is nothing to tap: no buttons, the program and the parts are plain rows, and the mode, the
+  suction and the water are one plain row of Clean and the tiles of This clean, as with an integration that does not tell what
+  may be changed.
 - The buttons of Dock are those the state says, in this order: Self-clean and Dry; Pause and Stop; Resume and Stop; or
   Stop drying. While a request is on its way they are those of the tap, all waiting, the tapped one with the ring. One
   that the battery holds back says why in a line under the buttons, once where two wait for the same.
@@ -226,19 +228,31 @@ unknown state or mode shows its number. It has besides:
   for (none during a self-clean where only the drying can be changed); a setting that waits for the next self-clean says so once. A user who may not change it gets that sentence
   alone. It stays open after a choice and closes by a second tap or Esc, or once nothing may be changed, not as the card takes another width. A change
   goes with the value that the user saw.
+- Clean has a row for the mode, plain, with the note that it is chosen on the handle, and under it Suction and Water
+  (`SettingRow`), which open a `Choice` in place by the rules of the program (`OpeningRow` serves both), one of the two at
+  a time. One closes also with another mode and as the rows move between Clean and This clean, where they stand in a pause of a clean in
+  place of its tiles. There the headline has the mode of the clean; when another one is on by now, the row of the mode stands over
+  them, also where that mode is fixed. What cannot be changed says why, once: the water of Sponge is a plain "Low" with a note, the other modes
+  have only the sentence that both are fixed, and while the vacuum cleans a line under the tiles says when they can be changed.
+  Asleep in a pause the tiles stay; without a connection the rows are plain. A value that is not known is a dash here, as a row
+  that may be tried needs one. The values are called the same in a row, a choice and a tile.
+- While a request is on its way both rows wait: the ring is on the choice, or on its row once that is closed, the other row
+  is dimmed, and the old value stays until the vacuum tells a new one.
+- A row that opens (the program, the suction, the water) is scrolled into view where it is not whole in it, as a part's tile below.
 - A part's row opens the question of its counter (`PartList`) while the vacuum can be asked, else it is plain text. A
   reset on its way keeps its question until the answer. An opened tile that is not whole in view is scrolled into it,
   at once and no further than that (`reveals` of `PartList`, off on a robot's card); the half second below covers
   what that moves.
-- What a request left to say stands where it was tapped: over the buttons, under the program's row, or under the part
-  (the part notice of a robot's card). That of Dock has the warning ink and triangle without the tint, as on the boards
+- What a request left to say stands where it was tapped: over the buttons, under the row of the program, the suction or the water, or under the part
+  (the part notice of a robot's card). That of Dock and of those rows has the warning ink and triangle without the tint, as on the boards
   (the one exception to rule 7). A notice whose place has gone stands in the warnings. It goes with the next tap, once
-  what the vacuum does or what was to change changes, or once what it says of the vacuum no longer holds.
+  what the vacuum does or what was to change changes, or once what it says of the vacuum no longer holds (that something was not known: at a message of the vacuum, but not in the first 10 s, so that it can be read).
 - A focus that loses its button or choice in Dock as the state changes goes to the first button there, else to the
-  program's row, the Dock section, This clean or the panel, the first that there is.
+  program's row, the Dock section, This clean or the panel, the first that there is. One lost by the suction or the water
+  goes to a row of Clean, else of This clean, else to This clean or the panel, never to a button of the dock.
 - What comes where a tap was just made waits half a second for a tap (`useSwapGuard`, strict, over the whole panel,
-  for the program as it opens and closes and for the list of parts): the buttons of another state, a notice, what of the
-  program may be changed. Here Pause and Stop wait too (see Controls).
+  for the rows as they open and close and for the list of parts): the buttons of another state, a notice, what of the
+  program, the suction and the water may be changed, and their notes. Here Pause and Stop wait too (see Controls).
 - The drawing of the vacuum (`WetDryDrawing`) has the place of the map. It stands on its dock or on the floor only
   while that is known; the brush is in the primary colour while it works, with air beside it while it dries.
 - What each state shows is one table in code, `sceneOf` of `card/src/wet-dry/scene.ts`. While the state is not that of
@@ -508,7 +522,7 @@ Checking) and does not renumber this rule as 6. -->
     `RoomPage` (`ui/room-page.tsx`: the suggestion and the deletion, in the place of the Clean section or in the sheet of a phone), the choice of one of a
     few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History shows, weeks or months, the goals of a suggestion with a `note` under each; its arrow keys are `onRadioKey`), a value as a level that a list compares `Level` (`ui/level.tsx`: an icon and a few bars, with the value in words as its name), one figure over time as bars of which one is chosen `Bars` (`ui/bars.tsx`: the statistics), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
-    the rows and the phone's sheet `SettingsSheet`; its chips alone are `Choice`, `ui/choice.tsx`), the list of parts whose rows
+    the rows and the phone's sheet `SettingsSheet`; its chips alone are `Choice` and the block around them `ChoiceGroup`, `ui/choice.tsx`), the list of parts whose rows
     open a tile with the question of the counter `PartList` (`ui/part-list.tsx`: one row open, Esc, the focus, the notice of a
     failed reset), the choices of one row under their names `RowChoices` around `SettingChoice` (in the sheet, a room
     and the zones), the row a mode adds
@@ -1640,7 +1654,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   `card/e2e/settings.spec.ts` holds the columns of Settings at each form, its groups and
   a switch, `card/e2e/schedule.spec.ts` the columns of Schedule, its way back,
   Save at the bottom of a phone and of a medium card, rooms by touch, the form by keyboard and the two targets of a row on a phone, and the focus of the question of Delete.
-  `card/e2e/wet-dry.spec.ts` holds the order of the sections of the view of a wet-dry vacuum at three widths, its columns in a panel view, its head and Dock with a text twice as large, the open dock program inside its section and high enough for a finger, and a touch on a button that a notice has just moved.
+  `card/e2e/wet-dry.spec.ts` holds the order of the sections of the view of a wet-dry vacuum at three widths, its columns in a panel view, its head and Dock with a text twice as large, the open dock program and the open suction inside their sections and high enough for a finger, what opens under a row scrolled into view, and a touch on a button that a notice has just moved.
 - `scripts/wsl_mockup_guard.sh` (rule 10) puts each board beside the demo; it
   does not fail on a difference, so whoever runs it looks at the pictures. Which demo
   state, panel and width belong to each board is in the table of the boards'

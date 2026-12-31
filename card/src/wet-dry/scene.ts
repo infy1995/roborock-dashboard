@@ -28,6 +28,10 @@ export interface Scene {
 /** Whether the state is not that of now: from a gap, or a start, until the vacuum tells one. */
 export const isAway = ({ fresh, phase }: Pick<WetDryState, 'fresh' | 'phase'>): boolean => !fresh || phase === null;
 
+/** Whether a clean goes on and is paused now, so that its suction and water may be changed. */
+export const isPaused = (state: Pick<WetDryState, 'fresh' | 'phase' | 'session'>): boolean =>
+  !isAway(state) && state.phase === 'off_dock' && state.session?.kind === 'clean';
+
 const drawn = (ground: Drawn['ground'], brush = false, air = false): Drawn => ({ ground, brush, air, away: false });
 
 /**

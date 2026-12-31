@@ -7,7 +7,7 @@
 A Home Assistant custom integration and dashboard card for your Roborock vacuums, built on the core Roborock
 integration. It adds the clean history and the live clean timeline as entities, plus a card with **Now**, **Schedule**,
 **History**, **Photos** and **Settings** views. The same card shows wet-dry vacuums too, in a view of their own, with
-the buttons of their dock. There is no account or connection of its own.
+the buttons of their dock and their suction and water. There is no account or connection of its own.
 
 <table align="center"><tr>
 <td valign="top"><img alt="The Now view in the wide layout during a clean: chosen rooms on the map, the controls, the buttons of the clean, the timeline and the cleans before" src="docs/images/card-now-wide-dark.png" width="640"></td>
@@ -39,7 +39,7 @@ the buttons of their dock. There is no account or connection of its own.
 - **Entities for automations.** Events for a finished clean and for each step of
   a live clean, a sensor for the latest step and, off at first, three dock settings.
 - **Wet-dry vacuums.** The same card shows what the vacuum does, its last cleans, drying, parts and errors. It can
-  run a self-clean and a drying, change the dock program and reset the counters of the filter and the roller.
+  run a self-clean and a drying, change the dock program, the suction and the water, and reset the counters of the parts.
 
 ## Safe to try
 
@@ -77,7 +77,7 @@ photos not saved, maps kept, saved photos for 7 days). Cleans of a wet-dry vacuu
 - For a robot in the card and for the entities, a vacuum that uses the Roborock V1 protocol. The live timeline needs support
   from the robot; it is verified on a Roborock Saros 10R only.
 - For a wet-dry vacuum in the card, a Roborock wet-dry vacuum (A01 protocol, "Dyad"); only the F25 Ultra was tried
-  on a real one, and not every button.
+  on a real one, and not every control.
 
 ## Privacy
 

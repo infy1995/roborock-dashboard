@@ -363,6 +363,19 @@ describe('the card of a wet-dry vacuum', () => {
     [sending.wet_dry_control_minutes, { action: 'set_program', setting: 'drying', value: { kind: 'minutes', minutes: 120 }, seen: null }],
     [sending.wet_dry_control_temperature, { action: 'set_program', setting: 'temperature', value: 4, seen: 3 }],
     [sending.wet_dry_control_part, { action: 'reset_part', part: 'brush' }],
+    [sending.wet_dry_control_suction, { action: 'set_cleaning', setting: 'suction', value: 4, seen: 3, mode: 1 }],
+    [sending.wet_dry_control_water, { action: 'set_cleaning', setting: 'water', value: 2, seen: null, mode: 1 }],
+    [sending.wet_dry_control_setting, { action: 'set_setting', setting: 'solution', value: 2, seen: 1 }],
+    [sending.wet_dry_control_volume, { action: 'set_setting', setting: 'volume', value: 40, seen: null }],
+    [
+      sending.wet_dry_control_screen,
+      {
+        action: 'set_setting',
+        setting: 'screen_off',
+        value: { on: true, from: 1320, to: 420 },
+        seen: { on: false, from: 1320, to: 420 },
+      },
+    ],
   ])('sends %o', async (message, request) => {
     const callWS = vi.fn(() => Promise.resolve({ code: 'ok' }));
     await requestWetDry(fakeHass({ callWS: callWS as never }), sending.wet_dry_control_start.device_id, request);

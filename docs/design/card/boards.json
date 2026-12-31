@@ -1288,6 +1288,29 @@
       "height": null,
       "stage": "now",
       "demo": [{ "state": "wet-dry-docked", "view": "card", "width": 1392, "click": ".wet-dry-program", "wait": ".wet-dry-choices" }]
+    },
+    {
+      "file": "wet-dry-cleaning-settings-phone.html",
+      "title": "Wet-dry vacuum, suction and water on a phone",
+      "width": 1672,
+      "height": null,
+      "stage": "now",
+      "later": "The tab bar (a later stage).",
+      "demo": [
+        { "state": "wet-dry-docked", "view": "card", "click": ".wet-dry-suction", "wait": ".setting-choice" },
+        { "state": "wet-dry-sponge", "view": "card" },
+        { "state": "wet-dry-cleaning", "view": "card" },
+        { "state": "wet-dry-standby", "view": "card" },
+        { "state": "wet-dry-off-dock", "view": "card" }
+      ]
+    },
+    {
+      "file": "wet-dry-now-tabs-wide.html",
+      "title": "Wet-dry vacuum, Now with the tabs, wide",
+      "width": 1440,
+      "height": null,
+      "stage": "redesign",
+      "demo": [{ "state": "wet-dry-docked", "view": "card", "width": 1392, "click": ".wet-dry-water", "wait": ".setting-choice" }]
     }
   ]
 }

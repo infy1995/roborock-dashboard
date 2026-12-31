@@ -1,10 +1,21 @@
 // The pills of the choice of one setting: the pressed one is the current value, the pending one
-// has the ring. The cleaning settings (ui/settings.tsx) name them and dim them.
+// has the ring, and the block around them, which names and dims them (`ChoiceGroup`).
+import type { ComponentChildren } from 'preact';
 import { Spinner } from './icon';
+
+/** The block of one setting, with its name over it where it has one: dimmed while it is `off`, but not while its own change is `pending`. */
+export function ChoiceGroup({ label = null, off, pending, children }: { label?: string | null; off: boolean; pending: boolean; children: ComponentChildren }) {
+  return (
+    <div class={`setting-group${off ? ' off' : ''}${pending ? ' pending' : ''}`}>
+      {label !== null && <span class="setting-group-label">{label}</span>}
+      {children}
+    </div>
+  );
+}
 
 /**
  * The options of a setting as chips. While it is `off` a tap does nothing; the dimming is of
- * the block around them (`.setting-group.off`).
+ * the block around them (`ChoiceGroup`).
  */
 export function Choice({
   options,

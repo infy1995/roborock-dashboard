@@ -12,6 +12,9 @@ const t = createTranslator('en');
 const START: WetDryRequest = { action: 'start_self_clean' };
 const PROGRAM: WetDryRequest = { action: 'set_program', setting: 'temperature', value: 4, seen: 3 };
 const RESET: WetDryRequest = { action: 'reset_part', part: 'brush' };
+const SUCTION: WetDryRequest = { action: 'set_cleaning', setting: 'suction', value: 4, seen: 3, mode: 1 };
+const WATER: WetDryRequest = { action: 'set_cleaning', setting: 'water', value: 2, seen: null, mode: 1 };
+const SOLUTION: WetDryRequest = { action: 'set_setting', setting: 'solution', value: 3, seen: 2 };
 const stateOf = (more: object = {}) => parseWetDry({ ...docked, ...more }, 0) as WetDryState;
 const PAUSE = { action: 'pause_self_clean', blocked: null, needs: null };
 const cleaning = stateOf({ phase: 'self_cleaning', controls: { ...docked.controls, buttons: [PAUSE] } });
@@ -20,6 +23,7 @@ const UNCONFIRMED_START = "The vacuum didn't confirm the start. It may have star
 const UNCONFIRMED = "The vacuum didn't confirm. Check what it is doing.";
 const UNCONFIRMED_CHANGE = "The vacuum didn't confirm the change.";
 const UNCONFIRMED_RESET = "The vacuum didn't confirm the reset. Check whether the value changed.";
+const unconfirmed = (name: string) => `The vacuum didn't confirm the change of "${name}". Check what is set now.`;
 const UNKNOWN_NOW = 'It is not known what the vacuum is doing now. Nothing was sent. Try again in a moment.';
 const NOT_OFFERED = "This vacuum doesn't support that. Nothing was sent.";
 
@@ -63,6 +67,10 @@ describe('what an answer says', () => {
     ['the stop of a drying', { action: 'stop_drying' }, UNCONFIRMED],
     ['a change of the program', PROGRAM, UNCONFIRMED_CHANGE],
     ['a reset', RESET, UNCONFIRMED_RESET],
+    ['a change of the suction', SUCTION, unconfirmed('Suction')],
+    ['a change of the water', WATER, unconfirmed('Water')],
+    ['a change of a setting', SOLUTION, unconfirmed('Cleaning solution')],
+    ['a change of the volume', { action: 'set_setting', setting: 'volume', value: 40, seen: null }, unconfirmed('Volume')],
   ])('names what silence after %s may mean, also on a lost connection or a word it does not know', (_, request, text) => {
     expect(say(request, { code: 'timeout' })).toBe(text);
     expect(say(request, { code: 'rejected', reason: 'connection_lost' })).toBe(text);
@@ -91,12 +99,19 @@ describe('what an answer says', () => {
   });
 
   it('has a text for every answer of the integration', () => {
-    // `not_known` answers only a change of a setting, which this card does not send yet.
-    const texts = commands.wet_dry.answers.wet_dry_control
-      .filter((reply) => reply.reason !== 'not_known')
-      .map((reply) => say(START, reply));
-    expect(texts.filter((text) => text === null)).toHaveLength(1);
-    expect(texts).not.toContain('The command did not work. Try again.');
+    for (const request of [START, PROGRAM, RESET, SUCTION, SOLUTION]) {
+      const texts = commands.wet_dry.answers.wet_dry_control.map((reply) => say(request, reply));
+      expect(texts.filter((text) => text === null)).toHaveLength(1);
+      expect(texts).not.toContain('The command did not work. Try again.');
+    }
+  });
+
+  it.each([SUCTION, SOLUTION])('speaks of the setting, not of the dock program, after %o', (request) => {
+    const refused = (reason: string) => say(request, { code: 'refused', reason });
+    expect(refused('settings_changed')).toBe('This setting has changed. Check it and choose again.');
+    expect(refused('not_known')).toBe('The vacuum has to be asked for its current settings first. Nothing was changed, try again in a moment.');
+    expect(refused('admins_only')).toBe('Only a Home Assistant administrator can change these settings.');
+    expect([refused('state_changed'), refused('not_offered')]).toEqual([say(START, { code: 'refused', reason: 'state_changed' }), NOT_OFFERED]);
   });
 
   it('names the level that each start needs, and none that is not told', () => {
@@ -135,11 +150,14 @@ describe('a request', () => {
     [START, 'dock', UNCONFIRMED_START],
     [PROGRAM, 'program', UNCONFIRMED_CHANGE],
     [RESET, 'brush', UNCONFIRMED_RESET],
+    [WATER, 'cleaning', unconfirmed('Water')],
+    [SOLUTION, 'settings', unconfirmed('Cleaning solution')],
   ])('says what came of %o at its place, until the next one', async (request, at, text) => {
     await draw();
     await send(request);
     await answer({ code: 'timeout' });
-    expect([controls.pending, controls.notice]).toEqual([null, { at, text, id: 1 }]);
+    const setting = at === 'cleaning' || at === 'settings' ? (request as { setting: string }).setting : undefined;
+    expect([controls.pending, controls.notice]).toEqual([null, { at, setting, text, id: 1 }]);
     await send(START);
     expect(controls.notice).toBeNull();
   });
@@ -174,6 +192,23 @@ describe('a request', () => {
       [LINE, 'start_self_clean', 'not sent, another one is on its way'],
       [LINE, 'set_program', 'refused (battery)'],
     ]);
+  });
+
+  it.each<[WetDryRequest, string]>([
+    [SUCTION, 'set_cleaning suction'],
+    [SOLUTION, 'set_setting solution'],
+  ])('is logged with the name of the setting and no value: %o', async (request, name) => {
+    await draw();
+    await send(request);
+    await send(request);
+    await answer({ code: 'refused', reason: 'not_known' });
+    const LINE = 'roborock-dashboard-card: wet-dry control %s: %s';
+    expect(debug.mock.calls).toEqual([
+      [LINE, name, 'sent'],
+      [LINE, name, 'not sent, another one is on its way'],
+      [LINE, name, 'refused (not_known)'],
+    ]);
+    expect(calls).toHaveLength(1);
   });
 });
 
@@ -211,6 +246,36 @@ describe('the notice goes', () => {
     await draw(stateOf({ parts: [{ ...filter, left_hours: 1 }, brush] }));
     expect(controls.notice).not.toBeNull();
     await draw(stateOf({ parts: [filter, { ...brush, left_hours: 7 }] }));
+    expect(controls.notice).toBeNull();
+  });
+
+  const { cleaning: held, settings } = docked.controls;
+  const cleaningOf = (more: object) => stateOf({ controls: { ...docked.controls, cleaning: { ...held, ...more } } });
+  it.each<[string, () => WetDryState]>([
+    ['what the vacuum does', () => stateOf({ phase: 'off_dock' })],
+    ['the mode', () => cleaningOf({ mode: 3 })],
+    ['a mode without a choice', () => stateOf({ controls: { ...docked.controls, cleaning: null } })],
+    // The late confirmation.
+    ['the suction', () => cleaningOf({ suction: { ...held.suction, value: 4 } })],
+    ['the water', () => cleaningOf({ water: { ...held.water, value: 2 } })],
+  ])('of the suction with a change of %s, not with a setting', async (_, next) => {
+    await after(SUCTION);
+    await draw(stateOf({ controls: { ...docked.controls, cleaning: { ...held, editable: [] }, settings: null } }));
+    expect(controls.notice).not.toBeNull();
+    await draw(next());
+    expect(controls.notice).toBeNull();
+    await draw();
+    expect(controls.notice).toBeNull();
+  });
+
+  it('of a setting with a change of its own value, not with the phase or another row', async () => {
+    const withValue = (key: string, value: number) => ({
+      controls: { ...docked.controls, settings: { ...settings, rows: settings.rows.map((row) => (row.key === key ? { ...row, value } : row)) } },
+    });
+    await after(SOLUTION);
+    await draw(stateOf({ phase: 'off_dock', ...withValue('volume', 10) }));
+    expect(controls.notice).not.toBeNull();
+    await draw(stateOf(withValue('solution', 3)));
     expect(controls.notice).toBeNull();
   });
 
@@ -284,6 +349,25 @@ describe('the notice goes', () => {
     expect(controls.notice).toBeNull();
   });
 
+  it.each([SUCTION, SOLUTION])('that something was not known, with a message of the vacuum once there was time to read it: %o', async (request) => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    try {
+      await answered(request, { code: 'refused', reason: 'not_known' });
+      // The vacuum may answer the query at once.
+      clock.mockReturnValue(1_009_999);
+      await draw(later());
+      expect(controls.notice).not.toBeNull();
+      // Time alone tells nothing.
+      clock.mockReturnValue(1_010_000);
+      await draw(stateOf());
+      expect(controls.notice).not.toBeNull();
+      await draw(later());
+      expect(controls.notice).toBeNull();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it.each([{ code: 'timeout' }, { code: 'busy' }, { code: 'refused', reason: 'state_changed' }])('not of %j with a message alone', async (reply) => {
     await answered(START, reply);
     await draw(later());
@@ -314,6 +398,15 @@ describe('another vacuum', () => {
     expect(controls.notice?.text).toBe(UNCONFIRMED);
     await draw(stateOf(), DEVICE);
     expect(controls.notice).toBeNull();
+  });
+
+  it.each([SUCTION, SOLUTION])('has nothing to say of %o after a reconnect, nor sends it again', async (request) => {
+    await draw();
+    await send(request);
+    await draw(stateOf(), DEVICE, { ...hass, connection: fakeConnection().connection });
+    expect(controls.pending).toBeNull();
+    await answer({ code: 'timeout' });
+    expect([controls.notice, calls.length]).toEqual([null, 1]);
   });
 
   it('nor has another connection of the same one', async () => {

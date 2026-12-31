@@ -21,6 +21,7 @@ import {
   useChoiceFocusFallback,
   useFocusFallback,
   useWetDryFocusFallback,
+  DOCK_PLACES,
 } from './focus';
 import { HALTS, type ButtonKind, type ControlButton, type Controls, type StationAction, type StationButton } from '../data/controls';
 import type { CleanAction } from '../data/clean-actions';
@@ -227,7 +228,7 @@ function JobPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) {
 /** A pill of the dock of a wet-dry vacuum, which goes as what the dock does changes (`useWetDryFocusFallback`). */
 function WetDryPill(props: Omit<Parameters<typeof ActionButton>[0], 'buttonRef'>) {
   const self = useRef<HTMLButtonElement>(null);
-  useWetDryFocusFallback(self, 'button of the dock');
+  useWetDryFocusFallback(self, 'button of the dock', DOCK_PLACES);
   return <ActionButton {...props} buttonRef={self} />;
 }
 

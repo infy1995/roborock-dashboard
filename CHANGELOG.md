@@ -9,6 +9,15 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Added
+
+- **Choose the suction and the water of a wet-dry vacuum in the card**, on models that let you choose them: on the dock,
+  off it, or in a pause of a clean. They belong to the mode that is on, which you still choose with the button on the
+  handle, and stay for the next cleans. Every signed-in user may change them; `controls: false` takes this away too.
+
+  Good to know: this was tried on a simulated vacuum only. If it does not work on yours, please open an issue. More in the
+  [card guide](https://github.com/infy1995/roborock-dashboard/blob/main/docs/card.md#suction-and-water).
+
 ## [0.24.0] - 2026-12-31
 
 ### Added
