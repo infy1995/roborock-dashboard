@@ -87,17 +87,16 @@ from .parsing.schedules import Once, Weekly, schedule_defaults, schedule_modes
 from .parsing.timers import MAX_ID_LENGTH
 from .past_map_store import StoredMap
 from .past_map_view import past_map_url
+from .periods import RECENT_DAYS, counted_day
 from .photo_view import photo_url
 from .room_advice import Advice, Reason
 from .schedules import SchedulePanel
 from .source import NO_MAP, ControlFeatures
 from .statistics import (
-    RECENT_DAYS,
     MapStats,
     Period,
     RoomStats,
     StatisticsView,
-    counted_day,
 )
 from .util import short_id
 

@@ -227,9 +227,7 @@ def test_a_clean_of_an_old_release_without_a_self_clean_is_not_known() -> None:
 
 
 def test_a_recorded_self_clean_counts_whatever_the_gaps() -> None:
-    rows = [
-        replace(row, gap_before=None) for row in (CLEAN, SELF_CLEAN, DRYING, NEXT)
-    ]
+    rows = [replace(row, gap_before=None) for row in (CLEAN, SELF_CLEAN, DRYING, NEXT)]
     assert _of(rows[0], *rows) == ("done", "done", None)
     # Without the drying nobody knows of it.
     assert _of(rows[0], rows[0], rows[1], rows[3]) == ("done", "unknown", None)

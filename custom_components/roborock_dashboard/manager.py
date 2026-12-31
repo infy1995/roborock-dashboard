@@ -157,6 +157,7 @@ from .parsing.schedules import UnsureSave, settles
 from .parsing.timers import CleanTimer, UnreadTimer
 from .past_map_store import PastMapStore, StoredMap
 from .patrol_photos import PatrolPhotoAnswer, PatrolPhotos, patrol_photo_uid
+from .periods import has_day
 from .photo_store import PhotoStore, vacuum_hash
 from .photos import PatrolPhotoError, PhotoAnswer, PhotoCollector, PhotoError, unix_now
 from .request_pause import retry_delay
@@ -178,7 +179,6 @@ from .statistics import (
     KnownMap,
     StatisticsView,
     cleans_of,
-    has_day,
     room_past,
     statistics_view,
 )
