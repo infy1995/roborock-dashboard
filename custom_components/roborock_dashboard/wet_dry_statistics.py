@@ -2,9 +2,11 @@
 
 The days are those of ``periods.py``, as for the robots; a clean belongs to the day it
 began. ``None`` is "not known", never 0, and a clean of which nobody knows whether a
-self-clean followed it is in no share.
+self-clean followed it is in no share. A period without a clean is ``partial`` where
+messages may have been missed in it, so that no 0 is said where nothing was heard.
 
-Pure functions of the entries (``HistoryEntry``), no Home Assistant; nothing here logs.
+Pure functions of the entries (``HistoryEntry``) and of the sessions that they are made
+of, no Home Assistant; nothing here logs.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from datetime import date, tzinfo
 
 from .parsing.wet_dry_history import HistoryEntry
 from .parsing.wet_dry_sessions import Session, SessionKind
+from .parsing.wet_dry_view import Moment, is_since
 from .periods import (
     Unit,
     counted_day,
@@ -31,8 +34,9 @@ from .periods import (
 class WetDryPeriod:
     """The cleans of one week or month; ``end`` is its last day.
 
-    ``seconds`` is the time of cleaning, without the pauses; with ``partial`` it is a
-    minimum, as a start or an end was not seen.
+    ``seconds`` is the time of cleaning, without the pauses. With ``partial`` it is a
+    minimum, as a start or an end was not seen; without any clean, there may have been
+    one, as messages may have been missed.
     """
 
     start: date
@@ -93,12 +97,20 @@ def first_start(entries: Iterable[HistoryEntry]) -> int | None:
     return min((start for start in starts if has_day(start)), default=None)
 
 
-def wet_dry_statistics(
-    entries: Sequence[HistoryEntry], zone: tzinfo, now: int, *, readable: bool
+def wet_dry_statistics(  # noqa: PLR0913 - the record, its last gap and the time
+    entries: Sequence[HistoryEntry],
+    sessions: Sequence[Session],
+    gap: Moment | None,
+    zone: tzinfo,
+    now: int,
+    *,
+    readable: bool,
 ) -> WetDryStatistics:
     """Return the figures of the entries at a time, ``now`` in UTC seconds.
 
-    ``readable``: whether the sessions could be read at all.
+    ``sessions`` are all that were recorded, in that order, also those that are in no
+    entry; ``gap`` is the last one. ``readable``: whether the sessions could be read at
+    all.
     """
     today = day_of(now, zone)
     if not readable or not entries:
@@ -111,13 +123,14 @@ def wet_dry_statistics(
     ]
     first = first_start(entries)
     since = None if first is None else counted_day(first, zone, today)
+    unheard = _unheard(sessions, gap, zone, today)
     recent = [entry for day, entry in dated if is_recent(day, today)]
     return WetDryStatistics(
         readable=True,
         today=today,
         since=since,
-        weeks=_periods(dated, since, today, "week"),
-        months=_periods(dated, since, today, "month"),
+        weeks=_periods(dated, unheard, since, today, "week"),
+        months=_periods(dated, unheard, since, today, "month"),
         # Without any day nobody knows which cleans these are.
         recent=None if since is None else _recent(recent, now),
         total=_total(entries, cleans),
@@ -128,8 +141,33 @@ def _is_partial(clean: Session) -> bool:
     return clean.start_unknown or clean.end_unknown
 
 
+def _unheard(
+    sessions: Sequence[Session], gap: Moment | None, zone: tzinfo, today: date
+) -> list[tuple[date, date]]:
+    """The first and the last day of each time in which messages may have been missed.
+
+    From one session to the next, as nobody knows when in between.
+    """
+    times: list[tuple[date, date]] = []
+    # Nothing is known of the time before the first one.
+    before, missed = date.min, True
+    for session in sessions:
+        missed = missed or session.gap_before is not False
+        if not has_day(session.start):
+            continue
+        day = counted_day(session.start, zone, today)
+        if missed:
+            # The clock may have been set back.
+            times.append((min(before, day), max(before, day)))
+        before, missed = day, False
+    if missed or is_since(sessions, len(sessions) - 1, gap):
+        times.append((before, today))
+    return times
+
+
 def _periods(
     dated: Iterable[tuple[date, HistoryEntry]],
+    unheard: Sequence[tuple[date, date]],
     since: date | None,
     today: date,
     unit: Unit,
@@ -139,16 +177,20 @@ def _periods(
     cleans: dict[date, list[Session]] = {}
     for day, entry in dated:
         cleans.setdefault(start_of(day, unit), []).append(entry.first)
-    return tuple(
-        WetDryPeriod(
+
+    def period(start: date) -> WetDryPeriod:
+        end, found = end_of(start, unit), cleans.get(start, [])
+        return WetDryPeriod(
             start=start,
-            end=end_of(start, unit),
-            cleans=len(found := cleans.get(start, [])),
+            end=end,
+            cleans=len(found),
             seconds=sum(clean.seconds for clean in found),
-            partial=any(map(_is_partial, found)),
+            partial=any(map(_is_partial, found))
+            if found
+            else any(first <= end and start <= last for first, last in unheard),
         )
-        for start in period_starts(since, today, unit)
-    )
+
+    return tuple(period(start) for start in period_starts(since, today, unit))
 
 
 def _recent(entries: Sequence[HistoryEntry], now: int) -> WetDryRecent:

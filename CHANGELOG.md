@@ -30,6 +30,13 @@ changes bump the minor version.
 - **Check this if you limited who may change the vacuum's settings:** the option "Who can change the settings of the
   vacuum" now also covers the new settings of a wet-dry vacuum. Its suction and water stay for everyone.
 
+### Fixed
+
+- **A self-clean of a wet-dry vacuum stays with its clean.** Now no longer loses it when you lift the vacuum off its dock
+  for a moment and put it back.
+- Going back to 0.25.0 or older after this version leaves the recorded cleans of your wet-dry vacuums as they are, but
+  adds none until you update again.
+
 ## [0.24.0] - 2026-12-31
 
 ### Added

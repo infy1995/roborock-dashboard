@@ -45,6 +45,7 @@ __all__ = [
     "is_since",
     "joined",
     "minutes_left",
+    "over_at",
     "self_clean_line",
 ]
 
@@ -263,6 +264,11 @@ def is_short(session: Session, short: int) -> bool:
     )
 
 
+def over_at(session: Session) -> int:
+    """When a session was over, as what follows it is measured from."""
+    return session.last if session.over is None else session.over
+
+
 def joined(
     first: Session, after: Iterable[Session], chain: int, short: int
 ) -> tuple[Session, ...]:
@@ -274,7 +280,7 @@ def joined(
     steps: list[Session] = []
     # The last shown one, and the last one recorded.
     before = recorded = first
-    ended = first.last if first.over is None else first.over
+    ended = over_at(first)
     for step in after:
         if not is_short(step, short):
             # Below 0 the clock was set back, and only their order tells that they

@@ -12,8 +12,10 @@ rules, which say no more than was seen.
   stored before ``Session.gap_before`` was kept has no such proof.
 - "None" that was said never becomes "waiting" as the vacuum is lifted
   (``Newest.waited``); only a run that begins or is scheduled is waited for again.
-- Known limit: a self-clean seen only as it was paused makes no session, so once the
-  next clean is over it is not known any more.
+- While the vacuum cleans itself the newest clean waits, unless an earlier run has given
+  the word already.
+- Known limit: a self-clean seen only as it was paused makes no session. It is "done"
+  for the newest clean, and "unknown" once the next clean is over.
 
 Pure Python, no Home Assistant; nothing here logs anything.
 """
@@ -27,13 +29,13 @@ from typing import Final, Literal
 
 from .wet_dry import Phase
 from .wet_dry_sessions import Session, SessionKind
-from .wet_dry_view import Moment, is_complete, is_short, is_since, joined
+from .wet_dry_view import Moment, is_complete, is_short, is_since, joined, over_at
 
 __all__ = ["HistoryEntry", "Newest", "StepState", "history_entries", "page"]
 
 # Whether a self-clean or a drying followed a clean. ``done``: it ran, also when nobody
-# can tell whether to its end. ``later``: too late to belong to the clean. ``waiting``:
-# it goes on, or it is too early to say that there is none.
+# can tell whether to its end. ``later``: it began too late after the clean.
+# ``waiting``: it goes on, or it is too early to say that there is none.
 type StepState = Literal["done", "stopped", "later", "waiting", "none", "unknown"]
 
 _SELF_CLEAN_PHASES: Final = frozenset({Phase.SELF_CLEANING, Phase.SELF_CLEAN_PAUSED})
@@ -120,7 +122,7 @@ def history_entries(
         else:
             missed = _missed(after, following)
             states: list[StepState] = [
-                _recorded(kind, steps, after, limits)
+                _recorded(kind, session, steps, after, limits)
                 or ("unknown" if missed else "none")
                 for kind in (SessionKind.SELF_CLEAN, SessionKind.DRYING)
             ]
@@ -184,6 +186,7 @@ def _alone(
 
 def _recorded(
     kind: SessionKind,
+    clean: Session,
     steps: Sequence[Session],
     after: Sequence[Session],
     limits: _Limits,
@@ -200,7 +203,11 @@ def _recorded(
     other = next((session for session in after if session.kind is kind), None)
     if other is None:
         return None
-    return "done" if is_short(other, limits.short) else "later"
+    if other.end is None:
+        return "waiting"
+    # It may be no step for another reason, as a clock that was set back.
+    late = other.start - over_at(clean) > limits.chain
+    return "later" if late and not is_short(other, limits.short) else "done"
 
 
 def _missed(after: Sequence[Session], following: Session | None) -> bool:
@@ -227,9 +234,13 @@ def _newest_entry(  # noqa: PLR0913, PLR0917 - the clean, what followed it, the 
     )
     waited = is_since(sessions, index, newest.waited)
 
-    self_clean = _recorded(SessionKind.SELF_CLEAN, steps, after, limits)
+    clean = sessions[index]
+    self_clean = _recorded(SessionKind.SELF_CLEAN, clean, steps, after, limits)
     if self_clean is None:
-        if is_since(sessions, index, newest.self_clean):
+        if newest.phase in _SELF_CLEAN_PHASES:
+            # Also one without a session, whose start was not seen.
+            self_clean = "waiting"
+        elif is_since(sessions, index, newest.self_clean):
             self_clean = "done"
         elif unknown:
             self_clean = "unknown"
@@ -238,7 +249,7 @@ def _newest_entry(  # noqa: PLR0913, PLR0917 - the clean, what followed it, the 
         else:
             self_clean = "waiting"
 
-    drying = _recorded(SessionKind.DRYING, steps, after, limits)
+    drying = _recorded(SessionKind.DRYING, clean, steps, after, limits)
     if drying is None:
         if unknown:
             drying = "unknown"
@@ -252,7 +263,7 @@ def _newest_entry(  # noqa: PLR0913, PLR0917 - the clean, what followed it, the 
     # On the dock no run goes on, so what waits there waits for this time.
     timed = newest.phase is Phase.DOCKED and self_clean == "waiting"
     return HistoryEntry(
-        sessions[index],
+        clean,
         steps,
         self_clean,
         drying,

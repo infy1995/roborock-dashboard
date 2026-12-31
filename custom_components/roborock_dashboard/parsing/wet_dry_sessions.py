@@ -297,6 +297,9 @@ class SessionTracker:
             if self._open is None and kind is not None:
                 self._start(kind, before, now)
                 opened = True
+            elif self._open is None and phase is Phase.SELF_CLEAN_PAUSED:
+                # The message that it had begun was lost, and there is no row of it.
+                self._gap_before = True
 
         self._settings |= settings
         if self._open is not None:

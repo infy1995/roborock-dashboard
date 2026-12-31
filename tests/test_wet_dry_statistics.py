@@ -49,7 +49,9 @@ def ago(days: int) -> int:
 
 def run(kind: SessionKind, start: int, seconds: int = 600) -> Session:
     end = start + seconds
-    return Session(kind, start=start, end=end, seconds=seconds, last=end)
+    return Session(
+        kind, start=start, end=end, seconds=seconds, last=end, gap_before=False
+    )
 
 
 def clean(  # noqa: PLR0913 - what the figures go by
@@ -75,9 +77,16 @@ def alone(kind: SessionKind, start: int, *steps: Session) -> HistoryEntry:
 
 
 def figures(
-    *entries: HistoryEntry, now: int = NOW, zone: ZoneInfo = WARSAW
+    *entries: HistoryEntry,
+    now: int = NOW,
+    zone: ZoneInfo = WARSAW,
+    gap: Moment | None = None,
+    between: tuple[Session, ...] = (),
 ) -> WetDryStatistics:
-    return wet_dry_statistics(entries, zone, now, readable=True)
+    """``between``: sessions that are in no entry."""
+    rows = [row for entry in entries for row in (entry.first, *entry.steps)]
+    rows = sorted([*rows, *between], key=lambda row: row.start)
+    return wet_dry_statistics(entries, rows, gap, zone, now, readable=True)
 
 
 def recent(*entries: HistoryEntry, now: int = NOW) -> WetDryRecent:
@@ -164,6 +173,53 @@ def test_a_week_without_a_clean_between_two_others_has_none() -> None:
     assert result.weeks[1].seconds == 0
 
 
+def _marked(entry: HistoryEntry, gap_before: bool | None) -> HistoryEntry:
+    return replace(entry, first=replace(entry.first, gap_before=gap_before))
+
+
+@pytest.mark.parametrize("mark", [True, None])
+def test_a_week_without_a_clean_before_a_gap_is_no_proof_of_none(
+    mark: bool | None,
+) -> None:
+    """The robot may have cleaned in it, or a row of an old release cannot tell."""
+    entries = [_marked(clean(ago(0)), mark), clean(ago(15)), clean(ago(22))]
+    weeks = figures(*entries).weeks
+    assert [(week.cleans, week.partial) for week in weeks] == [
+        (1, False),
+        (1, False),
+        (0, True),
+        (1, False),
+    ]
+    # The gap before a row that is no entry, or has no day, counts too.
+    entries = [clean(ago(0)), clean(ago(15))]
+    for start in (ago(8), 1000):
+        lift = replace(run(SessionKind.CLEAN, start, 5), gap_before=mark)
+        rows = [entries[1].first, lift, entries[0].first]
+        found = wet_dry_statistics(entries, rows, None, WARSAW, NOW, readable=True)
+        assert [week.partial for week in found.weeks] == [False, True, False]
+
+
+def test_a_gap_since_the_last_row_leaves_the_weeks_up_to_now_open() -> None:
+    last = clean(ago(15))
+    gap = Moment(ago(1), last.key)
+    assert [week.partial for week in figures(last).weeks] == [False] * 3
+    weeks = figures(last, gap=gap).weeks
+    assert [(week.cleans, week.partial) for week in weeks] == [
+        (1, False),
+        (0, True),
+        (0, True),
+    ]
+    # One before that row says nothing of the time after it.
+    older = clean(ago(22))
+    weeks = figures(last, older, gap=replace(gap, after=older.key)).weeks
+    assert not any(week.partial for week in weeks)
+
+
+def test_the_time_before_the_first_row_is_not_known() -> None:
+    result = figures(clean(ago(0)), alone(SessionKind.DRYING, ago(9)))
+    assert [week.partial for week in result.weeks] == [True, False]
+
+
 def test_the_periods_begin_with_the_oldest_entry_of_any_kind() -> None:
     result = figures(clean(ago(0)), alone(SessionKind.DRYING, ago(9)))
     assert result.since == TODAY - timedelta(days=9)
@@ -241,17 +297,20 @@ def test_all_self_cleans_that_are_over_count() -> None:
 def test_nothing_recorded_or_readable_has_no_figure() -> None:
     nothing = WetDryStatistics(True, TODAY, None, (), (), None, None)
     assert figures() == nothing
-    unreadable = wet_dry_statistics([clean(ago(0))], WARSAW, NOW, readable=False)
+    unreadable = wet_dry_statistics(
+        [clean(ago(0))], [], None, WARSAW, NOW, readable=False
+    )
     assert unreadable == replace(nothing, readable=False)
 
 
 def test_old_rows_tell_only_of_the_self_cleans_that_ran() -> None:
     """Stored before a gap was kept, no row proves that there was none."""
-    rows = []
+    rows: list[Session] = []
     for days in range(5, 0, -1):
         rows.append(run(SessionKind.CLEAN, ago(days)))
         if days % 2:
             rows.append(run(SessionKind.SELF_CLEAN, ago(days) + 700))
+    rows = [replace(row, gap_before=None) for row in rows]
     newest = Newest(
         gap=Moment(NOW, rows[-1].key),
         self_clean=None,

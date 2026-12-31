@@ -2355,25 +2355,25 @@ An entry:
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `key` | string | What tells the entry from the others of this vacuum. |
-| `clean` | object or null | The clean. Null for a self-clean or a drying that belongs to no clean, for example one started by hand. |
+| `clean` | object or null | The clean. Null for a self-clean or a drying that belongs to no clean, for example one started by hand, or whose clean is not recorded: it was missed, or it was the oldest of 10 000 sessions, the most that are kept, and went. |
 | `steps` | list | The self-cleans and dryings of the clean, or those that ran alone, the oldest first. The last one may still go on. |
 | `self_clean`, `drying` | string or null | What is known of the self-clean and of the drying after the clean, see below; null without a clean. |
 | `waits_until` | integer or null | With `waiting`: from then on it is `none`, without a new answer. The same time as `from` of `self_clean` in the state. Null when nobody knows, also while a self-clean or a drying goes on. |
 
 | `self_clean`, `drying` | Meaning |
 | --- | --- |
-| `done` | It ran, also when nobody can tell whether to its end. |
+| `done` | It ran, also when nobody can tell whether to its end, or whether it belongs to this clean (after the clock was set back). |
 | `stopped` | It was seen to stop before its end. |
-| `later` | It ran before the next clean, but too late to belong to this one (more than 2 hours between two sessions). |
-| `waiting` | It goes on, or it is too early to say that there is none. |
-| `none` | There was none, and nothing was missed. |
+| `later` | It ran before the next clean, but began more than 2 hours after this one. |
+| `waiting` | It goes on, also a paused one, or it is too early to say that there is none. A further run changes nothing of what an earlier one has given. |
+| `none` | There was none, and nothing is known to have been missed. One limit: the vacuum tells a lost Wi-Fi in a pause off its dock like falling asleep, so a self-clean that it did until it came back is missed without a word of it. |
 | `unknown` | None was seen, but messages may have been missed. Always so instead of `none` for a clean of a version before 0.26.0. |
 
 A session here has the fields of [those of the state](#roborock_dashboardsubscribe_wet_dry) and:
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `changed` | boolean | Of a clean: the mode, the suction or the water was changed meanwhile; `mode`, `suction` and `water` are those of its start. |
+| `changed` | boolean | Of a clean: the mode, the suction or the water was changed meanwhile; `mode`, `suction` and `water` are the last ones. |
 | `error` | integer or null | The first error that came in it; null for none. |
 | `battery_start`, `battery_end` | integer or null | The battery level in percent. |
 | `stopped` | boolean | Of a self-clean: it ended without the drying that was set to follow. False also when that is not known, as in a session of a version before 0.26.0. |
@@ -2393,7 +2393,7 @@ figure. A clean counts to the day it began. `state` is `ready` with:
 | `today` | string | The day of these figures, as `2026-12-25`. |
 | `since` | string or null | The day of the oldest entry. |
 | `recent_days` | integer | How many days `recent` covers, today included: 30. |
-| `weeks`, `months` | list | The last weeks (from Monday) and months, the oldest first and the current one last, none before `since`. Each has `start` and `end` (its first and last day), `cleans`, `seconds` (the time of cleaning, without the pauses) and `partial`: a start or an end was not seen, so `seconds` is a minimum. |
+| `weeks`, `months` | list | The last weeks (from Monday) and months, the oldest first and the current one last, none before `since`. Each has `start` and `end` (its first and last day), `cleans`, `seconds` (the time of cleaning, without the pauses) and `partial`: a start or an end was not seen, so `seconds` is a minimum, or, with `cleans` 0, messages may have been missed in it, so nobody knows whether there was a clean. A row of a version before 0.26.0 cannot tell that nothing was missed before it. |
 | `recent` | object or null | `cleans`, `average` (the seconds of a clean whose start and end were seen; null without one), `without` (after how many no self-clean followed), `known` (of how many that is known, the ones `without` included) and `unknown`. A clean whose self-clean is awaited or goes on is in neither of the last two. |
 | `total` | object or null | All that is recorded: `cleans`, `seconds`, `partial` and `self_cleans`, those that are over, also stopped ones and those that belong to no clean. |
 

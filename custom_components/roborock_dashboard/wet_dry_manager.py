@@ -667,11 +667,12 @@ class WetDryManager:
         for row in rows:
             what = "began" if row.end is None else "ended"
             _LOGGER.debug(
-                "Session of wet-dry vacuum %s: %s %s%s",
+                "Session of wet-dry vacuum %s: %s %s%s%s",
                 self._short,
                 row.kind,
                 what,
                 ", end unknown" if row.end_unknown else "",
+                ", stopped" if row.stopped else "",
             )
         session, stored = self.session, self._stored
         if session is None:

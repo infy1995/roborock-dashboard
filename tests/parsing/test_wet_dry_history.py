@@ -188,15 +188,34 @@ def test_a_late_self_clean_that_goes_on_is_told_and_no_entry_yet() -> None:
     late = _self_clean(5 * HOUR, None)
     [entry] = _entries(CLEAN, late, newest=washing)
     assert (entry.first, entry.steps) == (CLEAN, ())
-    assert _states(entry) == ("later", "waiting", None)
+    assert _states(entry) == ("waiting", "waiting", None)
+    # The same for a drying, and not when an earlier run has given the word.
+    drying = replace(ON_DOCK, phase=Phase.DRYING, none_from=None)
+    dries = _drying(5 * HOUR, None)
+    assert _of(CLEAN, CLEAN, SELF_CLEAN, dries, newest=drying) == (
+        "done",
+        "waiting",
+        None,
+    )
+    assert _of(CLEAN, CLEAN, SELF_CLEAN, late, newest=washing)[0] == "done"
 
 
-@pytest.mark.parametrize("phase", [Phase.SELF_CLEAN_PAUSED, Phase.DOCKED])
-def test_a_self_clean_seen_only_paused_is_done(phase: Phase) -> None:
+@pytest.mark.parametrize("gap", [None, _after(CLEAN)])
+@pytest.mark.parametrize("phase", [Phase.SELF_CLEANING, Phase.SELF_CLEAN_PAUSED])
+def test_a_self_clean_without_a_session_is_waited_for_while_it_goes_on(
+    phase: Phase, gap: Moment | None
+) -> None:
+    seen = replace(
+        ON_DOCK, phase=phase, none_from=None, self_clean=_after(CLEAN), gap=gap
+    )
+    for newest in (seen, replace(seen, waited=_after(CLEAN))):
+        assert _of(CLEAN, CLEAN, newest=newest)[0] == "waiting"
+
+
+def test_a_self_clean_seen_only_paused_is_done_once_it_is_over() -> None:
     """There is no session of it, and only of the newest clean it is known."""
-    seen = replace(ON_DOCK, phase=phase, none_from=None, self_clean=_after(CLEAN))
-    drying = "waiting" if phase is Phase.SELF_CLEAN_PAUSED else "none"
-    assert _of(CLEAN, CLEAN, newest=seen) == ("done", drying, None)
+    seen = replace(ON_DOCK, none_from=None, self_clean=_after(CLEAN))
+    assert _of(CLEAN, CLEAN, newest=seen) == ("done", "none", None)
     # One from before the clean says nothing.
     before = replace(seen, phase=Phase.DOCKED, self_clean=_after(CLEAN))
     assert _of(NEXT, CLEAN, NEXT, newest=before)[0] == "waiting"
@@ -263,6 +282,9 @@ def test_a_gap_after_the_newest_clean() -> None:
 def test_a_scheduled_self_clean_is_waited_for() -> None:
     scheduled = replace(ON_DOCK, phase=Phase.SCHEDULED, none_from=None)
     assert _of(CLEAN, CLEAN, newest=scheduled) == ("waiting", "waiting", None)
+    # Also once "none" could be said: it does come.
+    waited = replace(scheduled, waited=_after(CLEAN))
+    assert _of(CLEAN, CLEAN, newest=waited) == ("waiting", "waiting", None)
 
 
 def test_a_scheduled_self_clean_hours_later_is_later_and_an_entry_of_its_own() -> None:
@@ -309,13 +331,13 @@ def test_a_short_lift_leaves_the_clean_its_self_clean() -> None:
     assert entries[0].self_clean == "done"
 
 
-def test_a_short_clean_with_the_clock_set_back_leaves_no_distance_to_judge() -> None:
-    """As with any run that is not shown: they are not said to belong together."""
+def test_after_a_short_clean_with_the_clock_set_back_a_self_clean_is_not_late() -> None:
+    """They are not said to belong together, nor that it came too late."""
     lifted = _clean(620, 640)
     self_clean = _self_clean(650 - HOUR, 740 - HOUR)
     entries = _entries(CLEAN, lifted, self_clean)
     assert [entry.first for entry in entries] == [self_clean, CLEAN]
-    assert entries[1].self_clean == "later"
+    assert entries[1].self_clean == "done"
 
 
 def test_the_newest_clean_waits_until_its_time_is_over_on_the_dock() -> None:

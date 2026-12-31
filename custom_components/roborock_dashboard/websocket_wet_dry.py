@@ -592,6 +592,8 @@ def wet_dry_statistics_payload(manager: WetDryManager | None) -> dict[str, Any]:
         return {"state": "waiting"}
     figures = wet_dry_statistics(
         _entries(manager),
+        manager.sessions(),
+        manager.gap,
         dt_util.get_default_time_zone(),
         int(unix_now()),
         readable=manager.store.readable,

@@ -1478,3 +1478,23 @@ def test_only_a_self_clean_and_only_of_a_model_that_dries_is_stopped() -> None:
     ]
     rows = _feed(SessionTracker(auto_dry=True), steps[0], *others)
     assert [row.stopped for row in _closed(rows)] == [False, False]
+
+
+def test_a_pause_of_a_self_clean_that_was_not_seen_is_a_gap() -> None:
+    """The message that it had begun was lost, so its row is missing."""
+    rows = _feed(
+        _docked(),
+        (100, {201: 1}),
+        (200, {201: 3}),
+        (300, {201: 13}),
+        (400, {201: 3}),
+        (500, {201: 1}),
+        (600, {201: 3}),
+        (700, {201: 4}),
+        (750, {201: 13}),
+        (800, {201: 3}),
+        (900, {201: 1}),
+        (950, {201: 3}),
+    )
+    # The pause of the self-clean that was seen is none.
+    assert [row.gap_before for row in _closed(rows)] == [True, True, False, False]

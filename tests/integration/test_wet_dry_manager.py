@@ -2090,3 +2090,18 @@ async def test_the_sessions_are_told_with_the_open_one_as_it_is_now(
     assert (open_.seconds, open_.battery_end) == (30, 50)
     # Not stored yet.
     assert rows(manager)[1].seconds == 0
+
+
+async def test_the_log_tells_a_stopped_self_clean(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    source: FakeSource,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    source.says({201: 3, 213: 1})
+    source.says({201: 4})
+    source.says({201: 3})
+    line = "Session of wet-dry vacuum ...ABCD: self_clean ended, stopped"
+    assert caplog.messages.count(line) == 1

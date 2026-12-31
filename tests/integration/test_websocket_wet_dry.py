@@ -1373,3 +1373,69 @@ async def test_the_history_waits_for_a_vacuum_that_is_not_set_up(
 
     answer = await _ask(client, command, device_id=_device_id(hass))
     assert answer["result"] == {"state": "waiting"}
+
+
+async def _states_of(client: Any, hass: HomeAssistant) -> list[tuple[Any, ...]]:
+    await hass.async_block_till_done()
+    answer = await _ask(client, "wet_dry_history", device_id=_device_id(hass))
+    return [
+        (entry["self_clean"], entry["drying"], entry["waits_until"])
+        for entry in answer["result"]["entries"]
+    ]
+
+
+async def test_a_lift_does_not_take_back_that_there_was_no_self_clean(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    hass_ws_client: Any,
+) -> None:
+    vacuum = SimulatedWetDry()
+    await _awake(hass, set_up, vacuum)
+    client = await hass_ws_client(hass)
+    script = WetDryScript(vacuum, freezer)
+    _no_step(script)
+    script.tick(200)
+    script.lift(5)
+    assert await _states_of(client, hass) == [("none", "none", None)]
+
+
+async def test_a_vacuum_asleep_off_its_dock_may_still_clean_itself(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    hass_ws_client: Any,
+) -> None:
+    vacuum = SimulatedWetDry()
+    await _awake(hass, set_up, vacuum)
+    client = await hass_ws_client(hass)
+    script = WetDryScript(vacuum, freezer)
+    _no_step(script)
+    script.tick(20)
+    script.lift(300)
+    vacuum.online(False)
+    assert await _states_of(client, hass) == [("waiting", "waiting", None)]
+
+
+async def test_a_self_clean_seen_only_paused_is_done_and_then_not_known(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    hass_ws_client: Any,
+) -> None:
+    """The message that it had begun was lost; "none" would be wrong for good."""
+    vacuum = SimulatedWetDry()
+    await _awake(hass, set_up, vacuum)
+    client = await hass_ws_client(hass)
+    script = WetDryScript(vacuum, freezer)
+    _no_step(script)
+    script.tick(20)
+    vacuum.push({201: 13})
+    script.tick(20)
+    assert await _states_of(client, hass) == [("waiting", "waiting", None)]
+    vacuum.push({200: 0, 201: 3})
+    script.tick(20)
+    assert await _states_of(client, hass) == [("done", "none", None)]
+    script.tick(3600)
+    _no_step(script)
+    assert (await _states_of(client, hass))[1] == ("unknown", "unknown", None)
