@@ -44,11 +44,12 @@ from .entity import async_get_core_device
 from .parsing.wet_dry import Phase, WetDryDp, clean_values
 from .parsing.wet_dry_commands import DockState
 from .parsing.wet_dry_models import WetDryFeatures, features_of
+from .parsing.wet_dry_schedule import WetDrySchedule, schedule_of
 from .parsing.wet_dry_sessions import Session, SessionTracker
 from .parsing.wet_dry_view import Moment, self_clean_line
 from .photo_store import vacuum_hash
 from .photos import unix_now
-from .source import WetDrySource
+from .source import WET_DRY_SCHEDULE_DP, WetDrySource
 from .util import short_id
 from .wet_dry_store import WetDrySessionStore
 
@@ -75,6 +76,13 @@ _ANSWERS: Final = frozenset(
 )
 # Why the query is due when a user's change was refused as ``not_known``.
 _NOT_TOLD: Final = "a change needs what was not told"
+# What the tries of a query ask for, as the log says it: one word for each of the
+# ``WET_DRY_QUERY_TRIES``.
+_ASKS: Final = (
+    "with the settings and the schedule",
+    "with the settings",
+    "without the settings",
+)
 # How long each part was used, in minutes.
 PART_USE: Final[Mapping[Literal["filter", "brush"], WetDryDp]] = MappingProxyType(
     {"filter": WetDryDp.MESH_LEFT, "brush": WetDryDp.BRUSH_LEFT}
@@ -116,7 +124,7 @@ class _Ask:
 
     tries: int = 0
     # A user needs what was not told, and it has no try left: another one follows it,
-    # also when its last try is answered, as only a first try asks for the settings.
+    # also when its last try is answered, as that one does not ask for the settings.
     again: bool = False
 
 
@@ -151,6 +159,10 @@ class WetDryManager:
         self.gap: Moment | None = None
         # The last value of each data point, kept through a gap.
         self.values: Mapping[WetDryDp, Known] = {}
+        # The schedule that the app keeps on the vacuum; ``None``: not known. Kept
+        # through an offline notice of the vacuum, not through a lost connection of
+        # ours, as only then a change of it may have been missed for good.
+        self.schedule: WetDrySchedule | None = None
         # Those of ``_OF_A_RUN`` that came in the open session.
         self.run_values: Mapping[WetDryDp, Known] = {}
         # The last phase that was told, kept through a gap, and since when; the time
@@ -187,11 +199,10 @@ class WetDryManager:
         self._battery_rose = False
         # Not connected since the last message that came while connected.
         self._lost = False
-        # What the vacuum is asked for by the first try, with its settings, and by the
-        # others, as it may leave the longer one unanswered; and what of it tells that
-        # it answered.
-        self._first_query: list[int] = []
-        self._query: list[int] = []
+        # What the vacuum is asked for by each try, as it may leave a longer one
+        # unanswered: with its settings and its schedule, with its settings, and the
+        # rest. None: it is never asked. And what of it tells that it answered.
+        self._queries: tuple[list[int], ...] = ()
         self._answers: frozenset[WetDryDp] = frozenset()
         # Those of ``_ANSWERS`` that a command wrote since the query became due, or
         # before it when that is why.
@@ -210,6 +221,8 @@ class WetDryManager:
         self._message_listeners: list[MessageListener] = []
         # Whether the listeners are told from inside a callback of the library.
         self._in_callback = False
+        # What the log says of the schedule.
+        self._schedule_told = "not known"
         # The lines that are logged once.
         self._told: set[tuple[str, tuple[object, ...]]] = set()
 
@@ -431,9 +444,15 @@ class WetDryManager:
         extra: tuple[int, ...] = ()
         if not self.features.basic and self._source.lists(WetDryDp.START_ALLOWED):
             extra = (WetDryDp.START_ALLOWED,)
-        self._first_query = self._source.supported((*self.features.first_query, *extra))
-        self._query = self._source.supported((*self.features.query, *extra))
-        self._answers = _ANSWERS.intersection(self._first_query)
+        first_query = self._source.supported((*self.features.first_query, *extra))
+        # The schedule alone is no reason to ask, as of a model without known modes.
+        if first_query:
+            self._queries = (
+                [*first_query, *self._source.supported((WET_DRY_SCHEDULE_DP,))],
+                first_query,
+                self._source.supported((*self.features.query, *extra)),
+            )
+        self._answers = _ANSWERS.intersection(first_query)
         self._gap("a start", int(unix_now()), time.monotonic())
         self._make_due("a start")
         self._follow_core()
@@ -537,6 +556,9 @@ class WetDryManager:
         if WetDryDp.STATUS in values:
             self._status_tick = tick
         self._note_battery(values)
+        if WET_DRY_SCHEDULE_DP in raw:
+            schedule = schedule_of(raw[WET_DRY_SCHEDULE_DP])
+            self._note_schedule(schedule, "not understood")
         waited = self._waited(values, now)
         before = self._tracker.open
         rows = self._tracker.message(values, now, tick)
@@ -578,6 +600,7 @@ class WetDryManager:
             return False
         self._lost = True
         why = "no connection to the cloud"
+        self._note_schedule(None, "not known")
         self._gap(why, now, tick)
         self._make_due(why)
         return True
@@ -603,6 +626,17 @@ class WetDryManager:
         self._current.clear()
         self._store(self._tracker.gap(), tick)
         self._hand_on(None)
+
+    def _note_schedule(self, schedule: WetDrySchedule | None, unknown: str) -> None:
+        """Keep what is known of the schedule now; ``unknown``: why it is not known.
+
+        Only whether it is on is logged.
+        """
+        self.schedule = schedule
+        told = unknown if schedule is None else ("on" if schedule.on else "off")
+        if told != self._schedule_told:
+            self._schedule_told = told
+            _LOGGER.debug("Schedule of wet-dry vacuum %s: %s", self._short, told)
 
     def _note_battery(self, values: Mapping[WetDryDp, int]) -> None:
         """See whether the battery rose since the vacuum told what may start."""
@@ -773,7 +807,7 @@ class WetDryManager:
 
     def _make_due(self, why: str, *, keep_written: bool = False) -> None:
         # A basic model, or a product without the data points.
-        if not self._first_query:
+        if not self._queries:
             return
         self._ask = _Ask()
         if not keep_written:
@@ -818,20 +852,20 @@ class WetDryManager:
             self._ask_task is not None and not self._ask_task.done()
         ):
             return
+        query = self._queries[ask.tries]
         ask.tries += 1
         self._asked = tick
-        first = ask.tries == 1
         _LOGGER.debug(
-            "Query of wet-dry vacuum %s: %d of at most %d, %s the settings",
+            "Query of wet-dry vacuum %s: %d of at most %d, %s",
             self._short,
             ask.tries,
             WET_DRY_QUERY_TRIES,
-            "with" if first else "without",
+            _ASKS[ask.tries - 1],
         )
         # Not eager: nothing goes out from inside the callback of the library.
         self._ask_task = self.entry.async_create_background_task(
             self.hass,
-            self._async_ask(ask, self._first_query if first else self._query),
+            self._async_ask(ask, query),
             f"{DOMAIN} query {self._short}",
             eager_start=False,
         )

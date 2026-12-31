@@ -617,7 +617,8 @@ state of a board says so (FRONTEND rule 10).
 - A wet-dry vacuum is listened to (`WetDryManager` of `wet_dry_manager.py`), on the channel of core's `DyadApi` (`WetDrySource` of
   `source.py`), over the MQTT connection that the robots of the account share. Two things are ever sent to it: a command
   on a user's request (below), and a query for data points, only those that the product has and none above
-  9999 (details of the network and the account). The type of the dock (243) is asked only of the models whose drying goes by it,
+  9999 (details of the network and the account), with one named exception: the schedule that the app keeps on the vacuum (10002),
+  which is only read. The type of the dock (243) is asked only of the models whose drying goes by it,
   and what the vacuum lets start (276) only of a product that lists it.
 - The query of a wet-dry vacuum goes at the first message of the vacuum after a start,
   after Home Assistant lost its connection to the cloud and after a change of the dock program, the suction, the water or a
@@ -627,15 +628,23 @@ state of a board says so (FRONTEND rule 10).
   3 tries in all, and no query goes less than 10 minutes after the one before, whatever the reason:
   one that is due waits for a later message or such a request. A reload counts as a start and begins anew, also these 10 minutes. One that is not confirmed as sent is a try too,
   as it may have gone out.
-- The first try also asks for the settings that the model has by our table and for the second value of a paired suction. The
-  other two ask only for the rest, as a vacuum may leave the longer one without an answer. An answer never proves that a model has
+- The first try also asks for the settings that the model has by our table, for the second value of a paired suction and for the
+  schedule of the app. The second asks for the same without the schedule, so that this cannot cost the settings, and the third only
+  for the rest, as a vacuum may leave a longer one without an answer. The schedule alone is no answer, and no reason to ask: not for a card, a
+  command or an entity, nor when it is not known. An answer never proves that a model has
   a setting: only the table does. The answer is told by data points that the vacuum does not send by itself (212, 213 and 235),
   less those that a command of ours has written since the query became due, or by the change that made it due, as they come back as its echo.
 - The query is published and not waited for, as an answer that
   does not come would else count as a timeout, three of which restart that connection. No listener is
   added to core's coordinator, as that would make core poll the vacuum: the states of core's entities are
   followed instead, to see a lost connection. No value of a data point goes into the log but the code of a
-  state that we do not know, and none above 9999 is passed on.
+  state that we do not know, and none above 9999 but the schedule is passed on.
+- The schedule of the app is kept in memory only, for the run: forgotten at a start and with a lost connection of Home Assistant,
+  kept through the vacuum's own offline notice, taken from an answer and from what the vacuum tells after a change in the app. A
+  value that we do not understand in full is told as not known, never as none and never as the one before. It is never written. No log line,
+  diagnostics or error of ours has its time, its days or its content, only whether it is on. Known limits: the library may
+  log a value that it cannot convert, and core's own diagnostics may hold it; the vacuum's own time zone lies above 9999 and is never asked, so that of
+  Home Assistant is taken for it.
 - Every signed-in user gets the state and the sessions of a wet-dry vacuum (`roborock_dashboard/subscribe_wet_dry`),
   the list of these vacuums (`roborock_dashboard/wet_dry_devices`), its recorded cleans (`roborock_dashboard/wet_dry_history`)
   and their figures (`roborock_dashboard/wet_dry_statistics`), whatever the options say. These four only read what
@@ -696,8 +705,9 @@ state of a board says so (FRONTEND rule 10).
   firmware update, which the app checks, is not seen, as only a data point above 9999 tells it.
 - Known limits of what we know of its settings. A change made in the app shows only when the vacuum tells it. After an unconfirmed
   change of the drying after a self-clean the battery limit goes by the value told last. A vacuum that leaves the first query
-  without an answer gets its mode and its program at least 10 minutes later than in 0.24.0, and what only that try asks for stays unknown until
-  the vacuum tells it. A request that finds a query whose first try got no answer gets the next try, without the settings but the self-clean
+  without an answer gets its mode, its program and its settings at least 10 minutes later, and its schedule stays unknown until
+  the vacuum tells it. One that leaves the second without an answer too gets the mode and the program 10 minutes after that, and the settings that only the
+  first two ask for stay unknown as well. A request that finds a query whose second try got no answer gets the third, without the settings but the self-clean
   when docked and the drying after it (and so without the hours of the screen). A setting that our table gives the model but
   whose data point the product does not list is never asked for, so it stays unknown. Hours that we do not understand stay `not_known`, and each tap may ask again, at most every
   10 minutes. A fixed mode held from before an offline notice gives no suction to tap until the vacuum tells its mode.

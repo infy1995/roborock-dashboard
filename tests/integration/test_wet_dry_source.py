@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
@@ -31,6 +32,8 @@ MODEL = "roborock.wetdryvac.a194"
 SECRET = "made-up-network"
 LOCAL_KEY = "0123456789abcdef"
 ONLINE_PROTOCOL = 500
+# What a query may be asked to have: above 9999 only the schedule may go.
+ASKED = (WetDryDp.STATUS, 205, 251, 9999, 10001, 10002, 10005, 10007)
 
 
 def push(datapoints: Mapping[int, object]) -> RoborockMessage:
@@ -98,7 +101,7 @@ def test_the_source_names_the_vacuum(channel: FakeChannel) -> None:
     assert (source.duid, source.model) == (DUID, MODEL)
 
 
-async def test_a_push_gives_the_raw_values_but_nothing_above_9999(
+async def test_a_push_gives_the_raw_values_but_of_those_above_9999_the_schedule(
     channel: FakeChannel, caplog: pytest.LogCaptureFixture
 ) -> None:
     heard = Heard()
@@ -109,6 +112,13 @@ async def test_a_push_gives_the_raw_values_but_nothing_above_9999(
     # Only details of its network: the vacuum spoke, and nothing else is told.
     channel.notify_subscribers(push({10005: {"ssid": SECRET}}))
     assert heard.values == [values, {}]
+    task = {"id": 1, "on": True, "cron": SECRET, "dpAction": {"200": 1}}
+    dropped = dict.fromkeys((10000, 10001, 10003, 10005, 10007, 10008), SECRET)
+    channel.notify_subscribers(push({**dropped, 10002: json.dumps([task])}))
+    # As it is when none is set, and when it is damaged.
+    for text in ("", f"[{SECRET}"):
+        channel.notify_subscribers(push({10002: text}))
+    assert heard.values[2:] == [{10002: [task]}, {10002: ""}, {10002: f"[{SECRET}"}]
     assert SECRET not in caplog.text
 
 
@@ -284,7 +294,11 @@ async def test_a_library_without_the_channel(caplog: pytest.LogCaptureFixture) -
 
 @pytest.mark.parametrize(
     ("schema_ids", "asked"),
-    [((), [201, 205, 251, 9999]), ((200, 201, 205, 10005), [201, 205])],
+    [
+        ((), [201, 205, 251, 9999, 10002]),
+        ((200, 201, 205, 10005), [201, 205]),
+        ((200, 201, 205, 10002, 10005), [201, 205, 10002]),
+    ],
 )
 async def test_the_query_is_one_message_with_what_the_vacuum_has(
     channel: FakeChannel,
@@ -294,11 +308,11 @@ async def test_the_query_is_one_message_with_what_the_vacuum_has(
 ) -> None:
     source = make_source(channel, schema_ids)
     # Nobody answers, and nothing waits for it.
-    assert await source.async_query((WetDryDp.STATUS, 205, 251, 9999, 10005)) is True
+    assert await source.async_query(ASKED) is True
     [message] = channel.published_messages
     assert message.protocol == RoborockMessageProtocol.RPC_REQUEST
     assert decode_rpc_response(message) == {10000: asked}
-    assert source.supported((WetDryDp.STATUS, 205, 251, 9999, 10005)) == asked
+    assert source.supported(ASKED) == asked
     assert channel.health_manager.mock_calls == []
     channel.subscribe.assert_not_called()
     assert (
@@ -376,6 +390,7 @@ async def test_a_command_is_one_message_of_plain_integers(
         # One that may be written does not take another one along.
         {WetDryDp.START: 0, WetDryDp.CLEAN_MODE: 1},
         {10000: 1},
+        {10002: 1},
     ],
 )
 async def test_what_may_not_be_written_is_not_sent(

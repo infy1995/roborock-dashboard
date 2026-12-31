@@ -613,6 +613,8 @@ async def test_the_diagnostics_of_wet_dry_vacuums(
     make_roborock_entry([vacuum, deaf])
     entry = await _setup_ours(hass)
     vacuum.channel.notify_subscribers(push({201: 1, 209: 90}))
+    task = {"id": 1700000000000, "on": True, "cron": "17 14 * * 1,2"}
+    vacuum.channel.notify_subscribers(push({10002: json.dumps([task])}))
     await hass.async_block_till_done(wait_background_tasks=True)
 
     data, text = await _download(hass, hass_client, entry)
@@ -628,6 +630,7 @@ async def test_the_diagnostics_of_wet_dry_vacuums(
             "fresh": True,
             "phase": "cleaning",
             "queries_sent": 1,
+            "schedule": "on",
             "sessions": {"readable": True, "count": 1},
         },
         vacuum_hash(deaf.duid)[:6]: {
@@ -639,6 +642,7 @@ async def test_the_diagnostics_of_wet_dry_vacuums(
             "fresh": False,
             "phase": None,
             "queries_sent": 0,
+            "schedule": "unknown",
             "sessions": {"readable": True, "count": 0},
         },
     }
