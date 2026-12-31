@@ -1085,7 +1085,9 @@ or one of an integration older than the card (the sentence to restart Home Assis
 the first week.
 
 For the row "Schedule from the app" of Dock and for the note under "Self-clean when docked" the board of the schedule wins over all the others, which
-have no such row and the note of a schedule that is not known. Only a model with known modes whose schedule is on has the row. No board shows a schedule on days of the
+have no such row and the note of a schedule that is not known. Any vacuum that told a schedule that is on has the row; one without known modes is never asked for it, but may tell it by itself. Two
+differences are left: "The dock may start at 14:00." is smaller on the board than on the card, where it has the size of "No self-clean", and the battery is
+at 100% there and at 80% in the demo. No board shows a schedule on days of the
 week ("Mon–Fri"), "The dock may start tomorrow at 14:00.", the row without the dock program under it (during a drying, or on a card whose
 vacuum tells no program), nor a medium or a wide card with it: the same row in the same section. No demo state covers a schedule for one day, one on days of
 the week, nor one that is not known on a model with settings.

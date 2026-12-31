@@ -1639,6 +1639,77 @@ async def test_a_once_that_has_just_passed_keeps_its_ten_minutes(
         assert (payload["self_clean"], payload["schedule"]["on"]) == (line, on)
 
 
+@pytest.mark.parametrize(
+    ("steps", "words"),
+    [
+        # Said, so a short lift does not take it back; after the three minutes on the
+        # dock Now has it again too.
+        (
+            ["14:09:59", "14:10", "lift 14:30", "14:34:01", "20:00", "lift 21:00"],
+            ["waits", "none", "waits none", "none", "none", "waits none"],
+        ),
+        # Before its time the same run is waited for.
+        (
+            ["lift 12:40", "13:59", "14:09", "14:11"],
+            ["14:00", "14:00", "waits", "none"],
+        ),
+        # Within the ten minutes nothing was said yet: the next run is waited for.
+        (
+            ["14:05", "lift 14:06", "14:11", "20:00"],
+            ["waits", "14:00", "14:00", "14:00"],
+        ),
+        # A new clean waits anew.
+        (["14:11", "clean 15:00", "20:00"], ["none", "14:00", "14:00"]),
+        # A change of the schedule moves all of them, but not once it was lifted.
+        (["off 13:00", "on 13:10", "14:11"], ["none", "14:00", "none"]),
+        (["off 13:00", "lift 13:10", "on 13:20"], ["none", "waits none", "none"]),
+    ],
+    ids=["after", "before", "within", "a new clean", "changed", "changed later"],
+)
+async def test_now_the_list_and_the_figures_say_the_same_through_a_lift(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    steps: list[str],
+    words: list[str],
+) -> None:
+    vacuum, manager = await _docked_at_12_24(hass, freezer, set_up, schedule_text())
+    script = WetDryScript(vacuum, freezer)
+
+    def of_now() -> str:
+        payload = wet_dry_payload(manager, locked=False)
+        line, now = payload["self_clean"], payload["now"]
+        if now >= line["from"]:
+            return "none"
+        planned = line["planned"]
+        return "14:00" if planned is not None and now < planned else "waits"
+
+    for step, word in zip(steps, words, strict=True):
+        what, _, time = step.rpartition(" ")
+        freezer.move_to(datetime.fromtimestamp(_warsaw(time), UTC))
+        if what == "lift":
+            script.lift(60)
+        elif what == "clean":
+            script.clean(120)
+            script.leave_cleaning()
+        elif what:
+            vacuum.push({SCHEDULE_DP: schedule_text(on=what == "on")})
+        if what in {"lift", "clean"}:
+            script.dock()
+            vacuum.push({200: 0, 201: 3})
+        entry = wet_dry_history_payload(manager)["entries"][0]
+        # As the card reads it: from its time on "waiting" is "none".
+        newest, until = entry["self_clean"], entry["waits_until"]
+        if newest == "waiting" and until <= int(datetime.now(UTC).timestamp()):
+            newest = "none"
+        without = wet_dry_statistics_payload(manager)["recent"]["without"]
+        said = word.split()[-1] == "none"
+        assert (step, of_now()) == (step, word.split()[0])
+        assert (step, newest) == (step, "none" if said else "waiting")
+        # That of the clean before a new one is known.
+        assert (step, without) == (step, int(said or "clean 15:00" in steps))
+
+
 async def test_the_figures_wait_for_the_schedule_and_its_self_clean_ends_the_wait(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUpWetDry
 ) -> None:

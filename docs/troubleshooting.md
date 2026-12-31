@@ -16,7 +16,9 @@ Debug logging of the `roborock` library (for example the one turned on for the
 core Roborock integration) writes the robot's photo ids and the keys of the
 photo requests into the log, and also the parameters of each command the
 integration sends to the vacuum on a control (such as the rooms or zones to
-clean). Treat such a log as private: do not attach it to an issue.
+clean). Of a wet-dry vacuum it writes each message whole, also the schedule set
+in the Roborock app with its time and days; the log of this integration has only
+whether that schedule is on. Treat such a log as private: do not attach it to an issue.
 
 ## Download diagnostics
 

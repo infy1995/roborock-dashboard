@@ -190,6 +190,9 @@ def test_one_that_is_off_has_no_run() -> None:
         ("2026-06-10 14:00:00", True),
         ("2026-06-10 14:01:00", True),
         ("2026-11-10 14:00:00", True),
+        # As far from the one as from the next: that one is still to come.
+        ("2026-12-10 00:59:59", True),
+        ("2026-12-10 01:00:00", False),
         # The next one is nearer now.
         ("2027-01-10 14:00:00", False),
     ],

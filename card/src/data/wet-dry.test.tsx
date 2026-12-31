@@ -52,7 +52,12 @@ describe('parseWetDry', () => {
     expect(read({ days: null, date: '01-02' })).toEqual({ on: true, time: '14:00', days: null, date: '01-02' });
     const off = { on: false, time: null, days: null, date: null };
     expect(read(off)).toEqual(off);
-    for (const odd of [{ on: 1 }, { time: null }, { time: 'noon' }, { days: null }, { days: [] }, { days: [7] }, { days: null, date: '2 Jan' }]) {
+    expect(read({ days: null, date: '02-29' })!.date).toBe('02-29');
+    for (const odd of [
+      { days: null, date: '13-45' }, { days: null, date: '02-30' }, { days: null, date: '00-10' }, { date: '02-30' },
+      { time: '24:00' }, { time: '25:99' }, { time: '12:60' }, { days: [1, 1] }, { days: [1, 7] }, { days: [1, '2'] },
+      { on: 1 }, { time: null }, { time: 'noon' }, { days: null }, { days: [] }, { days: [7] }, { days: null, date: '2 Jan' },
+    ]) {
       expect(read(odd)).toBeNull();
     }
   });

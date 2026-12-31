@@ -2689,7 +2689,7 @@ card asks (`look`, which sends nothing). The setup attaches it (see [Attaching](
   in the sleep ends the clean at its last exit. Known limit: the status after waking may be lost and come with core's next
   poll, about a minute later, so a short stay on the dock in between passes unseen. A second one: a lost Wi-Fi off the dock
   sends the same notice, so a self-clean, a drying or a clean before it is back is missed, and `gap` does not say so.
-- `waited` is when the vacuum last left its dock after "no self-clean" could be said there, so that this word stays as it is lifted. It is
+- `waited` is when the vacuum last left its dock after "no self-clean" could be said there, so that this word stays as it is lifted, also in the state: after it no later run of the schedule is waited for. It is
   worked out before the message is taken in, as a clean that the message begins is a later one, and kept in memory only: a restart is a gap anyway.
 - `sessions` (the stored rows and the open one as it is now), `missing_self_clean` and `held_phase` (asleep off its dock it is still off the dock) are what the state and the history are both worked out of.
 - The library does not tell a lost connection, so `is_connected` is read at each message, at `look` and when an

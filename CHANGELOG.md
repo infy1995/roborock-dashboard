@@ -25,8 +25,8 @@ changes bump the minor version.
 
 ### Fixed
 
-- **"No self-clean" no longer shows too early.** When a schedule set in the Roborock app may still start the dock after a
-  clean, the card says when, and that there was no self-clean only after that time.
+- **"No self-clean" waits for the schedule.** When the card knows of a schedule set in the Roborock app that may still start the
+  dock after a clean, it says when, and that there was no self-clean only after that time.
 - **A self-clean of a wet-dry vacuum stays with its clean.** Now no longer loses it when you lift the vacuum off its dock
   for a moment and put it back.
 - Good to know before going back to 0.25.0 or older after this version: the older version shows no cleans of the

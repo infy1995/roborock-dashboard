@@ -642,8 +642,9 @@ state of a board says so (FRONTEND rule 10).
 - The schedule of the app is kept in memory only, for the run: forgotten at a start and with a lost connection of Home Assistant,
   kept through the vacuum's own offline notice, taken from an answer and from what the vacuum tells after a change in the app. A
   value that we do not understand in full is told as not known, never as none and never as the one before. It is never written. No log line,
-  diagnostics or error of ours has its time, its days or its content, only whether it is on. Known limits: the library may
-  log a value that it cannot convert, and core's own diagnostics may hold it; the vacuum's own time zone lies above 9999 and is never asked, so that of
+  diagnostics or error of ours has its time, its days or its content, only whether it is on. Known limits: the library logs
+  each message whole at debug level, so also the schedule with its time and days, and may log a value that it cannot convert at other levels too;
+  core's own diagnostics may hold it; the vacuum's own time zone lies above 9999 and is never asked, so that of
   Home Assistant is taken for it.
 - Every signed-in user gets the state and the sessions of a wet-dry vacuum (`roborock_dashboard/subscribe_wet_dry`),
   the list of these vacuums (`roborock_dashboard/wet_dry_devices`), its recorded cleans (`roborock_dashboard/wet_dry_history`)
@@ -1067,7 +1068,7 @@ state of a board says so (FRONTEND rule 10).
 - The diagnostics download holds counts, flags and states only (the model, the
   version, the robot's state, the kind of job in flight; of the schedules how many
   there are and whether they and their zone were read; of a wet-dry vacuum whether we hear it, whether it is
-  online, its state and how many queries were sent and sessions kept): no device ids (vacuums
+  online, its state, whether the schedule of the app is on and how many queries were sent and sessions kept): no device ids (vacuums
   by hash prefix and `short_id`), record ids or times, names, photo uids, links
   or bytes, and no id, time, day, room or zone of a schedule; an error only by its
   type. The log keeps to the same for the schedules.

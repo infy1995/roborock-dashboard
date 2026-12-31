@@ -380,19 +380,34 @@ function missingOf(fields: Fields): MissingSelfClean | null {
   return kind === null || from === null ? null : { kind, from, planned: numberOf(fields.planned) };
 }
 
-const textOf = (value: unknown, form: RegExp): string | null => (typeof value === 'string' && form.test(value) ? value : null);
+/** `02-29`: a day that some year has. */
+function dateOf(value: unknown): string | null {
+  if (typeof value !== 'string' || !/^\d\d-\d\d$/.test(value)) {
+    return null;
+  }
+  // A leap year; a day that is not there is no date, or one of the next month.
+  const date = new Date(`2024-${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(5, 10) === value ? value : null;
+}
+
+/** Days of the week, each once. */
+function daysOf(value: unknown): number[] | null {
+  const days = listOf(value, (day) => ([0, 1, 2, 3, 4, 5, 6].includes(day as number) ? (day as number) : null));
+  return days.length > 0 && days.length === (value as unknown[]).length && new Set(days).size === days.length ? days : null;
+}
 
 /** One that is on without a time or a day that this card can read is not known. */
 function scheduleOf(fields: Fields): WetDrySchedule | null {
   if (fields.on === false) {
     return { on: false, time: null, days: null, date: null };
   }
-  const time = textOf(fields.time, /^\d\d:\d\d$/);
-  const date = textOf(fields.date, /^\d\d-\d\d$/);
-  const days = listOf(fields.days, numberOf).filter((day) => Number.isInteger(day) && day >= 0 && day <= 6);
-  return fields.on !== true || time === null || (date === null && days.length === 0)
+  const { on, time } = fields;
+  const date = dateOf(fields.date);
+  // One with a date that cannot be read is no weekly one.
+  const days = (fields.date ?? null) === null ? daysOf(fields.days) : null;
+  return on !== true || typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || (date === null && days === null)
     ? null
-    : { on: true, time, days: date === null ? days : null, date };
+    : { on: true, time, days, date };
 }
 
 function partOf(value: unknown): WetDryPart | null {

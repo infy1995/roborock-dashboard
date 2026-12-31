@@ -1799,11 +1799,13 @@ before." The **Settings** tab says the same under "Self-clean when docked".
 - **It is no promise.** The vacuum starts it only if you cleaned before, and the card does not know whether it will.
 - After a clean without a self-clean, **Last clean** says "The dock may start at 14:00." when that time comes within 24 hours after the
   vacuum was docked. "No self-clean" shows only when 10 minutes have passed after it and nothing started; History and the statistics wait as long.
+  Once it could be said, it stays when you lift the vacuum for a moment and put it back.
 - **A change made in the app can show late**, as the vacuum tells it only at some times: usually after
   a restart of Home Assistant or a reload of the integration at the latest.
 - The vacuum does not tell its time zone, so the card takes the time as that of Home Assistant.
-- No row means that the schedule is off, that there is none, or that it is not known.
-  In the last case Settings says that a schedule may still start the dock.
+- No row means that the schedule is off, that there is none, or that it is not known. Where the card shows the setting
+  "Self-clean when docked", it says in the last case that a schedule may still start the dock.
+- **While the schedule is not known, "No self-clean" still shows after 3 minutes**, although the schedule may start the dock later.
 
 This was tried on a simulated vacuum only, not yet on a real one.
 

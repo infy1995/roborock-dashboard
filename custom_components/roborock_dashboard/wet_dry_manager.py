@@ -288,6 +288,7 @@ class WetDryManager:
             self.sessions() if sessions is None else sessions,
             gap=self.gap,
             self_clean=self.self_clean,
+            waited=self.waited,
             phase=self.phase,
             phase_since=self.phase_since,
             after=WET_DRY_NO_SELF_CLEAN_SECONDS,

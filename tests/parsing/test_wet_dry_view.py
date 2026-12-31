@@ -417,6 +417,7 @@ def _said(  # noqa: PLR0913 - the facts, each by its name
     phase: Phase | None = Phase.DOCKED,
     since: int | None = 605,
     seen: int | None = None,
+    waited: int | None = None,
     planned: int | None = None,
     grace: int = GRACE,
 ) -> SelfCleanLine | None:
@@ -429,6 +430,7 @@ def _said(  # noqa: PLR0913 - the facts, each by its name
         phase_since=None if since is None else T0 + since,
         after=AFTER,
         short=WET_DRY_SHORT_SECONDS,
+        waited=_at(sessions, waited),
         planned=None if planned is None else T0 + planned,
         grace=grace,
     )
@@ -477,6 +479,7 @@ def test_a_self_clean_or_a_gap_counts_by_its_place_and_not_by_the_clock() -> Non
         self_clean=Moment(T0 + 9000, None),
         phase=Phase.DOCKED,
         phase_since=T0 - HOUR + 60,
+        waited=None,
         after=AFTER,
         short=WET_DRY_SHORT_SECONDS,
         planned=T0,
@@ -521,6 +524,11 @@ def test_no_self_clean_is_said_only_after_the_run_to_wait_for() -> None:
     assert _said(CLEAN, planned=606, grace=60) == SelfCleanLine(
         "none", T0 + 605 + AFTER, T0 + 606
     )
+    # Once the word could be said after this clean no other run is waited for.
+    assert _missing(CLEAN, waited=604, planned=run) == ("none", 605 + AFTER)
+    # One of before its end was of an earlier clean.
+    said = _said(CLEAN, waited=100, planned=run)
+    assert said == SelfCleanLine("none", T0 + run + GRACE, T0 + run)
     # Where one may have been missed there is nothing to wait for.
     assert _missing(CLEAN, gap=700, planned=run) == ("unseen", 700)
     assert _said(CLEAN, SELF_CLEAN, planned=run) is None

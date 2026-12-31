@@ -193,6 +193,7 @@ def self_clean_line(  # noqa: PLR0913 - the facts and the limits, each by its na
     *,
     gap: Moment | None,
     self_clean: Moment | None,
+    waited: Moment | None,
     phase: Phase | None,
     phase_since: int | None,
     after: int,
@@ -203,7 +204,9 @@ def self_clean_line(  # noqa: PLR0913 - the facts and the limits, each by its na
     """That no self-clean followed the last clean, and from when to say it.
 
     ``self_clean``: when the vacuum was last seen in a self-clean, also in a paused one,
-    of which there may be no session.
+    of which there may be no session. ``waited``: when it last left its dock after
+    "none" could be said there: that word stays, so no later run of the schedule is
+    waited for.
 
     ``none``: the clean was seen to end, and the vacuum has been on its dock since
     ``phase_since``; true once that is ``after`` seconds ago, and ``planned``, the run
@@ -226,6 +229,8 @@ def self_clean_line(  # noqa: PLR0913 - the facts and the limits, each by its na
         return SelfCleanLine("unseen", gap.at)
     if phase is Phase.DOCKED and phase_since is not None and not clean.end_unknown:
         at = phase_since + after
+        if is_since(sessions, index, waited):
+            planned = None
         if planned is not None:
             at = max(at, planned + grace)
         return SelfCleanLine("none", at, planned)
