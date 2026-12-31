@@ -40,8 +40,8 @@ async function open(raw: object = docked, { language = 'en', width = PHONE, conn
   const fake = fakeConnection();
   const { calls, callWS } = pendingWS();
   const hass = fakeHass({ connection: fake.connection, callWS, language, connected });
-  const draw = (at = hass, root?: HTMLElement) =>
-    mount(<WetDryShell hass={at} device={DEVICE} panel={false} controls t={createTranslator(language)} />, root);
+  const draw = (at = hass, root?: HTMLElement, device = DEVICE) =>
+    mount(<WetDryShell hass={at} device={device} panel={false} controls t={createTranslator(language)} />, root);
   const root = await draw();
   opened.push(root);
   const push = (next: object) => settle(() => fake.subscriptions.at(-1)!.send(next));
@@ -53,7 +53,7 @@ async function open(raw: object = docked, { language = 'en', width = PHONE, conn
   const press = (label: string) => act(() => button(root, label)!.click());
   /** Taps the row of a setting. */
   const tap = (setting: WetDrySettingKey) => act(() => rowOf(root, setting).click());
-  return { root, push, answer, sent, press, tap, tab, size, hass, reconnect: () => draw({ ...hass, connected: true }, root) };
+  return { root, push, answer, sent, press, tap, tab, size, hass, reconnect: () => draw({ ...hass, connected: true }, root), redraw: (to: { hass?: typeof hass; device?: string } = {}) => draw(to.hass, root, to.device) };
 }
 
 const itemOf = (root: ParentNode, setting: WetDrySettingKey) => root.querySelector<HTMLElement>(`[data-setting="${setting}"]`)!;
@@ -88,7 +88,7 @@ const changed = (values: Partial<Record<WetDrySettingKey, Partial<Row>>>, raw: t
 const row = (setting: WetDrySettingKey): Row => [...rowsOf(docked), ...rowsOf(fixedModes)].find((one) => one.key === setting)!;
 const model = (...keys: WetDrySettingKey[]) => withSettings({ rows: keys.map(row) });
 
-const BUSY = 'The last command is still running. Try again in a moment.';
+const NOT_SENT = 'This change was not sent, as another one was on its way. Choose it again.';
 const AWAY = 'It is not known what the vacuum is doing now. Nothing was sent. Try again in a moment.';
 const unconfirmed = (name: string) => `The vacuum didn't confirm the change of "${name}". Check what is set now.`;
 const ADMINS = 'Only a Home Assistant administrator can change these settings.';
@@ -245,12 +245,24 @@ describe('a choice', () => {
     expect(root.querySelector('[aria-disabled]')).toBeNull();
     await press('Strong');
     expect(sent()).toHaveLength(1);
-    expect(notices(root)).toEqual([BUSY]);
+    expect(notices(root)).toEqual([NOT_SENT]);
     expect([valueIn(root, 'wheel_assist'), hasRing(root, 'wheel_assist'), hasRing(root, 'auto_dry')]).toEqual(['Medium', false, true]);
     // It goes with the answer to the one in the way, which has its own word.
     await answer('timeout');
     expect(notices(root)).toEqual([unconfirmed('Dry after a self-clean')]);
     expect(sent()).toHaveLength(1);
+  });
+
+  it('that was not sent is still told after the other one is done, until it is chosen again', async () => {
+    const { root, tap, press, sent, answer } = await open(docked, { language: 'pl' });
+    await tap('wheel_assist');
+    await tap('auto_dry');
+    await press('Mocne');
+    await answer('ok');
+    expect(notices(root)).toEqual(['Ta zmiana nie została wysłana, bo trwała inna. Wybierz ją jeszcze raz.']);
+    await tap('wheel_assist');
+    await press('Mocne');
+    expect([sent().length, notices(root)]).toEqual([2, []]);
   });
 
   it('back to the old value while the change is on its way is not sent, and says so', async () => {
@@ -259,7 +271,7 @@ describe('a choice', () => {
     await press('High');
     await tap('solution');
     await press('Standard');
-    expect([sent().length, notices(root)]).toEqual([1, [BUSY]]);
+    expect([sent().length, notices(root)]).toEqual([1, [NOT_SENT]]);
   });
 
   it('goes on through a change of the tab, and its notice is there on return, not on Now', async () => {
@@ -321,6 +333,48 @@ describe('the volume', () => {
     expect(sent()).toEqual([request('volume', 53, 50)]);
   });
 
+  /** What waits for a timer of its own, by the clock of the test, which passes no time for it. */
+  const during = async (work: Promise<unknown>) => {
+    await wait(0);
+    await work;
+  };
+  /** One arrow key to a step. */
+  const step = async (input: HTMLInputElement, to: number) => {
+    await key(input, 'ArrowRight');
+    await move(input, to);
+  };
+
+  it('goes by an arrow key with the value that the vacuum confirmed meanwhile', async () => {
+    const { input, push, answer, sent } = await inVolume();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await step(input, 51);
+    await wait(KEY_WAIT_MS);
+    await step(input, 52);
+    await during(push(changed({ volume: { value: 51 } })));
+    await during(answer('ok'));
+    await wait(KEY_WAIT_MS);
+    expect(sent()).toEqual([request('volume', 51, 50), request('volume', 52, 51)]);
+  });
+
+  it.each<[string, (card: Awaited<ReturnType<typeof inVolume>>) => Promise<unknown>]>([
+    ['the vacuum fell asleep', ({ push }) => push(withSettings({ editable: false }, asleep))],
+    ['only administrators may change it', ({ push }) => push(withSettings({ locked: true }))],
+    ['its value is not known any more', ({ push }) => push(changed({ volume: { value: null, known: false } }))],
+    ['the vacuum has no such setting any more', ({ push }) => push(model('auto_dry', 'solution'))],
+    ['another connection took its place', ({ redraw, hass }) => redraw({ hass: { ...hass, connection: fakeConnection().connection } })],
+    ['another vacuum took its place', ({ redraw }) => redraw({ device: 'other' })],
+  ])('is not sent after an arrow key once %s', async (_, happens) => {
+    const card = await inVolume();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await step(card.input, 51);
+    await during(happens(card));
+    // Also when all is as before within the second.
+    await card.redraw();
+    await during(card.push(docked));
+    await wait(KEY_WAIT_MS);
+    expect(card.sent()).toEqual([]);
+  });
+
   it('sends nothing let go where the vacuum is', async () => {
     const { release, sent } = await inVolume();
     await release(50);
@@ -356,7 +410,7 @@ describe('the volume', () => {
     input.focus();
     for (let time = 0; time < 2; time += 1) {
       await release(30);
-      expect([stands(), hasRing(root, 'volume'), notices(root), sent().length]).toEqual([AT_50, false, [BUSY], 1]);
+      expect([stands(), hasRing(root, 'volume'), notices(root), sent().length]).toEqual([AT_50, false, [NOT_SENT], 1]);
       expect(hasRing(root, 'auto_dry')).toBe(true);
     }
     await answer('timeout');
@@ -381,9 +435,31 @@ describe('the volume', () => {
     const { root, release, sent, answer, stands } = await inVolume();
     await release(30);
     await release(70);
-    expect([stands(), hasRing(root, 'volume'), notices(root), sent().length]).toEqual([['30', '50%', ['volume'], true], true, [BUSY], 1]);
+    expect([stands(), hasRing(root, 'volume'), notices(root), sent().length]).toEqual([['30', '50%', ['volume'], true], true, [NOT_SENT], 1]);
     await answer('timeout');
     expect(stands()).toEqual(AT_50);
+  });
+
+  it('let go twice says that the second one was not sent also once the first is set, until another value comes', async () => {
+    const { root, release, push, answer, stands, sent } = await inVolume();
+    await release(30);
+    await release(70);
+    await push(changed({ volume: { value: 30 } }));
+    expect(notices(root)).toEqual([NOT_SENT]);
+    await answer('ok');
+    expect([stands(), hasRing(root, 'volume'), notices(root), sent().length]).toEqual([['30', '30%', ['volume'], true], false, [NOT_SENT], 1]);
+    await push(changed({ volume: { value: 55 } }));
+    expect([stands(), notices(root)]).toEqual([['55', '55%', ['volume'], true], []]);
+  });
+
+  it('let go twice at the same step asks and says nothing the second time', async () => {
+    const { root, release, push, answer, sent, stands } = await inVolume();
+    await release(30);
+    await release(30);
+    expect([stands(), hasRing(root, 'volume'), notices(root), sent().length]).toEqual([['30', '30%', ['volume'], true], true, [], 1]);
+    await push(changed({ volume: { value: 30 } }));
+    await answer('ok');
+    expect(notices(root)).toEqual([]);
   });
 
   it('has no slider while it is not known, and gets it with the value', async () => {
@@ -427,6 +503,22 @@ describe('the hours of the screen', () => {
     await set(root);
     expect(sent()).toEqual([request('screen_off', { on: true, from: 1325, to: 420 }, held)]);
     expect([valueIn(root, 'screen_off'), hasRing(root, 'screen_off')]).toEqual(['Off', true]);
+  });
+
+  it('chosen while they are being turned off are told as not sent also once they are off, until others come', async () => {
+    const { root, tap, press, push, answer, sent } = await open(withHours(NIGHT));
+    await tap('screen_off');
+    await press('Off');
+    await tap('screen_off');
+    await press('At set hours');
+    await type(root, 1, '07:00');
+    await set(root);
+    // The order of the keys says nothing.
+    await push(withHours({ to: 390, from: 1395, on: false }));
+    await answer('ok');
+    expect([valueIn(root, 'screen_off'), notices(root), sent().length]).toEqual(['Off', [NOT_SENT], 1]);
+    await push(withHours({ on: false, from: 1395, to: 400 }));
+    expect(notices(root)).toEqual([]);
   });
 
   it('are not sent while the ends are the same, also where the vacuum holds such', async () => {
@@ -552,7 +644,8 @@ describe('the notice', () => {
   it('holds back a quick press on what it moved', async () => {
     const { root, tap, answer, sent } = await open();
     await tap('auto_dry');
-    let now = performance.now();
+    // Whole, so that the time between is exact.
+    let now = Math.ceil(performance.now());
     vi.spyOn(performance, 'now').mockImplementation(() => now);
     await answer('timeout');
     const click = () => act(() => void rowOf(root, 'dirt_light').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })));

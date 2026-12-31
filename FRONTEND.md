@@ -222,7 +222,8 @@ unknown state or mode shows its number. It has besides:
   on a wide card, Dock beside the other two on a medium one, and the two columns of a robot's settings where there are two.
   The rows are those of `SettingList`, one open in the whole tab. They stay open to a tap while a request is on its way: a
   change tapped then, or without a connection, is not sent, then or later, the notice over the tab says so, and a slider goes back to
-  where the vacuum is. The row of the request keeps the old value with the ring until the answer.
+  where the vacuum is. That notice stays once the other request is done, until the next one or a change of that value, other than to
+  what the request on its way asked of the same setting; one that failed has its own notice instead. A tap on the value that is on its way already does nothing. A step of the arrow keys goes with the value that the card shows as it is sent. The row of the request keeps the old value with the ring until the answer.
 - A value of Settings that is not known says "Unknown" and can be tried, for which the integration asks the vacuum; only the volume has
   no slider then. A switch with such a value, or with a code that is neither on nor off, is a list of the two.
   A vacuum that cannot be asked now has its rows dimmed under one sentence, which says how to wake one that sleeps, or that it is not known what the vacuum is doing; for a user who may not

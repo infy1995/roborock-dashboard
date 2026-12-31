@@ -1252,6 +1252,7 @@
   "wet_dry.unconfirmed_reset": "Odkurzacz nie potwierdził wyzerowania licznika. Sprawdź, czy wartość się zmieniła.",
   "wet_dry.state_changed": "Stan odkurzacza zmienił się w międzyczasie. Nic nie wysłano.",
   "wet_dry.busy": "Poprzednie polecenie jeszcze trwa. Spróbuj za chwilę.",
+  "wet_dry.not_sent": "Ta zmiana nie została wysłana, bo trwała inna. Wybierz ją jeszcze raz.",
   "wet_dry.unavailable": "Nie wiadomo teraz, co robi odkurzacz. Nic nie wysłano. Spróbuj za chwilę.",
   "wet_dry.not_offered": "Ten odkurzacz tego nie obsługuje. Nic nie wysłano.",
   "wet_dry.settings_changed": "Program stacji zmienił się w międzyczasie. Sprawdź go i wybierz ponownie.",

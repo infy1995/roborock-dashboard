@@ -2,7 +2,7 @@
 // The rows are those of a robot's settings (ui/setting-list.tsx); this file makes them of what the
 // integration tells and turns a choice into one request. A request holds no other row back: a change
 // tapped while one is on its way never goes out, and the notice says so.
-import { useLayoutEffect, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PendingSetting } from '../data/controls';
 import type { PeriodForm } from '../data/device-settings';
 import type { WetDryPeriod, WetDrySettingKey, WetDrySettingRow, WetDryState } from '../data/wet-dry';
@@ -158,12 +158,17 @@ export function WetDrySettings({ state, controls, now, t, language, form, memory
     const waits = own?.setting === key;
     const held = heldOf(row, waits ? own : null);
     const value = valueOf(row, held, option, time);
-    // The one that is set already; while a change of it is on its way the notice says that nothing goes.
-    if (isSame(value, held) && !waits) {
+    // The one that is set already, or is on its way: the slider asks for that again as it goes back to it after a
+    // step that was not sent. Any other one, also the old value, is told as not sent while a change of it is on its way.
+    if (isSame(value, waits ? own.value : held)) {
       return;
     }
     controls.send({ action: 'set_setting', setting: row.key, value, seen: held });
   };
+  // The slider sends a step of the arrow keys a second after the last one: by what the card shows then, not at
+  // the key, as the change before it may be confirmed meanwhile. A row that goes takes that wait with it.
+  const latest = useRef(choose);
+  latest.current = choose;
   const drawn = sections.map(({ icon, title, rows }) => (
     <Section key={icon} title={title} icon={icon}>
       <SettingList
@@ -176,7 +181,7 @@ export function WetDrySettings({ state, controls, now, t, language, form, memory
         blocked={!settings.locked && !settings.editable}
         plain={settings.locked}
         onOpen={setOpen}
-        onChoose={choose}
+        onChoose={(key, option, time) => latest.current(key, option, time)}
         // Every row has a value or says that it is not known: none is asked for on its own.
         onRetry={() => {}}
       />

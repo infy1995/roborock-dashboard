@@ -1869,8 +1869,8 @@ The F25 Ultra has the first five and the volume. Good to know:
   with a tap on Set. Turning it off keeps the hours for the next time.
 
 A tap sends one request, once, as the buttons do. The old value stays, with a ring, until the vacuum tells the new one. The
-volume goes when you let go of the slider. A change that you tap while another one is on its way is not sent, and the card says so:
-choose it again. If the card does not take a change, the notice at the top of the tab says why:
+volume goes when you let go of the slider. A change that you tap while another one is on its way is not sent, and the card says so,
+also once the other one is done: choose it again. If the card does not take a change, the notice at the top of the tab says why:
 
 - **The vacuum didn't confirm the change of ...**: no answer came in time. It may have been changed all the same, so check
   what is set now.

@@ -1252,6 +1252,7 @@
   "wet_dry.unconfirmed_reset": "The vacuum didn't confirm the reset. Check whether the value changed.",
   "wet_dry.state_changed": "The vacuum's state has changed. Nothing was sent.",
   "wet_dry.busy": "The last command is still running. Try again in a moment.",
+  "wet_dry.not_sent": "This change was not sent, as another one was on its way. Choose it again.",
   "wet_dry.unavailable": "It is not known what the vacuum is doing now. Nothing was sent. Try again in a moment.",
   "wet_dry.not_offered": "This vacuum doesn't support that. Nothing was sent.",
   "wet_dry.settings_changed": "The dock program has changed. Check it and choose again.",

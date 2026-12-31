@@ -385,7 +385,7 @@ describe('the notice goes', () => {
 
 describe('a setting that never went out', () => {
   const VOLUME = { action: 'set_setting', setting: 'volume', value: 30, seen: 50 } as const;
-  const BUSY = 'The last command is still running. Try again in a moment.';
+  const NOT_SENT = 'This change was not sent, as another one was on its way. Choose it again.';
   const settingsOf = (values: Record<string, number>) => {
     const { settings } = docked.controls;
     return { ...docked.controls, settings: { ...settings, rows: settings.rows.map((row) => ({ ...row, value: values[row.key] ?? row.value })) } };
@@ -397,7 +397,7 @@ describe('a setting that never went out', () => {
     await send(SOLUTION);
     await send(VOLUME);
     expect(controls.unsent).toMatchObject({ id: 2, request: VOLUME, why: 'busy' });
-    expect(controls.notice).toEqual({ at: 'settings', setting: 'volume', text: BUSY, id: 2 });
+    expect(controls.notice).toEqual({ at: 'settings', setting: 'volume', text: NOT_SENT, id: 2 });
     expect([controls.pending, calls.length]).toEqual([SOLUTION, 1]);
     // The same once more is another one.
     await send(VOLUME);
@@ -406,6 +406,30 @@ describe('a setting that never went out', () => {
     expect([controls.unsent, controls.pending, calls.length]).toEqual([null, null, 1]);
     expect(controls.notice).toMatchObject({ setting: 'solution', text: unconfirmed('Cleaning solution') });
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: wet-dry control %s: %s', 'set_setting volume', 'not sent, another one is on its way');
+  });
+
+  it('still says so once the other request is done, until its own value changes', async () => {
+    await draw();
+    await send(SOLUTION);
+    await send(VOLUME);
+    const said = controls.notice;
+    await draw(stateOf({ controls: settingsOf({ solution: 3 }) }));
+    await answer({ code: 'ok' });
+    expect([controls.pending, controls.notice]).toEqual([null, said]);
+    expect(said?.text).toBe(NOT_SENT);
+    await draw(stateOf({ controls: settingsOf({ solution: 3, volume: 40 }) }));
+    expect([controls.unsent, controls.notice, calls.length]).toEqual([null, null, 1]);
+  });
+
+  it('is forgotten with the next request, also once the other one is done', async () => {
+    await draw();
+    await send(SOLUTION);
+    await send(VOLUME);
+    await answer({ code: 'ok' });
+    await send(VOLUME);
+    expect([controls.unsent, controls.notice, controls.pending]).toEqual([null, null, VOLUME]);
+    await answer({ code: 'ok' });
+    expect([controls.notice, calls.length]).toEqual([null, 2]);
   });
 
   it.each([START, PROGRAM, SUCTION, RESET])('is told of a setting alone, not of %o', async (request) => {
