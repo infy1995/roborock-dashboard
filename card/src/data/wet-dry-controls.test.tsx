@@ -383,6 +383,91 @@ describe('the notice goes', () => {
   });
 });
 
+describe('a setting that never went out', () => {
+  const VOLUME = { action: 'set_setting', setting: 'volume', value: 30, seen: 50 } as const;
+  const BUSY = 'The last command is still running. Try again in a moment.';
+  const settingsOf = (values: Record<string, number>) => {
+    const { settings } = docked.controls;
+    return { ...docked.controls, settings: { ...settings, rows: settings.rows.map((row) => ({ ...row, value: values[row.key] ?? row.value })) } };
+  };
+  const without = () => ({ ...hass, connected: false });
+
+  it('while another request waits says so at the settings, and leaves that one as it is', async () => {
+    await draw();
+    await send(SOLUTION);
+    await send(VOLUME);
+    expect(controls.unsent).toMatchObject({ id: 2, request: VOLUME, why: 'busy' });
+    expect(controls.notice).toEqual({ at: 'settings', setting: 'volume', text: BUSY, id: 2 });
+    expect([controls.pending, calls.length]).toEqual([SOLUTION, 1]);
+    // The same once more is another one.
+    await send(VOLUME);
+    expect(controls.unsent!.id).toBe(3);
+    await answer({ code: 'timeout' });
+    expect([controls.unsent, controls.pending, calls.length]).toEqual([null, null, 1]);
+    expect(controls.notice).toMatchObject({ setting: 'solution', text: unconfirmed('Cleaning solution') });
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: wet-dry control %s: %s', 'set_setting volume', 'not sent, another one is on its way');
+  });
+
+  it.each([START, PROGRAM, SUCTION, RESET])('is told of a setting alone, not of %o', async (request) => {
+    await draw();
+    await send(SOLUTION);
+    await send(request);
+    expect([controls.unsent, controls.notice]).toEqual([null, null]);
+  });
+
+  it('without a connection takes the place of what was said before, and goes for good with the connection back', async () => {
+    await draw();
+    await send(SOLUTION);
+    await answer({ code: 'timeout' });
+    await draw(stateOf(), DEVICE, without());
+    await send(VOLUME);
+    expect(controls.unsent).toMatchObject({ request: VOLUME, why: 'unavailable' });
+    expect(controls.notice).toMatchObject({ at: 'settings', setting: 'volume', text: UNKNOWN_NOW });
+    await draw();
+    expect([controls.unsent, controls.notice]).toEqual([null, null]);
+    await draw(stateOf(), DEVICE, without());
+    expect([controls.unsent, controls.notice, calls.length]).toEqual([null, null, 1]);
+  });
+
+  it('goes with the next request', async () => {
+    await draw(stateOf(), DEVICE, without());
+    await send(VOLUME);
+    await send(START);
+    expect([controls.unsent, controls.notice?.at]).toEqual([null, 'dock']);
+    await send(VOLUME);
+    // The vacuum has not told its state of now: the connection alone does not end it.
+    await draw(stateOf({ fresh: false }));
+    expect(controls.unsent).not.toBeNull();
+    await send(START);
+    expect([controls.unsent, controls.notice, controls.pending]).toEqual([null, null, START]);
+  });
+
+  it('goes as its value changes, not another one', async () => {
+    await draw();
+    await send(SOLUTION);
+    await send(VOLUME);
+    await draw(stateOf({ controls: settingsOf({ solution: 3 }) }));
+    expect(controls.unsent).not.toBeNull();
+    await draw(stateOf({ controls: settingsOf({ solution: 3, volume: 40 }) }));
+    expect([controls.unsent, controls.notice]).toEqual([null, null]);
+    await draw(stateOf({ controls: settingsOf({ solution: 3 }) }));
+    expect(controls.unsent).toBeNull();
+  });
+
+  it.each<[string, () => [string, Hass]]>([
+    ['vacuum', () => ['other', hass]],
+    ['connection', () => [DEVICE, { ...hass, connection: fakeConnection().connection }]],
+  ])('goes with another %s, also for the way back', async (_, other) => {
+    await draw();
+    await send(SOLUTION);
+    await send(VOLUME);
+    await draw(stateOf(), ...other());
+    expect([controls.unsent, controls.notice]).toEqual([null, null]);
+    await draw();
+    expect([controls.unsent, controls.notice]).toEqual([null, null]);
+  });
+});
+
 describe('another vacuum', () => {
   it('has neither the request nor the notice of the one before', async () => {
     await draw();

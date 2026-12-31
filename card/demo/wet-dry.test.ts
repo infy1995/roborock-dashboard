@@ -47,6 +47,17 @@ describe('the demo of the card of a wet-dry vacuum', () => {
     expect(times.filter((ago) => ago < 0 || ago > 2 * 86_400_000)).toEqual([]);
   });
 
+  it('leaves the hours of the screen as they were recorded', async () => {
+    const { root } = await open('wet-dry-timed');
+    root.querySelectorAll<HTMLElement>('nav button')[1].click();
+    await vi.advanceTimersByTimeAsync(100);
+    root.querySelector<HTMLElement>('[data-setting="screen_off"] .setting-row')!.click();
+    await vi.advanceTimersByTimeAsync(100);
+    root.querySelectorAll<HTMLElement>('.setting-list-option')[1].click();
+    await vi.advanceTimersByTimeAsync(100);
+    expect([...root.querySelectorAll<HTMLInputElement>('input[type="time"]')].map(({ value }) => value)).toEqual(['22:00', '06:00']);
+  });
+
   it('lets a press of a button wait and then go without a confirmation', async () => {
     const { root } = await open('wet-dry-docked');
     root.querySelector<HTMLElement>('.wet-dry-dock button')!.click();

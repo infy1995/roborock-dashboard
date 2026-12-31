@@ -218,6 +218,15 @@ unknown state or mode shows its number. It has besides:
 - It has the tabs Now and Settings (`TabBar`) where its vacuum has settings and the card its controls, else no tab bar. Now is
   first after each load, and nothing of it is stored. A reload of the integration or a lost connection leaves the open tab;
   settings that go for good open Now. The points below are of Now but where they name Settings.
+- Settings has the sections Dock, Vacuum and Sound (Sound and screen where the vacuum has hours for it), only those with a row: three columns
+  on a wide card, Dock beside the other two on a medium one, and the two columns of a robot's settings where there are two.
+  The rows are those of `SettingList`, one open in the whole tab. They stay open to a tap while a request is on its way: a
+  change tapped then, or without a connection, is not sent, then or later, the notice over the tab says so, and a slider goes back to
+  where the vacuum is. The row of the request keeps the old value with the ring until the answer.
+- A value of Settings that is not known says "Unknown" and can be tried, for which the integration asks the vacuum; only the volume has
+  no slider then. A switch with such a value, or with a code that is neither on nor off, is a list of the two.
+  A vacuum that cannot be asked now has its rows dimmed under one sentence, which says how to wake one that sleeps; for a user who may not
+  change them they are plain, under the sentence for administrators alone.
 - It has no link and no service. What it asks of the vacuum goes by `roborock_dashboard/wet_dry_control`, on a
   tap only: one request, once, never again after silence or a lost connection, and nothing waits in a queue. With
   `controls: false` there is nothing to tap: no buttons, the program and the parts are plain rows, and the mode, the
