@@ -116,6 +116,10 @@ function whyNot({ locked, editable }: NonNullable<NonNullable<WetDryState['contr
   if (editable) {
     return null;
   }
+  // There is a connection, but no state yet, or one that nobody knows.
+  if (state.connection === 'online') {
+    return 'wet_dry.settings_not_told';
+  }
   // Off its dock, unused, it falls asleep; anywhere else it is the connection.
   return state.connection === 'offline' && state.phase === 'off_dock' ? 'wet_dry.settings_asleep' : 'wet_dry.settings_away';
 }

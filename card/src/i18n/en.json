@@ -1200,6 +1200,7 @@
   "wet_dry.unknown_value": "Unknown",
   "wet_dry.settings_asleep": "The vacuum is asleep. Dock it or turn it on to change the settings.",
   "wet_dry.settings_away": "No connection to the vacuum. You can change the settings when it is back.",
+  "wet_dry.settings_not_told": "It is not known what the vacuum is doing. You can change the settings once it tells.",
   "wet_dry.choice.cold": "Cold",
   "wet_dry.choice.warm": "Warm",
   "wet_dry.choice.hot": "Hot",

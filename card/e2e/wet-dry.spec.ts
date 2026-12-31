@@ -205,13 +205,20 @@ for (const width of [390, 900, 1440]) {
       } else {
         await expect(card.locator('.setting-list-option')).toHaveCount(4);
       }
+      const fields = () => card.locator('.setting-time input').evaluateAll((all) => all.map((one) => one.getBoundingClientRect().width));
+      const before = await fields();
       for (const text of ['as it is', 'twice as large']) {
         if (text === 'twice as large') {
           await doubleText(card);
+          // A time that is cut inside its field says so nowhere: the field has to grow with its text.
+          for (const [index, wide] of (await fields()).entries()) {
+            expect(wide, `field ${index}`).toBeGreaterThanOrEqual(before[index] * 1.5);
+          }
         }
         expect(await illFitting(card), `${name}, ${text}`).toEqual([]);
         expect(await sticking(card), `${name}, ${text}`).toEqual([]);
       }
+      expect(before).toHaveLength(name === 'hours' ? 2 : 0);
       await shot(card, testInfo, `wet-dry-settings-${name}-${width}`);
     }
   });

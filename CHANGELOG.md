@@ -18,7 +18,8 @@ changes bump the minor version.
   off it, or in a pause of a clean. They belong to the mode that is on, which you still choose with the button on the
   handle, and stay for the next cleans. Every signed-in user may change them.
 
-  Good to know: both were tried on a simulated vacuum only. If something does not work on yours, please open an issue.
+  Good to know: both were tried on a simulated vacuum only. Turning on "Self-clean when docked" while the vacuum
+  stands on its dock may start the dock at once; that is not known yet. If something does not work on yours, please open an issue.
   `controls: false` takes both away. More in the
   [card guide](https://github.com/infy1995/roborock-dashboard/blob/main/docs/card.md#settings-of-the-vacuum).
 

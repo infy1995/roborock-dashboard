@@ -1064,7 +1064,10 @@ and water win: they are rows that open, and under them the notes. No board shows
 also for the steps of Last clean, which the boards of the suction and water show as one step.
 On the boards of the settings a row that waits keeps the old value beside the ring, and a value that is not known can be opened. No demo
 state covers these two, nor a user who is not an administrator. No board shows the light with three choices (one model: a row that opens
-a list, as the cleaning solution), nor a card with `controls: false` (no tabs, and Now as on the first five boards).
+a list, as the cleaning solution), a card with `controls: false` (no tabs, and Now as on the first five boards),
+a volume that is not known (a plain row), a model with two sections (the two columns of a robot's settings), the sentences over the rows but that
+of the vacuum that sleeps and that for administrators (no connection, not known what the vacuum does: the same line), the notice of a change
+that was not sent as another one was on its way (as that of one not confirmed), nor an error over Settings (the section of Now, over the rows).
 No demo state covers a mode with fixed suction and water (Steam), a self-clean that is paused, a battery too low to start, or a button that waits and gets no
 answer; an open dock program, an open part and an open suction or water are reached from `wet-dry-docked` by a tap.
 

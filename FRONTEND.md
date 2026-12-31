@@ -225,7 +225,7 @@ unknown state or mode shows its number. It has besides:
   where the vacuum is. The row of the request keeps the old value with the ring until the answer.
 - A value of Settings that is not known says "Unknown" and can be tried, for which the integration asks the vacuum; only the volume has
   no slider then. A switch with such a value, or with a code that is neither on nor off, is a list of the two.
-  A vacuum that cannot be asked now has its rows dimmed under one sentence, which says how to wake one that sleeps; for a user who may not
+  A vacuum that cannot be asked now has its rows dimmed under one sentence, which says how to wake one that sleeps, or that it is not known what the vacuum is doing; for a user who may not
   change them they are plain, under the sentence for administrators alone.
 - It has no link and no service. What it asks of the vacuum goes by `roborock_dashboard/wet_dry_control`, on a
   tap only: one request, once, never again after silence or a lost connection, and nothing waits in a queue. With

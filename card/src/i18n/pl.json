@@ -1200,6 +1200,7 @@
   "wet_dry.unknown_value": "Nieznane",
   "wet_dry.settings_asleep": "Odkurzacz śpi. Odstaw go do stacji albo włącz, żeby zmienić ustawienia.",
   "wet_dry.settings_away": "Brak połączenia z odkurzaczem. Ustawienia zmienisz, gdy wróci.",
+  "wet_dry.settings_not_told": "Nie wiadomo, co teraz robi odkurzacz. Ustawienia zmienisz, gdy się odezwie.",
   "wet_dry.choice.cold": "Zimna",
   "wet_dry.choice.warm": "Ciepła",
   "wet_dry.choice.hot": "Gorąca",

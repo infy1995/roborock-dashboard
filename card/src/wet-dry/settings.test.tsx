@@ -93,6 +93,7 @@ const AWAY = 'It is not known what the vacuum is doing now. Nothing was sent. Tr
 const unconfirmed = (name: string) => `The vacuum didn't confirm the change of "${name}". Check what is set now.`;
 const ADMINS = 'Only a Home Assistant administrator can change these settings.';
 const NO_CONNECTION = 'No connection to the vacuum. You can change the settings when it is back.';
+const NOT_TOLD = 'It is not known what the vacuum is doing. You can change the settings once it tells.';
 const SLEEPS = 'The vacuum is asleep. Dock it or turn it on to change the settings.';
 const request = (setting: WetDrySettingKey, value: unknown, seen: unknown) => ({
   type: 'roborock_dashboard/wet_dry_control',
@@ -395,7 +396,8 @@ describe('the volume', () => {
 });
 
 describe('the hours of the screen', () => {
-  const NIGHT = { on: true, from: 1320, to: 420 };
+  // Not the hours that the row starts from without any.
+  const NIGHT = { on: true, from: 1395, to: 390 };
   const withHours = (value: WetDryPeriod | null) => changed({ screen_off: { value, known: value !== null } }, fixedModes);
   const fields = (root: ParentNode) => [...root.querySelectorAll<HTMLInputElement>('input[type="time"]')];
   const type = async (root: ParentNode, index: number, value: string) => {
@@ -407,7 +409,7 @@ describe('the hours of the screen', () => {
 
   it('are read as a period, and turned off with both ends kept', async () => {
     const { root, tap, press, sent } = await open(withHours(NIGHT));
-    expect(valueIn(root, 'screen_off')).toBe('22:00–07:00');
+    expect(valueIn(root, 'screen_off')).toBe('23:15–06:30');
     await tap('screen_off');
     expect(chosen(root)).toEqual(['At set hours']);
     await press('Off');
@@ -459,7 +461,7 @@ describe('the hours of the screen', () => {
     await tap('screen_off');
     expect(chosen(root)).toEqual([]);
     await choose(root, press);
-    expect(sent()).toEqual([request('screen_off', { ...NIGHT, on }, null)]);
+    expect(sent()).toEqual([request('screen_off', { on, from: 1320, to: 420 }, null)]);
   });
 });
 
@@ -491,7 +493,8 @@ describe('settings that cannot be changed now', () => {
     ['offline at work', offline, NO_CONNECTION],
     ['offline on its dock', { ...offline, phase: 'docked', code: 3 }, NO_CONNECTION],
     ['off its dock without a connection of Home Assistant', { ...asleep, connection: 'unknown' }, NO_CONNECTION],
-    ['waking up', { ...asleep, connection: 'online' }, NO_CONNECTION],
+    ['waking up, before it tells what it does', { ...asleep, connection: 'online' }, NOT_TOLD],
+    ['online in a state that the card does not know', { ...docked, phase: 'unknown', code: 99 }, NOT_TOLD],
   ])('are grey under one sentence, %s', async (_, raw, sentence) => {
     const { root, tap, sent } = await open(waiting(raw));
     expect(lines(root)).toEqual([sentence]);

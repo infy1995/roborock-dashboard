@@ -294,11 +294,11 @@ export function useWetDryControls(hass: Hass, device: string, state: WetDryState
     }
   }, [dropped, unsent]);
   // Another vacuum or connection forgets it, also for when the card comes back: a late answer then says nothing.
+  // The change that never went out goes as `unsent` above.
   useLayoutEffect(
     () => () => {
       out.current = null;
       setSent(null);
-      setDropped(null);
     },
     [device, hass.connection],
   );

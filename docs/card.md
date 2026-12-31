@@ -1854,7 +1854,7 @@ The **Settings** tab has what the vacuum does by itself, its light and its sound
 | **Cleaning solution** | Off, Low, Standard, High | those whose suction can be chosen, and most with fixed suction and water; not those with a turbo drying |
 | **Wheel assistance** | Light, Medium, Strong | those whose suction can be chosen, and most with a turbo drying |
 | **Dirt light** | on, off; on one model Off, When spraying or lying flat, Always | those with a hot water or steam mode, and most with a turbo drying |
-| **Start when unlocked** | on, off | those with fixed suction and water |
+| **Start when unlocked** | on, off | those with fixed suction and water, where the vacuum tells that it has it |
 | **Volume** | 0% to 100% | all that the card knows |
 | **Screen off at night** | Off, or the hours from and to | those with fixed suction and water, but not those with a turbo drying |
 
@@ -1880,8 +1880,8 @@ choose it again. If the card does not take a change, the notice at the top of th
 A change made in the Roborock app shows only when the vacuum tells it, so the card may show the old value for some time.
 A volume that is not known has no slider until the vacuum tells it.
 
-While there is no connection to the vacuum the rows are dimmed, and a sentence above them says why. One that fell asleep off
-its dock wakes when you dock it or turn it on.
+While there is no connection to the vacuum the rows are dimmed, and a sentence above them says why. The same goes
+while it is not known what the vacuum is doing. One that fell asleep off its dock wakes when you dock it or turn it on.
 
 With the option "Who can change the settings of the vacuum" set to [administrators only](entities.md#options), only an
 administrator can change these settings, as the dock program; anyone else sees the values. The suction and the water of a
@@ -1892,8 +1892,8 @@ All of this was tried on a simulated vacuum only, not yet on a real one.
 ### When a value is not known
 
 After a restart of Home Assistant or a lost connection the vacuum may not have told yet what is set: a setting then says
-**Unknown**, the suction or the water shows a dash or the value from before. When you choose one, nothing is changed, but the integration asks
-the vacuum for its values. Choose again once the answer is there, usually in a moment.
+**Unknown**, the suction or the water shows a dash or the value from before, and the hours of the screen can show those from
+before too. When you choose one, nothing is changed, but the integration asks the vacuum for its values. Choose again once the answer is there, usually in a moment.
 
 The integration asks at most every 10 minutes. If it asked less than 10 minutes ago, waiting alone may not help: it asks
 again at the next message of the vacuum after that time, or when you tap once more then. That tap is refused too; choose
