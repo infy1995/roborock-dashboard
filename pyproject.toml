@@ -99,6 +99,7 @@ modules = [
   "custom_components/roborock_dashboard/parsing/room_passes.py",
   "custom_components/roborock_dashboard/parsing/timers.py",
   "custom_components/roborock_dashboard/parsing/wet_dry.py",
+  "custom_components/roborock_dashboard/parsing/wet_dry_history.py",
   "custom_components/roborock_dashboard/parsing/wet_dry_models.py",
   "custom_components/roborock_dashboard/parsing/wet_dry_sessions.py",
   "custom_components/roborock_dashboard/parsing/wet_dry_view.py",
@@ -177,5 +178,7 @@ modules = [
   # What a schedule means, and how far it may be edited.
   "custom_components/roborock_dashboard/parsing/schedules.py",
   # What the statistics say: a wrong figure looks like a right one.
+  "custom_components/roborock_dashboard/periods.py",
   "custom_components/roborock_dashboard/statistics.py",
+  "custom_components/roborock_dashboard/wet_dry_statistics.py",
 ]

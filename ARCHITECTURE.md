@@ -42,13 +42,15 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `wet_dry_store.py` | `WetDrySessionStore`, the cleans, self-cleans and dryings of one wet-dry vacuum kept for good in a `RowStore`, and `async_delete_wet_dry_sessions` (see [Wet-dry sessions storage](#wet-dry-sessions-storage)). |
 | `wet_dry_manager.py` | `WetDryManager`, one per wet-dry vacuum: its state out of its messages (the last value of each data point with the time it came, the phase and since when, the values of the current run), the gaps in which messages may have been missed, the sessions that it hands to the store, the one query with its tries, the first with the settings of the vacuum and the others without them, also asked at once when a user's change needs what was not told since the last gap (see [Following a wet-dry vacuum](#following-a-wet-dry-vacuum)), and what a user's request needs of it (see [Writing to a wet-dry vacuum](#writing-to-a-wet-dry-vacuum)). Also `WET_DRY_MANAGERS`, the managers by the id of our entry, `async_get_wet_dry_managers`, those of the loaded entries, and `is_wet_dry`, whether a coordinator of core is of such a vacuum. |
 | `wet_dry_control.py` | `async_wet_dry_control`, a user's request to a wet-dry vacuum or its dock: one at a time, judged by `parsing/wet_dry_commands.py`, sent once, cancelled while it still waits for the connection when the state or the cleaning mode that it needs is over, and confirmed only by what the vacuum tells after it, and its answer `WetDryResult` (see [Writing to a wet-dry vacuum](#writing-to-a-wet-dry-vacuum)). One refused as `not_known` has the manager ask the vacuum, and is never sent later. |
-| `statistics.py` | What the rows come to, as pure functions: the weeks and months (`periods`), the most frequent obstacles and errors of the last 30 days (`ranked_obstacles`, `ranked_errors`), the cleaning per day (`pace`) and per map how often and when each room was cleaned (`map_stats`, see [Statistics of the rooms](#statistics-of-the-rooms)). The days of each room of the current map come from the same rules (`room_past`, for `room_advice.py`). `statistics_view` puts them all together for one day (`StatisticsView`). A day is one of the zone the caller names; what is not known is `None`, never 0. No request, no Home Assistant import |
+| `wet_dry_statistics.py` | The figures of a wet-dry vacuum out of the entries of its history, as pure functions (`wet_dry_statistics`): its weeks and months by `periods.py`, how many of the last 30 days' cleans no self-clean followed, out of those of which that is known, and the totals. A period without a clean in which messages may have been missed, by the gaps between the sessions, is `partial`. What is not known is `None` or in no share, never 0. |
+| `periods.py` | The days, weeks and months that the statistics of the robots and of the wet-dry vacuums both count by, as pure functions: the day of a time in the zone the caller names (`day_of`, `counted_day`, never after today), whether a time can be one at all (`has_day`), the last 30 days (`is_recent`) and the starts of the newest weeks or months (`period_starts`). |
+| `statistics.py` | What the rows come to, as pure functions: the weeks and months (`periods`, by `periods.py`), the most frequent obstacles and errors of the last 30 days (`ranked_obstacles`, `ranked_errors`), the cleaning per day (`pace`) and per map how often and when each room was cleaned (`map_stats`, see [Statistics of the rooms](#statistics-of-the-rooms)). The days of each room of the current map come from the same rules (`room_past`, for `room_advice.py`). `statistics_view` puts them all together for one day (`StatisticsView`). A day is one of the zone the caller names; what is not known is `None`, never 0. No request, no Home Assistant import |
 | `room_advice.py` | The settings suggested for each room, as pure functions: `past_clean` takes from a record and its timeline what the rule needs, `room_advice` gives for each room the settings of three goals with their reasons, and its time (see [Suggested settings of each room](#suggested-settings-of-each-room)). No request, no log, no Home Assistant import |
 | `layer_store.py` | `LayerStore`, the layers kept of the past cleans of one vacuum and patrols (the plan, the route and where it mopped, see `parsing/map_layers.py`): one gzip file per record, no index, never overwritten, files that an interrupted write left deleted at the load, pruning by the records the history holds, and the deletion of all of a vacuum's layers. |
 | `past_map_view.py` | `PastMapView`, the HTTP view that serves the picture of one kept map of a past clean to a signed-in user, for a record the history still holds, and `past_map_url`, its path. |
 | `links.py` | `SignedLinks`, the signed links one websocket connection gets to pictures that Home Assistant serves (photos and maps), kept until half their life is over, and `connection_links`, which keeps them with the connection. |
 | `photo_view.py` | `PhotoView`, the HTTP view that serves one picture, saved or held in memory, to a signed-in user, and `photo_url`, its path. |
-| `websocket_wet_dry.py` | The commands for wet-dry vacuums, for every signed-in user: `subscribe_wet_dry`, the state, the settings, the parts, the last cleans and what may be asked of one and its dock, `wet_dry_control`, a user's request to it, and `wet_dry_devices`, the Home Assistant devices of all of them for a card added from the card picker ([docs/websocket.md](docs/websocket.md), see [What the card of a wet-dry vacuum gets](#what-the-card-of-a-wet-dry-vacuum-gets)). |
+| `websocket_wet_dry.py` | The commands for wet-dry vacuums, for every signed-in user: `subscribe_wet_dry`, the state, the settings, the parts, the last cleans and what may be asked of one and its dock, `wet_dry_history` and `wet_dry_statistics`, its recorded cleans and their figures, `wet_dry_control`, a user's request to it, and `wet_dry_devices`, the Home Assistant devices of all of them for a card added from the card picker ([docs/websocket.md](docs/websocket.md), see [What the card of a wet-dry vacuum gets](#what-the-card-of-a-wet-dry-vacuum-gets)). |
 | `websocket_photos.py` | The commands that list, star and delete the saved photos and give the photo of an obstacle on the map, with the signed links of their pictures ([docs/websocket.md](docs/websocket.md)). And `patrol_photos`, the photos of a patrol at one place. |
 | `media_source.py` | The media source of the saved photos: their folders in Home Assistant's Media panel and the link a photo resolves to. |
 | `record_retries.py` | The failed requests, of records and of timelines apart: the retry delay and limit, the long wait of a given-up id (`resting`), and records that wait for the end of the dock work. |
@@ -89,7 +91,8 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/wet_dry.py` | What a wet-dry vacuum sends: the data points we use (`WetDryDp`), the values of a message (`clean_values`: integers and decimal strings, a bad value drops only itself), the phase of a status (`Phase`, `phase_of`), how much of the life of a part is left (`percent_left`), whether a bit of its feature word is set (`has_feature`) and whether the vacuum tells the percent of a drying (`shows_percent`). |
 | `parsing/wet_dry_commands.py` | The allowlist of what may be written to a wet-dry vacuum (`WRITABLE`, `build`): the one message of a request, the phases in which it goes, the setting that the user has to have seen, the battery level of a start (`battery_block`) and what the vacuum has to tell for it to count as done (`Command`, judged by `confirmed`; of the suction, the water and the settings all that had to change, `must_come`). Any other request raises `CommandRefused` with the first reason. Also what a card may offer: the actions that fit the phase (`buttons`), the values of the program (`program_choices`), the suction and the water of the mode that is on (`cleaning`) and the settings of the vacuum (`settings`, `can_set`). It sends nothing itself. The names are those of python-roborock's `DyadApi` where it has them; it goes once core ships a library with these rules. |
 | `parsing/wet_dry_sessions.py` | The cleans, self-cleans and dryings of a wet-dry vacuum (`Session`, `SessionKind`), worked out of its messages by `SessionTracker`: `message` takes the values of one, `gap` tells that messages may have been missed, so the open session ends and the next one may have begun unseen, and `sleep` that the vacuum went offline off its dock: a paused clean then stays open. `phase` is what the vacuum does; only here is it known that the start (200) alone resumes a paused self-clean. A clean goes on through its pauses off the dock (`Session.pauses`), without a limit, and knows when the vacuum left the dock before it (`lifted`); the pause that is open when it ends was its end and is dropped. Durations come from a monotonic tick, the wall clock gives only the times. Also which data point holds the suction of a mode (`suction_of`) and the intensity by the settings (`intensity_of`), for the payload too. A drying gets a percent only while the vacuum says that it tells one (235). |
-| `parsing/wet_dry_view.py` | What a card may say of those sessions, and no more than was seen: how the last drying ended (`dry_line`, `is_complete`), the last cleans with the self-cleans and dryings that belong to them (`chains`), that a self-clean is missing or was not seen (`self_clean_line`), and how long a drying still takes (`minutes_left`). The caller hands in the limits of `const.py`. |
+| `parsing/wet_dry_view.py` | What a card may say of those sessions, and no more than was seen: how the last drying ended (`dry_line`, `is_complete`), the last cleans with the self-cleans and dryings that belong to them (`chains`), that a self-clean is missing or was not seen (`self_clean_line`), and how long a drying still takes (`minutes_left`). A clean too short to be shown takes no step from the clean before it. The caller hands in the limits of `const.py`. |
+| `parsing/wet_dry_history.py` | The history of a wet-dry vacuum out of the same sessions (`history_entries`): an entry per shown clean that is over, with the steps of `parsing/wet_dry_view.py` and what became of its self-clean and its drying (`StepState`), and one per self-clean or drying that belongs to no clean. "None" only with a proof that nothing was missed (`Session.gap_before`), else "unknown"; what only the end of the record tells comes as `Newest`. `page` cuts a page after a key. |
 
 Besides the code: `manifest.json` (dependencies and the one place of the
 version), `strings.json` with `translations/en.json` and `translations/pl.json`,
@@ -2673,12 +2676,20 @@ card asks (`look`, which sends nothing). The setup attaches it (see [Attaching](
   connection of Home Assistant to the cloud. It ends the open session with an unknown end, but for a
   clean off the dock, whose last exit from cleaning was seen, and the state
   is not `fresh` until a status comes, by itself or by core's poll. The values stay. Silence is no gap.
+- Each session keeps whether there was a gap since the one recorded before it (`Session.gap_before`, true for the first one of a
+  start), as later nobody could tell. A sleep is none, a pause of a self-clean whose start was not heard is one, though no `gap` of the manager. Until the next session begins `WetDryManager.missed` tells of it, for the newest clean of the history and the last weeks and months of the statistics. The mark stands on the later session, so no row that ended is written again.
+- `Session.stopped` is a self-clean that went straight to the dock at rest while the vacuum was to dry after it (213 is 1). The
+  manager tells the tracker whether the model has that setting (`auto_dry`), as every model is asked for 213 and one without it may answer too.
+  The tracker forgets 213 at a gap, as a change made meanwhile was not heard. Lifted, offline or cut off by a gap is not told as stopped.
 - An offline notice off the dock (`_go_offline`) is taken for a sleep and is no gap: the vacuum was left alone for 5 minutes, and nothing
   happens to a vacuum asleep before it wakes. The open clean and the lift are kept and `gap` is not moved, so nothing is said to have been
   missed after the clean; only the state is not `fresh`. Settings and the battery from before count as old, as after a gap. A gap
   in the sleep ends the clean at its last exit. Known limit: the status after waking may be lost and come with core's next
   poll, about a minute later, so a short stay on the dock in between passes unseen. A second one: a lost Wi-Fi off the dock
   sends the same notice, so a self-clean, a drying or a clean before it is back is missed, and `gap` does not say so.
+- `waited` is when the vacuum last left its dock after "no self-clean" could be said there, so that this word stays as it is lifted. It is
+  worked out before the message is taken in, as a clean that the message begins is a later one, and kept in memory only: a restart is a gap anyway.
+- `sessions` (the stored rows and the open one as it is now), `missing_self_clean` and `held_phase` (asleep off its dock it is still off the dock) are what the state and the history are both worked out of.
 - The library does not tell a lost connection, so `is_connected` is read at each message, at `look` and when an
   entity of core changes: core makes its entities unavailable after about 2 minutes of failed polls. One gap is
   noted until the next message. Known limit: a loss of less than about 2 minutes, or any while all of core's
@@ -2768,12 +2779,17 @@ sent to the vacuum but by `wet_dry_control`.
   cards are told of it as of any change.
 - A change is sent when the payload differs from the last one in more than `now`. The listener runs inside a
   callback of the library: a payload that fails is logged by its type, and the next change is tried again.
-- `_say` is the one place that asks `parsing/wet_dry_view.py` about the sessions: the rows in the order in which they were
+- `_say` is the one place that asks `parsing/wet_dry_view.py` about the sessions for the state: the rows in the order in which they were
   recorded, all of them, and the open one as the manager has it, not as it was stored.
   What happened outside of a session (the last gap, a wet brush, a self-clean, also one seen only as it was paused) comes
   as a `Moment` of the manager: its time, and the session recorded last by then. So what came after what goes by that order,
   as the wall clock may be set back. The clock still tells three things: how far apart two steps of a chain are, that the
   vacuum was docked in the very second a drying ended, and from when a missing self-clean is said.
+- `wet_dry_history` and `wet_dry_statistics` are answered once, not followed. They call `look` first, as a loss of the connection
+  may have hidden a self-clean. Both go by `_entries`, the whole history of `parsing/wet_dry_history.py`, worked out anew each time out of
+  `WetDryManager.sessions` and `missing_self_clean`, as `_say`, so that the list and the state name the same time.
+  A page has `WET_DRY_HISTORY_PAGE` entries and goes on after a key, not a number, as new entries come on top.
+  `_recorded_payload` adds to a session what the pushed state does not have. A file that cannot be read is told (`readable`), never as no cleans.
 - The percent of a drying counts only where the vacuum says that it tells one (bit 1 of 235). `SessionTracker` judges it as
   it records (`_with_percent`), so a session with a percent always counts, also after a start, when 235 is not known until the
   query is answered. A drying in which it was never known has none, for good: nobody knows whether it was complete. Only the live `run`
@@ -2806,9 +2822,10 @@ in the entry (`async_delete_wet_dry_sessions`), also of one that core no longer 
   `battery_start`, `battery_end`, `error`, `mode`, `suction`, `water`,
   `temperature`, `intensity`, `drying`, `from_setting`, `percent`, `changed`,
   `paused`, `lifted`, `pauses` (each a start and an end, null in the last one of a
-  paused clean) and `over` (when a clean was seen to be over off the dock; the first
-  self-clean or drying after it joins it by the time since then). A row without the
-  last one or the last three, from before they were kept, loads with their defaults. A field added to `Session` goes last and needs the load of the older
+  paused clean), `over` (when a clean was seen to be over off the dock; the first
+  self-clean or drying after it joins it by the time since then), `gap_before` and `stopped`
+  (see [Following a wet-dry vacuum](#following-a-wet-dry-vacuum)). A row without the
+  last two, three or five, from before they were kept, loads with their defaults. A field added to `Session` goes last and needs the load of the older
   rows with it.
 - The key is `Session.key`, the start and the kind. The rows stay in the order in which they were
   recorded, in memory and in the file (`by_key=False`), as a wall clock that was set back makes a later start smaller. A newer row of a key replaces the old one whole, but an
@@ -2819,6 +2836,14 @@ in the entry (`async_delete_wet_dry_sessions`), also of one that core no longer 
   order or after the end, `over` before it) is skipped and logged by
   `upsert`; in a file it makes the whole file unreadable, so it is left as it is.
 - `open` gives the row without an end that was recorded last.
+
+The last two fields came after 0.25.0, without a new version of the file and without a migration:
+
+| Data | What happens |
+| --- | --- |
+| rows of 0.23.0 to 0.25.0 | read, never changed; `gap_before` unknown, `stopped` false |
+| the session open during the update | ended by the start as at any start; the next one has `gap_before` true |
+| going back to 0.25.0 or older | that release refuses the longer rows as "not a row", leaves the file as it is and records nothing: what is cleaned meanwhile is lost. Updating again reads the file whole, and the next row has `gap_before` true |
 
 ## Statistics
 
@@ -3643,7 +3668,7 @@ the entity states, the first message of each subscription, the answers of the
 commands and the pictures, with every access token and signed link replaced by a
 file name. `tests/integration/test_scenario_snapshots.py` compares that with
 `card/demo/scenarios/` (`scripts/wsl_snapshots.sh` rewrites it), also the scenarios of a wet-dry vacuum
-(`tests/sim/wet_dry_scenarios.py`), whose frames are what `subscribe_wet_dry` sends, and
+(`tests/sim/wet_dry_scenarios.py`), whose frames are what `subscribe_wet_dry` sends, with the answers of `wet_dry_history` and `wet_dry_statistics` at the first, and
 `tests/repo/test_scenario_policy.py` keeps those folders small and made up.
 `tests/integration/test_core_compat.py` warns when core changes the internals
 the integration relies on. `tests/repo/` guards the scripts, workflows,

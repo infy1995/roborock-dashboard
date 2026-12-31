@@ -21,12 +21,15 @@ from pytest_homeassistant.common import MockConfigEntry
 from roborock.exceptions import RoborockException
 
 from custom_components.roborock_dashboard import websocket_wet_dry
+from custom_components.roborock_dashboard.const import CONF_CHANGE_DEVICE_SETTINGS
 from custom_components.roborock_dashboard.entity import async_get_core_device
 from custom_components.roborock_dashboard.parsing.wet_dry import WetDryDp
 from custom_components.roborock_dashboard.parsing.wet_dry_sessions import (
     Session,
     SessionKind,
 )
+from custom_components.roborock_dashboard.photo_store import vacuum_hash
+from custom_components.roborock_dashboard.util import short_id
 from custom_components.roborock_dashboard.websocket_wet_dry import wet_dry_payload
 from custom_components.roborock_dashboard.wet_dry_manager import (
     WetDryManager,
@@ -235,7 +238,7 @@ def test_the_examples_name_no_data_point() -> None:
         keys(json.loads(path.read_text(encoding="utf-8")))
         for path in FIXTURES.glob("wet_dry_*.json")
     ]
-    assert len(found) == 7
+    assert len(found) == 9
     assert not set().union(*found) & {str(int(dp)) for dp in WetDryDp}
 
 
@@ -1097,3 +1100,400 @@ async def test_a_card_that_comes_while_the_sessions_are_read(
     await late.async_start()
     assert [payload["last"]["clean"]["seconds"] for payload in seen] == [60]
     await late.async_stop()
+
+
+# The two commands for what is recorded.
+READS = ("wet_dry_history", "wet_dry_statistics")
+
+
+def _no_step(script: WetDryScript) -> None:
+    """A clean, and then the dock where nothing began."""
+    script.clean(120)
+    script.leave_cleaning()
+    script.tick(10)
+    script.dock()
+    script.vacuum.push({200: 0, 201: 3})
+
+
+def _past(script: WetDryScript) -> None:
+    """Two weeks with one of each word of the history, but for the unknown."""
+    _use(script)
+    script.tick(6 * 86_400)
+    # Paused twice, with another suction and an error; its self-clean is stopped.
+    script.lift(20)
+    script.clean(120)
+    script.leave_cleaning()
+    script.tick(40)
+    script.clean(60)
+    script.vacuum.push({206: 2, 216: 20001})
+    script.leave_cleaning()
+    script.tick(200)
+    script.clean(60)
+    script.vacuum.push({206: 3, 216: 0})
+    script.leave_cleaning()
+    script.tick(10)
+    script.dock()
+    script.self_clean(60)
+    script.vacuum.push({200: 0, 201: 3})
+    # A self-clean that belongs to no clean, its drying stopped.
+    script.tick(86_400)
+    script.self_clean(130)
+    script.dry(60)
+    script.vacuum.push({200: 0, 201: 3})
+    # The first two cleans of the last day have no self-clean; the last one may have.
+    script.tick(5 * 86_400)
+    _no_step(script)
+    script.tick(4 * 3600)
+    script.clean(60)
+    script.leave_cleaning()
+    script.tick(10)
+    script.dock()
+    script.self_clean(130)
+    script.dry(60)
+    script.vacuum.push({200: 0, 201: 3})
+    script.tick(7200)
+    _no_step(script)
+    script.tick(60)
+
+
+@pytest.mark.parametrize("command", READS)
+async def test_what_is_recorded_is_as_in_the_example(  # noqa: PLR0913, PLR0917 - fixtures
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    hass_ws_client: Any,
+    command: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    vacuum = SimulatedWetDry()
+    _, manager = await _awake(hass, set_up, vacuum)
+    # Before the clock moves: its token lasts half an hour.
+    client = await hass_ws_client(hass)
+    _past(WetDryScript(vacuum, freezer))
+    await hass.async_block_till_done()
+    caplog.clear()
+
+    answer = await _ask(client, command, device_id=_device_id(hass))
+
+    text = (FIXTURES / f"{command}.json").read_text(encoding="utf-8")
+    assert as_json(answer["result"]) == as_json(json.loads(text))
+    assert DUID not in json.dumps(answer)
+    lines = _our_lines(caplog)
+    assert {
+        "wet_dry_history": "Wet-dry history of ...0a01: 6 entries, older: False",
+        "wet_dry_statistics": "Wet-dry statistics of ...0a01: 12 rows, 2 weeks, "
+        "1 months",
+    }[command].replace("...0a01", short_id(DUID)) in lines
+    keys = [session.key for session in manager.sessions()]
+    times = [str(session.start) for session in manager.sessions()]
+    assert keys
+    assert not [told for told in (*keys, *times) if told in lines]
+
+
+def _our_lines(caplog: pytest.LogCaptureFixture) -> str:
+    return "\n".join(
+        record.getMessage()
+        for record in caplog.records
+        if record.name.startswith("custom_components.roborock_dashboard")
+    )
+
+
+async def test_the_weeks_since_a_restart_are_no_proof_of_none(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    hass_ws_client: Any,
+) -> None:
+    """No session tells of that gap yet, only the manager."""
+    vacuum = SimulatedWetDry()
+    home, _ = await _awake(hass, set_up, vacuum)
+    # Before the clock moves: its token lasts half an hour.
+    client = await hass_ws_client(hass)
+    _use(WetDryScript(vacuum, freezer))
+    freezer.tick(14 * 86_400)
+
+    async def weeks() -> list[tuple[int, bool]]:
+        answer = await _ask(client, "wet_dry_statistics", device_id=_device_id(hass))
+        found = answer["result"]["weeks"]
+        return [(week["cleans"], week["partial"]) for week in found]
+
+    assert await weeks() == [(1, False), (0, False), (0, False)]
+    assert await hass.config_entries.async_reload(home.entry.entry_id)
+    await hass.async_block_till_done()
+    assert await weeks() == [(1, False), (0, True), (0, True)]
+
+
+async def test_the_weeks_since_a_self_clean_seen_only_paused_are_no_proof_of_none(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    hass_ws_client: Any,
+) -> None:
+    """A message was lost, though neither a session nor a gap of the manager says so."""
+    vacuum = SimulatedWetDry()
+    home, manager = await _awake(hass, set_up, vacuum)
+    # Before the clock moves: its token lasts half an hour.
+    client = await hass_ws_client(hass)
+    _use(WetDryScript(vacuum, freezer))
+    rows, gap = manager.sessions(), manager.gap
+    freezer.tick(3600)
+    vacuum.push({201: 13})
+    freezer.tick(20)
+    vacuum.push({200: 0, 201: 3})
+    assert (manager.sessions(), manager.gap) == (rows, gap)
+    freezer.tick(14 * 86_400)
+
+    async def weeks() -> list[tuple[int, bool]]:
+        answer = await _ask(client, "wet_dry_statistics", device_id=_device_id(hass))
+        found = answer["result"]["weeks"]
+        return [(week["cleans"], week["partial"]) for week in found]
+
+    assert await weeks() == [(1, False), (0, True), (0, True)]
+    # Nothing of it is stored: the start is a gap of its own.
+    assert await hass.config_entries.async_reload(home.entry.entry_id)
+    await hass.async_block_till_done()
+    assert await weeks() == [(1, False), (0, True), (0, True)]
+
+
+async def test_every_user_reads_the_history_and_the_vacuum_is_asked_nothing(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    hass_ws_client: Any,
+    hass_read_only_access_token: str,
+) -> None:
+    vacuum = SimulatedWetDry()
+    home, _ = await _awake(hass, set_up, vacuum)
+    # Whatever the options say; this loads the integration again.
+    hass.config_entries.async_update_entry(
+        home.entry, options={CONF_CHANGE_DEVICE_SETTINGS: "admins"}
+    )
+    await hass.async_block_till_done()
+    manager = _manager(hass)
+    await _poll(home)
+    await _answered(manager)
+    client = await hass_ws_client(hass, access_token=hass_read_only_access_token)
+    _use(WetDryScript(vacuum, freezer))
+    # More than a page of them, recorded after it.
+    manager.store.upsert(
+        [_row(SessionKind.CLEAN, 1_800_000_000 + 1000 * n) for n in range(60)]
+    )
+    await hass.async_block_till_done()
+    asked, device_id = len(vacuum.queries), _device_id(hass)
+
+    first = (await _ask(client, "wet_dry_history", device_id=device_id))["result"]
+    before = first["entries"][-1]["key"]
+    older = await _ask(client, "wet_dry_history", device_id=device_id, before=before)
+    figures = await _ask(client, "wet_dry_statistics", device_id=device_id)
+    refused = await _ask(client, "wet_dry_history", device_id="none")
+
+    assert (len(first["entries"]), first["older"]) == (50, True)
+    assert (len(older["result"]["entries"]), older["result"]["older"]) == (11, False)
+    keys = [
+        entry["key"] for page in (first, older["result"]) for entry in page["entries"]
+    ]
+    assert len(set(keys)) == 61
+    # Of the whole history, not of the page.
+    assert first["since"] == older["result"]["since"] < 1_800_000_000
+    assert figures["result"]["total"]["cleans"] == 61
+    assert refused["error"]["code"] == "not_found"
+    await pass_time(hass, freezer, 700)
+    assert len(vacuum.queries) == asked
+    assert vacuum.commands == []
+
+
+async def test_the_history_after_an_entry_that_is_gone(
+    hass: HomeAssistant, set_up: SetUpWetDry, hass_ws_client: Any
+) -> None:
+    await set_up([SimulatedWetDry()])
+    _manager(hass).store.upsert([_row(SessionKind.CLEAN, 1_000_000)])
+    client = await hass_ws_client(hass)
+
+    async def ask(before: str) -> Payload:
+        return await _ask(
+            client, "wet_dry_history", device_id=_device_id(hass), before=before
+        )
+
+    gone = (await ask("999-clean"))["result"]
+    assert (gone["entries"], gone["older"]) == ([], False)
+    assert (await ask("x" * 41))["error"]["code"] == "invalid_format"
+
+
+async def test_the_history_of_a_model_without_known_modes(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    hass_ws_client: Any,
+) -> None:
+    vacuum = SimulatedWetDry("roborock.wetdryvac.a999")
+    await _awake(hass, set_up, vacuum)
+    client = await hass_ws_client(hass)
+    _use(WetDryScript(vacuum, freezer))
+    await hass.async_block_till_done()
+
+    answer = await _ask(client, "wet_dry_history", device_id=_device_id(hass))
+
+    (entry,) = answer["result"]["entries"]
+    assert (entry["clean"]["mode"], entry["clean"]["seconds"]) == (None, 60)
+    assert [step["kind"] for step in entry["steps"]] == ["self_clean", "drying"]
+
+
+async def test_sessions_that_cannot_be_read_have_no_history(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    hass_ws_client: Any,
+    hass_storage: dict[str, Any],
+) -> None:
+    """Told as not readable, never as a vacuum that did not clean."""
+    key = f"roborock_dashboard.wet_dry_sessions.{vacuum_hash(DUID)}"
+    hass_storage[key] = {"version": 1, "key": key, "data": {"rows": "no rows"}}
+    vacuum = SimulatedWetDry()
+    await _awake(hass, set_up, vacuum)
+    client = await hass_ws_client(hass)
+    _use(WetDryScript(vacuum, freezer))
+    await hass.async_block_till_done()
+
+    answers = [
+        (await _ask(client, command, device_id=_device_id(hass)))["result"]
+        for command in READS
+    ]
+
+    assert answers[0] == {
+        "state": "ready",
+        "readable": False,
+        "since": None,
+        "older": False,
+        "entries": [],
+    }
+    assert answers[1]["readable"] is False
+    assert (answers[1]["recent"], answers[1]["total"]) == (None, None)
+
+
+async def test_the_history_waits_as_long_as_the_state_does(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    hass_ws_client: Any,
+) -> None:
+    vacuum = SimulatedWetDry()
+    await _awake(hass, set_up, vacuum)
+    client = await hass_ws_client(hass)
+    _no_step(WetDryScript(vacuum, freezer))
+    await hass.async_block_till_done()
+    state = await (await Card.open(client, _device_id(hass))).next()
+
+    answer = await _ask(client, "wet_dry_history", device_id=_device_id(hass))
+
+    (entry,) = answer["result"]["entries"]
+    assert (entry["self_clean"], entry["waits_until"]) == (
+        "waiting",
+        state["self_clean"]["from"],
+    )
+    assert state["self_clean"]["kind"] == "none"
+
+
+async def test_a_history_asked_after_a_lost_connection_says_no_none(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    hass_ws_client: Any,
+) -> None:
+    """Also when it is the first to notice the loss."""
+    vacuum = SimulatedWetDry()
+    await _awake(hass, set_up, vacuum)
+    client = await hass_ws_client(hass)
+    script = WetDryScript(vacuum, freezer)
+    _no_step(script)
+    script.tick(600)
+    await hass.async_block_till_done()
+    vacuum.lose_cloud()
+
+    answer = await _ask(client, "wet_dry_history", device_id=_device_id(hass))
+
+    (entry,) = answer["result"]["entries"]
+    assert (entry["self_clean"], entry["drying"]) == ("unknown", "unknown")
+    vacuum.find_cloud()
+
+
+@pytest.mark.parametrize("command", READS)
+async def test_the_history_waits_for_a_vacuum_that_is_not_set_up(
+    hass: HomeAssistant, set_up: SetUpWetDry, hass_ws_client: Any, command: str
+) -> None:
+    robot = SimulatedVacuum()
+    home = await set_up([SimulatedWetDry()], robot=robot)
+    client = await hass_ws_client(hass)
+    refused = await _ask(client, command, device_id=_device_id(hass, robot.duid))
+    assert refused["error"]["code"] == "not_wet_dry"
+
+    await _unload_ours(hass, home)
+
+    answer = await _ask(client, command, device_id=_device_id(hass))
+    assert answer["result"] == {"state": "waiting"}
+
+
+async def _states_of(client: Any, hass: HomeAssistant) -> list[tuple[Any, ...]]:
+    await hass.async_block_till_done()
+    answer = await _ask(client, "wet_dry_history", device_id=_device_id(hass))
+    return [
+        (entry["self_clean"], entry["drying"], entry["waits_until"])
+        for entry in answer["result"]["entries"]
+    ]
+
+
+async def test_a_lift_does_not_take_back_that_there_was_no_self_clean(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    hass_ws_client: Any,
+) -> None:
+    vacuum = SimulatedWetDry()
+    await _awake(hass, set_up, vacuum)
+    client = await hass_ws_client(hass)
+    script = WetDryScript(vacuum, freezer)
+    _no_step(script)
+    script.tick(200)
+    script.lift(5)
+    assert await _states_of(client, hass) == [("none", "none", None)]
+
+
+async def test_a_vacuum_asleep_off_its_dock_may_still_clean_itself(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    hass_ws_client: Any,
+) -> None:
+    vacuum = SimulatedWetDry()
+    await _awake(hass, set_up, vacuum)
+    client = await hass_ws_client(hass)
+    script = WetDryScript(vacuum, freezer)
+    _no_step(script)
+    script.tick(20)
+    script.lift(300)
+    vacuum.online(False)
+    assert await _states_of(client, hass) == [("waiting", "waiting", None)]
+
+
+async def test_a_self_clean_seen_only_paused_is_done_and_then_not_known(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    hass_ws_client: Any,
+) -> None:
+    """The message that it had begun was lost; "none" would be wrong for good."""
+    vacuum = SimulatedWetDry()
+    await _awake(hass, set_up, vacuum)
+    client = await hass_ws_client(hass)
+    script = WetDryScript(vacuum, freezer)
+    _no_step(script)
+    script.tick(20)
+    vacuum.push({201: 13})
+    script.tick(20)
+    # A drying may have been missed with that message.
+    assert await _states_of(client, hass) == [("waiting", "unknown", None)]
+    vacuum.push({200: 0, 201: 3})
+    script.tick(20)
+    assert await _states_of(client, hass) == [("done", "unknown", None)]
+    script.tick(3600)
+    _no_step(script)
+    assert (await _states_of(client, hass))[1] == ("unknown", "unknown", None)

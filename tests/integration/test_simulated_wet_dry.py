@@ -184,6 +184,7 @@ async def test_a_clean_a_self_clean_and_a_drying(
         lifted=begin - 10,
         pauses=((begin + 60, begin + 150),),
         over=begin + 205,
+        gap_before=True,
     )
     self_clean = Session(
         SessionKind.SELF_CLEAN,
@@ -195,6 +196,7 @@ async def test_a_clean_a_self_clean_and_a_drying(
         battery_end=95,
         temperature=3,
         intensity=1,
+        gap_before=False,
     )
     drying = Session(
         SessionKind.DRYING,
@@ -206,6 +208,7 @@ async def test_a_clean_a_self_clean_and_a_drying(
         battery_end=95,
         drying=5,
         percent=100,
+        gap_before=False,
     )
     assert list(manager.store.rows()) == [clean, self_clean, drying]
     assert manager.docked_since == begin + 638

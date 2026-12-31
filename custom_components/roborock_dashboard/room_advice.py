@@ -43,7 +43,7 @@ from .parsing.room_settings import (
     room_modes,
     room_options,
 )
-from .statistics import day_of
+from .periods import day_of
 
 type Goal = Literal["quick", "usual", "thorough"]
 type RoomKind = Literal["bedroom", "hall", "dining", "kitchen", "bathroom"]

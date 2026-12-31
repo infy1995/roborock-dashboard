@@ -29,11 +29,20 @@ _LOGGER = logging.getLogger(__name__)
 # The order in which a row is stored.
 _FIELDS = tuple(field.name for field in fields(Session))
 # How many of them a row may have: one stored before the last ones were kept has less.
-_LENGTHS = frozenset({_FIELDS.index("lifted"), _FIELDS.index("over"), len(_FIELDS)})
+_LENGTHS = frozenset(
+    {
+        _FIELDS.index("lifted"),
+        _FIELDS.index("over"),
+        _FIELDS.index("gap_before"),
+        len(_FIELDS),
+    }
+)
 _NUMBERS = frozenset({"start", "seconds", "last"})
 _FLAGS = frozenset(
-    {"start_unknown", "end_unknown", "from_setting", "changed", "paused"}
+    {"start_unknown", "end_unknown", "from_setting", "changed", "paused", "stopped"}
 )
+# Those that may also be unknown.
+_MAYBE_FLAGS = frozenset({"gap_before"})
 
 
 def _to_json(row: Session) -> list[Any]:
@@ -90,6 +99,9 @@ def _from_json(data: object) -> Session:
     for name, value in named.items():
         if name in _FLAGS:
             if type(value) is not bool:
+                raise ValueError("not a flag")
+        elif name in _MAYBE_FLAGS:
+            if value is not None and type(value) is not bool:
                 raise ValueError("not a flag")
         # All other fields may be unknown.
         elif not (is_int(value) or (value is None and name not in _NUMBERS)):

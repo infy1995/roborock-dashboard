@@ -12,18 +12,25 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta, tzinfo
+from datetime import date, tzinfo
 from statistics import median
-from typing import Literal, TypeGuard
 
 from .clean_rows import UNKNOWN_ERROR, UNKNOWN_OBSTACLE, CleanRow
 from .parsing.obstacles import OBSTACLE_KEYS
 from .parsing.record import is_patrol
 from .parsing.room_passes import ROOM_IDS
+from .periods import (
+    RECENT_DAYS,
+    Unit,
+    counted_day,
+    end_of,
+    has_day,
+    is_recent,
+    period_starts,
+    start_of,
+)
 from .source import NO_MAP
 
-RECENT_DAYS = 30
-PERIODS = 8
 TOP = 5
 # Fewer cleans than this say nothing about what is frequent.
 MIN_BASE = 3
@@ -51,10 +58,6 @@ _FIRST_OF_KIND = {
 _COMPLETE = 1
 _ZONE_CLEAN = 2
 _MM2_PER_M2 = 1_000_000
-# A begin outside of these is no date: before, the robot's clock was reset; after,
-# it is junk that a date in some zone could not hold.
-_BEGIN_FIRST = int(datetime(2015, 1, 1, tzinfo=UTC).timestamp())
-_BEGIN_LIMIT = int(datetime(9999, 1, 1, tzinfo=UTC).timestamp())
 
 
 @dataclass(frozen=True)
@@ -105,11 +108,6 @@ class Patrols:
     partial: bool
 
 
-def has_day(begin: int | None) -> TypeGuard[int]:
-    """Whether a begin is a time a clean can have, so not of a clock that was reset."""
-    return begin is not None and _BEGIN_FIRST <= begin < _BEGIN_LIMIT
-
-
 def _dated(rows: Iterable[CleanRow]) -> list[tuple[int, CleanRow]]:
     """Return the rows with a usable begin, oldest first."""
     dated = [(row.begin, row) for row in rows if has_day(row.begin)]
@@ -121,24 +119,6 @@ def cleans_of(rows: Iterable[CleanRow]) -> list[CleanRow]:
     return [row for _, row in _dated(rows) if not is_patrol(row.clean_type)]
 
 
-def day_of(begin: int, zone: tzinfo) -> date:
-    """Return the day of a time in a zone."""
-    return datetime.fromtimestamp(begin, zone).date()
-
-
-def counted_day(begin: int, zone: tzinfo, today: date) -> date:
-    """Return the day a clean counts to: never after today.
-
-    The robot's clock may be ahead.
-    """
-    return min(day_of(begin, zone), today)
-
-
-def _is_recent(day: date, today: date, days: int = RECENT_DAYS) -> bool:
-    """Whether a day is one of the last days, today included."""
-    return (today - day).days < days
-
-
 def _recent(
     cleans: Iterable[CleanRow], zone: tzinfo, today: date, days: int = RECENT_DAYS
 ) -> list[CleanRow]:
@@ -146,21 +126,8 @@ def _recent(
     return [
         row
         for begin, row in _dated(cleans)
-        if _is_recent(counted_day(begin, zone, today), today, days)
+        if is_recent(counted_day(begin, zone, today), today, days)
     ]
-
-
-def _start_of(day: date, unit: Literal["week", "month"]) -> date:
-    if unit == "week":
-        return day - timedelta(days=day.weekday())
-    return day.replace(day=1)
-
-
-def _end_of(start: date, unit: Literal["week", "month"]) -> date:
-    if unit == "week":
-        return start + timedelta(days=6)
-    # Any day of the next month leads to its first one.
-    return _start_of(start + timedelta(days=31), unit) - timedelta(days=1)
 
 
 def _period(start: date, end: date, cleans: Sequence[CleanRow], patrols: int) -> Period:
@@ -202,7 +169,7 @@ def periods(
     rows: Iterable[CleanRow],
     zone: tzinfo,
     today: date,
-    unit: Literal["week", "month"],
+    unit: Unit,
 ) -> tuple[Period, ...]:
     """Return the newest weeks or months, oldest first, up to the current one.
 
@@ -217,17 +184,14 @@ def periods(
     cleans: dict[date, list[CleanRow]] = {}
     patrols: Counter[date] = Counter()
     for day, row in days:
-        start = _start_of(day, unit)
+        start = start_of(day, unit)
         if not is_patrol(row.clean_type):
             cleans.setdefault(start, []).append(row)
         elif day >= since:
             patrols[start] += 1
-    starts = [_start_of(today, unit)]
-    while len(starts) < PERIODS and starts[-1] > since:
-        starts.append(_start_of(starts[-1] - timedelta(days=1), unit))
     return tuple(
-        _period(start, _end_of(start, unit), cleans.get(start, []), patrols[start])
-        for start in reversed(starts)
+        _period(start, end_of(start, unit), cleans.get(start, []), patrols[start])
+        for start in period_starts(since, today, unit)
     )
 
 
@@ -508,7 +472,7 @@ def _room_stats(
 ) -> RoomStats:
     kept = _kept(cleans, room, known.cells or None)
     visited = [clean for clean in kept.cleans if room in clean.visits]
-    recent = [clean.visits[room] for clean in visited if _is_recent(clean.day, today)]
+    recent = [clean.visits[room] for clean in visited if is_recent(clean.day, today)]
     times = [item.seconds for item in recent if item.seconds is not None]
     since = None
     if kept.cleans and (visited or not kept.unsure):

@@ -9,6 +9,13 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A self-clean of a wet-dry vacuum stays with its clean.** Now no longer loses it when you lift the vacuum off its dock
+  for a moment and put it back.
+- Good to know before going back to 0.25.0 or older after this version: the older version shows no cleans of the
+  wet-dry vacuum and records none until you update again; nothing that was recorded is lost.
+
 ## [0.25.0] - 2026-12-31
 
 ### Added

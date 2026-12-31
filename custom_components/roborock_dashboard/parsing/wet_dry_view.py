@@ -11,7 +11,8 @@ the app plugin; the rest are our own rules, which say no more than was seen.
   has its place in that order.
 - A run shorter than the limit (``short``) is stored, but not shown. That holds only for
   one whose start and end were both seen: of any other we know only the least it took.
-  Not shown, a clean still ends what belongs to the clean before it.
+  Not shown, a clean takes nothing from the clean before it: what follows a short lift
+  still belongs to that one. It does make the brush wet.
 - The percent of a drying whose end was not seen may be a minute old. So below the limit
   such a drying is never told as stopped at that percent; at the limit it is complete.
 - A gap is a time in which messages may have been missed, as in ``wet_dry_sessions.py``.
@@ -40,8 +41,11 @@ __all__ = [
     "chains",
     "dry_line",
     "is_complete",
+    "is_short",
     "is_since",
+    "joined",
     "minutes_left",
+    "over_at",
     "self_clean_line",
 ]
 
@@ -149,16 +153,16 @@ def chains(
     """
     found: list[CleanChain] = []
     steps: list[Session] = []
-    # From the newest back; a clean that is not shown takes its steps with it.
+    # From the newest back; a short clean leaves the steps to the one before it.
     for session in reversed(sessions):
         if len(found) >= limit:
             break
-        if session.kind is not SessionKind.CLEAN:
+        if session.kind is not SessionKind.CLEAN or is_short(session, short):
             steps.append(session)
             continue
-        if session.end is not None and not _is_short(session, short):
-            joined = _joined(session, reversed(steps), chain, short)
-            found.append(CleanChain(session, joined))
+        if session.end is not None:
+            own = joined(session, reversed(steps), chain, short)
+            found.append(CleanChain(session, own))
         steps = []
     return found
 
@@ -245,13 +249,13 @@ def _newest(sessions: Sequence[Session], kind: SessionKind, short: int) -> int |
         (
             index
             for index in reversed(range(len(sessions)))
-            if sessions[index].kind is kind and not _is_short(sessions[index], short)
+            if sessions[index].kind is kind and not is_short(sessions[index], short)
         ),
         None,
     )
 
 
-def _is_short(session: Session, short: int) -> bool:
+def is_short(session: Session, short: int) -> bool:
     """Whether the session is over and surely took less than ``short`` seconds."""
     return (
         session.end is not None
@@ -260,16 +264,25 @@ def _is_short(session: Session, short: int) -> bool:
     )
 
 
-def _joined(
-    clean: Session, after: Iterable[Session], chain: int, short: int
+def over_at(session: Session) -> int:
+    """When a session was over, as what follows it is measured from."""
+    return session.last if session.over is None else session.over
+
+
+def joined(
+    first: Session, after: Iterable[Session], chain: int, short: int
 ) -> tuple[Session, ...]:
-    """The shown steps after the clean, up to the first one that began too late."""
+    """The shown steps after a session, up to the first one that began too late.
+
+    The session is a clean, or a self-clean without one; ``after`` has the sessions
+    recorded since, also those that are not shown.
+    """
     steps: list[Session] = []
     # The last shown one, and the last one recorded.
-    before = recorded = clean
-    ended = clean.last if clean.over is None else clean.over
+    before = recorded = first
+    ended = over_at(first)
     for step in after:
-        if not _is_short(step, short):
+        if not is_short(step, short):
             # Below 0 the clock was set back, and only their order tells that they
             # belong together. Only the last session has no end.
             distance = step.start - ended

@@ -5,8 +5,9 @@ Commands of the Home Assistant websocket API serve the live clean, the
 [obstacle photos](photos.md) of a vacuum. They exist for the
 [dashboard card](card.md). The API is unstable while the integration is at
 version 0.x. Like other websocket commands they need an authenticated
-connection. Three commands serve the card of a wet-dry vacuum:
+connection. Five commands are for a wet-dry vacuum:
 [`subscribe_wet_dry`](#roborock_dashboardsubscribe_wet_dry) gives its state and its last cleans,
+[`wet_dry_history`](#roborock_dashboardwet_dry_history) its recorded cleans, [`wet_dry_statistics`](#roborock_dashboardwet_dry_statistics) their figures,
 [`wet_dry_control`](#roborock_dashboardwet_dry_control) starts and stops the work of its dock, sets the suction and the water, the dock's program and the settings of the vacuum and resets the counters of its parts, and
 [`wet_dry_devices`](#roborock_dashboardwet_dry_devices) lists these vacuums. None needs an administrator, with three exceptions: a
 [`reset_room_settings`](#reset_room_settings) of anybody else is always refused (`admins_only`); with the option
@@ -70,11 +71,13 @@ that the read cannot switch the maps.
 | [`roborock_dashboard/refresh`](#roborock_dashboardrefresh) | A code only; it has core read the vacuum once more. |
 | [`roborock_dashboard/wet_dry_devices`](#roborock_dashboardwet_dry_devices) | The devices of the wet-dry vacuums. |
 | [`roborock_dashboard/subscribe_wet_dry`](#roborock_dashboardsubscribe_wet_dry) | The state and the last cleans of a wet-dry vacuum, on every change. |
+| [`roborock_dashboard/wet_dry_history`](#roborock_dashboardwet_dry_history) | The recorded cleans of a wet-dry vacuum, with what its dock did after each. |
+| [`roborock_dashboard/wet_dry_statistics`](#roborock_dashboardwet_dry_statistics) | The figures of the recorded cleans of a wet-dry vacuum. |
 | [`roborock_dashboard/wet_dry_control`](#roborock_dashboardwet_dry_control) | The answer to a request to the dock of a wet-dry vacuum: a self-clean, a drying, the dock program, the suction, the water, a setting or the counter of a part. |
 
 ## Input
 
-Every command but the three for wet-dry vacuums takes an `entity_id`: normally the vacuum entity of the core
+Every command but the five for wet-dry vacuums takes an `entity_id`: normally the vacuum entity of the core
 Roborock integration. Any entity on the same vacuum device works, including the
 entities of this integration.
 
@@ -2327,15 +2330,82 @@ A session shorter than 30 seconds is stored but not given in `last` and `earlier
 When the stored sessions cannot be read, the state looks like that of a vacuum without sessions (`last` null and `earlier` empty), and no new one
 is stored. Only the debug log tells (`file unreadable, left as it is`).
 
+## `roborock_dashboard/wet_dry_history`
+
+```json
+{"id": 33, "type": "roborock_dashboard/wet_dry_history", "device_id": "0123456789abcdef0123456789abcdef"}
+{"id": 34, "type": "roborock_dashboard/wet_dry_history", "device_id": "0123456789abcdef0123456789abcdef", "before": "1796676000-clean"}
+```
+
+Returns the recorded cleans of a wet-dry vacuum with what its dock did after each, the newest first, 50 at a time. `before` (optional, at
+most 40 characters) is the `key` of the last entry that the client has: the answer goes on after it. Nothing is asked of the vacuum, which keeps no history:
+this is what Home Assistant recorded since version 0.23.0 of the integration. Errors, and `{"state": "waiting"}`, are as for
+[`subscribe_wet_dry`](#roborock_dashboardsubscribe_wet_dry); a client that got `waiting` asks again. Otherwise `state` is `ready` with:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `readable` | boolean | False when the stored sessions cannot be read. Then there are no entries, which does not say that there were no cleans. |
+| `since` | integer or null | The start of the oldest entry of the whole history: nothing is known of the time before. Null without one, or when no clock was right. |
+| `older` | boolean | Whether more entries follow the last one given. |
+| `entries` | list | See below. Empty, with `older` false, also for a `before` that is not there any more: the client reads the list anew. |
+
+A clean that goes on is no entry. A clean shorter than 30 seconds is left out as in `last` of the state, and its self-clean belongs to the clean before it.
+An entry:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `key` | string | What tells the entry from the others of this vacuum. |
+| `clean` | object or null | The clean. Null for a self-clean or a drying that belongs to no clean, for example one started by hand, or whose clean is not recorded: it was missed, or it was the oldest of 10 000 sessions, the most that are kept, and went. |
+| `steps` | list | The self-cleans and dryings of the clean, or those that ran alone, the oldest first. The last one may still go on. |
+| `self_clean`, `drying` | string or null | What is known of the self-clean and of the drying after the clean, see below; null without a clean. |
+| `waits_until` | integer or null | With `waiting`: from then on it is `none`, without a new answer. The same time as `from` of `self_clean` in the state. Null when nobody knows, also while a self-clean or a drying goes on. |
+
+| `self_clean`, `drying` | Meaning |
+| --- | --- |
+| `done` | It ran, also when nobody can tell whether to its end, or whether it belongs to this clean (after the clock was set back). |
+| `stopped` | It was seen to stop before its end. |
+| `later` | It ran before the next clean, but began more than 2 hours after this one. |
+| `waiting` | It goes on, also a paused one, or it is too early to say that there is none. A further run that goes on changes nothing of what an earlier one has given; the last one that is over within the 2 hours counts. |
+| `none` | There was none, and nothing is known to have been missed. One limit: the vacuum tells a lost Wi-Fi in a pause off its dock like falling asleep, so a self-clean that it did until it came back is missed without a word of it. |
+| `unknown` | None was seen, but messages may have been missed. Always so instead of `none` for a clean of a version before 0.26.0. |
+
+A session here has the fields of [those of the state](#roborock_dashboardsubscribe_wet_dry) and:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `changed` | boolean | Of a clean: the mode, the suction or the water was changed meanwhile; `mode`, `suction` and `water` are the last ones. |
+| `error` | integer or null | The first error that came in it; null for none. |
+| `battery_start`, `battery_end` | integer or null | The battery level in percent. |
+| `stopped` | boolean | Of a self-clean: it ended without the drying that was set to follow. False also when that is not known, as in a session of a version before 0.26.0. |
+
+## `roborock_dashboard/wet_dry_statistics`
+
+```json
+{"id": 35, "type": "roborock_dashboard/wet_dry_statistics", "device_id": "0123456789abcdef0123456789abcdef"}
+```
+
+Returns the figures of the same history, on the days of Home Assistant's time zone. Errors and `waiting` are as above. What is not known is null and in no
+figure. A clean counts to the day it began. `state` is `ready` with:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `readable` | boolean | As above. When false, `since`, `recent` and `total` are null and the lists empty. |
+| `today` | string | The day of these figures, as `2026-12-25`. |
+| `since` | string or null | The day of the oldest entry. |
+| `recent_days` | integer | How many days `recent` covers, today included: 30. |
+| `weeks`, `months` | list | The last weeks (from Monday) and months, the oldest first and the current one last, none before `since`. Each has `start` and `end` (its first and last day), `cleans`, `seconds` (the time of cleaning, without the pauses) and `partial`: a start or an end was not seen, so `seconds` is a minimum, or, with `cleans` 0, nobody knows whether there was a clean: messages may have been missed, or one that began in it still goes on. As nobody knows when a clean was missed, a gap makes every empty week and month between the sessions around it partial, not only the one in which it was; one after the last session does so up to now. A row of a version before 0.26.0 cannot tell that nothing was missed before it. |
+| `recent` | object or null | `cleans`, `average` (the seconds of a clean whose start and end were seen; null without one), `without` (after how many no self-clean followed), `known` (of how many that is known, the ones `without` included) and `unknown`. A clean whose self-clean is awaited or goes on is in neither of the last two. |
+| `total` | object or null | All that is recorded: `cleans`, `seconds`, `partial` and `self_cleans`, those that are over, also stopped ones and those that belong to no clean. |
+
 ## `roborock_dashboard/wet_dry_control`
 
 ```json
-{"id": 33, "type": "roborock_dashboard/wet_dry_control", "device_id": "0123456789abcdef0123456789abcdef", "action": "start_self_clean"}
-{"id": 34, "type": "roborock_dashboard/wet_dry_control", "device_id": "0123456789abcdef0123456789abcdef", "action": "set_program", "setting": "drying", "value": {"kind": "quiet", "minutes": null}, "seen": {"kind": "fast", "minutes": null}}
-{"id": 35, "type": "roborock_dashboard/wet_dry_control", "device_id": "0123456789abcdef0123456789abcdef", "action": "reset_part", "part": "brush"}
-{"id": 36, "type": "roborock_dashboard/wet_dry_control", "device_id": "0123456789abcdef0123456789abcdef", "action": "set_cleaning", "setting": "suction", "value": 4, "seen": 3, "mode": 1}
-{"id": 37, "type": "roborock_dashboard/wet_dry_control", "device_id": "0123456789abcdef0123456789abcdef", "action": "set_setting", "setting": "solution", "value": 2, "seen": 1}
-{"id": 38, "type": "roborock_dashboard/wet_dry_control", "device_id": "0123456789abcdef0123456789abcdef", "action": "set_setting", "setting": "screen_off", "value": {"on": true, "from": 1320, "to": 420}, "seen": {"on": false, "from": 1320, "to": 420}}
+{"id": 36, "type": "roborock_dashboard/wet_dry_control", "device_id": "0123456789abcdef0123456789abcdef", "action": "start_self_clean"}
+{"id": 37, "type": "roborock_dashboard/wet_dry_control", "device_id": "0123456789abcdef0123456789abcdef", "action": "set_program", "setting": "drying", "value": {"kind": "quiet", "minutes": null}, "seen": {"kind": "fast", "minutes": null}}
+{"id": 38, "type": "roborock_dashboard/wet_dry_control", "device_id": "0123456789abcdef0123456789abcdef", "action": "reset_part", "part": "brush"}
+{"id": 39, "type": "roborock_dashboard/wet_dry_control", "device_id": "0123456789abcdef0123456789abcdef", "action": "set_cleaning", "setting": "suction", "value": 4, "seen": 3, "mode": 1}
+{"id": 40, "type": "roborock_dashboard/wet_dry_control", "device_id": "0123456789abcdef0123456789abcdef", "action": "set_setting", "setting": "solution", "value": 2, "seen": 1}
+{"id": 41, "type": "roborock_dashboard/wet_dry_control", "device_id": "0123456789abcdef0123456789abcdef", "action": "set_setting", "setting": "screen_off", "value": {"on": true, "from": 1320, "to": 420}, "seen": {"on": false, "from": 1320, "to": 420}}
 ```
 
 A user's request to the dock or the vacuum. It sends the vacuum one message, once, and nothing is ever sent again, also after silence. A client must not repeat it by itself either.
@@ -2387,7 +2457,7 @@ a field that is not of its action or a number that is no integer.
 | Code | When |
 | --- | --- |
 | `not_found` ("Vacuum not found") | The entity does not exist, has no device, or its device is not a vacuum this integration currently manages (for example while the integration is not loaded). `photo_update`, `photo_delete`, `obstacle_photo` and `record_map` answer `unavailable` instead (for a photo change `not_found` says only that the photo is gone), and the last two have codes of their own ([`obstacle_photo`](#roborock_dashboardobstacle_photo), [`record_map`](#roborock_dashboardrecord_map)). |
-| `not_found` ("Vacuum not found"), `not_wet_dry` ("Not a wet-dry vacuum") | `subscribe_wet_dry` and `wet_dry_control` only, see [there](#roborock_dashboardsubscribe_wet_dry). |
+| `not_found` ("Vacuum not found"), `not_wet_dry` ("Not a wet-dry vacuum") | `subscribe_wet_dry`, `wet_dry_history`, `wet_dry_statistics` and `wet_dry_control` only, see [there](#roborock_dashboardsubscribe_wet_dry). |
 | `not_found` ("Record not found") | `record` only: the id is neither stored nor in the robot's list of past cleans. |
 | `unavailable` ("Record not available now; try again later") | `record` only: the record is not stored and cannot be read now, or `fetch` is false (see above). |
 | `unavailable` ("Not available now") | `subscribe_statistics` only: the first payload could not be worked out. The client may subscribe again. |
@@ -2405,7 +2475,7 @@ result for every outcome, also for a vacuum that is not loaded; only
 The [debug log](troubleshooting.md#log-messages-to-look-for) says why a record
 or its timeline was not read, and why a photo change was refused.
 
-The history, statistics, record and photo results hold no device ids, nor does the state of a wet-dry vacuum;
+The history, statistics, record and photo results hold no device ids, nor do the state, the history and the statistics of a wet-dry vacuum;
 `wet_dry_devices` gives only those of Home Assistant.
 
 ## Reloads

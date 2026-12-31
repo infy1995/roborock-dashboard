@@ -1774,7 +1774,7 @@ or a card with `controls: false`, has no tabs and shows Now.
 - **Last clean**: its day, time and length, and its steps: the clean, with its lifting and pauses as in Timeline, then the self-cleans and dryings that followed
   it, each within 2 hours of the step before. "No self-clean" shows once the vacuum has been on its dock for 3 minutes
   without one, "Self-clean not known" when one could have been missed. A clean, self-clean or drying that was seen from
-  start to end and took under 30 seconds is left out. A clean that stops off the dock is still the same one for as
+  start to end and took under 30 seconds is left out; a lift that short takes no self-clean from the clean before it. A clean that stops off the dock is still the same one for as
   long as the vacuum does nothing else off the dock or on it, also while it sleeps in a pause, and Home Assistant keeps
   its connection and is not restarted. The last time off the dock before the dock is its end, not a pause.
 - **Earlier**, on wider cards only: up to three cleans before that one.
