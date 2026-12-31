@@ -2691,7 +2691,8 @@ card asks (`look`, which sends nothing). The setup attaches it (see [Attaching](
   query that is due already stays the one, and gets its next try when that may go. When that one has no try left, a new one follows it
   (`_Ask.again`). There is no timer, so one held back by the time between two tries goes at the next message or such request after it.
 - The first try asks for `first_query` of the model, which has the settings and the second value of a paired suction, the others
-  for `query` without them, as a vacuum may leave the longer one unanswered.
+  for `query` without them but for the self-clean when docked and the drying after it, which `query` has too, as a vacuum may leave
+  the longer one unanswered.
 - A message with a data point that the vacuum does not send by itself (`_ANSWERS`) answers it, also after a try that was not confirmed as
   sent. Two of them can be written by a request and come back as its echo, so those that a command wrote since the query became due do not count
   (`_written`), nor those of an unconfirmed change that made it due, whose echo may still come. Without an answer it goes again at a later message, `WET_DRY_QUERY_TRIES` times in all. There are at least

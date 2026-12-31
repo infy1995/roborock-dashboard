@@ -7,7 +7,7 @@ Commands of the Home Assistant websocket API serve the live clean, the
 version 0.x. Like other websocket commands they need an authenticated
 connection. Three commands serve the card of a wet-dry vacuum:
 [`subscribe_wet_dry`](#roborock_dashboardsubscribe_wet_dry) gives its state and its last cleans,
-[`wet_dry_control`](#roborock_dashboardwet_dry_control) starts and stops the work of its dock, sets the dock's program and the settings of the vacuum and resets the counters of its parts, and
+[`wet_dry_control`](#roborock_dashboardwet_dry_control) starts and stops the work of its dock, sets the suction and the water, the dock's program and the settings of the vacuum and resets the counters of its parts, and
 [`wet_dry_devices`](#roborock_dashboardwet_dry_devices) lists these vacuums. None needs an administrator, with three exceptions: a
 [`reset_room_settings`](#reset_room_settings) of anybody else is always refused (`admins_only`); with the option
 "Who can change the settings of the vacuum" set to administrators only, the
@@ -2261,7 +2261,7 @@ The other codes, for every place in which they stand (compared with the app plug
 | `program.locked` | boolean | Whether the user of this connection may not change the program: no administrator, with the [option](entities.md#options) "Who can change the settings of the vacuum" set to administrators only. Worked out at each payload. `editable` does not look at it. |
 | `program.next_time` | boolean | Whether a self-clean is on or paused, so that a change of the program is for the next one. |
 | `parts` | boolean | Whether the counter of a part may be reset: the vacuum is connected and its state is known and of now. |
-| `cleaning` | object or null | The suction and the water of the cleaning mode that is on: `mode`, its code, `suction` and `water`, each with the `value` that is held and the `choices` (codes as below), and `editable`. Null on a model on which they cannot be chosen, while the mode is not told and in a mode in which nothing is chosen. `water` is null in the sponge mode. A `value` is null when it is not known or is none of the choices. |
+| `cleaning` | object or null | The suction and the water of the cleaning mode that is on: `mode`, its code, `suction` and `water`, each with the `value` that is held and the `choices` (codes as in the table above), and `editable`. Null on a model on which they cannot be chosen, while the mode is not told and in a mode in which nothing is chosen. `water` is null in the sponge mode. A `value` is null when it is not known or is none of the choices. |
 | `cleaning.editable` | list | `suction` and `water`, those that may be tried now: the vacuum is `docked` or `off_dock`, its state is of now, and it has told the value at some time. A change may still be refused, as with `not_known`. |
 | `settings.rows` | list | The settings of what the vacuum does by itself that the model has, see below, also while none can be changed. |
 | `settings.editable` | boolean | Whether they may be changed now: the vacuum is connected and its state is known and of now. |
@@ -2269,11 +2269,11 @@ The other codes, for every place in which they stand (compared with the app plug
 
 A row of `settings.rows`: `key`, the `value` that is held, the `choices` to take it from (null for `volume` and `screen_off`), and `known`,
 whether a value that the integration understands is held (else `value` is null). A value from before a gap is held, so `known` is true. A change of
-`screen_off` is then refused as `not_known`; the others go by the value held.
+`screen_off` is then refused as `not_known`, as it is after a change of its three values that was not confirmed; the others go by the value held.
 
 | `key` | `value` |
 | --- | --- |
-| `self_clean_docked`, `auto_dry`, `dirt_light`, `start_unlocked` | 0 off, 1 on: the self-clean as the vacuum is docked, the drying after a self-clean, the light that shows dirt, and work after the dock is unlocked. On a model with a third choice of the light, `dirt_light` also has 2. |
+| `self_clean_docked`, `auto_dry`, `dirt_light`, `start_unlocked` | 0 off, 1 on: the self-clean as the vacuum is docked, the drying after a self-clean, the light that shows dirt, and the start of a clean as the handle is tilted (unlocked). On a model with a third choice of the light, `dirt_light` also has 2. |
 | `solution` | The amount of cleaning solution, 0 to 3, 0 is off. |
 | `wheel_assist` | How much the wheels help, 1 to 3. |
 | `volume` | 0 to 100. |
@@ -2375,7 +2375,7 @@ other hours.
 | `battery_unknown` | The battery level, or whether the vacuum lets it start, is not known. |
 | `not_offered` | The model does not have this action, setting, value or part, or the mode that is on does not. |
 | `settings_changed` | The setting is not the one in `seen` any more, or the mode is not the one in `mode`. |
-| `not_known` | The vacuum has not told what the change needs: the value, or since the last gap the mode (`set_cleaning`) or the hours of the screen (`screen_off`). The integration then asks the vacuum for it, under the limits of that query. Nothing was sent and nothing waits: the user may try again once the state shows the answer. |
+| `not_known` | The vacuum has not told what the change needs: the value, or since the last gap the mode (`set_cleaning`) or the hours of the screen (`screen_off`). The three values of the screen are also not told after a change of them that was not confirmed. The integration then asks the vacuum for it, under the limits of that query. Nothing was sent and nothing waits: the user may try again once the state shows the answer. |
 | `next_time_only` | During a self-clean: this vacuum would have to end it for the change. |
 
 Errors are `not_found` and `not_wet_dry`, as for [`subscribe_wet_dry`](#roborock_dashboardsubscribe_wet_dry), and `invalid_format` for a malformed request, such as

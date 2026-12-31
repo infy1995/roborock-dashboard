@@ -655,7 +655,7 @@ state of a board says so (FRONTEND rule 10).
   stored for the mode auto, or the suction of the sponge mode; every other mode is fixed. On the models whose suction goes with
   a second value both go in one message, always as a pair of the app. `set_setting` changes one of: the self-clean when docked
   and the drying after it (on or off), the solution (0 to 3), the help of the wheels (1 to 3), the light that shows dirt (on or
-  off, on one model a third choice), the start when unlocked (on or off), the volume (0 to 100), and the hours in which the
+  off, on one model a third choice), the start of a clean as the handle is tilted (unlocked; on or off), the volume (0 to 100), and the hours in which the
   screen turns off. These hours are three values (on or off, from, to), always in one message; turning them off changes neither end.
   Which model has which setting is in `parsing/wet_dry_models.py`; the start when unlocked also needs the vacuum to say that its
   data point means that (bit 3 of 235 is 0). The mode (205) and the vacuum's own schedule are never written.
@@ -665,7 +665,7 @@ state of a board says so (FRONTEND rule 10).
 - A change of the suction, the water or a setting goes only for the value that the user saw, and one of the suction or the
   water only for the mode that the user saw and while the vacuum is on its dock or off it at rest (`settings_changed`,
   `state_changed`). What the message or its check needs must have been told: the mode and the three values of the screen since the last gap or
-  offline notice, any other value at any time. Else it is `not_known`, nothing is sent, and the vacuum is asked (above). An unknown value is
+  offline notice, those three of the screen also since a change of them that was not confirmed, any other value at any time. Else it is `not_known`, nothing is sent, and the vacuum is asked (above). An unknown value is
   never guessed and never written over. The state offers what is held, also from before a gap (`known`, `editable`), so that
   the user can tap. `websocket_wet_dry.py` decides only the right (below), never `not_known` or `settings_changed` of these two, as no query would go then.
 - The integration judges the state itself, right as it sends, and does not rely on what the card disables. An action names
@@ -696,8 +696,9 @@ state of a board says so (FRONTEND rule 10).
 - Known limits of what we know of its settings. A change made in the app shows only when the vacuum tells it. After an unconfirmed
   change of the drying after a self-clean the battery limit goes by the value told last. A vacuum that leaves the first query
   without an answer gets its mode and its program at least 10 minutes later than in 0.24.0, and what only that try asks for stays unknown until
-  the vacuum tells it. A request that finds a query whose first try got no answer gets the next try, without the settings (and so
-  without the hours of the screen). Hours that we do not understand stay `not_known`, and each tap may ask again, at most every
+  the vacuum tells it. A request that finds a query whose first try got no answer gets the next try, without the settings but the self-clean
+  when docked and the drying after it (and so without the hours of the screen). A setting that our table gives the model but
+  whose data point the product does not list is never asked for, so it stays unknown. Hours that we do not understand stay `not_known`, and each tap may ask again, at most every
   10 minutes. A fixed mode held from before an offline notice gives no suction to tap until the vacuum tells its mode.
 - Known limits of the changes. A mode changed after the message was published may give `ok` for the new mode. A vacuum that tells
   only what changed does not confirm a pair of which one half was not told since the last gap. A
