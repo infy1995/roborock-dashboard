@@ -9,33 +9,36 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-31
+
 ### Added
 
-- **A History tab for wet-dry vacuums.** All recorded cleans with their time, mode, battery and timeline, and whether a
-  self-clean and a drying followed each. Statistics show the cleaning time by week or month, the average time and how many
+- **A History tab for wet-dry vacuums.** Every recorded clean with its time, mode, battery and timeline, and whether a
+  self-clean and a drying followed. Statistics show the cleaning time by week or month, the average time and how many
   cleans had no self-clean.
 
-  Good to know: cleans are recorded since 0.23.0 of this integration, and for those from before this version the card
-  cannot say that there was no self-clean, only that it is not known. Tried on a simulated vacuum only. More in the
+  Good to know: cleans are recorded since 0.23.0 of this integration. For those from before this version the card says
+  "not known" where it saw no self-clean. More in the
   [card guide](https://github.com/infy1995/roborock-dashboard/blob/main/docs/card.md#recorded-cleans).
-
-- **The schedule from the Roborock app on the card of a wet-dry vacuum.** The Dock section and the Settings tab show when it
-  may start the self-clean. You still change it in the app, and a change there can show late. Tried on a simulated vacuum only. More in the
+- **The schedule from the Roborock app on the card of a wet-dry vacuum.** The Dock section and the Settings tab show when
+  it may start the self-clean. You still change it in the app, and a change there can show late. More in the
   [card guide](https://github.com/infy1995/roborock-dashboard/blob/main/docs/card.md#the-schedule-from-the-app).
-
-- **Two entities for automations with a wet-dry vacuum.** An event when a drying has finished, for models that tell its
+- **Two entities for automations with a wet-dry vacuum:** an event when a drying has finished, for models that tell its
   percent, and a sensor that tells when no self-clean followed the last clean. Both are off at first: enable them on the
-  device page of the vacuum. Tried on a simulated vacuum only. Examples, also for errors of the vacuum, are in
+  device page of the vacuum. Examples, also for errors of the vacuum, are in
   [Automations](https://github.com/infy1995/roborock-dashboard/blob/main/docs/automations.md#wet-dry-vacuums).
+
+  All of the above was tried on a simulated vacuum only. If something does not work on yours, please open an issue.
 
 ### Fixed
 
-- **"No self-clean" waits for the schedule.** When the card knows of a schedule set in the Roborock app that may still start the
-  dock after a clean, it says when, and that there was no self-clean only after that time.
+- **"No self-clean" waits for the schedule.** When the card knows of a schedule set in the Roborock app that may still
+  start the dock after a clean, it says when, and that there was no self-clean only after that time.
 - **A self-clean of a wet-dry vacuum stays with its clean.** Now no longer loses it when you lift the vacuum off its dock
   for a moment and put it back.
-- Good to know before going back to 0.25.0 or older after this version: the older version shows no cleans of the
-  wet-dry vacuum and records none until you update again; nothing that was recorded is lost.
+
+**Before you go back to 0.25.0 or older after this update:** the older version shows no cleans of a wet-dry vacuum and
+records none until you update again. What was recorded before is not lost.
 
 ## [0.25.0] - 2026-12-31
 
