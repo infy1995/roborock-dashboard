@@ -35,6 +35,7 @@ from custom_components.roborock_dashboard.parsing.wet_dry_view import (
     dry_line,
     is_complete,
     minutes_left,
+    needs_self_clean,
     schedule_wait,
     self_clean_line,
 )
@@ -627,3 +628,75 @@ def test_no_estimate_for_another_drying_or_model() -> None:
 
 def test_nothing_until_the_vacuum_told_what_it_tells() -> None:
     assert _left(info=None, countdown=17, percent=42) is None
+
+
+def _needs(
+    *sessions: Session, gap: int | None = None, seen: int | None = None
+) -> bool | None:
+    return needs_self_clean(
+        sessions,
+        gap=_at(sessions, gap),
+        self_clean=_at(sessions, seen),
+        short=WET_DRY_SHORT_SECONDS,
+    )
+
+
+NEXT = _clean(2000, 2600)
+SHORT_CLEAN = _clean(2000, 2010)
+
+
+@pytest.mark.parametrize(
+    ("sessions", "gap", "needs"),
+    [
+        pytest.param([], None, None, id="nothing was ever recorded"),
+        pytest.param([DRYING], None, None, id="only a drying was"),
+        pytest.param([SELF_CLEAN], None, False, id="only a self-clean was"),
+        pytest.param([CLEAN], None, True, id="a clean that is over"),
+        pytest.param([CLEAN], 600, None, id="a gap after it"),
+        pytest.param([CLEAN, DRYING], None, True, id="a drying is no self-clean"),
+        pytest.param([CLEAN, DRYING], 650, None, id="a gap before that drying"),
+        pytest.param(USE, None, False, id="a self-clean after it"),
+        pytest.param(USE, 605, False, id="a self-clean after a gap"),
+        pytest.param(USE, 1500, None, id="nothing since the last gap"),
+        pytest.param(USE, 700, False, id="a drying since the last gap"),
+        pytest.param([*USE, _clean(2000, None)], None, False, id="a clean goes on"),
+        pytest.param([*USE, NEXT], 1500, True, id="a clean since the last gap"),
+        pytest.param([*USE, SHORT_CLEAN], None, False, id="a short clean"),
+        pytest.param([CLEAN, SHORT_CLEAN], None, True, id="a short one after a clean"),
+        pytest.param([*USE, SHORT_CLEAN], 1500, None, id="only a short one since"),
+        pytest.param([CLEAN, _self_clean(700, 710)], None, False, id="a short run"),
+        pytest.param([CLEAN, _self_clean(700, None)], None, False, id="one goes on"),
+    ],
+)
+def test_whether_a_self_clean_is_needed(
+    sessions: list[Session], gap: int | None, needs: bool | None
+) -> None:
+    assert _needs(*sessions, gap=gap) is needs
+
+
+@pytest.mark.parametrize(
+    ("sessions", "gap", "seen", "needs"),
+    [
+        pytest.param([CLEAN], None, 650, False, id="after the clean"),
+        pytest.param([CLEAN], 610, 650, False, id="after a gap"),
+        pytest.param([CLEAN], 650, 610, None, id="before a gap"),
+        pytest.param([], 0, 10, False, id="before any session"),
+        pytest.param([*USE, NEXT], None, 1500, True, id="before the clean"),
+        pytest.param([CLEAN, SHORT_CLEAN], None, 650, False, id="before a short one"),
+    ],
+)
+def test_a_self_clean_seen_only_paused_counts_too(
+    sessions: list[Session], gap: int | None, seen: int, needs: bool | None
+) -> None:
+    assert _needs(*sessions, gap=gap, seen=seen) is needs
+
+
+def test_the_need_goes_by_the_order_and_not_by_the_clock() -> None:
+    later = _set_back(_clean(1100, 1700), DAY)
+    needs = needs_self_clean(
+        [*USE, later],
+        gap=Moment(T0 + DAY, DRYING.key),
+        self_clean=Moment(T0 + DAY, SELF_CLEAN.key),
+        short=WET_DRY_SHORT_SECONDS,
+    )
+    assert needs is True

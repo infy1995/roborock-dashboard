@@ -48,6 +48,7 @@ __all__ = [
     "is_since",
     "joined",
     "minutes_left",
+    "needs_self_clean",
     "over_at",
     "schedule_wait",
     "self_clean_line",
@@ -237,6 +238,44 @@ def self_clean_line(  # noqa: PLR0913 - the facts and the limits, each by its na
     return None
 
 
+def needs_self_clean(
+    sessions: Sequence[Session],
+    *,
+    gap: Moment | None,
+    self_clean: Moment | None,
+    short: int,
+) -> bool | None:
+    """Whether no self-clean followed the last clean; ``None``: not known.
+
+    True as soon as the clean is over, also when a schedule may still start the dock.
+    False while a clean goes on. Not known when one or a self-clean may have been
+    missed: after a gap, until a shown clean, any self-clean or a drying was recorded.
+    ``self_clean`` is that of ``self_clean_line``.
+    """
+    clean = _newest(sessions, SessionKind.CLEAN, short)
+    if clean is not None and sessions[clean].end is None:
+        return False
+    begun = 0 if clean is None else clean + 1
+    missed = _place(sessions, gap)
+    seen = _place(sessions, self_clean)
+    # One seen only as it was paused is no session. After the same one as the gap, only
+    # the clock tells which of the two was first.
+    if (
+        self_clean is not None
+        and seen >= begun
+        and (gap is None or (seen, self_clean.at) >= (missed, gap.at))
+    ):
+        return False
+    if all(
+        session.kind is SessionKind.CLEAN and is_short(session, short)
+        for session in sessions[missed:]
+    ):
+        return None
+    if any(session.kind is SessionKind.SELF_CLEAN for session in sessions[begun:]):
+        return False
+    return None if clean is None or missed >= begun else True
+
+
 def schedule_wait(
     schedule: WetDrySchedule | None, docked_since: datetime
 ) -> datetime | None:
@@ -288,6 +327,20 @@ def is_since(sessions: Sequence[Session], index: int, moment: Moment | None) -> 
     """Whether the moment came after the session at ``index`` was over."""
     return moment is not None and any(
         session.key == moment.after for session in sessions[index:]
+    )
+
+
+def _place(sessions: Sequence[Session], moment: Moment | None) -> int:
+    """How many of the sessions had begun by the moment; 0 when that is not known."""
+    if moment is None:
+        return 0
+    return next(
+        (
+            index + 1
+            for index in reversed(range(len(sessions)))
+            if sessions[index].key == moment.after
+        ),
+        0,
     )
 
 

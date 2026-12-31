@@ -747,6 +747,13 @@ state of a board says so (FRONTEND rule 10).
   old rows, and those after a gap in which it was not told again, may be stopped ones that nobody knows of. A word that was given does not go back as the vacuum is
   lifted, and while it cleans itself its last clean waits, unless an earlier run has given the word. A pause of a self-clean whose start was not seen is a gap too. The clean that a self-clean belongs to is the last one that is shown: a short one takes no step from the one before.
   A week or month without a clean in which messages may have been missed is told as such (`partial`), never as a plain 0.
+- A wet-dry vacuum has two entities, for automations and disabled by default: the event `drying_finished` (not of a basic model) and the
+  binary sensor `needs_self_clean`. They only follow what the manager hears: no request, no timer, nothing stored by us, and none of
+  them changes anything. The event fires once for a drying whose end was seen and whose percent proves that it is complete, else
+  not at all, never by a guess. The sensor is on as soon as a clean is over without a self-clean, also when the schedule of the app may
+  still start one (its attribute `schedule_on`), off while a clean goes on and after any self-clean, and unknown, never off, once one may
+  have been missed: after every gap, so also after every restart, until the next clean or self-clean. Both are unavailable only
+  while we cannot hear the vacuum (`reachable`), not while it sleeps.
 - Nothing of a wet-dry vacuum may stop or fail the setup, the entities, the unload or the removal of the robots, and a
   home with only a wet-dry vacuum works without one: what the setup does for a robot may not assume that there is one.
 - No polling timers of our own: work is triggered by core's updates (the

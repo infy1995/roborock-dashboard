@@ -1,7 +1,8 @@
 # Entities
 
 For every vacuum of the core Roborock integration (Roborock V1 protocol), four
-entities are added to the vacuum's device page, and up to three more for settings of its dock. Area, time and battery of the
+entities are added to the vacuum's device page, and up to three more for settings of its dock. A
+[wet-dry vacuum](#wet-dry-vacuums-event-and-binary-sensor) gets two of its own. Area, time and battery of the
 current or last clean stay with the entities of the core integration; the four show
 what the robot reports step by step, and each clean that finished with its
 record. The integration keeps those records in a
@@ -37,13 +38,13 @@ add [obstacle photos](photos.md) to favorites and remove them,
 with saving on, [selecting an obstacle on the map](photos.md#a-photo-from-the-map)
 saves its photo.
 
-A wet-dry vacuum gets no entities from this integration. It has a
-[card](card.md#wet-dry-vacuums); the entities of the core Roborock integration stay.
+A wet-dry vacuum gets none of these, but [two entities of its own](#wet-dry-vacuums-event-and-binary-sensor)
+for automations, and a [card](card.md#wet-dry-vacuums); the entities of the core Roborock integration stay.
 
 If core has not registered the vacuum's device yet, the entities are added as
 soon as it does.
 
-The entities are unavailable while the vacuum is unavailable in Home Assistant
+The entities of a robot are unavailable while the vacuum is unavailable in Home Assistant
 (core's entities of the vacuum show `unavailable` too, after core's updates
 failed for a while). Meanwhile nothing is read from the robot. When the vacuum
 is back, the entities show their last values again; a clean recorded just as
@@ -60,6 +61,8 @@ clean timeline come with the first read after the return.
 | `select.<vacuum>_when_to_empty_the_bin` | When to empty the bin | [Setting of the dock](#settings-of-the-dock-select-entities). Disabled by default. |
 | `select.<vacuum>_when_to_wash_the_mop` | When to wash the mop | Setting of the dock. Disabled by default. |
 | `select.<vacuum>_water_for_washing_the_mop` | Water for washing the mop | Setting of the dock. Disabled by default. |
+| `event.<vacuum>_drying_finished` | Drying finished | Wet-dry vacuums only: fires one event for every [complete drying](#wet-dry-vacuums-event-and-binary-sensor). Disabled by default. |
+| `binary_sensor.<vacuum>_needs_a_self_clean` | Needs a self-clean | Wet-dry vacuums only: on when no self-clean followed the [last clean](#wet-dry-vacuums-event-and-binary-sensor). Disabled by default. |
 
 The entity ids are shown for an English system; with another server language,
 such as Polish, they can differ.
@@ -209,6 +212,39 @@ Assistant has no entities for them.
   running it by hand, and that of HomeKit.
 
 See [an example](automations.md#empty-the-bin-only-after-a-clean-at-night).
+
+## Wet-dry vacuums (event and binary sensor)
+
+A wet-dry vacuum has two entities for [automations](automations.md). Both are disabled by default: enable
+them on the device page of the vacuum. They only follow what the vacuum tells and ask it nothing. Both were tried on a simulated vacuum only,
+not yet on a real one.
+
+**Drying finished** (event) fires once for every drying that ran to its end, with the event type `finished` ("Finished") and these attributes:
+
+| Attribute | Meaning |
+| --- | --- |
+| `start` | When the drying began (ISO 8601, UTC). Empty when its start was missed, as after a restart of Home Assistant. |
+| `end` | When it ended (ISO 8601, UTC). |
+| `duration_s` | How long it took, in seconds. Empty when the start was missed. |
+
+It fires only with a proof: the vacuum told 100% and then that the drying is over. So nothing comes for a drying that was stopped
+before, also at 99%, nor for one whose end was missed, as during a restart of Home Assistant, while the vacuum was offline or without a connection to the
+Roborock cloud. Only some models tell the percent, the F25 Ultra among them; on one that tells the time left instead
+the event never fires. A model whose modes the card does not know has no such entity.
+
+**Needs a self-clean** (binary sensor):
+
+| State | When |
+| --- | --- |
+| on ("Yes") | The last clean is over and no self-clean followed it. It turns on as the clean ends on the dock, without the three minutes that the card waits. |
+| off ("No") | A clean goes on, also paused, or a self-clean began after the last clean, also one that was stopped. |
+| unknown | A clean or a self-clean may have been missed: after every restart of Home Assistant or reload of the integration, after a lost connection to the Roborock cloud, and when the vacuum went offline at work or on its dock. It is known again with the next clean or self-clean. |
+
+A clean of under 30 seconds changes nothing once it is over. The attribute `schedule_on` says whether a [schedule from the Roborock
+app](card.md#the-schedule-from-the-app) is on that may still start the dock: `true`, `false`, or empty while it is not known.
+
+Both are unavailable while Home Assistant has no connection to the Roborock cloud. A vacuum that sleeps or is offline by
+itself does not make them unavailable.
 
 ## Event types
 

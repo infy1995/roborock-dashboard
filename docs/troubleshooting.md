@@ -216,6 +216,8 @@ Vacuums are named by the last four characters of their id (`...ABCD`).
 | `Session of wet-dry vacuum ...ABCD: clean began` / `clean ended` / `clean ended, end unknown` / `self_clean ended, stopped` | A clean, a self-clean (`self_clean`) or a drying was seen to begin or to end; `stopped` is a self-clean without the drying that was set to follow. It is stored when the file of the sessions can be read. |
 | `Session of wet-dry vacuum ...ABCD: clean paused` / `clean went on` | The vacuum stopped cleaning off its dock, or cleans again: one clean, however long the pause was. When it is put on its dock or a gap comes instead, `clean ended` follows, and the clean ended where it was paused. A self-clean (`self_clean`) is told in the same way. |
 | `Sessions of wet-dry vacuum ...ABCD not stored: <error type>` | The integration failed to store a session; the state is still followed. Logged once per type. |
+| `Drying finished of ...ABCD: fired` / `it stopped before its end` / `no percent was told` / `its end was not seen` | A drying of a wet-dry vacuum is over: its [Drying finished](entities.md#wet-dry-vacuums-event-and-binary-sensor) event fired, or why it did not. Only while that entity is enabled. |
+| `Needs a self-clean of ...ABCD: yes` / `no` / `not known` | The [Needs a self-clean](entities.md#wet-dry-vacuums-event-and-binary-sensor) sensor of a wet-dry vacuum changed. `not known` after a `Gap` line. Only while that entity is enabled. |
 | `A listener of wet-dry vacuum ...ABCD failed: <error type>` | The state changed, but a part of the integration that shows it failed. Logged once per type. |
 | `Card of wet-dry vacuum ...ABCD: ready` / `waiting` / `no payload, <error type>` | An open card of this vacuum gets its state, or waits: the core Roborock integration has not set the vacuum up (yet), or one of the two integrations is being loaded again. With `no payload` the state could not be put together; the next change is tried again. Logged on change, for each open card. |
 | `roborock_dashboard/subscribe_wet_dry of ...ABCD refused: <code>` (or `wet_dry_history`, `wet_dry_statistics`, `wet_dry_control`) | The device chosen for the card was taken for a wet-dry vacuum, as it has no vacuum entity, but is none (`not_wet_dry`: also a robot whose vacuum entity is disabled, a dock or a washing machine), or is no device of the core Roborock integration (`not_found`, with `***` for the vacuum). |
@@ -763,8 +765,8 @@ example at startup), no repair is shown. The repair also appears when you
 remove or disable the last core Roborock entry while Roborock Dashboard runs. It goes away when a core entry is loaded again.
 
 **No entities.** Check that the core Roborock integration is loaded and works,
-and that the vacuum uses the Roborock V1 protocol (a wet-dry vacuum gets no
-entities). The entities are on the
+and that the vacuum uses the Roborock V1 protocol (a wet-dry vacuum has only
+[two entities](entities.md#wet-dry-vacuums-event-and-binary-sensor), both disabled at first). The entities are on the
 vacuum's device page; "Live timeline events" is listed under diagnostics.
 
 **No "Clean finished" event after a clean.** It comes only once the record was

@@ -98,6 +98,20 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "needs_self_clean": {
+        "name": "Wymaga samoczyszczenia",
+        "state": {
+          "on": "Tak",
+          "off": "Nie"
+        },
+        "state_attributes": {
+          "schedule_on": {
+            "name": "Harmonogram włączony"
+          }
+        }
+      }
+    },
     "event": {
       "clean_finished": {
         "name": "Zakończone sprzątanie",
@@ -144,6 +158,16 @@
               "task_end": "Koniec zadania",
               "clean_resume": "Wznowienie sprzątania",
               "unknown": "Nieznane"
+            }
+          }
+        }
+      },
+      "drying_finished": {
+        "name": "Suszenie zakończone",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "finished": "Zakończone"
             }
           }
         }

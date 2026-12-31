@@ -19,7 +19,7 @@ from homeassistant.loader import async_get_integration
 
 from . import DashboardConfigEntry
 from .activity import read_attr
-from .const import DOMAIN, ROBOROCK_DOMAIN
+from .const import DOMAIN, ROBOROCK_DOMAIN, WET_DRY_MANAGERS
 from .entity import async_get_core_device
 from .history import CleanHistory
 from .manager import VacuumManager
@@ -34,7 +34,7 @@ from .options import (
 )
 from .photo_store import vacuum_hash
 from .util import short_id
-from .wet_dry_manager import WET_DRY_MANAGERS, WetDryManager
+from .wet_dry_manager import WetDryManager
 
 _LOGGER = logging.getLogger(__name__)
 
