@@ -106,8 +106,12 @@ export default defineConfig(({ command }) => ({
         // An error or an obstacle that has no name is not none, and a date is never exact.
         'src/panels/history/recent-stats.tsx': CRITICAL,
         'src/panels/history/part-dates.tsx': CRITICAL,
-        // The bars of one figure over time, a choice by tap and by key.
+        // The bars of one figure over time, a choice by tap and by key, and the weeks and months they show.
         'src/ui/bars.tsx': CRITICAL,
+        'src/ui/period-chart.tsx': CRITICAL,
+        // The rows of a list of History, its place, and the focus that returns to it.
+        'src/ui/entry-row.tsx': CRITICAL,
+        'src/ui/list-place.ts': CRITICAL,
         // The map of a past clean in History, and the ways it can be missing.
         'src/panels/history/past-map.tsx': CRITICAL,
         // Starring and deleting saved photos.

@@ -533,7 +533,10 @@ Checking) and does not renumber this rule as 6. -->
     star that alone keeps a photo; `danger` for what is deleted), Save and Cancel of a draft
     `SaveRow` (`ui/save-row.tsx`: the order, the suggestion for the rooms, the form of a schedule; Cancel has no icon anywhere, as the × closes or removes), what a button of Room settings opens over them
     `RoomPage` (`ui/room-page.tsx`: the suggestion and the deletion, in the place of the Clean section or in the sheet of a phone), the choice of one of a
-    few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History shows, weeks or months, the goals of a suggestion with a `note` under each; its arrow keys are `onRadioKey`), a value as a level that a list compares `Level` (`ui/level.tsx`: an icon and a few bars, with the value in words as its name), one figure over time as bars of which one is chosen `Bars` (`ui/bars.tsx`: the statistics), the one choice of a
+    few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History shows, weeks or months, the goals of a suggestion with a `note` under each; its arrow keys are `onRadioKey`), a value as a level that a list compares `Level` (`ui/level.tsx`: an icon and a few bars, with the value in words as its name), one figure over time as bars of which one is chosen `Bars` (`ui/bars.tsx`: the statistics),
+    the weeks or months of a statistic with their switch and the figures of the chosen one `PeriodChart` (`ui/period-chart.tsx`), an entry
+    of a list of History `EntryRow` of `ui/entry-row.tsx` (`RecordRow` of `ui/blocks.tsx` is that of a clean of a robot; the one of `ui/setting-list.tsx`
+    has a switch beside it) with the place and the focus of such a list, `useListPlace` and `useOlderFocus` (`ui/list-place.ts`), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`; its chips alone are `Choice` and the block around them `ChoiceGroup`, `ui/choice.tsx`), the list of parts whose rows
     open a tile with the question of the counter `PartList` (`ui/part-list.tsx`: one row open, Esc, the focus, the notice of a

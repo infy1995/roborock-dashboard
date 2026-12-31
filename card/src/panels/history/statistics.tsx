@@ -5,22 +5,12 @@ import { useEffect, useLayoutEffect } from 'preact/hooks';
 import type { Part } from '../../data/facts';
 import type { Loadable } from '../../data/hooks';
 import type { StatisticsPayload, StatisticsPeriod } from '../../data/types';
-import {
-  atLeast,
-  dayText,
-  isCurrent,
-  periodDates,
-  periodLabel,
-  periodRange,
-  periodTitle,
-  type PeriodUnit,
-} from '../../format/statistics';
+import { atLeast } from '../../format/statistics';
 import { DASH, formatArea, formatDuration, formatWhole } from '../../format/values';
-import { Bars } from '../../ui/bars';
 import { FactList, Stat, StatGrid } from '../../ui/blocks';
 import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
-import { RadioTabs } from '../../ui/radio-tabs';
+import { PeriodChart, type Picked } from '../../ui/period-chart';
 import { sayOnChange } from '../../ui/said';
 import { Section } from '../../ui/section';
 import { partDatesPart } from './part-dates';
@@ -28,12 +18,7 @@ import { errorsPart, obstaclesPart } from './recent-stats';
 import { roomsPart } from './room-stats';
 import type { StatisticsPart, Words } from './statistics-part';
 
-/** The period the user chose; the panel keeps it, as the section may go and come back. */
-export interface Picked {
-  unit: PeriodUnit;
-  /** Its first day, so that it stays as newer periods come; null for the one that goes on. */
-  start: string | null;
-}
+export type { Picked };
 
 interface Choice {
   picked: Picked;
@@ -77,63 +62,35 @@ function rowsOf(period: StatisticsPeriod, words: Words): [string, string | null]
 /** The weeks or months as bars of the cleaned area, and the figures of the chosen one. */
 function CleansOverTime({ figures, picked, onPick, ...words }: { figures: StatisticsPayload } & Choice & Words) {
   const { t, language } = words;
-  const { today, since } = figures;
-  const { unit } = picked;
-  const periods = unit === 'week' ? figures.weeks : figures.months;
-  const newest = periods[periods.length - 1];
-  if (since === null || newest === undefined) {
+  const { today, since, weeks, months } = figures;
+  if (since === null || (picked.unit === 'week' ? weeks : months).length === 0) {
     return <Notice>{t('statistics.empty')}</Notice>;
   }
-  const period = periods.find(({ start }) => start === picked.start) ?? newest;
-  const range = periodRange(period, today, t, language);
-  const rows = rowsOf(period, words);
-  // A week needs the room of two for its label: the chosen one has its label always, its two
-  // neighbours then none, and else every second one from the last.
-  const chosen = periods.indexOf(period);
-  const labelled = (index: number) =>
-    index === chosen || (Math.abs(index - chosen) > 1 && (periods.length - 1 - index) % 2 === 0);
   return (
-    <>
-      <RadioTabs
-        label={t('statistics.period')}
-        tabs={[
-          { value: 'week', label: t('statistics.week') },
-          { value: 'month', label: t('statistics.month') },
-        ]}
-        chosen={unit}
-        onChoose={(next) => {
-          if (next !== unit) {
-            onPick({ unit: next, start: null });
-          }
-        }}
-      />
-      <Bars
-        label={t(unit === 'week' ? 'statistics.weeks' : 'statistics.months')}
-        items={periods.map((one, index) => ({
-          key: one.start,
-          value: one.area,
-          label: unit === 'month' || labelled(index) ? periodLabel(unit, one, language) : null,
-          name: `${periodDates(unit, one, today, language)}: ${
-            one.area === null ? t('statistics.no_data') : figure(one, 'area', words)
-          }`,
-          open: isCurrent(one, today),
-        }))}
-        selected={period.start}
-        onSelect={(start) => onPick({ unit, start: start === newest.start ? null : start })}
-      />
-      <div>
-        <div class="period-title">{periodTitle(unit, period, today, t, language)}</div>
-        {range !== null && <div class="period-days">{range}</div>}
-        {period.start <= since && since <= period.end && (
-          <div class="period-days">{t('statistics.since', { date: dayText(since, today, language) })}</div>
-        )}
-      </div>
-      <StatGrid>
-        <Stat label={t('totals.count')} value={formatWhole(period.cleans, language)} />
-        <Stat label={t('totals.area')} value={figure(period, 'area', words)} />
-      </StatGrid>
-      {rows.some(([, value]) => value !== null) && <FactList rows={rows} />}
-    </>
+    <PeriodChart
+      weeks={weeks}
+      months={months}
+      today={today}
+      since={since}
+      picked={picked}
+      onPick={onPick}
+      valueOf={(period) => period.area}
+      textOf={(period) => (period.area === null ? t('statistics.no_data') : figure(period, 'area', words))}
+      {...words}
+    >
+      {(period) => {
+        const rows = rowsOf(period, words);
+        return (
+          <>
+            <StatGrid>
+              <Stat label={t('totals.count')} value={formatWhole(period.cleans, language)} />
+              <Stat label={t('totals.area')} value={figure(period, 'area', words)} />
+            </StatGrid>
+            {rows.some(([, value]) => value !== null) && <FactList rows={rows} />}
+          </>
+        );
+      }}
+    </PeriodChart>
   );
 }
 

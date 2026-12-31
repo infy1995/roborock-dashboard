@@ -1,6 +1,6 @@
 // The past cleans, or the patrols, newest first, in one section, grouped by the day
 // they began on.
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import { AWAY } from '../../data/client';
 import type { HistoryPayload, RecordSummary } from '../../data/types';
@@ -9,9 +9,8 @@ import { typeName } from '../../format/labels';
 import { areaInDuration, formatDuration } from '../../format/values';
 import type { MessageKey, Translate } from '../../i18n';
 import { DayGroups, RecordRow } from '../../ui/blocks';
-import { focusIfLost } from '../../ui/focus';
+import { useListPlace, useOlderFocus } from '../../ui/list-place';
 import { ErrorNotice, Notice } from '../../ui/notice';
-import { scrollsOnItsOwn } from '../../ui/region';
 import { Section } from '../../ui/section';
 import { listOf, type ListView } from './view';
 
@@ -144,73 +143,10 @@ function Cleans({
   const sorted = inDayOrder(newestFirst(records), (record) => record.begin);
   const older = moreError !== undefined || records.length < total;
   const root = useRef<HTMLDivElement>(null);
-  const rows = () => root.current!.querySelectorAll<HTMLButtonElement>('.record');
-  // The box that scrolls the list: the one around it in the zone List, below the
-  // totals, where the stylesheet lets it scroll; on a phone none, as the page
-  // scrolls it.
-  const scroller = () => {
-    const box = root.current?.closest<HTMLElement>('.history-scroll');
-    return box && scrollsOnItsOwn(box) ? box : null;
-  };
-  useLayoutEffect(() => {
-    const row = root.current!.querySelector<HTMLElement>(`[data-record="${returnTo}"]`);
-    if (row) {
-      focusIfLost(row);
-    }
-  }, []);
-  // A list that comes with a clean beside it, as when the tab is opened again,
-  // shows the row of that clean. Not `scrollIntoView`, which also moves the page.
-  useLayoutEffect(() => {
-    const list = scroller();
-    const row = list?.querySelector(`[data-record="${selected}"]`);
-    if (list && row) {
-      const below = row.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom;
-      if (below > 0) {
-        list.scrollTop += below;
-      }
-    }
-  }, []);
-  // A clean that arrives must not move what a scrolled list shows, wherever it
-  // belongs in it. Not left to the browser: Safari has no scroll anchoring. The
-  // first row in sight and its distance from the top of the list are read here,
-  // before this render changes the list.
-  const sight = () => {
-    const list = scroller();
-    if (!list || !(list.scrollTop > 0)) {
-      return null;
-    }
-    const edge = list.getBoundingClientRect().top;
-    for (const row of rows()) {
-      const { top, bottom } = row.getBoundingClientRect();
-      if (bottom > edge) {
-        return { id: row.dataset.record, offset: top - edge };
-      }
-    }
-    return null;
-  };
-  const before = sight();
-  useLayoutEffect(() => {
-    const list = scroller();
-    const row = before && list?.querySelector(`[data-record="${before.id}"]`);
-    if (list && row) {
-      const offset = row.getBoundingClientRect().top - list.getBoundingClientRect().top;
-      list.scrollTop += offset - before.offset;
-    }
-  });
-  // The oldest clean shown when older ones were asked for.
-  const oldest = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    const next = sorted.findIndex((record) => record.record_id === oldest.current) + 1;
-    if (oldest.current !== null && next < sorted.length) {
-      oldest.current = null;
-      // With nothing older left the button is gone, and with it the focus.
-      if (!older) {
-        focusIfLost(rows()[next]);
-      }
-    }
-  }, [records]);
+  useListPlace(root, { selected, returnTo });
+  const olderAsked = useOlderFocus(root, sorted.map((record) => record.record_id), older);
   const askForOlder = () => {
-    oldest.current = sorted.at(-1)?.record_id ?? null;
+    olderAsked();
     if (moreError === undefined) {
       data.loadMore();
     } else {

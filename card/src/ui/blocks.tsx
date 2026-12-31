@@ -10,6 +10,7 @@ import type { RecordSummary } from '../data/types';
 import { byDay } from '../format/dates';
 import { formatPercent, formatWhole } from '../format/values';
 import type { MessageKey, Translate } from '../i18n';
+import { EntryRow } from './entry-row';
 import { Icon, Spinner } from './icon';
 import type { IconName } from './icons';
 
@@ -359,9 +360,7 @@ export function PartRow({
 
 /**
  * A clean of a list: when it began, how much it did and how it started, and how
- * it ended as a labelled icon. With `onOpen` it is a button; without, a plain
- * row. It keeps `data-record`, `aria-current` and the full label, on which the
- * focus that returns to it and the list that keeps its place depend.
+ * it ended as a labelled icon (an `EntryRow`).
  */
 export function RecordRow({
   record,
@@ -395,40 +394,25 @@ export function RecordRow({
   chevron?: boolean;
 }) {
   const result = resultWord(state, record.patrol, t);
-  const classes = ['record', extra].filter(Boolean).join(' ');
-  const content = (
-    <>
-      <time dateTime={record.begin ?? undefined}>{when}</time>
-      <span class="record-text">
-        <span class="record-line">{title}</span>
-        <span class="record-line secondary">{source}</span>
-      </span>
-      <span class={`record-state ${state}`}>
-        <Icon name={state === 'completed' ? 'completed' : 'warning'} label={result} />
-      </span>
-      {chevron && (
-        <span class="record-chevron" aria-hidden="true">
-          <Icon name="next" size={20} />
+  return (
+    <EntryRow
+      id={record.record_id}
+      at={record.begin}
+      when={when}
+      title={title}
+      source={source}
+      state={
+        <span class={`record-state ${state}`}>
+          <Icon name={state === 'completed' ? 'completed' : 'warning'} label={result} />
         </span>
-      )}
-    </>
-  );
-  return onOpen === undefined ? (
-    <div class={classes} data-record={record.record_id}>
-      {content}
-    </div>
-  ) : (
-    <button
-      type="button"
-      class={classes}
-      data-record={record.record_id}
-      aria-current={current ? 'true' : undefined}
+      }
       // The icon says the result too; the label names it with the rest.
-      aria-label={t('history.row', { time: when, clean: title, start: source, result })}
-      onClick={onOpen}
-    >
-      {content}
-    </button>
+      label={t('history.row', { time: when, clean: title, start: source, result })}
+      current={current}
+      onOpen={onOpen}
+      class={extra}
+      chevron={chevron}
+    />
   );
 }
 
