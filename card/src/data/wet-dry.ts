@@ -211,7 +211,7 @@ export interface WetDryState {
 }
 export type WetDryData = { state: 'waiting' } | WetDryState;
 
-type Fields = Record<string, unknown>;
+export type Fields = Record<string, unknown>;
 
 const said = new Set<string>();
 /** Logs a word that this card does not know, once. */
@@ -222,14 +222,14 @@ function logUnknown(field: string, word: string): void {
   }
 }
 
-const fieldsOf = (value: unknown): Fields | null =>
+export const fieldsOf = (value: unknown): Fields | null =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : null;
-const numberOf = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+export const numberOf = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 /** The items of a list that `of` can read. */
-const listOf = <T>(value: unknown, of: (item: unknown) => T | null): T[] =>
+export const listOf = <T>(value: unknown, of: (item: unknown) => T | null): T[] =>
   Array.isArray(value) ? value.map(of).filter((item) => item !== null) : [];
 
-function wordOf<T extends string>(field: string, value: unknown, known: readonly T[]): T | null {
+export function wordOf<T extends string>(field: string, value: unknown, known: readonly T[]): T | null {
   const word = known.find((one) => one === value);
   if (word === undefined && typeof value === 'string') {
     logUnknown(field, value);
@@ -381,7 +381,7 @@ function pauseOf(value: unknown): WetDryPause | null {
   return start === null ? null : { start, end: numberOf(fields!.end) };
 }
 
-function sessionOf(value: unknown): WetDrySession | null {
+export function sessionOf(value: unknown): WetDrySession | null {
   const fields = fieldsOf(value);
   const kind = wordOf('session', fields?.kind, SESSION_KINDS);
   const start = numberOf(fields?.start);
@@ -411,7 +411,7 @@ function cleanOf(value: unknown): WetDryClean | null {
 }
 
 /** What `of` reads of a field that is an object or null. */
-function within<T>(value: unknown, of: (fields: Fields) => T | null): T | null {
+export function within<T>(value: unknown, of: (fields: Fields) => T | null): T | null {
   const fields = fieldsOf(value);
   return fields && of(fields);
 }
