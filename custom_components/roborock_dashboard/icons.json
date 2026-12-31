@@ -1,11 +1,19 @@
 {
   "entity": {
+    "binary_sensor": {
+      "needs_self_clean": {
+        "default": "mdi:water-alert"
+      }
+    },
     "event": {
       "clean_finished": {
         "default": "mdi:flag-checkered"
       },
       "clean_timeline": {
         "default": "mdi:timeline-clock-outline"
+      },
+      "drying_finished": {
+        "default": "mdi:tumble-dryer"
       }
     },
     "select": {

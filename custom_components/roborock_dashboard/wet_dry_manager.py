@@ -18,6 +18,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from types import MappingProxyType
 from typing import Any, Final, Literal
 
@@ -31,11 +32,11 @@ from homeassistant.core import (
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
-from homeassistant.util.hass_dict import HassKey
 
 from .const import (
     DOMAIN,
     ROBOROCK_DOMAIN,
+    WET_DRY_MANAGERS,
     WET_DRY_NO_SELF_CLEAN_SECONDS,
     WET_DRY_OPEN_SAVE_SECONDS,
     WET_DRY_QUERY_SECONDS,
@@ -47,7 +48,7 @@ from .entity import async_get_core_device
 from .parsing.wet_dry import Phase, WetDryDp, clean_values
 from .parsing.wet_dry_commands import DockState
 from .parsing.wet_dry_models import WetDryFeatures, features_of
-from .parsing.wet_dry_schedule import WetDrySchedule, schedule_of
+from .parsing.wet_dry_schedule import WetDrySchedule, is_over, schedule_of
 from .parsing.wet_dry_sessions import Session, SessionTracker
 from .parsing.wet_dry_view import (
     Moment,
@@ -62,12 +63,6 @@ from .util import short_id
 from .wet_dry_store import WetDrySessionStore
 
 _LOGGER = logging.getLogger(__name__)
-
-# The managers of each entry of this integration, by its id. Its ``runtime_data`` is the
-# list of the robots only.
-WET_DRY_MANAGERS: HassKey[dict[str, list[WetDryManager]]] = HassKey(
-    f"{DOMAIN}_wet_dry_managers"
-)
 
 # What tells that the query was answered: the vacuum does not send these by itself.
 # Not the drying mode (225), which it sends as it is put on its dock, nor the time left
@@ -227,6 +222,7 @@ class WetDryManager:
         self._untrack: Callable[[], None] | None = None
         self._listeners: list[Callable[[], None]] = []
         self._message_listeners: list[MessageListener] = []
+        self._session_listeners: list[Callable[[Session], None]] = []
         # Whether the listeners are told from inside a callback of the library.
         self._in_callback = False
         # What the log says of the schedule.
@@ -309,6 +305,16 @@ class WetDryManager:
         return None if run is None else int(run.timestamp())
 
     @property
+    def schedule_on(self) -> bool | None:
+        """Whether the schedule may still start the dock; ``None``: not known.
+
+        One that runs once is off after its time, as on the card.
+        """
+        if self.schedule is None:
+            return None
+        return self.schedule.on and not is_over(self.schedule, dt_util.now())
+
+    @property
     def listening(self) -> bool:
         """Whether it gets the messages of the vacuum."""
         return self._unlisten is not None
@@ -334,6 +340,22 @@ class WetDryManager:
         def remove() -> None:
             if listener in self._message_listeners:
                 self._message_listeners.remove(listener)
+
+        return remove
+
+    def add_session_listener(
+        self, listener: Callable[[Session], None]
+    ) -> Callable[[], None]:
+        """Hand each session that ended to ``listener``, once it was stored.
+
+        Also one that a gap ended, with an unknown end. It runs inside a callback of the
+        library, before the listeners of ``add_listener``.
+        """
+        self._session_listeners.append(listener)
+
+        def remove() -> None:
+            if listener in self._session_listeners:
+                self._session_listeners.remove(listener)
 
         return remove
 
@@ -728,6 +750,7 @@ class WetDryManager:
         its other changes at most every ``WET_DRY_OPEN_SAVE_SECONDS``.
         """
         rows = list(rows)
+        ended = [row for row in rows if row.end is not None]
         for row in rows:
             what = "began" if row.end is None else "ended"
             _LOGGER.debug(
@@ -759,6 +782,8 @@ class WetDryManager:
                 self._stored, self._stored_tick = session, tick
         if rows:
             self._upsert(rows)
+        for row in ended:
+            self._tell_ended(row)
 
     def _upsert(self, rows: list[Session]) -> None:
         try:
@@ -782,10 +807,20 @@ class WetDryManager:
                 )
 
     def _notify(self, *, in_callback: bool = False) -> None:
+        self._call(tuple(self._listeners), in_callback=in_callback)
+
+    def _tell_ended(self, session: Session) -> None:
+        listeners = tuple(self._session_listeners)
+        # A session may end by a message, so maybe inside the callback of one.
+        self._call([partial(told, session) for told in listeners], in_callback=True)
+
+    def _call(
+        self, listeners: Iterable[Callable[[], None]], *, in_callback: bool
+    ) -> None:
         # A listener may make this tell the listeners again, still inside the callback.
         outer = self._in_callback
         self._in_callback = outer or in_callback
-        for listener in tuple(self._listeners):
+        for listener in listeners:
             try:
                 listener()
             except Exception as err:  # the others are told

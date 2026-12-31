@@ -1,5 +1,14 @@
 """Constants for Roborock Dashboard."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from homeassistant.util.hass_dict import HassKey
+
+if TYPE_CHECKING:
+    from .wet_dry_manager import WetDryManager
+
 DOMAIN = "roborock_dashboard"
 ROBOROCK_DOMAIN = "roborock"
 
@@ -227,6 +236,11 @@ SIGNAL_MANAGER_ADDED = f"{DOMAIN}_manager_added_{{}}"
 # As above, for the manager of a wet-dry vacuum. Of no entry: a card may wait for its
 # vacuum while there is none yet.
 SIGNAL_WET_DRY_ADDED = f"{DOMAIN}_wet_dry_added"
+# The managers of the wet-dry vacuums of each entry of this integration, by its id.
+# Its ``runtime_data`` is the list of the robots only.
+WET_DRY_MANAGERS: HassKey[dict[str, list[WetDryManager]]] = HassKey(
+    f"{DOMAIN}_wet_dry_managers"
+)
 
 # Version of the past map indexes. As above: another version is left untouched.
 PAST_MAP_STORAGE_VERSION = 1

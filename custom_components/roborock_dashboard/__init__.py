@@ -39,6 +39,7 @@ from .const import (
     SIGNAL_COORDINATOR_ADDED,
     SIGNAL_MANAGER_ADDED,
     SIGNAL_WET_DRY_ADDED,
+    WET_DRY_MANAGERS,
 )
 from .history_file import async_delete_history, history_store_key
 from .layer_store import LayerStore, async_delete_layers
@@ -58,7 +59,7 @@ from .util import short_id
 from .websocket import async_register_commands
 from .websocket_photos import async_register_photo_commands
 from .websocket_wet_dry import async_register_wet_dry_commands
-from .wet_dry_manager import WET_DRY_MANAGERS, WetDryManager, is_wet_dry
+from .wet_dry_manager import WetDryManager, is_wet_dry
 from .wet_dry_store import async_delete_wet_dry_sessions
 
 _LOGGER = logging.getLogger(__name__)
@@ -70,7 +71,12 @@ _UNLOADING: Final = (
 
 type DashboardConfigEntry = ConfigEntry[list[VacuumManager]]
 
-PLATFORMS = [Platform.EVENT, Platform.SELECT, Platform.SENSOR]
+PLATFORMS = [
+    Platform.BINARY_SENSOR,
+    Platform.EVENT,
+    Platform.SELECT,
+    Platform.SENSOR,
+]
 
 # The photo store of each vacuum hash; see ``_async_load_photos``.
 _PHOTO_STORES: HassKey[dict[str, PhotoStore]] = HassKey(f"{DOMAIN}_photo_stores")

@@ -80,6 +80,10 @@ modules = [
   "custom_components/roborock_dashboard/options.py",
   # The entities that change a setting of the dock, and who may.
   "custom_components/roborock_dashboard/select.py",
+  # The signals of a wet-dry vacuum that automations rely on.
+  "custom_components/roborock_dashboard/binary_sensor.py",
+  "custom_components/roborock_dashboard/entity.py",
+  "custom_components/roborock_dashboard/event.py",
   # The only place that talks to python-roborock.
   "custom_components/roborock_dashboard/source.py",
   # What comes from the robot is checked and converted here.

@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from custom_components.roborock_dashboard.event import FINISHED
 from custom_components.roborock_dashboard.parsing import CleanTimelineEventType
 
 COMPONENT = Path(__file__).parents[2] / "custom_components" / "roborock_dashboard"
@@ -63,6 +64,14 @@ def test_translations_exist_for_entities_in_en_and_pl(name: str) -> None:
     assert all(last_event["state"].values())
     assert entity["sensor"]["live_timeline_events"]["name"]
 
+    drying = entity["event"]["drying_finished"]
+    assert drying["name"]
+    assert set(drying["state_attributes"]["event_type"]["state"]) == {FINISHED}
+    needs = entity["binary_sensor"]["needs_self_clean"]
+    assert needs["name"]
+    assert set(needs["state"]) == {"on", "off"}
+    assert needs["state_attributes"]["schedule_on"]["name"]
+
 
 def test_polish_entity_names() -> None:
     entity = _load(COMPONENT / "translations" / "pl.json")["entity"]
@@ -80,3 +89,13 @@ def test_polish_entity_names() -> None:
         entity["sensor"]["live_timeline_events"]["name"]
         == "Zdarzenia osi czasu na żywo"
     )
+    drying = entity["event"]["drying_finished"]
+    assert drying["name"] == "Suszenie zakończone"
+    assert drying["state_attributes"]["event_type"]["state"] == {
+        "finished": "Zakończone"
+    }
+    assert entity["binary_sensor"]["needs_self_clean"] == {
+        "name": "Wymaga samoczyszczenia",
+        "state": {"on": "Tak", "off": "Nie"},
+        "state_attributes": {"schedule_on": {"name": "Harmonogram włączony"}},
+    }

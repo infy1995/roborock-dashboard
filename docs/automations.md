@@ -1,9 +1,9 @@
 # Automations
 
-Two event entities are the ones to build automations on: "Clean finished"
+For a robot, two event entities are the ones to build automations on: "Clean finished"
 changes its state for every newly recorded clean, "Clean timeline" for every step
 the robot reports while it cleans. See [Entities](entities.md) for all event
-types and attributes.
+types and attributes. The examples for [wet-dry vacuums](#wet-dry-vacuums) are at the end.
 
 Replace `event.my_vacuum_clean_finished` and `event.my_vacuum_clean_timeline`
 with the entities of your vacuum (the ids are shown for an English system; with
@@ -174,3 +174,100 @@ automation:
 - To change more than one of these settings, use one action after another. At most two changes
   go at once, one being sent and one waiting; in a scene or in `parallel` a third ends with the
   error.
+
+## Wet-dry vacuums
+
+A wet-dry vacuum has [two entities of its own](entities.md#wet-dry-vacuums-event-and-binary-sensor) for automations. Both are
+disabled by default: enable them on the device page of the vacuum first. In the examples replace
+`event.my_vacuum_drying_finished`, `binary_sensor.my_vacuum_needs_a_self_clean` and `sensor.my_vacuum_error` with the entities of
+your vacuum. All three were tried on a simulated vacuum only.
+
+### When the drying has finished
+
+```yaml
+automation:
+  - alias: Wet-dry vacuum is dry
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: event.my_vacuum_drying_finished
+        to: ~
+    conditions:
+      - condition: template
+        value_template: >
+          {{ trigger.from_state is not none
+             and trigger.from_state.state != 'unavailable'
+             and trigger.to_state is not none
+             and trigger.to_state.state != 'unavailable' }}
+    actions:
+      - action: notify.notify
+        data:
+          message: The roller is dry.
+```
+
+- `to: ~` and the condition do the same as in [When a clean has finished](#when-a-clean-has-finished): they leave out a
+  renamed entity, and one that comes back from `unavailable` with its last event.
+- Only a drying that was seen to reach 100% counts. One that was stopped, or whose end was missed, sends nothing, and neither does a
+  model that does not tell the percent; see [the entity](entities.md#wet-dry-vacuums-event-and-binary-sensor).
+
+### When there was no self-clean for 30 minutes
+
+```yaml
+automation:
+  - alias: Wet-dry vacuum needs a self-clean
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.my_vacuum_needs_a_self_clean
+        to: "on"
+        for: "00:30:00"
+        id: soon
+      - trigger: state
+        entity_id: binary_sensor.my_vacuum_needs_a_self_clean
+        to: "on"
+        for: "25:00:00"
+        id: schedule
+    conditions:
+      - condition: template
+        value_template: >
+          {{ (trigger.id == 'schedule')
+             == (state_attr('binary_sensor.my_vacuum_needs_a_self_clean', 'schedule_on') is true) }}
+    actions:
+      - action: notify.notify
+        data:
+          message: The wet-dry vacuum was used and has not cleaned itself yet.
+```
+
+- While a [schedule from the Roborock app](card.md#the-schedule-from-the-app) is on, the dock may still start by itself, perhaps
+  hours later. The condition then lets only the second trigger through, after 25 hours, when a daily schedule has had its
+  turn. Without a schedule, and while it is not known whether one is on, the reminder comes after 30 minutes.
+- A schedule for some days of the week only may have its turn later than that, so the reminder can come too early.
+- When the schedule is turned off, or one that runs once is over, between the 30 minutes and the 25 hours, no reminder comes.
+- A vacuum left off its dock after a clean gives no reminder: that clean counts as paused until the vacuum is docked.
+- After a restart of Home Assistant, a reload of the integration or a noticed loss of the connection to the Roborock cloud the state is
+  `unknown` until the next clean or self-clean, as one may have been missed. A reminder that was waiting ends then and
+  does not come.
+- A self-clean ends the wait too. So does another clean, also one of under 30 seconds; the wait begins anew after it.
+
+### When the vacuum has an error
+
+This one uses the error sensor of the core Roborock integration, which says `none` when there is no error:
+
+```yaml
+automation:
+  - alias: Wet-dry vacuum has an error
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: sensor.my_vacuum_error
+        not_to:
+          - "none"
+          - unknown
+          - unavailable
+    actions:
+      - action: notify.notify
+        data:
+          message: "The wet-dry vacuum reports: {{ state_translated('sensor.my_vacuum_error') }}"
+```
+
+- Core asks the vacuum about once a minute, so an error can come up to a minute late, and one that is gone sooner may not come at all.
+- An error that is still there when the sensor comes back from `unavailable`, as after a restart or a sleep of the vacuum, is told once more.

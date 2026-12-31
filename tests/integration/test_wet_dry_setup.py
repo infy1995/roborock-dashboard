@@ -24,13 +24,13 @@ from custom_components.roborock_dashboard.const import (
     CONF_WET_DRY_KEYS,
     DOMAIN,
     SIGNAL_WET_DRY_ADDED,
+    WET_DRY_MANAGERS,
     WET_DRY_STORAGE_VERSION,
 )
 from custom_components.roborock_dashboard.manager import VacuumManager
 from custom_components.roborock_dashboard.parsing.wet_dry import Phase
 from custom_components.roborock_dashboard.photo_store import vacuum_hash
 from custom_components.roborock_dashboard.wet_dry_manager import (
-    WET_DRY_MANAGERS,
     WetDryManager,
     async_get_wet_dry_managers,
 )

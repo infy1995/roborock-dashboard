@@ -23,6 +23,11 @@ changes bump the minor version.
   may start the self-clean. You still change it in the app, and a change there can show late. Tried on a simulated vacuum only. More in the
   [card guide](https://github.com/infy1995/roborock-dashboard/blob/main/docs/card.md#the-schedule-from-the-app).
 
+- **Two entities for automations with a wet-dry vacuum.** An event when a drying has finished, for models that tell its
+  percent, and a sensor that tells when no self-clean followed the last clean. Both are off at first: enable them on the
+  device page of the vacuum. Tried on a simulated vacuum only. Examples, also for errors of the vacuum, are in
+  [Automations](https://github.com/infy1995/roborock-dashboard/blob/main/docs/automations.md#wet-dry-vacuums).
+
 ### Fixed
 
 - **"No self-clean" waits for the schedule.** When the card knows of a schedule set in the Roborock app that may still start the

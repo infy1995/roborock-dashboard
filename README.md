@@ -6,8 +6,8 @@
 
 A Home Assistant custom integration and dashboard card for your Roborock vacuums, built on the core Roborock
 integration. It adds the clean history and the live clean timeline as entities, plus a card with **Now**, **Schedule**,
-**History**, **Photos** and **Settings** views. The same card shows wet-dry vacuums too, in a view of their own, with
-the buttons of their dock, their suction and water and their settings. There is no account or connection of its own.
+**History**, **Photos** and **Settings** views. The same card shows wet-dry vacuums too, in views of their own, with
+the buttons of their dock, their suction and water, their history and their settings. There is no account or connection of its own.
 
 <table align="center"><tr>
 <td valign="top"><img alt="The Now view in the wide layout during a clean: chosen rooms on the map, the controls, the buttons of the clean, the timeline and the cleans before" src="docs/images/card-now-wide-dark.png" width="640"></td>
@@ -37,13 +37,13 @@ the buttons of their dock, their suction and water and their settings. There is 
   rooms, which the card can suggest. It also sets schedules, finds the robot and runs the app's routines.
 - **Settings of the dock, carpets, floors, vacuum and camera.** On supported robots, from mop washing to quiet hours and
   obstacle photos, with a choice of who may change them. The dock can also clean its tray and drain the vacuum's tank.
-- **Changes during a clean.** On supported robots: skip a room, add an area, empty
-  the bin, wash the mop, or send the vacuum back to cleaning.
-- **Entities for automations.** Events for a finished clean and for each step of
-  a live clean, a sensor for the latest step and, off at first, three dock settings.
-- **Wet-dry vacuums.** The same card shows what the vacuum does, its recorded cleans with statistics, its parts and
-  errors. It can run a self-clean and a drying, change the dock program, the suction and the water, reset the counters of
-  the parts and, in its **Settings** tab, change what the vacuum does by itself, its light and its sound.
+- **Changes during a clean.** On supported robots: skip a room, add an area, empty the bin, wash the mop, or send the
+  vacuum back to the clean.
+- **Entities for automations.** Events for a finished clean and each step of a live one, a sensor for the latest step
+  and, off at first, three dock settings and, for a wet-dry vacuum, a finished drying and a missing self-clean.
+- **Wet-dry vacuums.** What the vacuum does, every recorded clean with statistics, the schedule set in the app, parts
+  and errors. The card can run a self-clean and a drying, reset the counters of the parts and change the dock program,
+  the suction, the water and, in its **Settings** tab, what the vacuum does by itself, its light and its sound.
 
 ## Safe to try
 
@@ -77,7 +77,7 @@ photos not saved, maps kept, saved photos for 7 days). Cleans of a wet-dry vacuu
 
 - Home Assistant 2026.12 or newer.
 - The core Roborock integration, set up.
-- For a robot in the card and for the entities, a vacuum that uses the Roborock V1 protocol. The live timeline needs support
+- For a robot in the card and for its entities, a vacuum that uses the Roborock V1 protocol. The live timeline needs support
   from the robot; it is verified on a Roborock Saros 10R only.
 - For a wet-dry vacuum in the card, a Roborock wet-dry vacuum (A01 protocol, "Dyad"); only the F25 Ultra was tried
   on a real one, and not every control.
@@ -88,7 +88,7 @@ The integration reads core's data and, over core's own connection, asks the robo
 live timeline and the records. Clean history and, if enabled, obstacle photos (camera pictures of your home) and maps of
 past cleans and patrols (with the robot's route, where it mopped and where it found dirt) are kept in Home Assistant and
 its backups. So are a row of figures per clean and, from the first start, each clean, self-clean and drying of a wet-dry
-vacuum: its times, settings and battery (the card shows the last ones). The photos of a patrol are shown when you ask
+vacuum: its times, settings and battery. The photos of a patrol are shown when you ask
 for them and not kept. No token or credential is stored, and no service of its own is contacted.
 
 ## Documentation

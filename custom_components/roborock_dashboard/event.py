@@ -1,4 +1,4 @@
-"""The event entities: the clean timeline and finished cleans."""
+"""The event entities: the clean timeline, finished cleans and dryings."""
 
 from __future__ import annotations
 
@@ -9,21 +9,34 @@ from homeassistant.components.event import EventEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from . import DashboardConfigEntry
-from .entity import DashboardEntity, LiveDashboardEntity, async_add_manager_entities
+from .const import WET_DRY_DRIED_PERCENT
+from .entity import (
+    DashboardEntity,
+    LiveDashboardEntity,
+    WetDryEntity,
+    async_add_manager_entities,
+    async_add_wet_dry_entities,
+)
 from .history_entry import COMPLETED, INTERRUPTED, HistoryEntry
 from .live import LiveClean
 from .manager import VacuumManager
 from .parsing import CleanTimelineEvent, CleanTimelineEventType
+from .parsing.wet_dry_sessions import Session, SessionKind
+from .parsing.wet_dry_view import is_complete
 from .util import short_id
+from .wet_dry_manager import WetDryManager
 
 _LOGGER = logging.getLogger(__name__)
 
-# Entities are pushed by the live clean and the history, with no update method.
+# Entities are pushed by their manager, with no update method.
 PARALLEL_UPDATES = 0
 
 EVENT_TYPES = [t.name for t in CleanTimelineEventType]
+# The one type of the event of a finished drying.
+FINISHED = "finished"
 
 
 async def async_setup_entry(
@@ -40,6 +53,15 @@ async def async_setup_entry(
             CleanTimelineEventEntity(m, device),
             CleanFinishedEventEntity(m, device),
         ],
+    )
+    async_add_wet_dry_entities(
+        hass,
+        entry,
+        async_add_entities,
+        # A basic model is never asked whether it tells the percent of a drying.
+        lambda m, device: (
+            [] if m.features.basic else [DryingFinishedEventEntity(m, device)]
+        ),
     )
 
 
@@ -159,3 +181,52 @@ class CleanFinishedEventEntity(DashboardEntity, EventEntity):
             entry.record_id,
             event_type,
         )
+
+
+class DryingFinishedEventEntity(WetDryEntity, EventEntity):
+    """Fires one event for every drying that was seen to go to its end.
+
+    Any other one, as one that was stopped or whose end was missed, fires nothing: only
+    the percent that the vacuum tells proves that it is dry.
+    """
+
+    _attr_event_types = [FINISHED]  # noqa: RUF012 - HA declares it per instance, so no ClassVar
+
+    def __init__(self, manager: WetDryManager, device: DeviceEntry) -> None:
+        super().__init__(manager, "drying_finished", device)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self._manager.add_session_listener(self._handle_session))
+
+    @callback
+    def _handle_session(self, session: Session) -> None:
+        if session.kind is not SessionKind.DRYING:
+            return
+        if session.end_unknown:
+            why = "its end was not seen"
+        elif session.percent is None:
+            why = "no percent was told"
+        elif not is_complete(session, WET_DRY_DRIED_PERCENT):
+            why = "it stopped before its end"
+        else:
+            self._fire(session)
+            why = "fired"
+        _LOGGER.debug("Drying finished of %s: %s", short_id(self._manager.duid), why)
+
+    @callback
+    def _fire(self, session: Session) -> None:
+        begun = None if session.start_unknown else session.start
+        self._trigger_event(
+            FINISHED,
+            {
+                "start": None if begun is None else _iso(begun),
+                "end": _iso(session.last),
+                "duration_s": None if begun is None else session.seconds,
+            },
+        )
+        self.async_write_ha_state()
+
+
+def _iso(at: int) -> str:
+    return dt_util.utc_from_timestamp(at).isoformat()
