@@ -33,13 +33,13 @@ describe('the demo of the card of a wet-dry vacuum', () => {
     expect(RECORDED_WET_DRY.sort()).toEqual(Object.keys(WET_DRY_SCENARIOS).sort());
   });
 
-  it.each(Object.keys(WET_DRY_SCENARIOS) as WetDryScenario[])('"%s" shows the vacuum, today and yesterday, and only its dock, its settings and its parts to tap', async (scenario) => {
+  it.each(Object.keys(WET_DRY_SCENARIOS) as WetDryScenario[])('"%s" shows the vacuum, today and yesterday, and only its tabs, its dock, its settings and its parts to tap', async (scenario) => {
     const { fake, root } = await open(scenario);
     expect(fake.coming()).toBe(0);
     expect(root.querySelector('.notice')).toBeNull();
     expect(root.querySelectorAll('section').length).toBeGreaterThan(1);
     const buttons = root.querySelectorAll('button, a, input');
-    expect([...buttons].filter((one) => !one.matches('.wet-dry-dock :is(.station-action, .wet-dry-program), .wet-dry-rows .setting-row, .wet-dry-parts .part'))).toEqual([]);
+    expect([...buttons].filter((one) => !one.matches('nav > button, .wet-dry-dock :is(.station-action, .wet-dry-program), .wet-dry-rows .setting-row, .wet-dry-parts .part'))).toEqual([]);
     const days = texts(root, '.last-clean-headline, .wet-dry-earlier time');
     expect(days.filter((day) => !/^(Today|Yesterday), /.test(day))).toEqual([]);
     // What the demo shows is of the day it is opened.

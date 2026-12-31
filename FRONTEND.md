@@ -215,7 +215,10 @@ of this file; what this file says of the map, the tabs and the controls is of th
 Content); a value that is not known has no row or words, not a dash (but for the suction and the water, below), and a section without a row is left out; and an
 unknown state or mode shows its number. It has besides:
 
-- It has no tab, no link and no service. What it asks of the vacuum goes by `roborock_dashboard/wet_dry_control`, on a
+- It has the tabs Now and Settings (`TabBar`) where its vacuum has settings and the card its controls, else no tab bar. Now is
+  first after each load, and nothing of it is stored. A reload of the integration or a lost connection leaves the open tab;
+  settings that go for good open Now. The points below are of Now but where they name Settings.
+- It has no link and no service. What it asks of the vacuum goes by `roborock_dashboard/wet_dry_control`, on a
   tap only: one request, once, never again after silence or a lost connection, and nothing waits in a queue. With
   `controls: false` there is nothing to tap: no buttons, the program and the parts are plain rows, and the mode, the
   suction and the water are one plain row of Clean and the tiles of This clean, as with an integration that does not tell what
