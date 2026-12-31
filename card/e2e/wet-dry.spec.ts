@@ -1,9 +1,9 @@
 // The card for wet-dry vacuums on a phone, a medium and a wide card: which section stands
 // where on the screen, and nothing beyond its edges; the columns of a panel view, and a
-// text twice as large; the buttons of the dock and of the parts, and the choices of the
-// suction and the water, under a finger.
+// text twice as large; the buttons of the dock and of the parts, the choices of the
+// suction and the water and the tab Settings, under a finger.
 import type { Locator } from '@playwright/test';
-import { expect, openDemo, shot, sticking, test } from './card';
+import { drawn, expect, openDemo, openTab, shot, sticking, swapped, test, touchSession } from './card';
 
 /** The columns of the card from left to right, each with what it shows from top to bottom. */
 const columns = (card: Locator): Promise<string[][]> =>
@@ -139,12 +139,13 @@ test('breaks the rows of the dock between words with a large text', { tag: '@des
 });
 
 /**
- * The buttons of the dock, of the parts and of the suction and the water that are lower than a finger
- * needs, that cut their words, or that end outside their section; and the strips of choices that do.
+ * The buttons of the dock, of the parts, of the suction and the water and of the settings that are lower
+ * than a finger needs, that cut their words, or that end outside their section; and the strips of choices
+ * and the fields that do.
  */
 const illFitting = (card: Locator): Promise<string[]> =>
   card.evaluate((host) =>
-    [...host.shadowRoot!.querySelectorAll(':is(.wet-dry-dock, .wet-dry-rows) :is(button, .setting-options), .wet-dry-parts button')].flatMap((element) => {
+    [...host.shadowRoot!.querySelectorAll(':is(.wet-dry-dock, .wet-dry-rows) :is(button, .setting-options), .wet-dry-parts button, .settings-body :is(button, input)')].flatMap((element) => {
       const { left, right, height } = element.getBoundingClientRect();
       const section = element.closest('section')!.getBoundingClientRect();
       const wrong = [
@@ -187,6 +188,70 @@ test('fits the open suction in its section', { tag: '@desktop' }, async ({ page 
     expect(await sticking(card), text).toEqual([]);
   }
   await shot(card, testInfo, 'wet-dry-suction-390');
+});
+
+// The hours are the widest thing that opens: two fields and a button in one row.
+for (const width of [390, 900, 1440]) {
+  test(`fits an open choice and the hours of the settings in their section, ${width} wide`, { tag: '@desktop' }, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 1000 });
+    for (const [row, name] of [['Płyn do czyszczenia', 'solution'], ['Ekran gaśnie na noc', 'hours']] as const) {
+      const card = await openDemo(page, { state: 'wet-dry-timed', lang: 'pl' });
+      await openTab(card, 'Ustawienia');
+      await card.locator('button.setting-row', { hasText: row }).click();
+      if (name === 'hours') {
+        await swapped(page);
+        await card.locator('.setting-list-option').last().click();
+        await expect(card.locator('.setting-time')).toBeVisible();
+      } else {
+        await expect(card.locator('.setting-list-option')).toHaveCount(4);
+      }
+      for (const text of ['as it is', 'twice as large']) {
+        if (text === 'twice as large') {
+          await doubleText(card);
+        }
+        expect(await illFitting(card), `${name}, ${text}`).toEqual([]);
+        expect(await sticking(card), `${name}, ${text}`).toEqual([]);
+      }
+      await shot(card, testInfo, `wet-dry-settings-${name}-${width}`);
+    }
+  });
+}
+
+test('takes a finger along the volume without moving the page, and sends once, on release', { tag: '@phone' }, async ({ page }) => {
+  let sent = 0;
+  page.on('console', (message) => {
+    sent += /wet-dry control .*set_setting volume sent$/.test(message.text()) ? 1 : 0;
+  });
+  // Low enough for the page to scroll.
+  await page.setViewportSize({ width: 390, height: 500 });
+  const card = await openDemo(page, { state: 'wet-dry-docked' });
+  await openTab(card, 'Settings');
+  const row = card.locator('button.setting-row', { hasText: 'Volume' });
+  await row.tap();
+  const slider = card.locator('.setting-slider input');
+  await slider.evaluate((input) => input.scrollIntoView({ block: 'center' }));
+  await drawn(page);
+  const session = await touchSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: { x: number; y: number }[]) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  const { x, y, width, height } = (await slider.boundingBox())!;
+  const scrolled = () => page.evaluate(() => window.scrollY);
+  const before = await scrolled();
+  // There is room for the page to go with it.
+  expect(before).toBeGreaterThan(50);
+  await send('touchStart', [{ x: x + width / 2, y: y + height / 2 }]);
+  for (let step = 1; step <= 8; step += 1) {
+    // A finger never goes straight: half as far down as along.
+    await send('touchMove', [{ x: x + width * (0.5 + 0.04 * step), y: y + height / 2 + step * 6 }]);
+  }
+  await expect(row).toContainText(/(7|8)\d%/);
+  expect(sent).toBe(0);
+  await send('touchEnd', []);
+  await expect.poll(() => sent).toBe(1);
+  expect(await scrolled()).toBe(before);
+  // The demo's vacuum confirms nothing: the notice comes, and nothing goes again.
+  await expect(card.locator('.tab-notices')).toBeVisible();
+  expect(sent).toBe(1);
 });
 
 test('starts the notes of the mode and the water under their names on a medium card', { tag: '@desktop' }, async ({ page }) => {

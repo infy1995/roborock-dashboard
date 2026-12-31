@@ -1666,7 +1666,7 @@ are the rules of the controls, which the pull requests that add them keep; where
   `card/e2e/settings.spec.ts` holds the columns of Settings at each form, its groups and
   a switch, `card/e2e/schedule.spec.ts` the columns of Schedule, its way back,
   Save at the bottom of a phone and of a medium card, rooms by touch, the form by keyboard and the two targets of a row on a phone, and the focus of the question of Delete.
-  `card/e2e/wet-dry.spec.ts` holds the order of the sections of the view of a wet-dry vacuum at three widths, its columns in a panel view, its head and Dock with a text twice as large, the open dock program and the open suction inside their sections and high enough for a finger, what opens under a row scrolled into view, and a touch on a button that a notice has just moved.
+  `card/e2e/wet-dry.spec.ts` holds the order of the sections of the view of a wet-dry vacuum at three widths, its columns in a panel view, its head and Dock with a text twice as large, the open dock program, the open suction and an open choice and the hours of its settings inside their sections and high enough for a finger, a finger along its volume that sends once and does not move the page, what opens under a row scrolled into view, and a touch on a button that a notice has just moved.
 - `scripts/wsl_mockup_guard.sh` (rule 10) puts each board beside the demo; it
   does not fail on a difference, so whoever runs it looks at the pictures. Which demo
   state, panel and width belong to each board is in the table of the boards'
