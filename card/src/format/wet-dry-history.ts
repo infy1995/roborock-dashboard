@@ -78,28 +78,32 @@ export function entryWords(entry: WetDryEntry, now: number, t: Translate): Entry
 export const entryHeadline = (entry: WetDryEntry, now: number, t: Translate, language: string): string =>
   capitalize(dayAndTime(isoOf(startOf(entry)), new Date(now * 1000), t, language));
 
+export type CleanFigure = 'time' | 'mode' | 'suction' | 'water' | 'battery' | 'pauses';
+
 /** What is known of a clean, each with its name; a figure that is not known has no place. */
-export function cleanFigures(clean: WetDryRecorded, model: WetDryModel, t: Translate): { label: string; value: string }[] {
+export function cleanFigures(clean: WetDryRecorded, model: WetDryModel, t: Translate): { key: CleanFigure; label: string; value: string }[] {
   const { battery_start: from, battery_end: to } = clean;
   const pauses = clean.pauses.filter(({ end }) => end !== null);
   const paused = pauses.reduce((sum, { start, end }) => sum + Math.max(0, end! - start), 0);
   // The last settings alone would pass for those of all of the clean.
   const { suction, water } = clean.changed ? { suction: null, water: null } : chosenIn(clean, model, t);
-  const figures: [label: string, value: string | null][] = [
-    [t('wet_dry.cleaning_time'), timeText(clean, clean.seconds, t)],
-    [t('settings.mode'), clean.mode === null ? null : modeOf(clean, t)],
-    [t('settings.fan'), suction && capitalize(suction)],
-    [t('settings.water'), water && capitalize(water)],
+  const figures: [key: CleanFigure, label: string, value: string | null][] = [
+    ['time', t('wet_dry.cleaning_time'), timeText(clean, clean.seconds, t)],
+    ['mode', t('settings.mode'), clean.mode === null ? null : modeOf(clean, t)],
+    ['suction', t('settings.fan'), suction && capitalize(suction)],
+    ['water', t('settings.water'), water && capitalize(water)],
     [
+      'battery',
       t('header.battery_label'),
       from === null || to === null ? null : t('wet_dry.battery_range', { start: formatPercent(from), end: formatPercent(to) }),
     ],
     [
+      'pauses',
       t('wet_dry.pauses'),
       pauses.length === 0 ? null : t('wet_dry.pauses_value', { count: pauses.length, time: formatDuration(Math.max(60, paused), t) }),
     ],
   ];
-  return figures.flatMap(([label, value]) => (value === null ? [] : [{ label, value }]));
+  return figures.flatMap(([key, label, value]) => (value === null ? [] : [{ key, label, value }]));
 }
 
 /** The error of a clean by its name; null for none. */

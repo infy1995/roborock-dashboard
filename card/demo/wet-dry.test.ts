@@ -49,7 +49,7 @@ describe('the demo of the card of a wet-dry vacuum', () => {
 
   it('leaves the hours of the screen as they were recorded', async () => {
     const { root } = await open('wet-dry-timed');
-    root.querySelectorAll<HTMLElement>('nav button')[1].click();
+    root.querySelectorAll<HTMLElement>('nav button')[2].click();
     await vi.advanceTimersByTimeAsync(100);
     root.querySelector<HTMLElement>('[data-setting="screen_off"] .setting-row')!.click();
     await vi.advanceTimersByTimeAsync(100);

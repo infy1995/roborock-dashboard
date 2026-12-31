@@ -215,9 +215,15 @@ of this file; what this file says of the map, the tabs and the controls is of th
 Content); a value that is not known has no row or words, not a dash (but for the suction and the water, below), and a section without a row is left out; and an
 unknown state or mode shows its number. It has besides:
 
-- It has the tabs Now and Settings (`TabBar`) where its vacuum has settings and the card its controls, else no tab bar. Now is
+- It has the tabs Now and History (`TabBar`), and Settings where its vacuum has settings and the card its controls. Now is
   first after each load, and nothing of it is stored. A reload of the integration or a lost connection leaves the open tab;
-  settings that go for good open Now. The points below are of Now but where they name Settings.
+  settings that go for good while they are open bring back Now. The points below are of Now but where they name another tab.
+- History is that of a robot in its parts: `EntryRow` by day, the opened entry in the place of the list on a phone and beside it on
+  the others, the newest at once. A wide card has three equal columns: the list, the heading with the tiles, the steps; a medium one two.
+  A row says what became of the self-clean and of the drying, each by its icon and a word, never by a colour or an icon alone. "None"
+  stands only where it is sure, and in the primary text colour; what nobody knows is "not known". What ran without a clean has a quieter
+  row, without these words, and no tiles when opened. A clean whose settings were changed says so and has no suction and water. At the end
+  of the list stands since when cleans are recorded.
 - Settings has the sections Dock, Vacuum and Sound (Sound and screen where the vacuum has hours for it), only those with a row: three columns
   on a wide card, Dock beside the other two on a medium one, and the two columns of a robot's settings where there are two.
   The rows are those of `SettingList`, one open in the whole tab. They stay open to a tap while a request is on its way: a
@@ -536,7 +542,7 @@ Checking) and does not renumber this rule as 6. -->
     few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History shows, weeks or months, the goals of a suggestion with a `note` under each; its arrow keys are `onRadioKey`), a value as a level that a list compares `Level` (`ui/level.tsx`: an icon and a few bars, with the value in words as its name), one figure over time as bars of which one is chosen `Bars` (`ui/bars.tsx`: the statistics),
     the weeks or months of a statistic with their switch and the figures of the chosen one `PeriodChart` (`ui/period-chart.tsx`), an entry
     of a list of History `EntryRow` of `ui/entry-row.tsx` (`RecordRow` of `ui/blocks.tsx` is that of a clean of a robot; the one of `ui/setting-list.tsx`
-    has a switch beside it) with the place and the focus of such a list, `useListPlace` and `useOlderFocus` (`ui/list-place.ts`), the one choice of a
+    has a switch beside it) with the place, the focus and the opened entry of such a list, `useListPlace`, `useOlderFocus` and `useShownEntry` (`ui/list-place.ts`), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`; its chips alone are `Choice` and the block around them `ChoiceGroup`, `ui/choice.tsx`), the list of parts whose rows
     open a tile with the question of the counter `PartList` (`ui/part-list.tsx`: one row open, Esc, the focus, the notice of a

@@ -1,10 +1,71 @@
 // The place of a list of entries (`EntryRow`): which row is in sight, and which has the focus.
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { focusIfLost } from './focus';
+import { focusable, focusIfLost, holdsFocus } from './focus';
 import { scrollsOnItsOwn } from './region';
 
 type Id = string | number | null;
+
+/**
+ * The entry that History shows: the opened one, else, where it stands beside the list, the
+ * newest as the columns first needed one, which stays for as long as the list holds it. What
+ * goes with the focus (the shown entry of a card that became narrow, Back of one that became
+ * wide) hands it to the list.
+ */
+export function useShownEntry<I extends string | number>(
+  zones: RefObject<HTMLElement | null>,
+  { opened, ids, beside, phone, said }: {
+    opened: I | null;
+    /** The entries, the newest first; null while there is no list. */
+    ids: readonly I[] | null;
+    /** Whether an entry stands beside the list, which then has one. */
+    beside: boolean;
+    /** Whether an opened one takes the place of the list, with Back in it. */
+    phone: boolean;
+    /** What the log says as the newest is shown. */
+    said: string;
+  },
+): {
+  shown: I | null;
+  /** The one opened last, so that the list can give its row the focus back. */
+  seen: { current: I | null };
+} {
+  const seen = useRef<I | null>(null);
+  if (opened !== null) {
+    seen.current = opened;
+  }
+  const preselected = useRef<I | null>(null);
+  if (ids && !ids.some((id) => id === preselected.current)) {
+    preselected.current = null;
+  }
+  if (beside && opened === null && preselected.current === null) {
+    console.debug(`roborock-dashboard-card: ${said}`);
+    preselected.current = ids![0];
+  }
+  const shown = opened ?? (beside ? preselected.current : null);
+  // Both are read here, while what goes is still on the page.
+  const closing =
+    shown === null && zones.current?.querySelector('.zone-stage:focus-within, .zone-details:focus-within')
+      ? preselected.current
+      : null;
+  const backGoes = !(phone && opened !== null) && holdsFocus(zones.current?.querySelector('.back') ?? null);
+  useLayoutEffect(() => {
+    // No row when the entry closed because the history failed or loads again:
+    // then the zones went too.
+    const row = zones.current && rowOf(zones.current, closing);
+    if (row) {
+      focusIfLost(row);
+    } else if (backGoes && !zones.current?.querySelector('[data-record]')) {
+      // No row to take Back's place (the history failed or loads): the focus goes
+      // to the notice that stands in List (inside its region, where that scrolls).
+      const notice = zones.current?.querySelector<HTMLElement>('.zone-list .notice');
+      if (notice) {
+        focusIfLost(focusable(notice));
+      }
+    }
+  });
+  return { shown, seen };
+}
 
 const rowOf = (root: Element, id: Id | undefined) => root.querySelector<HTMLElement>(`[data-record="${id}"]`);
 

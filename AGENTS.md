@@ -709,7 +709,7 @@ state of a board says so (FRONTEND rule 10).
   stop, the start of a drying, the resets, the suction, the water of a clean, the settings, and every other model.
 - There is one card (`custom:roborock-dashboard-card`). It takes a robot by `entity` or any vacuum by `device`
   (`entity` wins), and shows a device as a robot only when core has a vacuum entity on it, decided from the registry
-  alone, without a request. Of a wet-dry vacuum it reads with the two commands that read and sends, on a user's tap only,
+  alone, without a request. Of a wet-dry vacuum it reads with the four commands that read and sends, on a user's tap only,
   `roborock_dashboard/wet_dry_control` with the writes above, which are the owner's yes: one request per tap, never again
   after silence, and none with `controls: false`, which has no tab Settings either. It calls no service, and any other control on it needs a yes of its own.
 - The cleans, self-cleans and dryings of a wet-dry vacuum are kept for good,
