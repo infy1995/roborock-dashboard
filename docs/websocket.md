@@ -2268,7 +2268,8 @@ The other codes, for every place in which they stand (compared with the app plug
 | `settings.locked` | boolean | As `program.locked`: the user of this connection may not change them. |
 
 A row of `settings.rows`: `key`, the `value` that is held, the `choices` to take it from (null for `volume` and `screen_off`), and `known`,
-whether a value that the integration understands is held (else `value` is null). A value from before a gap is held, so `known` is true. A change of
+whether a value is held (else `value` is null). Any number counts, also one that is none of the `choices`, such as a `solution` of 99; only the
+hours of `screen_off` have to be ones that the integration understands. A value from before a gap is held, so `known` is true. A change of
 `screen_off` is then refused as `not_known`, as it is after a change of its three values that was not confirmed; the others go by the value held.
 
 | `key` | `value` |

@@ -113,7 +113,8 @@ class _Ask:
     """The query that is due, until it is answered or given up."""
 
     tries: int = 0
-    # A user needs what was not told, and it has no try left: another one follows it.
+    # A user needs what was not told, and it has no try left: another one follows it,
+    # also when its last try is answered, as only a first try asks for the settings.
     again: bool = False
 
 
@@ -717,6 +718,12 @@ class WetDryManager:
             self._written.clear()
         _LOGGER.debug("Query of wet-dry vacuum %s due: %s", self._short, why)
 
+    def _end_ask(self, ask: _Ask) -> None:
+        """The query is over; another one is due when a user was promised it."""
+        self._ask = None
+        if ask.again:
+            self._make_due(_NOT_TOLD)
+
     def _ask_if_due(self, values: Mapping[WetDryDp, int], tick: float) -> None:
         """Note an answer, or send the query that is due; called at each message."""
         # Also after a try that was not confirmed: it may have gone out.
@@ -725,8 +732,8 @@ class WetDryManager:
             and self._ask.tries
             and (self._answers - self._written).intersection(values)
         ):
-            self._ask = None
             _LOGGER.debug("Query of wet-dry vacuum %s answered", self._short)
+            self._end_ask(self._ask)
         self._ask_when_time(tick)
 
     def _ask_when_time(self, tick: float) -> None:
@@ -737,15 +744,13 @@ class WetDryManager:
         if self._asked is not None and tick - self._asked < WET_DRY_QUERY_SECONDS:
             return
         if ask.tries >= WET_DRY_QUERY_TRIES:
-            self._ask = None
             _LOGGER.debug(
                 "Query of wet-dry vacuum %s given up: no answer to %d",
                 self._short,
                 ask.tries,
             )
-            if ask.again:
-                self._make_due(_NOT_TOLD)
-                self._ask_when_time(tick)
+            self._end_ask(ask)
+            self._ask_when_time(tick)
             return
         if not self._source.is_connected or (
             self._ask_task is not None and not self._ask_task.done()
@@ -776,7 +781,7 @@ class WetDryManager:
         # A product without a data point that tells the answer: that it went out is all
         # there is to know. What a command wrote (``_written``) does not make it one.
         if sent and not self._answers and self._ask is ask:
-            self._ask = None
+            self._end_ask(ask)
 
 
 def is_wet_dry(core_data: Any, coordinator: Any) -> bool:

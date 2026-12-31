@@ -2689,7 +2689,7 @@ card asks (`look`, which sends nothing). The setup attaches it (see [Attaching](
 - A request that was refused as `not_known` makes it due too (`note_not_told`), only while the vacuum is online and we are
   connected. Then it goes at once and not at the next message, as a vacuum that rests may tell nothing for long, but no more often for it: a
   query that is due already stays the one, and gets its next try when that may go. When that one has no try left, a new one follows it
-  (`_Ask.again`). There is no timer, so one held back by the time between two tries goes at the next message or such request after it.
+  (`_Ask.again`), also when its last try is answered, as that one asked without the settings; an answer to the new one's first try ends it. There is no timer, so one held back by the time between two tries goes at the next message or such request after it.
 - The first try asks for `first_query` of the model, which has the settings and the second value of a paired suction, the others
   for `query` without them but for the self-clean when docked and the drying after it, which `query` has too, as a vacuum may leave
   the longer one unanswered.

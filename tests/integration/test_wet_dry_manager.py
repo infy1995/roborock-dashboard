@@ -743,6 +743,89 @@ async def test_what_was_not_told_is_asked_for_after_the_last_try_of_another(
     assert len(source.queries) == 7
 
 
+async def test_an_answer_to_the_last_try_keeps_the_promise_of_another_query(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The last try asks without the settings, so its answer lacks what a tap needs."""
+    due = "Query of wet-dry vacuum ...ABCD due: a change needs what was not told"
+
+    async def tell(values: Mapping[int, object]) -> list[list[int]]:
+        source.says(values)
+        await settle(hass)
+        return source.queries
+
+    for tries in ([LONG], [LONG, SHORT], [LONG, SHORT, SHORT]):
+        assert await tell({201: 3}) == tries
+        freezer.tick(10 * MINUTES - 1)
+        if len(tries) < 3:
+            freezer.tick(1)
+    manager.note_not_told()
+    assert due not in caplog.messages
+    # The answer comes in several messages; the time between two tries still counts.
+    for values in ({212: 1, 213: 1}, {235: 2}):
+        assert len(await tell(values)) == 3
+        assert caplog.messages.count(due) == 1
+    freezer.tick(1)
+    assert (await tell({201: 3}))[3:] == [LONG]
+    # That one asked for all there is: its answer ends it.
+    await tell(ANSWER)
+    for _ in range(2):
+        freezer.tick(10 * MINUTES)
+        assert len(await tell(ANSWER)) == 4
+    assert caplog.messages.count(due) == 1
+
+
+async def test_an_answer_to_the_last_try_alone_asks_nothing_more(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    for _ in range(3):
+        source.says({201: 3})
+        await settle(hass)
+        freezer.tick(10 * MINUTES)
+    for _ in range(2):
+        source.says(ANSWER)
+        await settle(hass)
+        freezer.tick(10 * MINUTES)
+    assert len(source.queries) == 3
+
+
+async def test_a_last_try_that_nothing_can_answer_keeps_the_promise_too(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    source.schema = (201, 205, 238)
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    source.sent = False
+    for _ in range(2):
+        source.says({201: 3})
+        await settle(hass)
+        freezer.tick(10 * MINUTES)
+    source.sent = True
+    source.gate = asyncio.Event()
+    source.says({201: 3})
+    await asyncio.sleep(0)
+    # On its way: once it is confirmed as sent, it is over.
+    manager.note_not_told()
+    source.gate.set()
+    await settle(hass)
+    assert source.queries[2:] == [[201, 205]]
+    for _ in range(2):
+        freezer.tick(10 * MINUTES)
+        source.says({201: 3})
+        await settle(hass)
+        assert source.queries[3:] == [[201, 205, 238]]
+
+
 async def test_an_echo_of_the_only_data_point_that_tells_the_answer(
     hass: HomeAssistant,
     entry: MockConfigEntry,
