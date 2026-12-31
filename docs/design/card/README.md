@@ -1057,7 +1057,7 @@ open clean the pill says "Paused". A vacuum that sleeps in a pause keeps This cl
 | [wet-dry-settings-phone](wet-dry-settings-phone.html) | Wet-dry vacuum, Settings on a phone | 1672 wide (six cards of 390) | awake on the dock, a model with fixed modes with the hours of the screen open, asleep, not an administrator, one value not known, a change on its way with the one before not confirmed | now |
 | [wet-dry-settings-wide](wet-dry-settings-wide.html) | Wet-dry vacuum, Settings, wide | 1440 wide | docked, the cleaning solution open | now |
 | [wet-dry-settings-medium](wet-dry-settings-medium.html) | Wet-dry vacuum, Settings, medium layout | 900 wide | docked, the volume open | now |
-| [wet-dry-history-phone](wet-dry-history-phone.html) | Wet-dry vacuum, History on a phone | 1672 wide (five cards of 390) | the list to its end, an opened clean with an error, the statistics, the statistics of the first week, nothing recorded | now |
+| [wet-dry-history-phone](wet-dry-history-phone.html) | Wet-dry vacuum, History on a phone | 1672 wide (five cards of 390) | the list to its end, an opened clean with changed settings and an error, the statistics, the statistics of the first week, nothing recorded | now |
 | [wet-dry-history-wide](wet-dry-history-wide.html) | Wet-dry vacuum, History, wide | 1440 wide | the list with the newest clean open | now |
 | [wet-dry-history-medium](wet-dry-history-medium.html) | Wet-dry vacuum, History, medium layout | 900 wide | the list with the newest clean open | now |
 | [wet-dry-history-statistics-wide](wet-dry-history-statistics-wide.html) | Wet-dry vacuum, Statistics, wide | 1440 wide | the statistics by week | now |
@@ -1075,11 +1075,9 @@ that was not sent as another one was on its way (as that of one not confirmed), 
 No demo state covers a mode with fixed suction and water (Steam), a self-clean that is paused, a battery too low to start, or a button that waits and gets no
 answer; an open dock program, an open part and an open suction or water are reached from `wet-dry-docked` by a tap.
 
-The boards of the history were drawn before three things that win over them: the line since when cleans are recorded ends "from times when Home Assistant
-had no connection to the vacuum" and stands under the bars of the statistics too; as in the History of a robot a row has its chevron only on a phone, days are
-parted by lines, Show older stands under the list, the value of the error beside its name, and an opened clean on a phone keeps the head and the tabs; and
-what ran without a clean opens too, so it has the chevron there. The board of the statistics on a phone has a base line for the weeks
-before the record began, too; the card draws only the weeks and months that have figures, so there is none before the first. The boards of Now and Settings show two tabs, without History. No board shows the words
+The boards of the history follow the card where it goes by the History of a robot: a chevron only on a phone, lines between the days, Show older
+under the list, the value of the error beside its name, and the head and the tabs over an opened clean on a phone.
+The boards of Now and Settings show two tabs, without History. No board shows the words
 "ran later" and "not yet", a model without known modes, the statistics on a medium card (the bars at the left, the other two under each other at the right), "No data"
 of a week or month, nor a history that cannot be read (its sentence alone), one that was refused (as a robot's, with "Try again")
 or one of an integration older than the card (the sentence to restart Home Assistant). No demo state covers "ran later", "not yet" with a self-clean on its way, or

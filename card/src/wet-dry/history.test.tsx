@@ -185,6 +185,48 @@ describe('a list that was refused', () => {
   });
 });
 
+describe('a list that goes as it is read anew', () => {
+  type Card = Awaited<ReturnType<typeof open>>;
+  const goes: [string, (card: Card) => Promise<void>, string][] = [
+    ['was refused', ({ calls }) => settle(() => calls.at(-1)!.reject({ code: 'unavailable' })), '.notice'],
+    ['is empty', ({ answer }) => answer([]), '.wet-dry-unrecorded'],
+    ['cannot be read', ({ answer }) => answer([], { readable: false }), '.notice'],
+  ];
+
+  describe.each(goes)('and %s', (_, go, place) => {
+    it('gives the focus of a row to what says so', async () => {
+      const card = await open();
+      card.row(none.key).focus();
+      await card.changes();
+      await go(card);
+      expect(document.activeElement).toBe(card.root.querySelector(place));
+      // And that has it until there is a list again.
+      await card.changes();
+      await card.answer([none]);
+      expect(document.activeElement).toBe(card.row(none.key));
+    });
+
+    it('gives that of Back, and Back gets it again', async () => {
+      const card = await open();
+      await card.tap(none.key);
+      expect(document.activeElement).toBe(card.root.querySelector('.back'));
+      await card.changes();
+      await go(card);
+      expect(document.activeElement).toBe(card.root.querySelector(place));
+      await card.changes();
+      await card.answer([none]);
+      expect(document.activeElement).toBe(card.root.querySelector('.back'));
+    });
+
+    it('takes none that was nowhere or elsewhere', async () => {
+      const card = await open();
+      await card.changes();
+      await go(card);
+      expect([card.root.querySelector(place) !== null, document.activeElement]).toEqual([true, document.body]);
+    });
+  });
+});
+
 describe('where the user was in the tab', () => {
   /** Leaves the tab and comes back in one of the ways that take it off the screen. */
   const ways: [string, (card: Awaited<ReturnType<typeof open>>) => Promise<unknown>][] = [
@@ -463,6 +505,12 @@ describe('the tab', () => {
     await settle(() => {});
     expect(calls.map(({ message }) => message)).toEqual([REQUEST, REQUEST]);
     expect(root.querySelector('nav [aria-current="page"]')!.textContent).toBe('History');
+  });
+
+  it('asks anew as a self-clean ends that was first seen paused', async () => {
+    const { push, calls } = await open({ raw: { ...docked, phase: 'self_clean_paused', code: 13 } });
+    await push(docked);
+    expect(calls.map(({ message }) => message)).toEqual([REQUEST, REQUEST]);
   });
 
   it('asks nothing while the page is hidden', async () => {

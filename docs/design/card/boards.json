@@ -1347,7 +1347,7 @@
       "stage": "now",
       "demo": [
         { "state": "wet-dry-history", "view": "card", "tab": "History" },
-        { "state": "wet-dry-history", "view": "card", "tab": "History", "click": ".record >> nth=0", "wait": ".clean-facts" },
+        { "state": "wet-dry-history", "view": "card", "tab": "History", "click": ".record >> nth=7", "wait": ".facts" },
         { "state": "wet-dry-history", "view": "card", "tab": "History", "click": ".clean-tabs [role=radio] >> nth=1", "wait": ".bar" },
         { "state": "wet-dry-no-clean", "view": "card", "click": "nav button >> nth=1", "wait": ".wet-dry-unrecorded" }
       ]

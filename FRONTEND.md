@@ -230,7 +230,8 @@ unknown state or mode shows its number. It has besides:
   without a self-clean names of how many that is known, and a line how many more are not.
 - List or Statistics, the opened entry and the chosen week or month stay through another tab and a reload of the integration, until the
   page is loaded again or the card shows another vacuum; choosing List or Statistics closes the entry. An opened one of an older page
-  stays open though the list comes back without that page. What comes back takes the focus only where the panel had it as it went. A first read that was refused has "Try again", as in the History of a robot,
+  stays open though the list comes back without that page. What comes back takes the focus only where the panel had it as it went (of the statistics
+  the chosen bar), and so does the sentence in the place of a list that goes as it is read anew. A first read that was refused has "Try again", as in the History of a robot,
   but where the integration does not know the command: then it is older than the card, and the sentence says to restart Home Assistant.
 - Settings has the sections Dock, Vacuum and Sound (Sound and screen where the vacuum has hours for it), only those with a row: three columns
   on a wide card, Dock beside the other two on a medium one, and the two columns of a robot's settings where there are two.

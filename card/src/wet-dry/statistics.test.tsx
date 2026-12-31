@@ -38,7 +38,10 @@ async function open(more: object = {}, { width = PHONE, language = 'en' } = {}) 
   const fake = fakeConnection();
   const { calls, callWS } = pendingWS();
   const hass = fakeHass({ connection: fake.connection, callWS, language });
-  const root = await mount(<WetDryShell hass={hass} device={LIST.device_id} panel={false} controls t={createTranslator(language)} />);
+  // Another `hass`, as with every change in Home Assistant.
+  const card = () => <WetDryShell hass={{ ...hass }} device={LIST.device_id} panel={false} controls t={createTranslator(language)} />;
+  const root = await mount(card());
+  const redraw = () => mount(card(), root);
   mounted.push(root);
   const push = (state: object) => settle(() => fake.subscriptions.at(-1)!.send(state));
   await push(docked);
@@ -53,7 +56,7 @@ async function open(more: object = {}, { width = PHONE, language = 'en' } = {}) 
   await click(radio(1));
   await answer({ ...example, ...more });
   const sent = () => calls.map(({ message }) => message);
-  return { root, calls, push, click, radio, answer, sent };
+  return { root, calls, push, click, radio, answer, sent, redraw };
 }
 
 const bars = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>('.bar')];
@@ -133,6 +136,53 @@ describe('the cleans over time', () => {
     await answer({ ...example, weeks: WEEKS.slice(1) });
     expect(document.activeElement).toBe(bars(root)[1]);
     expect(figures(root)).toEqual(['Cleans: 5', 'Time: 1 h']);
+  });
+});
+
+describe('the figures as the wait for a self-clean ends', () => {
+  it('are read anew once, by the clock of the card', async () => {
+    let clock = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    const { push, answer, sent, redraw } = await open();
+    await push({ ...docked, self_clean: { kind: 'none', from: docked.now + 60 } });
+    await answer(example);
+    const before = sent().length;
+    clock += 59_000;
+    await redraw();
+    expect(sent()).toHaveLength(before);
+    clock += 1000;
+    await redraw();
+    expect(sent().slice(before)).toEqual([FIGURES]);
+    await answer(example);
+    clock += 60_000;
+    await redraw();
+    expect(sent()).toHaveLength(before + 1);
+  });
+});
+
+describe('the focus of a bar through a reload of the integration', () => {
+  const reload = async (focused: boolean) => {
+    const card = await open({ weeks: WEEKS });
+    await card.click(bars(card.root)[1]);
+    if (focused) {
+      bars(card.root)[1].focus();
+    }
+    await card.push({ state: 'waiting' });
+    await card.push(docked);
+    const loading = document.activeElement;
+    await card.answer({ ...example, weeks: WEEKS });
+    return { ...card, loading };
+  };
+
+  it('is kept by the notice while they load, then goes to the chosen bar', async () => {
+    const { root, loading } = await reload(true);
+    expect([loading!.className, loading!.textContent]).toEqual(['notice', 'Loading…']);
+    expect(document.activeElement).toBe(bars(root)[1]);
+  });
+
+  it('is not taken where it was nowhere', async () => {
+    const { root, loading } = await reload(false);
+    expect([bars(root).length, loading, document.activeElement]).toEqual([3, document.body, document.body]);
   });
 });
 

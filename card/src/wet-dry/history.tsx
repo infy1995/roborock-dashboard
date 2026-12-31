@@ -7,7 +7,7 @@ import type { RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Hass } from '../data/hass';
 import type { WetDryState } from '../data/wet-dry';
-import { recordMark, useWetDryHistory, useWetDryStatistics, type WetDryEntry, type WetDryHistory } from '../data/wet-dry-history';
+import { figuresMark, recordMark, useWetDryHistory, useWetDryStatistics, type WetDryEntry, type WetDryHistory } from '../data/wet-dry-history';
 import { dayLabel, inDayOrder, isoOf } from '../format/dates';
 import { cleanError, cleanFigures, entryHeadline, entryWords, recordedSince, startOf, type CleanFigure, type EntryWords } from '../format/wet-dry-history';
 import type { Translate } from '../i18n';
@@ -82,9 +82,9 @@ export function WetDryHistoryPanel({
   const { t, now, language } = words;
   const [retries, setRetries] = useState({ list: 0, statistics: 0 });
   const retry = () => setRetries((old) => ({ ...old, [view]: old[view] + 1 }));
-  const [mark, visible] = [recordMark(state), useVisible(place)];
-  const { history, loadOlder, olderFailed } = useWetDryHistory(hass, device, mark, visible && view === 'list', retries.list);
-  const figures = useWetDryStatistics(hass, device, mark, visible && view === 'statistics', retries.statistics);
+  const visible = useVisible(place);
+  const { history, loadOlder, olderFailed } = useWetDryHistory(hass, device, recordMark(state), visible && view === 'list', retries.list);
+  const figures = useWetDryStatistics(hass, device, figuresMark(state, now), visible && view === 'statistics', retries.statistics);
   const refusal = useRefusal(history, retry);
   const zones = useRef<HTMLDivElement>(null);
   const said = history.status === 'ready' ? stateOf(history.data) : history.status === 'error' ? `not there (${history.code})` : null;
@@ -99,17 +99,18 @@ export function WetDryHistoryPanel({
       sayOnChange(memory, 'roborock-dashboard-card: wet-dry statistics: %s', counted);
     }
   }, [counted, memory]);
-  usePeriodFocus(zones);
-  // "Try again" goes with the answer; that of the older ones goes by the list.
-  const retryGoes = holdsFocus(place.current?.querySelector('.history > .action') ?? null);
+  // The first list of the tab with an opened entry takes only a focus that the panel had.
+  const first = useRef(true);
+  usePeriodFocus(zones, view === 'statistics' && first.current && went.current);
+  // The list goes as a whole for what says why there is none, and the other way round: both hand on the focus.
+  const hadFocus = holdsFocus(place.current);
+  const hadNone = zones.current === null;
   useLayoutEffect(() => {
-    if (retryGoes) {
+    if (hadFocus && (hadNone || !zones.current)) {
       focusList(place.current);
     }
   });
-  // The first list of the tab with an opened entry takes only a focus that the panel had.
-  const first = useRef(true);
-  const quiet = first.current && !went.current && !retryGoes;
+  const quiet = first.current && !went.current && !(hadFocus && hadNone);
   useLayoutEffect(() => {
     if (zones.current) {
       first.current = went.current = false;

@@ -165,7 +165,8 @@ const markOf = (session: WetDrySession | null) => session && [session.kind, sess
 
 /**
  * What of the state tells that the record may read otherwise: its sessions, a gap, and what is
- * said of the self-clean of the last clean. Not the times that count on, which come with every
+ * said of the self-clean of the last clean; also whether one is on, as one first seen paused is no
+ * session. Not the times that count on, which come with every
  * message. Null while there is no state.
  */
 export function recordMark(state: WetDryState | null): string | null {
@@ -173,9 +174,17 @@ export function recordMark(state: WetDryState | null): string | null {
     markOf(state.session),
     [state.last, ...state.earlier].map((one) => one && [markOf(one.clean), one.steps.map(markOf)]),
     state.gap,
+    state.phase === 'self_cleaning' || state.phase === 'self_clean_paused',
     state.self_clean && [state.self_clean.kind, state.self_clean.from],
   ]);
 }
+
+/**
+ * That of the figures, which also count a clean as one without a self-clean once the wait for it is
+ * over. By the time of the render, as the words of the list: there is no timer.
+ */
+export const figuresMark = (state: WetDryState | null, now: number): string | null =>
+  state && `${recordMark(state)}${state.self_clean && state.self_clean.from <= now ? ' over' : ''}`;
 
 /**
  * A new first page over what is held. Where its last entry is a held one, those behind that

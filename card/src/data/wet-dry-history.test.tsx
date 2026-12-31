@@ -112,10 +112,16 @@ describe('recordMark', () => {
     ['the end of a step', { last: { ...ready.last!, steps: [{ ...ready.last!.steps[0], end: null }] } }],
     ['no last clean', { last: null }],
     ['a gap', { gap: !ready.gap }],
+    ['a self-clean', { phase: 'self_cleaning' }],
+    ['a self-clean that is paused', { phase: 'self_clean_paused' }],
     ['another word for the self-clean', { self_clean: { kind: 'unseen', from: 5 } }],
     ['another time for it', { self_clean: { kind: 'unseen', from: 6 } }],
   ])('is another one with %s', (_, changes) => {
     expect(recordMark({ ...ready, ...changes })).not.toBe(mark);
+  });
+
+  it('stays through a pause of a self-clean', () => {
+    expect(recordMark({ ...ready, phase: 'self_clean_paused' })).toBe(recordMark({ ...ready, phase: 'self_cleaning' }));
   });
 
   it('goes by the kind and by the time of what is said of the self-clean', () => {

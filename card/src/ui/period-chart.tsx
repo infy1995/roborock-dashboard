@@ -17,11 +17,12 @@ export interface Picked {
 
 /**
  * What has the focus in a column with a chart may go with a render (a section or a notice in
- * place of the other, a bar older than the eight): the chosen bar takes it, else the notice.
+ * place of the other, a bar older than the eight): the chosen bar takes it, else the notice. So
+ * does a focus that went with the whole column before (`returns`), as the column comes back.
  */
-export function usePeriodFocus(zones: RefObject<HTMLElement | null>): void {
+export function usePeriodFocus(zones: RefObject<HTMLElement | null>, returns = false): void {
   // Read while it is still on the page.
-  const hadFocus = holdsFocus(zones.current);
+  const hadFocus = returns || holdsFocus(zones.current);
   useLayoutEffect(() => {
     const list = hadFocus && zones.current?.querySelector('.zone-list');
     const next = list && (list.querySelector<HTMLElement>('.bar[aria-checked="true"]') ?? list.querySelector<HTMLElement>('.notice'));
