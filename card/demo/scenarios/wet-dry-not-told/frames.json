@@ -26,7 +26,20 @@
      "locked": false,
      "next_time": false
     },
-    "parts": false
+    "parts": false,
+    "cleaning": {"mode": 1, "suction": {"value": 3, "choices": [2, 3, 4]}, "water": {"value": 3, "choices": [2, 3, 4]}, "editable": []},
+    "settings": {
+     "rows": [
+      {"key": "self_clean_docked", "value": 1, "choices": [0, 1], "known": true},
+      {"key": "auto_dry", "value": 1, "choices": [0, 1], "known": true},
+      {"key": "solution", "value": 2, "choices": [0, 1, 2, 3], "known": true},
+      {"key": "wheel_assist", "value": 2, "choices": [1, 2, 3], "known": true},
+      {"key": "dirt_light", "value": 1, "choices": [0, 1], "known": true},
+      {"key": "volume", "value": 50, "choices": null, "known": true}
+     ],
+     "editable": false,
+     "locked": false
+    }
    },
    "run": null,
    "dry": {"kind": "last_complete", "at": 1796841809, "percent": null},

@@ -26,6 +26,12 @@ const BUTTON_ACTIONS = [
 const BLOCKS = ['battery', 'battery_vacuum', 'battery_unknown'] as const;
 /** The settings of the dock program, in the order that the card shows them. */
 export const SETTINGS = ['temperature', 'intensity', 'drying'] as const;
+/** What can be chosen in the cleaning mode that is on. */
+const CLEANING_SETTINGS = ['suction', 'water'] as const;
+/** The settings of what the vacuum does by itself. */
+const SETTING_KEYS = [
+  'self_clean_docked', 'auto_dry', 'solution', 'wheel_assist', 'dirt_light', 'start_unlocked', 'volume', 'screen_off',
+] as const;
 
 /** What the vacuum does; `unknown` goes with the code of the state. */
 export type WetDryPhase = (typeof PHASES)[number];
@@ -64,7 +70,36 @@ export interface WetDryButton {
   /** The battery level that the start needs, with `battery`. */
   needs: number | null;
 }
-/** What may be asked of the dock now; the integration judges each request anew. */
+/** A suction or a water by its code; null for one that is not known. */
+export interface WetDryLevel {
+  value: number | null;
+  choices: number[];
+}
+/** The suction and the water of the mode that is on. */
+export interface WetDryCleaning {
+  mode: number;
+  suction: WetDryLevel;
+  /** Null in a mode without water. */
+  water: WetDryLevel | null;
+  editable: (typeof CLEANING_SETTINGS)[number][];
+}
+export type WetDrySettingKey = (typeof SETTING_KEYS)[number];
+/** When the screen turns off, `from` and `to` in minutes after midnight, and whether it does. */
+export interface WetDryPeriod {
+  on: boolean;
+  from: number;
+  to: number;
+}
+export interface WetDrySettingRow {
+  key: WetDrySettingKey;
+  /** A period for `screen_off`, else a number; null for one that is not known. */
+  value: number | WetDryPeriod | null;
+  /** Null for `volume` and `screen_off`. */
+  choices: number[] | null;
+  /** Whether the integration holds a value that it understands. */
+  known: boolean;
+}
+/** What may be asked of the dock and of the vacuum now; the integration judges each request anew. */
 export interface WetDryControls {
   buttons: WetDryButton[];
   program: {
@@ -78,6 +113,15 @@ export interface WetDryControls {
   };
   /** Whether the counter of a part may be reset. */
   parts: boolean;
+  /** Null where there is nothing to choose, and from an integration that does not say. */
+  cleaning: WetDryCleaning | null;
+  /** Null from an integration that does not say. */
+  settings: {
+    rows: WetDrySettingRow[];
+    editable: boolean;
+    /** This user may not change them. */
+    locked: boolean;
+  } | null;
 }
 /** The self-clean or the drying that goes on. */
 export interface WetDryRun {
@@ -223,6 +267,59 @@ function buttonOf(value: unknown): WetDryButton | null {
     : { action, blocked: reason, needs: numberOf(fields!.needs) };
 }
 
+function levelOf(value: unknown): WetDryLevel | null {
+  const fields = fieldsOf(value);
+  return fields && { value: numberOf(fields.value), choices: listOf(fields.choices, numberOf) };
+}
+
+function cleaningOf(fields: Fields): WetDryCleaning | null {
+  const mode = numberOf(fields.mode);
+  const suction = levelOf(fields.suction);
+  return mode === null || suction === null
+    ? null
+    : {
+        mode,
+        suction,
+        water: levelOf(fields.water),
+        editable: listOf(fields.editable, (word) => wordOf('setting', word, CLEANING_SETTINGS)),
+      };
+}
+
+/** A value in the form of this setting; undefined for anything else. */
+function valueOf(key: WetDrySettingKey, value: unknown): WetDrySettingRow['value'] | undefined {
+  if (value === null) {
+    return null;
+  }
+  if (key !== 'screen_off') {
+    return numberOf(value) ?? undefined;
+  }
+  const fields = fieldsOf(value);
+  const [from, to] = [fields?.from, fields?.to].map(numberOf);
+  return typeof fields?.on === 'boolean' && from !== null && to !== null ? { on: fields.on, from, to } : undefined;
+}
+
+// A row that cannot be read in full is not shown: nothing could be said of what it changes.
+function rowOf(value: unknown): WetDrySettingRow | null {
+  const fields = fieldsOf(value);
+  const key = wordOf('setting row', fields?.key, SETTING_KEYS);
+  if (!fields || key === null) {
+    return null;
+  }
+  const { choices, known } = fields;
+  const held = valueOf(key, fields.value);
+  if (held === undefined || (choices !== null && !Array.isArray(choices)) || typeof known !== 'boolean') {
+    logUnknown('value of setting', key);
+    return null;
+  }
+  return { key, value: held, choices: choices === null ? null : listOf(choices, numberOf), known };
+}
+
+const settingsOf = (fields: Fields): WetDryControls['settings'] => ({
+  rows: listOf(fields.rows, rowOf),
+  editable: fields.editable === true,
+  locked: fields.locked !== false,
+});
+
 function controlsOf(fields: Fields): WetDryControls {
   const program = fieldsOf(fields.program);
   const choices = fieldsOf(program?.choices);
@@ -240,6 +337,8 @@ function controlsOf(fields: Fields): WetDryControls {
       next_time: program?.next_time === true,
     },
     parts: fields.parts === true,
+    cleaning: within(fields.cleaning, cleaningOf),
+    settings: within(fields.settings, settingsOf),
   };
 }
 
