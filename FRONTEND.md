@@ -246,7 +246,7 @@ unknown state or mode shows its number. It has besides:
 - What a request left to say stands where it was tapped: over the buttons, under the row of the program, the suction or the water, or under the part
   (the part notice of a robot's card). That of Dock and of those rows has the warning ink and triangle without the tint, as on the boards
   (the one exception to rule 7). A notice whose place has gone stands in the warnings. It goes with the next tap, once
-  what the vacuum does or what was to change changes, or once what it says of the vacuum no longer holds (that something was not known: at the vacuum's next message).
+  what the vacuum does or what was to change changes, or once what it says of the vacuum no longer holds (that something was not known: at a message of the vacuum, but not in the first 10 s, so that it can be read).
 - A focus that loses its button or choice in Dock as the state changes goes to the first button there, else to the
   program's row, the Dock section, This clean or the panel, the first that there is. One lost by the suction or the water
   goes to a row of Clean, else of This clean, else to This clean or the panel, never to a button of the dock.

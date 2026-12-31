@@ -194,6 +194,9 @@ function isPast({ action }: WetDryRequest, { code, reason }: WetDryAnswer, hass:
   );
 }
 
+/** How long it stays that something was not known: the vacuum may answer the query at once, before the words are read. */
+const NOT_KNOWN_READ_MS = 10_000;
+
 export interface WetDryCommands {
   /** The request on its way: one at a time, and everything else waits for it. */
   pending: WetDryRequest | null;
@@ -219,6 +222,8 @@ interface Sent {
   request: WetDryRequest;
   buttons: readonly WetDryButton[];
   answer: WetDryAnswer | null;
+  /** When the answer came, by the clock of this browser. */
+  answeredAt?: number;
   /** `signOf` as the answer came. */
   sign: string | null;
   /** The last message of the vacuum by then, where the card did not see what the answer says (`isPast`); else undefined. */
@@ -246,11 +251,12 @@ export function useWetDryControls(hass: Hass, device: string, state: WetDryState
 
   const own = isOwn(sent) ? sent : null;
   const waits = own !== null && own.answer === null;
+  const isUnread = own?.answer?.reason === 'not_known' && Date.now() - (own.answeredAt ?? 0) < NOT_KNOWN_READ_MS;
   const over =
     own?.answer &&
     state &&
     (signOf(state, own.request) !== own.sign ||
-      (isPast(own.request, own.answer, hass, state) && state.last_seen !== own.unseen))
+      (isPast(own.request, own.answer, hass, state) && state.last_seen !== own.unseen && !isUnread))
       ? own
       : null;
   useEffect(() => {
@@ -289,6 +295,7 @@ export function useWetDryControls(hass: Hass, device: string, state: WetDryState
       setSent({
         ...mine,
         answer,
+        answeredAt: Date.now(),
         sign: now && signOf(now, request),
         unseen: now && isPast(request, answer, by, now) ? now.last_seen : undefined,
       });

@@ -349,12 +349,23 @@ describe('the notice goes', () => {
     expect(controls.notice).toBeNull();
   });
 
-  it.each([SUCTION, SOLUTION])('that something was not known, with the next message of the vacuum after it: %o', async (request) => {
-    await answered(request, { code: 'refused', reason: 'not_known' });
-    await draw(stateOf());
-    expect(controls.notice).not.toBeNull();
-    await draw(later());
-    expect(controls.notice).toBeNull();
+  it.each([SUCTION, SOLUTION])('that something was not known, with a message of the vacuum once there was time to read it: %o', async (request) => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    try {
+      await answered(request, { code: 'refused', reason: 'not_known' });
+      // The vacuum may answer the query at once.
+      clock.mockReturnValue(1_009_999);
+      await draw(later());
+      expect(controls.notice).not.toBeNull();
+      // Time alone tells nothing.
+      clock.mockReturnValue(1_010_000);
+      await draw(stateOf());
+      expect(controls.notice).not.toBeNull();
+      await draw(later());
+      expect(controls.notice).toBeNull();
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it.each([{ code: 'timeout' }, { code: 'busy' }, { code: 'refused', reason: 'state_changed' }])('not of %j with a message alone', async (reply) => {
