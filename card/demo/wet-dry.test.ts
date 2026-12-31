@@ -56,6 +56,18 @@ describe('the demo of the card of a wet-dry vacuum', () => {
     expect(texts(root, '.wet-dry-notice')).toHaveLength(1);
   });
 
+  it.each([
+    { action: 'set_cleaning', setting: 'suction', value: 4, seen: 3, mode: 1 },
+    { action: 'set_setting', setting: 'solution', value: 3, seen: 2 },
+  ])('confirms no change of a setting either: %o', async (request) => {
+    const report = vi.fn();
+    const hass = createFakeWetDry('wet-dry-docked', report).hass('en');
+    const answer = hass.callWS({ type: 'roborock_dashboard/wet_dry_control', device_id: WET_DRY_DEVICE, ...request });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await answer).toEqual({ code: 'timeout' });
+    expect(report).toHaveBeenCalledOnce();
+  });
+
   it('steps to the next frame, and stays at the last one', async () => {
     const { fake, root } = await open('wet-dry-cleaning');
     const battery = () => texts(root, '.header-end')[0];

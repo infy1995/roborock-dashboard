@@ -89,7 +89,7 @@ export function createFakeWetDry(scenario: WetDryScenario, report: (text: string
     },
   };
 
-  /** The card may ask only which vacuums there are, and ask something of the dock, which never confirms it here. */
+  /** The card may ask only which vacuums there are, and ask something of the dock or change a setting, which the vacuum never confirms here. */
   const callWS = <T,>(message: object): Promise<T> => {
     const { type } = message as { type: string };
     return type === 'roborock_dashboard/wet_dry_devices'

@@ -1050,11 +1050,14 @@ open clean the pill says "Paused". A vacuum that sleeps in a pause keeps This cl
 | [wet-dry-docked-medium](wet-dry-docked-medium.html) | Wet-dry vacuum docked, medium layout | 900 wide | docked | now |
 | [wet-dry-dock-phone](wet-dry-dock-phone.html) | Wet-dry vacuum, the dock and the parts on a phone | 1672 wide (eight cards of 390) | docked, the dock program open, a part open, self-clean, self-clean paused, drying, battery too low for steam, waiting and then no answer | now |
 | [wet-dry-dock-wide](wet-dry-dock-wide.html) | Wet-dry vacuum docked, the dock program open, wide | 1440 wide | docked, the dock program open | now |
+| [wet-dry-cleaning-settings-phone](wet-dry-cleaning-settings-phone.html) | Wet-dry vacuum, suction and water on a phone | 1672 wide (six cards of 390) | docked in Auto with the suction open, docked in Sponge, docked in Steam, cleaning, off the dock without a clean, paused in a clean | now, but for the tab bar (a later stage) |
+| [wet-dry-now-tabs-wide](wet-dry-now-tabs-wide.html) | Wet-dry vacuum, Now with the tabs, wide | 1440 wide | docked in Auto, the water open | redesign: the tab bar is not built yet |
 
 For the section Dock (its buttons, the dock program and the notes under them) and for the parts, the two boards of the
-dock controls win over the five others, which still show both read-only. In all else the five others hold.
-No demo state covers a self-clean that is paused, a battery too low to start, or a button that waits and gets no
-answer; an open dock program and an open part are reached from `wet-dry-docked` by a tap.
+dock controls win over the five others, which still show both read-only. For the section Clean and for the suction and the water in This clean the two boards of suction
+and water win: they are rows that open, and under them the notes. In all else the five others hold.
+No demo state covers a fixed mode, Sponge, or a vacuum off the dock without a clean, a self-clean that is paused, a battery too low to start, or a button that waits and gets no
+answer; an open dock program, an open part and an open suction or water are reached from `wet-dry-docked` by a tap.
 
 The guard shows the demo states `wet-dry-*` beside them. Three states have no board: the vacuum came back after a break and did not tell
 its state yet (`wet-dry-not-told`: grey, without a pill, with the line of when it was seen), a clean without a self-clean

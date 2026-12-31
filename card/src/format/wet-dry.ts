@@ -12,6 +12,7 @@ import type {
   WetDryRun,
   WetDrySession,
   WetDrySetting,
+  WetDrySettingKey,
   WetDryState,
 } from '../data/wet-dry';
 import type { MessageKey, Translate } from '../i18n';
@@ -200,6 +201,14 @@ export const programChoice = (setting: WetDrySetting, value: number | DryingName
       ? dryingShort(value, t)
       : wordOf(setting === 'temperature' ? TEMPERATURE_CHOICES : INTENSITY_CHOICES, value, t)!,
   );
+
+/** What the suction or the water is called. */
+export const cleaningSetting = (setting: 'suction' | 'water', t: Translate): string =>
+  t(setting === 'suction' ? 'settings.fan' : 'settings.water');
+
+/** What a setting of what the vacuum does by itself is called. */
+export const settingName = (key: WetDrySettingKey, t: Translate): string =>
+  t(key === 'volume' ? 'device.volume' : `wet_dry.setting.${key}`);
 
 /** How the last drying ended. */
 export function dryLabel(dry: LastDrying | null, now: number, t: Translate, language: string): Labelled | null {

@@ -469,7 +469,7 @@ export function PartsSection({ state, controls, t, language }: Shown & { control
         opens={controls !== null && (reset !== null || state.controls?.parts === true)}
         pending={reset}
         sending={reset !== null}
-        notice={said && said.at !== 'dock' && said.at !== 'program' ? { part: said.at, text: said.text, id: said.id } : null}
+        notice={said && (said.at === 'filter' || said.at === 'brush') ? { part: said.at, text: said.text, id: said.id } : null}
         t={t}
         row={({ key, left_hours: left, life_hours: life, percent }, row) => {
           const due = percent <= 0;
