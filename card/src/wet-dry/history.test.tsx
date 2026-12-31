@@ -85,6 +85,7 @@ describe('the list', () => {
     const bare = row(alone.key);
     expect([bare.classList.contains('runs-alone'), bare.textContent]).toEqual([true, `${at(alone)}Self-clean and drying, 5 min`]);
     expect(bare.querySelector('.entry-steps')).toBeNull();
+    expect(icons(bare)).toEqual([ICONS.mopWash]);
     expect(texts(root, 'time').length).toBe(6);
   });
 
@@ -126,13 +127,10 @@ describe('the list', () => {
 });
 
 describe('without a list', () => {
-  it('says that nothing is recorded yet, and since when it would be', async () => {
-    const { root, answer, changes } = await open({ entries: [] });
-    expect(texts(root, '.wet-dry-unrecorded p')).toEqual(['No cleans recorded yet.', expect.stringMatching(/^Cleans are recorded since /)]);
+  it('says that nothing is recorded yet, without a list or a switch', async () => {
+    const { root } = await open({ entries: [], more: { since: null } });
+    expect(texts(root, '.wet-dry-unrecorded p')).toEqual(['No cleans recorded yet.', 'Your next clean will appear here.']);
     expect(root.querySelector('.panel :is(button, .zones)')).toBeNull();
-    await changes();
-    await answer([], { since: null });
-    expect(texts(root, '.wet-dry-unrecorded p')).toEqual(['No cleans recorded yet.']);
   });
 
   it('says that the record cannot be read, that it loads, and why there is none', async () => {

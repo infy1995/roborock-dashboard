@@ -138,7 +138,15 @@ export const timeOf = ({ cleans, seconds, partial }: Pick<WetDryPeriodFigures, '
 
 type Recent = NonNullable<WetDryStatistics['recent']>;
 
-export const averageText = ({ average }: Recent, t: Translate): string => 
+const DAY_MS = 86_400_000;
+
+/** What the figures of the last days go back to: those days, or the first record where that is younger. */
+export function recentTitle({ since, today, recent_days: days }: WetDryStatistics, t: Translate, language: string): string {
+  const recorded = since === null ? days : (Date.parse(today) - Date.parse(since)) / DAY_MS + 1;
+  return recorded < days ? t('wet_dry.recent_since', { date: dayText(since!, today, language) }) : t('wet_dry.recent_days', { days });
+}
+
+export const averageText = ({ average }: Recent, t: Translate): string =>
   timeText({ start_unknown: false, end_unknown: false }, average, t) ?? DASH;
 
 /** After how many of the cleans that tell it there was no self-clean. */

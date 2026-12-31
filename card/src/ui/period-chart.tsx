@@ -1,9 +1,11 @@
 // The weeks or months of the statistics as bars, and the chosen one in figures: of the
 // cleans of a robot, and of a wet-dry vacuum.
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, RefObject } from 'preact';
+import { useLayoutEffect } from 'preact/hooks';
 import { dayText, isCurrent, periodDates, periodLabel, periodRange, periodTitle, type PeriodUnit } from '../format/statistics';
 import type { Translate } from '../i18n';
 import { Bars } from './bars';
+import { focusable, focusIfLost, holdsFocus } from './focus';
 import { RadioTabs } from './radio-tabs';
 
 /** The period the user chose; the panel keeps it, as the section may go and come back. */
@@ -11,6 +13,22 @@ export interface Picked {
   unit: PeriodUnit;
   /** Its first day, so that it stays as newer periods come; null for the one that goes on. */
   start: string | null;
+}
+
+/**
+ * What has the focus in a column with a chart may go with a render (a section or a notice in
+ * place of the other, a bar older than the eight): the chosen bar takes it, else the notice.
+ */
+export function usePeriodFocus(zones: RefObject<HTMLElement | null>): void {
+  // Read while it is still on the page.
+  const hadFocus = holdsFocus(zones.current);
+  useLayoutEffect(() => {
+    const list = hadFocus && zones.current?.querySelector('.zone-list');
+    const next = list && (list.querySelector<HTMLElement>('.bar[aria-checked="true"]') ?? list.querySelector<HTMLElement>('.notice'));
+    if (next) {
+      focusIfLost(focusable(next));
+    }
+  });
 }
 
 /** Nothing where the chosen unit has no period: what stands there then is the caller's. */

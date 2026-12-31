@@ -1,7 +1,7 @@
 // The card for wet-dry vacuums on a phone, a medium and a wide card: which section stands
 // where on the screen, and nothing beyond its edges; the columns of a panel view, and a
 // text twice as large; the buttons of the dock and of the parts, the choices of the
-// suction and the water and the tab Settings, under a finger.
+// suction and the water and the tab Settings, under a finger; the rows and the list of History.
 import type { Locator } from '@playwright/test';
 import { drawn, expect, openDemo, openTab, shot, sticking, swapped, test, touchSession } from './card';
 
@@ -327,4 +327,59 @@ test('drops a touch on a button that a notice has just moved', { tag: '@phone' }
   await page.clock.runFor(600);
   await touch();
   await expect.poll(() => said).toEqual(['sent', 'ignored', 'sent']);
+});
+
+for (const width of [320, 390]) {
+  test(`fits the longest rows of History on a phone, ${width} wide`, { tag: '@phone' }, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    const card = await openDemo(page, { state: 'wet-dry-history', lang: 'pl' });
+    await openTab(card, 'Historia');
+    for (const text of ['as it is', 'twice as large']) {
+      if (text !== 'as it is') {
+        await doubleText(card);
+      }
+      // A long word beside the time and the chevron would run out of a row that is too narrow.
+      const out = await card.evaluate((host) => {
+        const root = host.shadowRoot!;
+        const list = root.querySelector('.cleans')!;
+        const edge = list.getBoundingClientRect().right;
+        const texts = document.createTreeWalker(list, NodeFilter.SHOW_TEXT);
+        const told: string[] = [];
+        const out: string[] = [];
+        while (texts.nextNode()) {
+          const range = document.createRange();
+          range.selectNodeContents(texts.currentNode);
+          told.push(range.toString());
+          // Also what a box cuts off is out of it.
+          const box = texts.currentNode.parentElement!;
+          if (range.getBoundingClientRect().right > edge || (box.clientWidth > 0 && box.scrollWidth > box.clientWidth + 1)) {
+            out.push(range.toString());
+          }
+        }
+        return { words: ['nie wiadomo', 'Automatyczny, ustawienia zmieniane'].map((word) => told.includes(word)), out };
+      });
+      expect(out, text).toEqual({ words: [true, true], out: [] });
+    }
+    await shot(card, testInfo, `wet-dry-history-${width}`);
+  });
+}
+
+test('scrolls the list of History on its own, and keeps its place as another clean opens', { tag: '@desktop' }, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const card = await openDemo(page, { state: 'wet-dry-history' });
+  await openTab(card, 'History');
+  const list = card.locator('.history-scroll');
+  await list.evaluate((box) => (box.scrollTop = 500));
+  // One in the middle of what is in sight, so that the click itself scrolls nothing.
+  const key = await list.evaluate((box) => {
+    const { top, height } = box.getBoundingClientRect();
+    return [...box.querySelectorAll<HTMLElement>('.record')].find((row) => row.getBoundingClientRect().top > top + height / 2)!.dataset.record!;
+  });
+  const heading = card.locator('.wet-dry-opened h2');
+  const before = await heading.textContent();
+  await card.locator(`[data-record="${key}"]`).click();
+  await expect(heading).not.toHaveText(before!);
+  expect(await list.evaluate((box) => box.scrollTop)).toBe(500);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await shot(card, testInfo, 'wet-dry-history-1440');
 });

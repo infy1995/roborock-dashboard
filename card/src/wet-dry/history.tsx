@@ -1,12 +1,13 @@
 // The tab History of a wet-dry vacuum: the cleans that Home Assistant recorded, with the self-cleans
 // and the dryings that belong to them, and the one that was opened. A medium or wide card shows the
 // newest beside the list until one is opened; on a phone an opened one takes the place of the list.
+// A switch over the list shows the statistics instead (statistics.tsx).
 // It only shows, and nothing of it is asked of the vacuum.
 import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Hass } from '../data/hass';
 import type { WetDryState } from '../data/wet-dry';
-import { recordMark, useWetDryHistory, type WetDryEntry, type WetDryHistory } from '../data/wet-dry-history';
+import { recordMark, useWetDryHistory, useWetDryStatistics, type WetDryEntry, type WetDryHistory } from '../data/wet-dry-history';
 import { dayLabel, inDayOrder, isoOf } from '../format/dates';
 import { cleanError, cleanFigures, entryHeadline, entryWords, recordedSince, startOf, type CleanFigure, type EntryWords } from '../format/wet-dry-history';
 import type { Translate } from '../i18n';
@@ -19,12 +20,17 @@ import type { IconName } from '../ui/icons';
 import { useListPlace, useOlderFocus, useShownEntry } from '../ui/list-place';
 import { ErrorNotice, Notice } from '../ui/notice';
 import { PanelLayout } from '../ui/panel-layout';
+import { usePeriodFocus, type Picked } from '../ui/period-chart';
+import { RadioTabs } from '../ui/radio-tabs';
 import { SCROLL_NAME } from '../ui/region';
 import { sayOnChange } from '../ui/said';
 import { Section } from '../ui/section';
 import { StepsSection } from '../ui/timeline';
 import { useVisible } from '../ui/visible';
+import { CleansOverTime, figuresState, figureSections } from './statistics';
 import { WetDrySteps } from './steps';
+
+type View = 'list' | 'statistics';
 
 /** What every part of the tab is drawn with. */
 interface Words {
@@ -56,7 +62,11 @@ export function WetDryHistoryPanel({
   memory: object;
 }) {
   const { t, now, language } = words;
-  const { history, loadOlder, olderFailed } = useWetDryHistory(hass, device, recordMark(state), useVisible(place));
+  const [view, setView] = useState<View>('list');
+  const [mark, visible] = [recordMark(state), useVisible(place)];
+  const { history, loadOlder, olderFailed } = useWetDryHistory(hass, device, mark, visible && view === 'list');
+  const figures = useWetDryStatistics(hass, device, mark, visible && view === 'statistics');
+  const [picked, setPicked] = useState<Picked>({ unit: 'week', start: null });
   const [chosen, setChosen] = useState<string | null>(null);
   const zones = useRef<HTMLDivElement>(null);
   const said = history.status === 'ready' ? stateOf(history.data) : history.status === 'error' ? `not there (${history.code})` : null;
@@ -65,6 +75,13 @@ export function WetDryHistoryPanel({
       sayOnChange(memory, 'roborock-dashboard-card: wet-dry history: %s', said);
     }
   }, [said, memory]);
+  const counted = view === 'statistics' ? figuresState(figures) : null;
+  useEffect(() => {
+    if (counted !== null) {
+      sayOnChange(memory, 'roborock-dashboard-card: wet-dry statistics: %s', counted);
+    }
+  }, [counted, memory]);
+  usePeriodFocus(zones);
   // In the order of the screen, which is that of the days.
   const entries = history.status === 'ready' && history.data.readable ? inDayOrder(history.data.entries, startOf) : [];
   const phone = form === 'narrow' || form === 'split';
@@ -72,10 +89,59 @@ export function WetDryHistoryPanel({
     // One that the record no longer has is closed.
     opened: entries.some(({ key }) => key === chosen) ? chosen : null,
     ids: entries.map(({ key }) => key),
-    beside: !phone && entries.length > 0,
+    beside: view === 'list' && !phone && entries.length > 0,
     phone,
     said: 'showing the newest clean of the wet-dry vacuum',
   });
+  // It keeps its element, and so its focus, whatever is under it.
+  const choice = (
+    <RadioTabs
+      key="views"
+      label={t('panel.history')}
+      tabs={[
+        { value: 'list', label: t('wet_dry.view_list') },
+        { value: 'statistics', label: t('history.statistics') },
+      ]}
+      chosen={view}
+      onChoose={(next) => {
+        if (next !== view) {
+          // The list comes back without an opened entry, whose row would take the focus.
+          seen.current = null;
+          setChosen(null);
+          setView(next);
+        }
+      }}
+    />
+  );
+  if (view === 'statistics') {
+    const sections = figureSections(figures, words);
+    // Three columns on a wide card; else the two beside the bars stand under each other.
+    const [stage, details] = form === 'wide' ? [sections.slice(0, 1), sections.slice(1)] : [sections, []];
+    const nameOf = (parts: typeof sections) => parts.map(({ title }) => title).join(', ') || undefined;
+    const name = t('history.statistics');
+    return (
+      <PanelLayout
+        // The columns are those of the statistics of a robot; the element is that of the list.
+        name="statistics"
+        form={form}
+        full={form === 'wide'}
+        equal
+        memory={memory}
+        zonesRef={zones}
+        scroll={{ list: { inner: true, name }, stage: nameOf(stage), details: nameOf(details) }}
+        list={
+          <>
+            {choice}
+            <div key={view} class="statistics-scroll" {...{ [SCROLL_NAME]: name }}>
+              <CleansOverTime figures={figures} picked={picked} onPick={setPicked} t={t} language={language} />
+            </div>
+          </>
+        }
+        stage={stage.map(({ element }) => element)}
+        details={details.map(({ element }) => element)}
+      />
+    );
+  }
   if (history.status === 'loading') {
     return <Notice>{t('notice.loading')}</Notice>;
   }
@@ -92,7 +158,7 @@ export function WetDryHistoryPanel({
       <Section class="wet-dry-unrecorded">
         <Icon name="info" />
         <p>{t('wet_dry.nothing_recorded')}</p>
-        {recorded !== null && <p class="recorded-since">{recorded}</p>}
+        <p class="recorded-since">{t('wet_dry.no_clean')}</p>
       </Section>
     );
   }
@@ -116,19 +182,22 @@ export function WetDryHistoryPanel({
         phone && entry ? (
           <Back text={t('panel.history')} label={t('details.back')} onBack={() => setChosen(null)} />
         ) : (
-          <div class="history-scroll" {...{ [SCROLL_NAME]: listName }}>
-            <List
-              entries={entries}
-              older={older}
-              olderFailed={olderFailed}
-              loadOlder={loadOlder}
-              recorded={recorded}
-              selected={phone ? null : shown}
-              returnTo={seen.current}
-              onOpen={setChosen}
-              {...words}
-            />
-          </div>
+          <>
+            {choice}
+            <div key={view} class="history-scroll" {...{ [SCROLL_NAME]: listName }}>
+              <List
+                entries={entries}
+                older={older}
+                olderFailed={olderFailed}
+                loadOlder={loadOlder}
+                recorded={recorded}
+                selected={phone ? null : shown}
+                returnTo={seen.current}
+                onOpen={setChosen}
+                {...words}
+              />
+            </div>
+          </>
         )
       }
       // Keyed by the entry, so that another one begins at its top.
@@ -188,7 +257,7 @@ function List({
                 class={entry.clean ? undefined : 'runs-alone'}
                 at={isoOf(startOf(entry))}
                 when={said.when}
-                title={said.title}
+                title={entry.clean ? said.title : <Runs entry={entry} title={said.title} />}
                 source={<Source {...said} />}
                 label={said.label}
                 current={entry.key === selected}
@@ -239,6 +308,14 @@ function Source({ mode, steps }: EntryWords) {
     </>
   );
 }
+
+/** What ran without a clean, by the icon of its first step. */
+const Runs = ({ entry, title }: { entry: WetDryEntry; title: string }) => (
+  <span class="entry-step">
+    <Icon name={STEP_ICONS[entry.steps[0]!.kind === 'drying' ? 'drying' : 'self_clean']} size={16} />
+    {title}
+  </span>
+);
 
 const FIGURE_ICONS: Record<CleanFigure, IconName> = {
   time: 'time', mode: 'cleaningMode', suction: 'suction', water: 'water', battery: 'battery', pauses: 'pause',

@@ -2784,20 +2784,20 @@ div.part {
 .over-time .stat {
   padding: 8px;
 }
-.over-time dl {
+:is(.over-time, .statistics-part) dl {
   max-width: none;
   margin-top: 0;
 }
-.over-time dt {
+:is(.over-time, .statistics-part) dt {
   font-size: inherit;
 }
-.over-time dl > div {
+:is(.over-time, .statistics-part) dl > div {
   grid-template-columns: minmax(0, 1fr) auto;
 }
-.over-time dl > div:first-child {
+:is(.over-time, .statistics-part) dl > div:first-child {
   padding-top: 0;
 }
-.over-time dl > div:last-child {
+:is(.over-time, .statistics-part) dl > div:last-child {
   padding-bottom: 0;
 }
 .period-title {

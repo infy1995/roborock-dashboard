@@ -196,7 +196,18 @@ button.wet-dry-set > .icon:first-child {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  white-space: nowrap;
+}
+.entry-step > .icon {
+  flex: none;
+}
+/* A long mode in large text breaks rather than runs out of a narrow row. */
+/* Also a step alone in its line. */
+.record:has(.entry-step) .record-text {
+  overflow-wrap: anywhere;
+}
+/* The time stands beside the first of the lines. */
+.record:has(.entry-steps) > time {
+  align-self: start;
 }
 .entry-step.none {
   color: var(--primary-text-color);
@@ -226,6 +237,14 @@ button.wet-dry-set > .icon:first-child {
 }
 .wet-dry-unrecorded > .recorded-since {
   grid-column: 2;
+}
+/* The switch of History is as wide as its column in both views, so that it stays where it is. */
+.shell:is(.medium, .wide) .zones.zones-statistics > .zone-list > .clean-tabs {
+  width: auto;
+}
+/* No map stands over it, so the heading is as small on every width. */
+.zones .wet-dry-opened > .clean-head h2 {
+  font-size: 16px;
 }
 /* What an opened entry has in a column. */
 .wet-dry-opened {

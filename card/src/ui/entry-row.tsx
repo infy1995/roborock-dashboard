@@ -28,7 +28,7 @@ export function EntryRow({
   at: string | null;
   /** The same in words: the time, with its day where the list does not give one. */
   when: string;
-  title: string;
+  title: ComponentChildren;
   /** The lines under the title. */
   source: ComponentChildren;
   /** What stands at the end of the row, such as how it ended. */

@@ -1,16 +1,15 @@
 // The statistics of History: what the integration counted of the cleans it kept. A figure
 // it does not know is a dash, never 0, and one that some cleans do not tell is a minimum.
 import type { ComponentChildren, RefObject } from 'preact';
-import { useEffect, useLayoutEffect } from 'preact/hooks';
+import { useEffect } from 'preact/hooks';
 import type { Part } from '../../data/facts';
 import type { Loadable } from '../../data/hooks';
 import type { StatisticsPayload, StatisticsPeriod } from '../../data/types';
 import { atLeast } from '../../format/statistics';
 import { DASH, formatArea, formatDuration, formatWhole } from '../../format/values';
 import { FactList, Stat, StatGrid } from '../../ui/blocks';
-import { focusIfLost, holdsFocus } from '../../ui/focus';
 import { ErrorNotice, Notice } from '../../ui/notice';
-import { PeriodChart, type Picked } from '../../ui/period-chart';
+import { PeriodChart, usePeriodFocus, type Picked } from '../../ui/period-chart';
 import { sayOnChange } from '../../ui/said';
 import { Section } from '../../ui/section';
 import { partDatesPart } from './part-dates';
@@ -159,23 +158,7 @@ export function Statistics({
       sayOnChange(memory, 'roborock-dashboard-card: statistics: %s', state);
     }
   }, [state, memory]);
-  // What had the focus may go with this render (a section or a notice in place of the
-  // other, a bar older than the eight): read while it is still on the page.
-  const hadFocus = holdsFocus(zones.current);
-  useLayoutEffect(() => {
-    const list = hadFocus && zones.current?.querySelector('.zone-list');
-    if (!list) {
-      return;
-    }
-    const bar = list.querySelector<HTMLElement>('.bar[aria-checked="true"]');
-    const next = bar ?? list.querySelector<HTMLElement>('.notice');
-    if (next) {
-      if (!bar) {
-        next.tabIndex = -1;
-      }
-      focusIfLost(next);
-    }
-  });
+  usePeriodFocus(zones);
   if (figures.status === 'loading') {
     return <Notice>{t('notice.loading')}</Notice>;
   }
