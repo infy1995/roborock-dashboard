@@ -24,6 +24,7 @@ import wetDryBasic from '../../../tests/fixtures/websocket/wet_dry_basic.json';
 import wetDryCleaning from '../../../tests/fixtures/websocket/wet_dry_cleaning.json';
 import wetDryDocked from '../../../tests/fixtures/websocket/wet_dry_docked.json';
 import wetDryDrying from '../../../tests/fixtures/websocket/wet_dry_drying.json';
+import wetDryFixedModes from '../../../tests/fixtures/websocket/wet_dry_fixed_modes.json';
 import wetDryOffline from '../../../tests/fixtures/websocket/wet_dry_offline.json';
 import { reasonText } from '../format/room-advice';
 import { createTranslator } from '../i18n';
@@ -330,10 +331,16 @@ describe('the requests', () => {
 });
 
 describe('the card of a wet-dry vacuum', () => {
-  const examples = { wetDryBasic, wetDryCleaning, wetDryDocked, wetDryDrying, wetDryOffline };
+  const examples = { wetDryBasic, wetDryCleaning, wetDryDocked, wetDryDrying, wetDryFixedModes, wetDryOffline };
 
   it.each(Object.entries(examples))('takes all of the example %s as it is', (_, example) => {
-    expect(parseWetDry(example, 5)).toEqual({ ...example, received: 5 });
+    // A model without a choice of the water temperature is not sent its list, which is read as an empty one.
+    const { controls } = example;
+    const read = controls && {
+      ...controls,
+      program: { ...controls.program, choices: { temperature: [], ...controls.program.choices } },
+    };
+    expect(parseWetDry(example, 5)).toEqual({ ...example, controls: read, received: 5 });
   });
 
   it('asks as the integration expects', async () => {

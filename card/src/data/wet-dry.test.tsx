@@ -149,6 +149,8 @@ describe('parseWetDry', () => {
         next_time: false,
       },
       parts: true,
+      cleaning: controls.cleaning,
+      settings: controls.settings,
     });
     ready({ ...docked, controls: { ...controls, buttons: [{ action: 'start_polishing' }] } });
     const said = debug.mock.calls.map(([, field, word]: unknown[]) => [field, word]);
@@ -162,11 +164,69 @@ describe('parseWetDry', () => {
       buttons: [],
       program: { choices: { temperature: [], intensity: [], drying: [] }, editable: [], locked: true, next_time: false },
       parts: false,
+      cleaning: null,
+      settings: null,
     };
     for (const controls of [{}, { buttons: {}, program: 3, parts: 1 }, { program: { choices: [], editable: 'drying', locked: 0 } }]) {
       expect(ready({ ...docked, controls }).controls).toEqual(none);
     }
     expect(ready({ ...docked, controls: undefined }).controls).toBeNull();
+  });
+
+  const controlsWith = (more: object) => ready({ ...docked, controls: { ...docked.controls, ...more } }).controls!;
+
+  it('has no suction, water or settings from an integration that does not give them', () => {
+    const older = Object.fromEntries(Object.entries(docked.controls).filter(([key]) => key !== 'cleaning' && key !== 'settings'));
+    const { controls } = ready({ ...docked, controls: older });
+    expect([controls?.cleaning, controls?.settings]).toEqual([null, null]);
+    expect(controls?.buttons).toEqual(docked.controls.buttons);
+  });
+
+  it('keeps the suction and the water of a mode, with what is not known as null', () => {
+    const level = { value: 3, choices: [2, 3, 4] };
+    const sponge = { mode: 3, suction: level, water: null, editable: ['suction'] };
+    expect(controlsWith({ cleaning: sponge }).cleaning).toEqual(sponge);
+    const odd = { mode: 1, suction: { value: '3', choices: [2, '3'] }, water: level, editable: ['water', 'foam'] };
+    expect(controlsWith({ cleaning: odd }).cleaning).toEqual(
+      { mode: 1, suction: { value: null, choices: [2] }, water: level, editable: ['water'] },
+    );
+    // Without a mode or a suction there is nothing to choose.
+    for (const cleaning of [null, 3, { ...sponge, mode: null }, { ...sponge, suction: null }]) {
+      expect(controlsWith({ cleaning }).cleaning).toBeNull();
+    }
+  });
+
+  it('drops a row of a setting that it does not know or cannot read, says so once, and keeps the rest', () => {
+    const period = { on: true, from: 1320, to: 420 };
+    const good = [
+      { key: 'solution', value: null, choices: [0, 1, 2, 3], known: false },
+      { key: 'volume', value: 40, choices: null, known: true },
+      { key: 'screen_off', value: period, choices: null, known: true },
+    ];
+    const broken = [
+      { key: 'foam', value: 1, choices: [0, 1], known: true },
+      { key: 'auto_dry', value: '1', choices: [0, 1], known: true },
+      { key: 'wheel_assist', value: 1, choices: 'all', known: true },
+      { key: 'dirt_light', value: period, choices: [0, 1], known: true },
+      { key: 'self_clean_docked', value: 1, choices: [0, 1] },
+    ];
+    const screens = [1, { on: 1, from: 1320, to: 420 }, { on: true, from: 1320 }];
+    const rows = [...broken, ...screens.map((value) => ({ ...good[2], value })), null, ...good];
+    const settings = { rows, editable: true, locked: false };
+    expect(controlsWith({ settings }).settings).toEqual({ ...settings, rows: good });
+    controlsWith({ settings });
+    expect(debug.mock.calls.map(([, field, word]: unknown[]) => [field, word])).toEqual([
+      ['setting row', 'foam'], ['value of setting', 'auto_dry'], ['value of setting', 'wheel_assist'],
+      ['value of setting', 'dirt_light'], ['value of setting', 'self_clean_docked'], ['value of setting', 'screen_off'],
+    ]);
+  });
+
+  it('keeps settings without a row, and lets nothing change where they do not say so', () => {
+    expect(controlsWith({ settings: { rows: [], editable: true, locked: false } }).settings).toEqual(
+      { rows: [], editable: true, locked: false },
+    );
+    expect(controlsWith({ settings: {} }).settings).toEqual({ rows: [], editable: false, locked: true });
+    expect(controlsWith({ settings: null }).settings).toBeNull();
   });
 
   it('says once what it does not know', () => {

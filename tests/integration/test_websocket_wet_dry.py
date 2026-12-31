@@ -174,6 +174,10 @@ def _basic(script: WetDryScript) -> None:
     script.vacuum.push({216: 20001})
 
 
+# What a vacuum of an example never tells, so that it has a value that is not known.
+_NEVER_TOLD = {"fixed_modes": (int(WetDryDp.VOLUME_SET),)}
+
+
 @pytest.mark.parametrize(
     ("name", "play", "model"),
     [
@@ -183,6 +187,8 @@ def _basic(script: WetDryScript) -> None:
         ("offline", _offline, "roborock.wdv.a194"),
         ("asleep", _asleep, "roborock.wdv.a194"),
         ("basic", _basic, "roborock.wetdryvac.a999"),
+        # Has the screen's hours and the start as it is unlocked.
+        ("fixed_modes", _docked, "roborock.wdv.a56"),
     ],
 )
 async def test_a_card_gets_the_example(  # noqa: PLR0913, PLR0917 - fixtures
@@ -195,6 +201,8 @@ async def test_a_card_gets_the_example(  # noqa: PLR0913, PLR0917 - fixtures
     model: str,
 ) -> None:
     vacuum = SimulatedWetDry(model)
+    for dp in _NEVER_TOLD.get(name, ()):
+        del vacuum.status[dp]
     await _awake(hass, set_up, vacuum)
     # Before the clock moves: its token lasts half an hour.
     client = await hass_ws_client(hass)
@@ -227,7 +235,7 @@ def test_the_examples_name_no_data_point() -> None:
         keys(json.loads(path.read_text(encoding="utf-8")))
         for path in FIXTURES.glob("wet_dry_*.json")
     ]
-    assert len(found) == 6
+    assert len(found) == 7
     assert not set().union(*found) & {str(int(dp)) for dp in WetDryDp}
 
 

@@ -12,12 +12,13 @@ ours, named for what its vacuums can do.
 
 What the dock can be told to do is here too: whether a self-clean can be paused,
 the water temperatures and intensities of the program, the drying modes and times,
-and the battery levels the app asks for before a start.
+and the battery levels the app asks for before a start. So are the settings of
+what the vacuum does by itself, and whether its suction goes with a second value.
 
 A model is told by the end of its name (``a194``), as the prefix differs
 (``roborock.wdv.`` or ``roborock.wetdryvac.``). One that is not in the table, or
-that the app marks as not available, is basic: it has no modes, no programs and no
-query of its own.
+that the app marks as not available, is basic: it has no modes, no programs, no
+settings and no query of its own.
 
 Pure Python, no Home Assistant; nothing here sends or logs anything.
 """
@@ -30,13 +31,15 @@ from enum import IntEnum, StrEnum
 from types import MappingProxyType
 from typing import Final, Literal
 
-from .wet_dry import has_feature
+from .wet_dry import WetDryDp, has_feature
 
 __all__ = [
     "MODELS",
+    "SETTING_POINTS",
     "BatteryLimits",
     "CleanMode",
     "DryingKind",
+    "SettingKey",
     "WetDryFeatures",
     "WetDryGroup",
     "WetDryModel",
@@ -74,6 +77,19 @@ class CleanMode(IntEnum):
     ECO = 4
     HOT_WATER = 5
     STEAM = 6
+
+
+# A setting of what the vacuum does by itself.
+type SettingKey = Literal[
+    "self_clean_docked",
+    "auto_dry",
+    "solution",
+    "wheel_assist",
+    "dirt_light",
+    "start_unlocked",
+    "volume",
+    "screen_off",
+]
 
 
 @dataclass(frozen=True)
@@ -156,6 +172,14 @@ class WetDryFeatures:
     dryings: tuple[int, ...]
     # The battery levels for a start; ``None`` when basic.
     battery: BatteryLimits | None
+    # A suction goes with a second value: DP 206 with 208, and 244 with 245.
+    paired_suction: bool
+    # The data points of the longer query: those of ``query`` and of the settings
+    # and the paired suction; none when basic.
+    first_query: tuple[int, ...]
+    # The settings the model has, in the order they are shown, each with its
+    # choices; ``None``: a level or hours. None when basic.
+    settings: Mapping[SettingKey, tuple[int, ...] | None]
 
 
 # (group, available, suffixes of the models)
@@ -244,6 +268,51 @@ _BATTERY: Final[Mapping[str, BatteryLimits]] = MappingProxyType(
     }
 )
 
+# The choices of every setting, in the order they are shown; ``None``: a level
+# (the volume) or hours (the screen).
+_CHOICES: Final[Mapping[SettingKey, tuple[int, ...] | None]] = MappingProxyType(
+    {
+        "self_clean_docked": (0, 1),
+        "auto_dry": (0, 1),
+        "solution": (0, 1, 2, 3),
+        "wheel_assist": (1, 2, 3),
+        "dirt_light": (0, 1),
+        "start_unlocked": (0, 1),
+        "volume": None,
+        "screen_off": None,
+    }
+)
+# The light with a third choice, of the models that have suction 2 as "gentle".
+_THREE_WAY_LIGHT: Final = (0, 1, 2)
+# The data points of each setting, in the order of its message.
+SETTING_POINTS: Final[Mapping[SettingKey, tuple[WetDryDp, ...]]] = MappingProxyType(
+    {
+        "self_clean_docked": (WetDryDp.AUTO_SELF_CLEAN_SET,),
+        "auto_dry": (WetDryDp.AUTO_DRY,),
+        "solution": (WetDryDp.SET_CLEANSER_AMOUNT,),
+        "wheel_assist": (WetDryDp.CLEAN_ASSIST_POWER_SET,),
+        "dirt_light": (WetDryDp.LIGHT_SET,),
+        "start_unlocked": (WetDryDp.STAND_LOCK_AUTO_RUN,),
+        "volume": (WetDryDp.VOLUME_SET,),
+        "screen_off": (
+            WetDryDp.SILENT_MODE,
+            WetDryDp.SILENT_MODE_START_TIME,
+            WetDryDp.SILENT_MODE_END_TIME,
+        ),
+    }
+)
+# What a paired suction goes with.
+_PAIRED_POINTS: Final = (WetDryDp.BRUSH_SPEED, WetDryDp.WATER_MODE_BRUSH_SPEED)
+
+# The models that differ from their group: the settings they do not have.
+_WITHOUT_ROWS: Final[tuple[tuple[tuple[SettingKey, ...], str], ...]] = (
+    (("auto_dry",), "a150 a151 a173 a174 a238"),
+    (("solution",), "a99 a108"),
+    (("wheel_assist", "dirt_light"), "a109 a132"),
+)
+# Those with a paired suction in a group that has none.
+_PAIRED_ROWS: Final = "a150 a151 a173 a174 a238 a319 a320 a341 a342"
+
 _BASIC: Final = WetDryFeatures(
     basic=True,
     modes=(),
@@ -258,6 +327,9 @@ _BASIC: Final = WetDryFeatures(
     intensities=(),
     dryings=(),
     battery=None,
+    paired_suction=False,
+    first_query=(),
+    settings=MappingProxyType({}),
 )
 
 # What every model is asked for, then what some are asked for besides.
@@ -281,6 +353,8 @@ def _features(  # noqa: PLR0913 - one keyword per feature that the groups differ
     modes: tuple[CleanMode, ...],
     *extra_query: tuple[int, ...],
     battery: BatteryLimits,
+    settings: tuple[SettingKey, ...],
+    paired_suction: bool = False,
     temperatures: tuple[int, ...] = (),
     intensities: tuple[int, ...] = _INTENSITIES,
     dryings: tuple[int, ...] = _DRYING_MODES,
@@ -304,6 +378,10 @@ def _features(  # noqa: PLR0913 - one keyword per feature that the groups differ
         intensities=intensities,
         dryings=dryings,
         battery=battery,
+        paired_suction=paired_suction,
+        # Worked out for each model, as some differ from their group.
+        first_query=(),
+        settings={key: _CHOICES[key] for key in _CHOICES if key in settings},
     )
 
 
@@ -321,10 +399,39 @@ _HEATED_MODES: Final = (
 )
 _HEATED_QUERY: Final = (_QUERY_PROGRAM, _QUERY_ADJUSTABLE, _QUERY_CURRENT)
 
+_FIXED_SETTINGS: Final[tuple[SettingKey, ...]] = (
+    "self_clean_docked",
+    "auto_dry",
+    "solution",
+    "start_unlocked",
+    "volume",
+    "screen_off",
+)
+_TURBO_SETTINGS: Final[tuple[SettingKey, ...]] = (
+    "self_clean_docked",
+    "auto_dry",
+    "wheel_assist",
+    "dirt_light",
+    "start_unlocked",
+    "volume",
+)
+_ADJUSTABLE_SETTINGS: Final[tuple[SettingKey, ...]] = (
+    "self_clean_docked",
+    "auto_dry",
+    "solution",
+    "wheel_assist",
+    "volume",
+)
+_HEATED_SETTINGS: Final[tuple[SettingKey, ...]] = (
+    *_ADJUSTABLE_SETTINGS,
+    "dirt_light",
+)
+
 _FEATURES: Final[Mapping[WetDryGroup, WetDryFeatures]] = {
     WetDryGroup.FIXED_MODES: _features(
         (CleanMode.AUTO, CleanMode.MAX, CleanMode.SPONGE, CleanMode.ECO),
         battery=BatteryLimits(10),
+        settings=_FIXED_SETTINGS,
         intensities=(1, 2),
         dryings=(60, 120, 180, 240, 300, 360),
     ),
@@ -333,6 +440,7 @@ _FEATURES: Final[Mapping[WetDryGroup, WetDryFeatures]] = {
         _QUERY_PROGRAM,
         _QUERY_DOCK,
         battery=BatteryLimits(10),
+        settings=_TURBO_SETTINGS,
         temperatures=(1, 2, 3),
         dryings=(),
         pause=False,
@@ -343,6 +451,7 @@ _FEATURES: Final[Mapping[WetDryGroup, WetDryFeatures]] = {
         _QUERY_PROGRAM,
         _QUERY_ADJUSTABLE,
         battery=BatteryLimits(15, dry_quiet=15, dry_fast=15),
+        settings=_ADJUSTABLE_SETTINGS,
         temperatures=(1, 3),
         adjustable=True,
     ),
@@ -352,6 +461,7 @@ _FEATURES: Final[Mapping[WetDryGroup, WetDryFeatures]] = {
         _QUERY_ADJUSTABLE,
         battery=BatteryLimits(10),
         temperatures=(1, 2, 3),
+        settings=_ADJUSTABLE_SETTINGS,
         dryings=(30, 60, 90),
         adjustable=True,
     ),
@@ -363,6 +473,8 @@ _FEATURES: Final[Mapping[WetDryGroup, WetDryFeatures]] = {
         battery=BatteryLimits(
             10, auto_quiet=15, auto_fast=20, dry_quiet=10, dry_fast=10
         ),
+        settings=_ADJUSTABLE_SETTINGS,
+        paired_suction=True,
         temperatures=(1, 3),
         adjustable=True,
     ),
@@ -370,6 +482,8 @@ _FEATURES: Final[Mapping[WetDryGroup, WetDryFeatures]] = {
         _HEATED_MODES,
         *_HEATED_QUERY,
         battery=BatteryLimits(10, dry_quiet=5, dry_fast=5),
+        settings=_HEATED_SETTINGS,
+        paired_suction=True,
         temperatures=(3, 4),
         adjustable=True,
         eco_suction=True,
@@ -379,6 +493,8 @@ _FEATURES: Final[Mapping[WetDryGroup, WetDryFeatures]] = {
         _HEATED_MODES,
         *_HEATED_QUERY,
         battery=BatteryLimits(10, dry_quiet=5, dry_fast=5),
+        settings=_HEATED_SETTINGS,
+        paired_suction=True,
         temperatures=(1, 3),
         adjustable=True,
         fast_estimate=True,
@@ -386,15 +502,47 @@ _FEATURES: Final[Mapping[WetDryGroup, WetDryFeatures]] = {
 }
 
 
+def _of_model(suffix: str, group: WetDryGroup) -> WetDryFeatures:
+    """The features of the group, with what this model differs in."""
+    features = _FEATURES[group]
+    without = {
+        key
+        for keys, suffixes in _WITHOUT_ROWS
+        if suffix in suffixes.split()
+        for key in keys
+    }
+    settings = {
+        key: choices for key, choices in features.settings.items() if key not in without
+    }
+    if group is WetDryGroup.HEATED_GENTLE:
+        settings["dirt_light"] = _THREE_WAY_LIGHT
+    paired = features.paired_suction or suffix in _PAIRED_ROWS.split()
+    points = [point for key in settings for point in SETTING_POINTS[key]]
+    if paired:
+        points.extend(_PAIRED_POINTS)
+    return replace(
+        features,
+        battery=_BATTERY.get(suffix, features.battery),
+        paired_suction=paired,
+        first_query=tuple(sorted({*features.query, *map(int, points)})),
+        settings=MappingProxyType(settings),
+    )
+
+
+# The features of each model that the app offers.
+_OF_MODEL: Final[Mapping[str, WetDryFeatures]] = MappingProxyType(
+    {
+        suffix: _of_model(suffix, model.group)
+        for suffix, model in MODELS.items()
+        if model.available
+    }
+)
+
+
 def features_of(model: str) -> WetDryFeatures:
     """What the model has, by the end of its name; basic when we do not know it."""
     suffix = model.rsplit(".", 1)[-1].lower()
-    known = MODELS.get(suffix)
-    if known is None or not known.available:
-        return _BASIC
-    features = _FEATURES[known.group]
-    battery = _BATTERY.get(suffix)
-    return features if battery is None else replace(features, battery=battery)
+    return _OF_MODEL.get(suffix, _BASIC)
 
 
 type DryingKind = Literal["fast", "quiet", "turbo", "deep", "minutes"]

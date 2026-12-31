@@ -971,6 +971,56 @@
         "device_id": "0123456789abcdef0123456789abcdef",
         "action": "reset_part",
         "part": "brush"
+      },
+      "wet_dry_control_suction": {
+        "type": "roborock_dashboard/wet_dry_control",
+        "device_id": "0123456789abcdef0123456789abcdef",
+        "action": "set_cleaning",
+        "setting": "suction",
+        "value": 4,
+        "seen": 3,
+        "mode": 1
+      },
+      "wet_dry_control_water": {
+        "type": "roborock_dashboard/wet_dry_control",
+        "device_id": "0123456789abcdef0123456789abcdef",
+        "action": "set_cleaning",
+        "setting": "water",
+        "value": 2,
+        "seen": null,
+        "mode": 1
+      },
+      "wet_dry_control_setting": {
+        "type": "roborock_dashboard/wet_dry_control",
+        "device_id": "0123456789abcdef0123456789abcdef",
+        "action": "set_setting",
+        "setting": "solution",
+        "value": 2,
+        "seen": 1
+      },
+      "wet_dry_control_volume": {
+        "type": "roborock_dashboard/wet_dry_control",
+        "device_id": "0123456789abcdef0123456789abcdef",
+        "action": "set_setting",
+        "setting": "volume",
+        "value": 40,
+        "seen": null
+      },
+      "wet_dry_control_screen": {
+        "type": "roborock_dashboard/wet_dry_control",
+        "device_id": "0123456789abcdef0123456789abcdef",
+        "action": "set_setting",
+        "setting": "screen_off",
+        "value": {
+          "on": true,
+          "from": 1320,
+          "to": 420
+        },
+        "seen": {
+          "on": false,
+          "from": 1320,
+          "to": 420
+        }
       }
     },
     "errors": {
@@ -1020,6 +1070,10 @@
         {
           "code": "refused",
           "reason": "settings_changed"
+        },
+        {
+          "code": "refused",
+          "reason": "not_known"
         },
         {
           "code": "refused",
