@@ -16,6 +16,8 @@ const FRAMES = import.meta.glob<Snapshot>('./scenarios/wet-dry-*/frames.json', {
 /** The label of each by its folder. */
 export const WET_DRY_SCENARIOS = {
   'wet-dry-docked': 'Wet-dry: docked',
+  'wet-dry-sponge': 'Wet-dry: docked, the sponge mode',
+  'wet-dry-standby': 'Wet-dry: off the dock without a clean',
   'wet-dry-cleaning': 'Wet-dry: cleaning',
   'wet-dry-off-dock': 'Wet-dry: off the dock in a clean',
   'wet-dry-asleep': 'Wet-dry: asleep in a pause',

@@ -214,13 +214,10 @@ export const cleaningSetting = (setting: CleaningSetting, t: Translate): string 
   t(setting === 'suction' ? 'settings.fan' : 'settings.water');
 
 const LOW_WATER = 2;
-const WATER_CHOICES: Readonly<Record<number, MessageKey>> = {
-  [LOW_WATER]: 'wet_dry.water.low', 3: 'wet_dry.water.medium', 4: 'wet_dry.water.high',
-};
 
-/** A value of the suction or the water as a choice, whose name stands beside it; a dash for one that is not known. */
+/** A value of the suction or the water as a row and a choice have it, in the words of a clean; a dash for one that is not known. */
 export const cleaningChoice = (setting: CleaningSetting, value: number | null, model: WetDryModel, t: Translate): string =>
-  capitalize((setting === 'suction' ? suctionText(value, model, t) : wordOf(WATER_CHOICES, value, t)) ?? DASH);
+  capitalize((setting === 'suction' ? suctionText(value, model, t) : waterText(value, t)) ?? DASH);
 
 /** The settings of the cleaning mode that have a row, each with its value; `fixed` for the water of Sponge, which is always low. */
 export function cleaningRows({ mode, suction, water }: WetDryCleaning): { setting: CleaningSetting; value: number | null; choices: number[]; fixed: boolean }[] {

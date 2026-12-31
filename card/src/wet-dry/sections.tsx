@@ -145,7 +145,8 @@ function useOpenRow<K extends string>(opens: readonly K[], nameOf: (row: K) => s
 
 /**
  * A row that opens what stands under itself while it `opens`, else plain text, with what the last
- * change left to say between the two. It stays open after a choice; a second tap and Esc close it.
+ * change left to say between the two. It stays open after a choice; a second tap and Esc close it. As it
+ * opens it is scrolled into view where it is not whole in it, at once and no further than that.
  * A tap on what it moves is judged by the guard of the panel.
  */
 function OpeningRow<K extends string>({
@@ -183,6 +184,15 @@ function OpeningRow<K extends string>({
     }
   });
   useWetDryFocusFallback(box, what, places);
+  // What opens may be under the edge of the screen. Not once more as it is drawn in another zone.
+  const wasOpen = useRef(isOpen);
+  useLayoutEffect(() => {
+    if (isOpen && !wasOpen.current) {
+      // Not in jsdom.
+      box.current!.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+    }
+    wasOpen.current = isOpen;
+  }, [isOpen]);
   return (
     <div
       class={name}

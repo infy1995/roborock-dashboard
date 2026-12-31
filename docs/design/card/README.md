@@ -1056,7 +1056,7 @@ open clean the pill says "Paused". A vacuum that sleeps in a pause keeps This cl
 For the section Dock (its buttons, the dock program and the notes under them) and for the parts, the two boards of the
 dock controls win over the five others, which still show both read-only. For the section Clean and for the suction and the water in This clean the two boards of suction
 and water win: they are rows that open, and under them the notes. In all else the five others hold.
-No demo state covers a fixed mode, Sponge, or a vacuum off the dock without a clean, a self-clean that is paused, a battery too low to start, or a button that waits and gets no
+No demo state covers a mode with fixed suction and water (Steam), a self-clean that is paused, a battery too low to start, or a button that waits and gets no
 answer; an open dock program, an open part and an open suction or water are reached from `wet-dry-docked` by a tap.
 
 The guard shows the demo states `wet-dry-*` beside them. Three states have no board: the vacuum came back after a break and did not tell

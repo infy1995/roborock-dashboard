@@ -991,9 +991,9 @@ describe('the suction and the water', () => {
 
   it('are named in Polish', async () => {
     const { root } = await open(docked, { language: 'pl' });
-    expect(settingRows(root)).toEqual(['Tryb Automatyczny', 'Ssanie Standardowe ›', 'Woda Średnia ›']);
+    expect(settingRows(root)).toEqual(['Tryb Automatyczny', 'Ssanie Standardowe ›', 'Woda Średnio ›']);
     await openRow(root, 'water');
-    expect(options(root)).toEqual(['Mała', 'Średnia', 'Duża']);
+    expect(options(root)).toEqual(['Mało', 'Średnio', 'Dużo']);
   });
 
   it('call the lowest suction as the model does', async () => {
@@ -1093,6 +1093,25 @@ describe('the suction and the water', () => {
     await push(docked);
     expect(options(root)).toEqual([]);
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: controls: the open %s closed (nothing to change now)', 'suction');
+  });
+
+  it('are scrolled into view as they open, not as the card takes another width', async () => {
+    // jsdom has no scrolling: what is asked of the browser is all there is to see.
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      const { root, size } = await open();
+      expect(scroll).not.toHaveBeenCalled();
+      await openRow(root, 'water');
+      expect(scroll.mock.contexts).toEqual([row(root, 'water').parentElement]);
+      expect(scroll.mock.calls).toEqual([[{ block: 'nearest', behavior: 'instant' }]]);
+      await size.set(MEDIUM);
+      await size.set(WIDE);
+      await openRow(root, 'water');
+      expect(scroll).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
   });
 
   it('close by Esc, with the focus on the row', async () => {

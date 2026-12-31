@@ -1298,7 +1298,9 @@
       "later": "The tab bar (a later stage).",
       "demo": [
         { "state": "wet-dry-docked", "view": "card", "click": ".wet-dry-suction", "wait": ".setting-choice" },
+        { "state": "wet-dry-sponge", "view": "card" },
         { "state": "wet-dry-cleaning", "view": "card" },
+        { "state": "wet-dry-standby", "view": "card" },
         { "state": "wet-dry-off-dock", "view": "card" }
       ]
     },
