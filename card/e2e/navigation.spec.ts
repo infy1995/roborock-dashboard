@@ -56,11 +56,12 @@ const tabBoxes = (card: Locator) =>
     }),
   );
 
-// The Polish names, the longest, on a vacuum without schedules, on one with them and on a wet-dry vacuum.
-test('a phone has the icon of a tab above its name, also with two tabs and with five', { tag: '@phone' }, async ({ page }) => {
+// The Polish names, the longest, on a vacuum without schedules, on one with them, and on a wet-dry vacuum with settings and without.
+test('a phone has the icon of a tab above its name, also with two tabs, three and five', { tag: '@phone' }, async ({ page }) => {
   for (const { state, names } of [
     { state: 'dock-settings', names: ['Teraz', 'Historia', 'Zdjęcia', 'Ustawienia'] },
-    { state: 'wet-dry-docked', names: ['Teraz', 'Ustawienia'] },
+    { state: 'wet-dry-docked', names: ['Teraz', 'Historia', 'Ustawienia'] },
+    { state: 'wet-dry-unknown-model', names: ['Teraz', 'Historia'] },
     { state: 'schedules', names: ['Teraz', 'Harmonogram', 'Historia', 'Zdjęcia', 'Ustawienia'] },
   ] as const) {
     const count = names.length;
@@ -94,7 +95,7 @@ test('a phone has the icon of a tab above its name, also with two tabs and with 
       // Whole halves of the smallest phone are hit too.
       await resize(page, 320);
       await card.locator('nav button').last().tap();
-      await expect(card.locator('.settings-body')).toBeVisible();
+      await expect(card.locator('.zones-wet-dry-history, .wet-dry-unrecorded')).toBeVisible();
       await expect(card.locator('.wet-dry-drawing')).toHaveCount(0);
     }
   }

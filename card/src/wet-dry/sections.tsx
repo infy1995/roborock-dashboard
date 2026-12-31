@@ -20,6 +20,7 @@ import {
   cleaningChoice,
   cleaningRows,
   cleaningSetting,
+  dockMayStart,
   dryLabel,
   errorText,
   isFixedMode,
@@ -32,6 +33,7 @@ import {
   programLine,
   programSetting,
   runLabel,
+  scheduleLine,
   selfCleanLabel,
   suctionText,
   thisCleanTitle,
@@ -372,7 +374,8 @@ function DockProgram({
 /**
  * What the dock does or how the last drying ended, the error of before, its buttons with what the
  * last press left to say over them and why one waits under them (once where two wait for the same),
- * and the program of the dock with what its last change left to say.
+ * the schedule of the app while it is on, which this card only shows, and the program of the dock
+ * with what its last change left to say.
  */
 export function DockSection({
   state,
@@ -392,12 +395,13 @@ export function DockSection({
   ].filter((row) => row !== null);
   const percent = does && run ? run.percent : null;
   const program = shownProgram(state, t);
+  const schedule = scheduleLine(state.schedule, t, language);
   const said = controls?.notice ?? null;
   const ofProgram = said?.at === 'program' ? said.text : null;
   // That of the program stands here too where its row went.
   const notice = said?.at === 'dock' ? said.text : program === null ? ofProgram : null;
   const reasons = [...new Set(buttons.map((button) => whyOf(button, t)).filter((why) => why !== null))];
-  return rows.length === 0 && program === null && buttons.length === 0 && notice === null ? null : (
+  return rows.length === 0 && program === null && schedule === null && buttons.length === 0 && notice === null ? null : (
     <Section class="station wet-dry-station wet-dry-dock" icon="station" title={t('tiles.station')}>
       {/* A run without its time or percent keeps its name. */}
       {rows.length > 0 && <FactList rows={rows.map(({ label, value }) => [label, value ?? ''])} />}
@@ -409,6 +413,11 @@ export function DockSection({
       {reasons.map((why, index) => (
         <p key={why} id={whyId(index)} class="control-note">{why}</p>
       ))}
+      {schedule !== null && (
+        <div class="wet-dry-schedule">
+          <SetRow icon="schedule" label={t('wet_dry.schedule')} value={schedule} />
+        </div>
+      )}
       {program !== null && <DockProgram state={state} controls={controls} program={opened} line={program} notice={ofProgram} t={t} />}
     </Section>
   );
@@ -610,9 +619,9 @@ export function ModeSection({ state, controls, cleaning, t }: Shown & { controls
 /** The clean with the steps after it that are over; the one that goes on is what the dock does. */
 const stepsOf = ({ clean, steps }: WetDryClean): WetDrySession[] => [clean, ...steps.filter((step) => step.end !== null)];
 
-export function LastCleanSection({ state, now, t, language }: Shown) {
+export function LastCleanSection({ state, now, zone, t, language }: Shown & { zone: string | null }) {
   const { last } = state;
-  const missing = last && selfCleanLabel(state.self_clean, now, t);
+  const missing = last && (selfCleanLabel(state.self_clean, now, t) ?? dockMayStart(state, now, zone, t));
   return (
     <Section class="wet-dry-last" icon="finish" title={lastCleanTitle(state, t)}>
       {last === null ? (

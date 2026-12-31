@@ -20,8 +20,9 @@ from roborock import RoborockInCleaning, RoborockStateCode
 
 from custom_components.roborock_dashboard import manager as manager_module
 from custom_components.roborock_dashboard.manager import VacuumManager
+from custom_components.roborock_dashboard.periods import day_of
 from custom_components.roborock_dashboard.room_advice import AdviceInput
-from custom_components.roborock_dashboard.statistics import cleans_of, day_of
+from custom_components.roborock_dashboard.statistics import cleans_of
 from tests.map_helpers import layered_map_file
 from tests.sim.core import Simulated
 from tests.sim.history import ROBOT_KEEPS, add_patrols, build_history

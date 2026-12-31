@@ -25,7 +25,9 @@ import wetDryCleaning from '../../../tests/fixtures/websocket/wet_dry_cleaning.j
 import wetDryDocked from '../../../tests/fixtures/websocket/wet_dry_docked.json';
 import wetDryDrying from '../../../tests/fixtures/websocket/wet_dry_drying.json';
 import wetDryFixedModes from '../../../tests/fixtures/websocket/wet_dry_fixed_modes.json';
+import wetDryHistory from '../../../tests/fixtures/websocket/wet_dry_history.json';
 import wetDryOffline from '../../../tests/fixtures/websocket/wet_dry_offline.json';
+import wetDryStatistics from '../../../tests/fixtures/websocket/wet_dry_statistics.json';
 import { reasonText } from '../format/room-advice';
 import { createTranslator } from '../i18n';
 import { fakeConnection, fakeHass, mount, settle, VACUUM } from '../testing/fake-hass';
@@ -67,6 +69,7 @@ import { READ_CLEANING, readCleaning, settingCall, type CleaningRead } from './s
 import { usePastMap, type PastMapView } from './hooks';
 import { listWetDry, parseWetDry, subscribeWetDry } from './wet-dry';
 import { requestWetDry, type WetDryRequest } from './wet-dry-controls';
+import { parseWetDryHistory, parseWetDryStatistics } from './wet-dry-history';
 import type {
   HistoryPayload,
   CleanOrderAnswer,
@@ -341,6 +344,16 @@ describe('the card of a wet-dry vacuum', () => {
       program: { ...controls.program, choices: { temperature: [], ...controls.program.choices } },
     };
     expect(parseWetDry(example, 5)).toEqual({ ...example, controls: read, received: 5 });
+  });
+
+  // How the card asks for the two is tested with its hooks (wet-dry-history.test.tsx).
+  it('takes all of the recorded cleans and their figures as they are', () => {
+    const { state, ...history } = wetDryHistory;
+    expect(state).toBe('ready');
+    expect(parseWetDryHistory(wetDryHistory)).toEqual(history);
+    const { state: other, ...figures } = wetDryStatistics;
+    expect(other).toBe('ready');
+    expect(parseWetDryStatistics(wetDryStatistics)).toEqual(figures);
   });
 
   it('asks as the integration expects', async () => {

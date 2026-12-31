@@ -103,7 +103,9 @@ from custom_components.roborock_dashboard.websocket import (
 )
 from custom_components.roborock_dashboard.websocket_wet_dry import (
     Refusal,
+    wet_dry_history_payload,
     wet_dry_payload,
+    wet_dry_statistics_payload,
 )
 from custom_components.roborock_dashboard.wet_dry_control import (
     WetDryCode,
@@ -367,10 +369,22 @@ async def test_every_request_of_the_wet_dry_card_is_accepted(
 
 
 def test_the_codes_of_a_wet_dry_refusal_are_the_listed_ones() -> None:
-    for command in ("subscribe_wet_dry", "wet_dry_control"):
-        errors = WET_DRY["errors"][command]
+    commands = dict(WET_DRY["errors"])
+    assert commands.pop("wet_dry_devices") == []
+    assert set(commands) == {
+        "subscribe_wet_dry",
+        "wet_dry_history",
+        "wet_dry_statistics",
+        "wet_dry_control",
+    }
+    for errors in commands.values():
         assert errors == list(get_args(Refusal.__value__))
-    assert wet_dry_payload(None, locked=False) == WET_DRY["waiting"]
+    for waiting in (
+        wet_dry_payload(None, locked=False),
+        wet_dry_history_payload(None),
+        wet_dry_statistics_payload(None),
+    ):
+        assert waiting == WET_DRY["waiting"]
 
 
 def test_the_answers_to_a_wet_dry_request_are_the_listed_ones() -> None:

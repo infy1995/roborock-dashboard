@@ -11,7 +11,8 @@ the app plugin; the rest are our own rules, which say no more than was seen.
   has its place in that order.
 - A run shorter than the limit (``short``) is stored, but not shown. That holds only for
   one whose start and end were both seen: of any other we know only the least it took.
-  Not shown, a clean still ends what belongs to the clean before it.
+  Not shown, a clean takes nothing from the clean before it: what follows a short lift
+  still belongs to that one. It does make the brush wet.
 - The percent of a drying whose end was not seen may be a minute old. So below the limit
   such a drying is never told as stopped at that percent; at the limit it is complete.
 - A gap is a time in which messages may have been missed, as in ``wet_dry_sessions.py``.
@@ -27,26 +28,36 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Final, Literal
 
 from .wet_dry import Phase, shows_percent
 from .wet_dry_models import WetDryFeatures, drying_name
+from .wet_dry_schedule import WetDrySchedule, next_run
 from .wet_dry_sessions import Session, SessionKind
 
 __all__ = [
     "CleanChain",
     "DryLine",
     "Moment",
+    "SelfCleanLine",
     "chains",
     "dry_line",
     "is_complete",
+    "is_short",
     "is_since",
+    "joined",
     "minutes_left",
+    "needs_self_clean",
+    "over_at",
+    "schedule_wait",
     "self_clean_line",
 ]
 
 # The percent of a drying that has nothing left to do.
 _FULL_PERCENT: Final = 100
+# A run of the schedule that is further away is not waited for.
+_WAIT: Final = timedelta(days=1)
 # How long a fast drying takes for 1 %, on a vacuum with ``fast_estimate``.
 _FAST_SECONDS_PER_PERCENT: Final = 3
 
@@ -77,6 +88,21 @@ class DryLine:
     at: int
     # Of a stopped one only.
     percent: int | None = None
+
+
+@dataclass(frozen=True)
+class SelfCleanLine:
+    """That no self-clean followed the last clean.
+
+    ``none``: true once ``at`` has passed. ``unseen``: there may have been one in a gap,
+    which was at ``at``; true at once.
+    """
+
+    kind: Literal["none", "unseen"]
+    # UTC seconds.
+    at: int
+    # Of ``none`` only: when the schedule of the app may start the dock before that.
+    planned: int | None = None
 
 
 @dataclass(frozen=True)
@@ -149,16 +175,16 @@ def chains(
     """
     found: list[CleanChain] = []
     steps: list[Session] = []
-    # From the newest back; a clean that is not shown takes its steps with it.
+    # From the newest back; a short clean leaves the steps to the one before it.
     for session in reversed(sessions):
         if len(found) >= limit:
             break
-        if session.kind is not SessionKind.CLEAN:
+        if session.kind is not SessionKind.CLEAN or is_short(session, short):
             steps.append(session)
             continue
-        if session.end is not None and not _is_short(session, short):
-            joined = _joined(session, reversed(steps), chain, short)
-            found.append(CleanChain(session, joined))
+        if session.end is not None:
+            own = joined(session, reversed(steps), chain, short)
+            found.append(CleanChain(session, own))
         steps = []
     return found
 
@@ -168,20 +194,26 @@ def self_clean_line(  # noqa: PLR0913 - the facts and the limits, each by its na
     *,
     gap: Moment | None,
     self_clean: Moment | None,
+    waited: Moment | None,
     phase: Phase | None,
     phase_since: int | None,
     after: int,
     short: int,
-) -> tuple[Literal["none", "unseen"], int] | None:
+    planned: int | None,
+    grace: int,
+) -> SelfCleanLine | None:
     """That no self-clean followed the last clean, and from when to say it.
 
     ``self_clean``: when the vacuum was last seen in a self-clean, also in a paused one,
-    of which there may be no session.
+    of which there may be no session. ``waited``: when it last left its dock after
+    "none" could be said there: that word stays, so no later run of the schedule is
+    waited for.
 
     ``none``: the clean was seen to end, and the vacuum has been on its dock since
-    ``phase_since``; true once that is ``after`` seconds ago. ``unseen``: there was a
-    gap after the clean, so there may have been one; true at once. Neither while a
-    self-clean is scheduled.
+    ``phase_since``; true once that is ``after`` seconds ago, and ``planned``, the run
+    of the schedule to wait for (``schedule_wait``), ``grace`` seconds. ``unseen``:
+    there was a gap after the clean, so there may have been one; true at once. Neither
+    while a self-clean is scheduled.
     """
     index = _newest(sessions, SessionKind.CLEAN, short)
     if index is None or phase is Phase.SCHEDULED:
@@ -195,10 +227,72 @@ def self_clean_line(  # noqa: PLR0913 - the facts and the limits, each by its na
     ):
         return None
     if gap is not None and is_since(sessions, index, gap):
-        return "unseen", gap.at
+        return SelfCleanLine("unseen", gap.at)
     if phase is Phase.DOCKED and phase_since is not None and not clean.end_unknown:
-        return "none", phase_since + after
+        at = phase_since + after
+        if is_since(sessions, index, waited):
+            planned = None
+        if planned is not None:
+            at = max(at, planned + grace)
+        return SelfCleanLine("none", at, planned)
     return None
+
+
+def needs_self_clean(
+    sessions: Sequence[Session],
+    *,
+    gap: Moment | None,
+    self_clean: Moment | None,
+    short: int,
+) -> bool | None:
+    """Whether no self-clean followed the last clean; ``None``: not known.
+
+    True as soon as the clean is over, also when a schedule may still start the dock.
+    False while a clean goes on. Not known when one or a self-clean may have been
+    missed: after a gap, until a shown clean or any self-clean was recorded. A drying
+    alone proves neither, as it can be started by hand.
+    ``self_clean`` is that of ``self_clean_line``.
+    """
+    clean = _newest(sessions, SessionKind.CLEAN, short)
+    if clean is not None and sessions[clean].end is None:
+        return False
+    begun = 0 if clean is None else clean + 1
+    missed = _place(sessions, gap)
+    seen = _place(sessions, self_clean)
+    # One seen only as it was paused is no session. After the same one as the gap, only
+    # the clock tells which of the two was first.
+    if (
+        self_clean is not None
+        and seen >= begun
+        and (gap is None or (seen, self_clean.at) >= (missed, gap.at))
+    ):
+        return False
+    if all(
+        session.kind is SessionKind.DRYING
+        or (session.kind is SessionKind.CLEAN and is_short(session, short))
+        for session in sessions[missed:]
+    ):
+        return None
+    # A clean or a self-clean since the gap: what followed the last clean was seen.
+    return all(
+        session.kind is not SessionKind.SELF_CLEAN for session in sessions[begun:]
+    )
+
+
+def schedule_wait(
+    schedule: WetDrySchedule | None, docked_since: datetime
+) -> datetime | None:
+    """The run of the schedule to wait for, in UTC; ``None`` without one.
+
+    The first one after the vacuum was docked, if that is at most a day later. So one
+    that runs once is waited for also right after its time, and one that was over as the
+    vacuum was docked is not: its next date is most of a year away. ``docked_since`` is
+    aware, in the zone of the schedule. One that is not known (``None``) says nothing.
+    """
+    if schedule is None:
+        return None
+    run = next_run(schedule, docked_since)
+    return run if run is not None and run - docked_since <= _WAIT else None
 
 
 def minutes_left(
@@ -239,19 +333,33 @@ def is_since(sessions: Sequence[Session], index: int, moment: Moment | None) -> 
     )
 
 
+def _place(sessions: Sequence[Session], moment: Moment | None) -> int:
+    """How many of the sessions had begun by the moment; 0 when that is not known."""
+    if moment is None:
+        return 0
+    return next(
+        (
+            index + 1
+            for index in reversed(range(len(sessions)))
+            if sessions[index].key == moment.after
+        ),
+        0,
+    )
+
+
 def _newest(sessions: Sequence[Session], kind: SessionKind, short: int) -> int | None:
     """The place of the newest shown session of a kind."""
     return next(
         (
             index
             for index in reversed(range(len(sessions)))
-            if sessions[index].kind is kind and not _is_short(sessions[index], short)
+            if sessions[index].kind is kind and not is_short(sessions[index], short)
         ),
         None,
     )
 
 
-def _is_short(session: Session, short: int) -> bool:
+def is_short(session: Session, short: int) -> bool:
     """Whether the session is over and surely took less than ``short`` seconds."""
     return (
         session.end is not None
@@ -260,16 +368,25 @@ def _is_short(session: Session, short: int) -> bool:
     )
 
 
-def _joined(
-    clean: Session, after: Iterable[Session], chain: int, short: int
+def over_at(session: Session) -> int:
+    """When a session was over, as what follows it is measured from."""
+    return session.last if session.over is None else session.over
+
+
+def joined(
+    first: Session, after: Iterable[Session], chain: int, short: int
 ) -> tuple[Session, ...]:
-    """The shown steps after the clean, up to the first one that began too late."""
+    """The shown steps after a session, up to the first one that began too late.
+
+    The session is a clean, or a self-clean without one; ``after`` has the sessions
+    recorded since, also those that are not shown.
+    """
     steps: list[Session] = []
     # The last shown one, and the last one recorded.
-    before = recorded = clean
-    ended = clean.last if clean.over is None else clean.over
+    before = recorded = first
+    ended = over_at(first)
     for step in after:
-        if not _is_short(step, short):
+        if not is_short(step, short):
             # Below 0 the clock was set back, and only their order tells that they
             # belong together. Only the last session has no end.
             distance = step.start - ended

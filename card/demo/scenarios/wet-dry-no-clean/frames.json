@@ -44,10 +44,13 @@
    "run": null,
    "dry": null,
    "self_clean": null,
+   "schedule": {"on": false, "time": null, "days": null, "date": null},
    "parts": [{"key": "filter", "left_hours": 100, "life_hours": 100, "percent": 100}, {"key": "brush", "left_hours": 100, "life_hours": 100, "percent": 100}],
    "session": null,
    "last": null,
    "earlier": []
   }
- ]
+ ],
+ "history": {"state": "ready", "readable": true, "since": null, "older": false, "entries": []},
+ "statistics": {"state": "ready", "readable": true, "today": "2026-12-09", "since": null, "recent_days": 30, "weeks": [], "months": [], "recent": null, "total": null}
 }

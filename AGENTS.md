@@ -617,7 +617,8 @@ state of a board says so (FRONTEND rule 10).
 - A wet-dry vacuum is listened to (`WetDryManager` of `wet_dry_manager.py`), on the channel of core's `DyadApi` (`WetDrySource` of
   `source.py`), over the MQTT connection that the robots of the account share. Two things are ever sent to it: a command
   on a user's request (below), and a query for data points, only those that the product has and none above
-  9999 (details of the network and the account). The type of the dock (243) is asked only of the models whose drying goes by it,
+  9999 (details of the network and the account), with one named exception: the schedule that the app keeps on the vacuum (10002),
+  which is only read. The type of the dock (243) is asked only of the models whose drying goes by it,
   and what the vacuum lets start (276) only of a product that lists it.
 - The query of a wet-dry vacuum goes at the first message of the vacuum after a start,
   after Home Assistant lost its connection to the cloud and after a change of the dock program, the suction, the water or a
@@ -627,18 +628,28 @@ state of a board says so (FRONTEND rule 10).
   3 tries in all, and no query goes less than 10 minutes after the one before, whatever the reason:
   one that is due waits for a later message or such a request. A reload counts as a start and begins anew, also these 10 minutes. One that is not confirmed as sent is a try too,
   as it may have gone out.
-- The first try also asks for the settings that the model has by our table and for the second value of a paired suction. The
-  other two ask only for the rest, as a vacuum may leave the longer one without an answer. An answer never proves that a model has
+- The first try also asks for the settings that the model has by our table, for the second value of a paired suction and for the
+  schedule of the app. The second asks for the same without the schedule, so that this cannot cost the settings, and the third only
+  for the rest, as a vacuum may leave a longer one without an answer. The schedule alone is no answer, and no reason to ask: not for a card, a
+  command or an entity, nor when it is not known. An answer never proves that a model has
   a setting: only the table does. The answer is told by data points that the vacuum does not send by itself (212, 213 and 235),
   less those that a command of ours has written since the query became due, or by the change that made it due, as they come back as its echo.
 - The query is published and not waited for, as an answer that
   does not come would else count as a timeout, three of which restart that connection. No listener is
   added to core's coordinator, as that would make core poll the vacuum: the states of core's entities are
   followed instead, to see a lost connection. No value of a data point goes into the log but the code of a
-  state that we do not know, and none above 9999 is passed on.
-- Every signed-in user gets the state and the sessions of a wet-dry vacuum (`roborock_dashboard/subscribe_wet_dry`)
-  and the list of these vacuums (`roborock_dashboard/wet_dry_devices`), whatever the options say. These two only read what
-  Home Assistant holds: a card that opens has the limits judged (`WetDryManager.look`) and asks the vacuum nothing.
+  state that we do not know, and none above 9999 but the schedule is passed on.
+- The schedule of the app is kept in memory only, for the run: forgotten at a start and with a lost connection of Home Assistant,
+  kept through the vacuum's own offline notice, taken from an answer and from what the vacuum tells after a change in the app. A
+  value that we do not understand in full is told as not known, never as none and never as the one before. It is never written. No log line,
+  diagnostics or error of ours has its time, its days or its content, only whether it is on. Known limits: the library logs
+  each message whole at debug level, so also the schedule with its time and days, and may log a value that it cannot convert at other levels too;
+  core's own diagnostics may hold it; the vacuum's own time zone lies above 9999 and is never asked, so that of
+  Home Assistant is taken for it.
+- Every signed-in user gets the state and the sessions of a wet-dry vacuum (`roborock_dashboard/subscribe_wet_dry`),
+  the list of these vacuums (`roborock_dashboard/wet_dry_devices`), its recorded cleans (`roborock_dashboard/wet_dry_history`)
+  and their figures (`roborock_dashboard/wet_dry_statistics`), whatever the options say. These four only read what
+  Home Assistant holds: a request has the limits judged (`WetDryManager.look`: a lost connection that it finds counts as any other) and asks the vacuum nothing.
   The payload has facts and codes, never the number of a data point, a device id of Roborock, a name or a link,
   and what is not known is null. A change in it may come from inside a callback of the library, so the
   subscription never raises, stops the manager or lets go of the vacuum there.
@@ -695,8 +706,9 @@ state of a board says so (FRONTEND rule 10).
   firmware update, which the app checks, is not seen, as only a data point above 9999 tells it.
 - Known limits of what we know of its settings. A change made in the app shows only when the vacuum tells it. After an unconfirmed
   change of the drying after a self-clean the battery limit goes by the value told last. A vacuum that leaves the first query
-  without an answer gets its mode and its program at least 10 minutes later than in 0.24.0, and what only that try asks for stays unknown until
-  the vacuum tells it. A request that finds a query whose first try got no answer gets the next try, without the settings but the self-clean
+  without an answer gets its mode, its program and its settings at least 10 minutes later, and its schedule stays unknown until
+  the vacuum tells it. One that leaves the second without an answer too gets the mode and the program 10 minutes after that, and the settings that only the
+  first two ask for stay unknown as well. A request that finds a query whose second try got no answer gets the third, without the settings but the self-clean
   when docked and the drying after it (and so without the hours of the screen). A setting that our table gives the model but
   whose data point the product does not list is never asked for, so it stays unknown. Hours that we do not understand stay `not_known`, and each tap may ask again, at most every
   10 minutes. A fixed mode held from before an offline notice gives no suction to tap until the vacuum tells its mode.
@@ -708,7 +720,7 @@ state of a board says so (FRONTEND rule 10).
   stop, the start of a drying, the resets, the suction, the water of a clean, the settings, and every other model.
 - There is one card (`custom:roborock-dashboard-card`). It takes a robot by `entity` or any vacuum by `device`
   (`entity` wins), and shows a device as a robot only when core has a vacuum entity on it, decided from the registry
-  alone, without a request. Of a wet-dry vacuum it reads with the two commands that read and sends, on a user's tap only,
+  alone, without a request. Of a wet-dry vacuum it reads with the four commands that read and sends, on a user's tap only,
   `roborock_dashboard/wet_dry_control` with the writes above, which are the owner's yes: one request per tap, never again
   after silence, and none with `controls: false`, which has no tab Settings either. It calls no service, and any other control on it needs a yes of its own.
 - The cleans, self-cleans and dryings of a wet-dry vacuum are kept for good,
@@ -728,6 +740,22 @@ state of a board says so (FRONTEND rule 10).
   may come a minute late (with core's poll), so docked and lifted again within it may go unseen: two cleans are then one.
   A second one: a lost Wi-Fi in a pause sends the same notice as the sleep, so what the vacuum did until it came back (a
   self-clean, a drying, another clean) is missed without a word of it, and a self-clean may be said to be missing.
+- What the history of a wet-dry vacuum says of a self-clean or a drying after a clean is only what was seen, by one rule
+  (`parsing/wet_dry_history.py`): "none" needs the proof that nothing was missed up to the next clean, else it is not known. The proof is a field of each
+  row, whether a gap lay before it (`gap_before`); rows stored before 0.26.0 lack it, so of their cleans "none" is never said, and no file is
+  changed for it. The second new field, `stopped`, is a self-clean that ended without the drying that was set to follow; it is told only where that setting was known, so
+  old rows, and those after a gap in which it was not told again, may be stopped ones that nobody knows of. A word that was given does not go back as the vacuum is
+  lifted, and while it cleans itself its last clean waits, unless an earlier run has given the word. A pause of a self-clean whose start was not seen is a gap too. The clean that a self-clean belongs to is the last one that is shown: a short one takes no step from the one before.
+  A week or month without a clean in which messages may have been missed is told as such (`partial`), never as a plain 0.
+- A wet-dry vacuum has two entities, for automations and disabled by default: the event `drying_finished` (not of a basic model) and the
+  binary sensor `needs_self_clean`. They only follow what the manager hears: no request, no timer, nothing stored by us, and none of
+  them changes anything. The event fires once for a drying whose end was seen and whose percent proves that it is complete, else
+  not at all, never by a guess. The sensor is on as soon as a clean is over without a self-clean, also when the schedule of the app may
+  still start one (its attribute `schedule_on`), off while a clean goes on and after any self-clean, and unknown, never off, once one may
+  have been missed: after every gap, so also after every restart, until the next clean or self-clean (a drying alone proves nothing),
+  and while the file of the sessions cannot be read. Both are unavailable only while we cannot hear the vacuum (`reachable`), not
+  while it sleeps. Known limit: the event goes by the last percent told in the run, so one that is stopped after the vacuum told 100%
+  counts as complete, and one whose 100% was lost fires nothing.
 - Nothing of a wet-dry vacuum may stop or fail the setup, the entities, the unload or the removal of the robots, and a
   home with only a wet-dry vacuum works without one: what the setup does for a robot may not assume that there is one.
 - No polling timers of our own: work is triggered by core's updates (the
@@ -1049,7 +1077,7 @@ state of a board says so (FRONTEND rule 10).
 - The diagnostics download holds counts, flags and states only (the model, the
   version, the robot's state, the kind of job in flight; of the schedules how many
   there are and whether they and their zone were read; of a wet-dry vacuum whether we hear it, whether it is
-  online, its state and how many queries were sent and sessions kept): no device ids (vacuums
+  online, its state, whether the schedule of the app is on and how many queries were sent and sessions kept): no device ids (vacuums
   by hash prefix and `short_id`), record ids or times, names, photo uids, links
   or bytes, and no id, time, day, room or zone of a schedule; an error only by its
   type. The log keeps to the same for the schedules.

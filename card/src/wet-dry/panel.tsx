@@ -1,5 +1,5 @@
-// The card of one wet-dry vacuum: its head, its tabs where it has settings, and under them Now, the
-// sections of its state in the three zones of a panel, or Settings (settings.tsx). It shows what the
+// The card of one wet-dry vacuum: its head, its tabs, and under them Now, the sections of its state in
+// the three zones of a panel, History (history.tsx) or, where it has settings, Settings (settings.tsx). It shows what the
 // integration tells, and only a tap in the section of the dock, on a suction or a water, on the
 // reset of a part or on a setting asks something of the vacuum
 // (data/wet-dry-controls.ts). Its times are worked out as it is drawn, which Home Assistant has
@@ -25,6 +25,7 @@ import { forClean, type StickMemory, useStickToEnd } from '../ui/stick';
 import { useSwapGuard } from '../ui/press';
 import { useTapGuard } from '../ui/taps';
 import { WetDryDrawing } from './drawing';
+import { HISTORY_START, WetDryHistoryPanel } from './history';
 import { isAway, sceneOf } from './scene';
 import {
   DockSection,
@@ -79,6 +80,8 @@ const layoutOf = (
     controls?.buttons,
     controls?.notice,
     state.controls?.program.editable,
+    // Its row stands over the program.
+    state.schedule,
     state.controls?.parts,
     program.open,
     // With the mode, which has a note.
@@ -90,6 +93,8 @@ export interface PanelProps {
   /** What asks something of the vacuum; null for a card that only shows. */
   controls: WetDryCommands | null;
   now: number;
+  /** The time zone of Home Assistant; null while it is not known. */
+  zone: string | null;
   t: Translate;
   language: string;
   form: Form;
@@ -99,7 +104,7 @@ export interface PanelProps {
 }
 
 /** The sections, each in the zone that the form of the card gives it; one that has nothing to say draws nothing. */
-export function WetDryPanel({ state, controls, now, t, language, form, memory, frame }: PanelProps) {
+export function WetDryPanel({ state, controls, now, zone, t, language, form, memory, frame }: PanelProps) {
   const scene = sceneOf(state);
   const shown = { state, now, t, language };
   const program = useOpenProgram(state, controls, scene.main === 'dock', t);
@@ -142,7 +147,7 @@ export function WetDryPanel({ state, controls, now, t, language, form, memory, f
   );
   const mode = scene.mode && <ModeSection {...shown} controls={controls} cleaning={cleaning} />;
   const timeline = scene.main === 'clean' && <TimelineSection {...shown} />;
-  const last = scene.last && <LastCleanSection {...shown} />;
+  const last = scene.last && <LastCleanSection {...shown} zone={zone} />;
   const parts = <PartsSection {...shown} controls={controls} />;
   const earlier = <EarlierSection {...shown} />;
   // The timeline and the cleans stand in Details on both widths with columns, so that
@@ -175,17 +180,18 @@ export function WetDryPanel({ state, controls, now, t, language, form, memory, f
   );
 }
 
-type TabKey = 'now' | 'settings';
+type TabKey = 'now' | 'history' | 'settings';
 const TABS: readonly Tab<TabKey>[] = [
   { key: 'now', icon: 'wetDryVacuum', titleKey: 'panel.now' },
+  { key: 'history', icon: 'history', titleKey: 'panel.history' },
   { key: 'settings', icon: 'settings', titleKey: 'tab.settings' },
 ];
 
 /**
- * The open tab, Now at first; null for a card without tabs: one that only shows, or of a vacuum without
- * settings. While there is no state the last one decides, so that a reload of the integration or a lost
- * connection leaves the tab open. Once Settings is gone for good, Now is open and stays so, and the
- * `panel` takes a focus that went with it.
+ * The tabs and the open one, Now at first. Settings is there on a card with controls, of a vacuum that
+ * has settings. While there is no state the last one decides, so that a reload of the integration or a
+ * lost connection leaves the tab open. Once an open Settings is gone for good, Now is open and stays so,
+ * and the `panel` takes a focus that went with the tab.
  */
 function useTab(state: WetDryState | null, controls: boolean, frame: RefObject<HTMLElement | null>, panel: RefObject<HTMLElement | null>) {
   const [open, setOpen] = useState<TabKey>('now');
@@ -193,13 +199,13 @@ function useTab(state: WetDryState | null, controls: boolean, frame: RefObject<H
   if (state) {
     hasSettings.current = (state.controls?.settings?.rows.length ?? 0) > 0;
   }
-  const tabbed = controls && hasSettings.current;
+  const withSettings = controls && hasSettings.current;
   const focusWasIn = holdsFocus(frame.current);
   useLayoutEffect(() => {
-    if (tabbed) {
+    if (withSettings) {
       return;
     }
-    if (open !== 'now') {
+    if (open === 'settings') {
       console.debug('roborock-dashboard-card: the wet-dry vacuum: no settings any more, back to Now');
       setOpen('now');
     }
@@ -207,8 +213,8 @@ function useTab(state: WetDryState | null, controls: boolean, frame: RefObject<H
       // After the parts that went have looked for a place of their own.
       queueMicrotask(() => focusIfLost(focusable(panel.current!)));
     }
-  }, [tabbed]);
-  return { tab: tabbed ? open : null, setOpen };
+  }, [withSettings]);
+  return { tabs: TABS.filter(({ key }) => withSettings || key !== 'settings'), tab: withSettings || open !== 'settings' ? open : 'now', setOpen };
 }
 
 export function WetDryShell({
@@ -234,7 +240,11 @@ export function WetDryShell({
   const state = answer.status === 'ready' && answer.data.state === 'ready' ? answer.data : null;
   const commands = useWetDryControls(hass, device, state);
   const place = useRef<HTMLDivElement>(null);
-  const { tab, setOpen } = useTab(state, controls, frame, place);
+  const { tabs, tab, setOpen } = useTab(state, controls, frame, place);
+  const [past, setPast] = useState(HISTORY_START);
+  // Whether the panel had the focus as the state went.
+  const went = useRef(false);
+  went.current ||= !state && holdsFocus(place.current);
   const now = state && serverNow(state);
   const seen = state && seenLine(state, now!, t, hass.language);
   sayOnChange(
@@ -242,7 +252,7 @@ export function WetDryShell({
     'roborock-dashboard-card: the wet-dry vacuum: %s',
     state ? `${state.phase ?? 'no state'}${state.phase === 'unknown' ? ` (code ${state.code})` : ''}${isAway(state) ? ', not of now' : ''}` : answer.status === 'ready' ? 'waiting' : answer.status,
   );
-  const shown = state && { state, now: now!, t, language: hass.language, form, memory, frame };
+  const shown = state && { state, now: now!, zone: hass.config.time_zone ?? null, t, language: hass.language, form, memory, frame };
   return (
     <ShellFrame form={form} full={full} fixed={fixed} frameRef={frame}>
       <Header
@@ -251,11 +261,13 @@ export function WetDryShell({
         end={state?.battery && <Battery level={state.battery.level} charging={false} t={t} />}
         below={seen}
       />
-      {tab && <TabBar tabs={TABS} current={tab} onSelect={(key) => setOpen(key)} t={t} />}
+      <TabBar tabs={tabs} current={tab} onSelect={(key) => ((went.current = false), setOpen(key))} t={t} />
       <div class="panel" ref={place}>
         {state ? (
           tab === 'settings' ? (
             <WetDrySettings {...shown!} controls={commands} />
+          ) : tab === 'history' ? (
+            <WetDryHistoryPanel {...shown!} hass={hass} device={device} place={place} went={went} at={past} onMove={(changes) => setPast((old) => ({ ...old, ...changes }))} />
           ) : (
             <WetDryPanel {...shown!} controls={controls ? commands : null} />
           )

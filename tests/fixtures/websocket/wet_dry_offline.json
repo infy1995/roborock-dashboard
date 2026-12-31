@@ -149,7 +149,14 @@
   "dry": null,
   "self_clean": {
     "kind": "unseen",
-    "from": 1796675968
+    "from": 1796675968,
+    "planned": null
+  },
+  "schedule": {
+    "on": false,
+    "time": null,
+    "days": null,
+    "date": null
   },
   "parts": [
     {

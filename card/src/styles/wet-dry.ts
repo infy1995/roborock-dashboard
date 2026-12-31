@@ -69,7 +69,7 @@ button.wet-dry-set > .icon:first-child {
   color: var(--secondary-text-color);
 }
 /* The dock: its row, the bar of a drying, a notice and the buttons 12px under each other, and
-   the program under a line. */
+   the schedule of the app and the program each under a line. */
 .wet-dry-station > dl {
   margin-top: 0;
 }
@@ -91,7 +91,8 @@ button.wet-dry-set > .icon:first-child {
   height: 4px;
   border-radius: 2px;
 }
-.wet-dry-station > :is(dl, .wet-dry-notice, .station-actions) ~ .wet-dry-program-box {
+.wet-dry-station > :is(dl, .wet-dry-notice, .station-actions) ~ :is(.wet-dry-schedule, .wet-dry-program-box),
+.wet-dry-schedule + .wet-dry-program-box {
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--divider-color);
@@ -184,23 +185,91 @@ button.wet-dry-set > .icon:first-child {
 .wet-dry-parts .part {
   padding: 0;
 }
+/* A row of History: under the mode what the dock did after the clean, each by its icon and a word; a
+   step that did not run stands out. One of what ran without a clean is quiet as a whole. */
+.entry-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-top: 4px;
+}
+.entry-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.entry-step > .icon {
+  flex: none;
+}
+/* A long mode in large text breaks rather than runs out of a narrow row. */
+/* Also a step alone in its line. */
+.record:has(.entry-step) .record-text {
+  overflow-wrap: anywhere;
+}
+/* The time stands beside the first of the lines. */
+.record:has(.entry-steps) > time {
+  align-self: start;
+}
+.entry-step.none {
+  color: var(--primary-text-color);
+}
+.record.runs-alone .record-line {
+  color: var(--secondary-text-color);
+  font-size: 12px;
+  font-weight: 400;
+}
+/* Since when cleans are recorded, under the list. */
+.recorded-since {
+  color: var(--secondary-text-color);
+  font-size: 12px;
+}
+.history > .recorded-since {
+  margin-top: 12px;
+  padding-inline: 8px;
+}
+/* Nothing recorded yet: the icon beside the two sentences. */
+.wet-dry-unrecorded {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 6px 12px;
+}
+.wet-dry-unrecorded > .icon {
+  color: var(--secondary-text-color);
+}
+.wet-dry-unrecorded > .recorded-since {
+  grid-column: 2;
+}
+/* The switch of History is as wide as its column in both views, so that it stays where it is. */
+.shell:is(.medium, .wide) .zones.zones-statistics > .zone-list > .clean-tabs {
+  width: auto;
+}
+/* No map stands over it, so the heading is as small on every width. */
+.zones .wet-dry-opened > .clean-head h2 {
+  font-size: 16px;
+}
+/* What an opened entry has in a column. */
+.wet-dry-opened {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 /* Columns of one width that begin at the same height: three on a wide card, two on a medium one. */
-.wide .zones.zones-wet-dry {
+.wide .zones:is(.zones-wet-dry, .zones-wet-dry-history) {
   grid-template: auto / repeat(3, minmax(0, 1fr));
   grid-template-areas: "list stage details";
 }
-.medium .zones.zones-wet-dry {
+.medium .zones:is(.zones-wet-dry, .zones-wet-dry-history) {
   grid-template: auto / repeat(2, minmax(0, 1fr));
   grid-template-areas: "list details";
 }
-.medium .zones-wet-dry > .zone-stage {
+.medium :is(.zones-wet-dry, .zones-wet-dry-history) > .zone-stage {
   display: none;
 }
 /* In a panel view each column scrolls on its own, as those of the statistics. */
-.shell.fixed:is(.medium, .wide) .zones.zones-wet-dry {
+.shell.fixed:is(.medium, .wide) .zones:is(.zones-wet-dry, .zones-wet-dry-history) {
   grid-template-rows: minmax(0, 1fr);
 }
-.shell.fixed .zones-wet-dry > .zone-stage {
+.shell.fixed :is(.zones-wet-dry, .zones-wet-dry-history) > .zone-stage {
   justify-content: flex-start;
   overflow: auto;
 }

@@ -1,0 +1,45 @@
+{
+  "state": "ready",
+  "readable": true,
+  "today": "2026-12-19",
+  "since": "2026-12-07",
+  "recent_days": 30,
+  "weeks": [
+    {
+      "start": "2026-12-07",
+      "end": "2026-12-13",
+      "cleans": 2,
+      "seconds": 300,
+      "partial": false
+    },
+    {
+      "start": "2026-12-14",
+      "end": "2026-12-20",
+      "cleans": 3,
+      "seconds": 300,
+      "partial": false
+    }
+  ],
+  "months": [
+    {
+      "start": "2026-12-01",
+      "end": "2026-12-31",
+      "cleans": 5,
+      "seconds": 600,
+      "partial": false
+    }
+  ],
+  "recent": {
+    "cleans": 5,
+    "average": 120,
+    "without": 1,
+    "known": 4,
+    "unknown": 0
+  },
+  "total": {
+    "cleans": 5,
+    "seconds": 600,
+    "partial": false,
+    "self_cleans": 4
+  }
+}

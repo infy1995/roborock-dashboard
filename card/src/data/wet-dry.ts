@@ -143,6 +143,18 @@ export interface LastDrying {
 export interface MissingSelfClean {
   kind: (typeof MISSING_KINDS)[number];
   from: number;
+  /** When the dock may still start by the schedule of the app. */
+  planned: number | null;
+}
+/** The schedule that the app keeps on the vacuum: with a time and either days or a date while it is on. */
+export interface WetDrySchedule {
+  on: boolean;
+  /** As written in it: `14:00`. */
+  time: string | null;
+  /** 0 is Sunday. */
+  days: number[] | null;
+  /** Of one that runs once: `01-02`. */
+  date: string | null;
 }
 export interface WetDryPart {
   key: (typeof PART_KEYS)[number];
@@ -204,6 +216,8 @@ export interface WetDryState {
   run: WetDryRun | null;
   dry: LastDrying | null;
   self_clean: MissingSelfClean | null;
+  /** Null while it is not known, and from an integration that does not tell. */
+  schedule: WetDrySchedule | null;
   parts: WetDryPart[];
   session: WetDrySession | null;
   last: WetDryClean | null;
@@ -211,7 +225,7 @@ export interface WetDryState {
 }
 export type WetDryData = { state: 'waiting' } | WetDryState;
 
-type Fields = Record<string, unknown>;
+export type Fields = Record<string, unknown>;
 
 const said = new Set<string>();
 /** Logs a word that this card does not know, once. */
@@ -222,14 +236,14 @@ function logUnknown(field: string, word: string): void {
   }
 }
 
-const fieldsOf = (value: unknown): Fields | null =>
+export const fieldsOf = (value: unknown): Fields | null =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : null;
-const numberOf = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+export const numberOf = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 /** The items of a list that `of` can read. */
-const listOf = <T>(value: unknown, of: (item: unknown) => T | null): T[] =>
+export const listOf = <T>(value: unknown, of: (item: unknown) => T | null): T[] =>
   Array.isArray(value) ? value.map(of).filter((item) => item !== null) : [];
 
-function wordOf<T extends string>(field: string, value: unknown, known: readonly T[]): T | null {
+export function wordOf<T extends string>(field: string, value: unknown, known: readonly T[]): T | null {
   const word = known.find((one) => one === value);
   if (word === undefined && typeof value === 'string') {
     logUnknown(field, value);
@@ -363,7 +377,37 @@ function lastDryingOf(fields: Fields): LastDrying | null {
 function missingOf(fields: Fields): MissingSelfClean | null {
   const kind = wordOf('missing self-clean', fields.kind, MISSING_KINDS);
   const from = numberOf(fields.from);
-  return kind === null || from === null ? null : { kind, from };
+  return kind === null || from === null ? null : { kind, from, planned: numberOf(fields.planned) };
+}
+
+/** `02-29`: a day that some year has. */
+function dateOf(value: unknown): string | null {
+  if (typeof value !== 'string' || !/^\d\d-\d\d$/.test(value)) {
+    return null;
+  }
+  // A leap year; a day that is not there is no date, or one of the next month.
+  const date = new Date(`2024-${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(5, 10) === value ? value : null;
+}
+
+/** Days of the week, each once. */
+function daysOf(value: unknown): number[] | null {
+  const days = listOf(value, (day) => ([0, 1, 2, 3, 4, 5, 6].includes(day as number) ? (day as number) : null));
+  return days.length > 0 && days.length === (value as unknown[]).length && new Set(days).size === days.length ? days : null;
+}
+
+/** One that is on without a time or a day that this card can read is not known. */
+function scheduleOf(fields: Fields): WetDrySchedule | null {
+  if (fields.on === false) {
+    return { on: false, time: null, days: null, date: null };
+  }
+  const { on, time } = fields;
+  const date = dateOf(fields.date);
+  // One with a date that cannot be read is no weekly one.
+  const days = (fields.date ?? null) === null ? daysOf(fields.days) : null;
+  return on !== true || typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || (date === null && days === null)
+    ? null
+    : { on: true, time, days, date };
 }
 
 function partOf(value: unknown): WetDryPart | null {
@@ -381,7 +425,7 @@ function pauseOf(value: unknown): WetDryPause | null {
   return start === null ? null : { start, end: numberOf(fields!.end) };
 }
 
-function sessionOf(value: unknown): WetDrySession | null {
+export function sessionOf(value: unknown): WetDrySession | null {
   const fields = fieldsOf(value);
   const kind = wordOf('session', fields?.kind, SESSION_KINDS);
   const start = numberOf(fields?.start);
@@ -411,7 +455,7 @@ function cleanOf(value: unknown): WetDryClean | null {
 }
 
 /** What `of` reads of a field that is an object or null. */
-function within<T>(value: unknown, of: (fields: Fields) => T | null): T | null {
+export function within<T>(value: unknown, of: (fields: Fields) => T | null): T | null {
   const fields = fieldsOf(value);
   return fields && of(fields);
 }
@@ -454,6 +498,7 @@ export function parseWetDry(raw: unknown, received: number): WetDryData {
     run: within(fields.run, runOf),
     dry: within(fields.dry, lastDryingOf),
     self_clean: within(fields.self_clean, missingOf),
+    schedule: within(fields.schedule, scheduleOf),
     parts: listOf(fields.parts, partOf),
     session: sessionOf(fields.session),
     last: cleanOf(fields.last),

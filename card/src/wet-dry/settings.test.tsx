@@ -47,7 +47,7 @@ async function open(raw: object = docked, { language = 'en', width = PHONE, conn
   const push = (next: object) => settle(() => fake.subscriptions.at(-1)!.send(next));
   await push(raw);
   const tab = (at: number) => act(() => root.querySelectorAll<HTMLElement>('nav button')[at].click());
-  await tab(1);
+  await tab(2);
   const answer = (code: string, reason: string | null = null, call = calls.length - 1) => settle(() => calls[call].resolve({ code, reason }));
   const sent = () => calls.map(({ message }) => message);
   const press = (label: string) => act(() => button(root, label)!.click());
@@ -122,7 +122,7 @@ describe('the sections', () => {
   });
 
   it('are named in Polish, each with its icon, and tell what a setting brings with it', async () => {
-    const { root } = await open(fixedModes, { language: 'pl' });
+    const { root } = await open({ ...fixedModes, schedule: null }, { language: 'pl' });
     expect(Object.keys(sections(root))).toEqual(['Stacja', 'Odkurzacz', 'Dźwięk i ekran']);
     expect([...root.querySelectorAll('section .section-head path')].map((path) => path.getAttribute('d'))).toEqual([
       ICONS.station,
@@ -134,6 +134,20 @@ describe('the sections', () => {
       'Odkurzacz rusza, gdy odchylisz uchwyt.',
       'Minutę po rozpoczęciu ładowania ekran gaśnie.',
     ]);
+  });
+
+  it('tell what the schedule of the app does, by what is known of it', async () => {
+    const { schedule, ...before } = docked;
+    const note = async (raw: object, language = 'en') =>
+      texts(itemOf((await open(raw, { language })).root, 'self_clean_docked'), '.setting-option-note');
+    const stays = ['A schedule set in the Roborock app stays as it is and may still start the dock.'];
+    expect(await note(docked)).toEqual(['Schedule: at 14:00, every day, if you cleaned before. You can change it in the Roborock app.']);
+    expect(await note({ ...docked, schedule: { ...schedule, days: [1, 2, 3, 4, 5] } }, 'pl')).toEqual([
+      'Harmonogram: o 14:00, pn–pt, jeśli wcześniej było sprzątanie. Zmienisz go w aplikacji Roborock.',
+    ]);
+    expect(await note({ ...docked, schedule: { on: false, time: null, days: null, date: null } })).toEqual([]);
+    expect(await note({ ...docked, schedule: null })).toEqual(stays);
+    expect(await note(before)).toEqual(stays);
   });
 
   it.each<[number, object, string[][]]>([
@@ -184,9 +198,9 @@ describe('the values', () => {
   it('are the same while the dock works or a clean goes on', async () => {
     const { root, push } = await open();
     const before = root.querySelector('.settings-body')!.innerHTML;
-    await push({ ...cleaning, controls: { ...cleaning.controls, settings: docked.controls.settings } });
+    await push({ ...cleaning, schedule: docked.schedule, controls: { ...cleaning.controls, settings: docked.controls.settings } });
     expect(root.querySelector('.settings-body')!.innerHTML).toBe(before);
-    await push({ ...drying, controls: { ...drying.controls, settings: docked.controls.settings } });
+    await push({ ...drying, schedule: docked.schedule, controls: { ...drying.controls, settings: docked.controls.settings } });
     expect(root.querySelector('.settings-body')!.innerHTML).toBe(before);
   });
 });
@@ -280,7 +294,7 @@ describe('a choice', () => {
     await tab(0);
     await answer('timeout');
     expect(root.textContent).not.toContain("didn't confirm");
-    await tab(1);
+    await tab(2);
     expect(notices(root)).toEqual([unconfirmed('Dry after a self-clean')]);
   });
 });
@@ -655,5 +669,19 @@ describe('the notice', () => {
     await click();
     expect(sent()).toHaveLength(2);
     expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: controls: a tap ignored (%s)', 'what it was for was just replaced');
+  });
+
+  it('holds one back also as the note of the schedule comes over the rows', async () => {
+    const { root, push, sent } = await open({ ...docked, schedule: { on: false, time: null, days: null, date: null } });
+    let now = Math.ceil(performance.now()) + QUICK;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const click = () => act(() => void rowOf(root, 'dirt_light').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })));
+    await push(docked);
+    now += 100;
+    await click();
+    expect(sent()).toHaveLength(0);
+    now += QUICK;
+    await click();
+    expect(sent()).toHaveLength(1);
   });
 });

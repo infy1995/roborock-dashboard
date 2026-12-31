@@ -9,7 +9,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import { Back } from '../../ui/back';
-import { focusIfLost, holdsFocus } from '../../ui/focus';
+import { holdsFocus } from '../../ui/focus';
+import { focusList, useShownEntry } from '../../ui/list-place';
 import { fitMap, MAP_FLOOR, PanelLayout, px, sceneLine } from '../../ui/panel-layout';
 import { SCROLL_NAME } from '../../ui/region';
 import { sayOnChange } from '../../ui/said';
@@ -91,26 +92,6 @@ export function HistoryPanel(props: PanelProps) {
   const listed = records !== null && records.length > 0;
   const phone = form === 'narrow' || form === 'split';
   const columns = !phone && listed;
-  // The clean opened last, so that the list can give its row the focus back.
-  const seen = useRef<number | null>(null);
-  if (recordId !== null) {
-    seen.current = recordId;
-  }
-  // The newest record of the view when the columns first needed one: it stays, also
-  // when a newer one arrives, for as long as the list holds it.
-  const preselected = useRef<number | null>(null);
-  if (records && !records.some((record) => record.record_id === preselected.current)) {
-    preselected.current = null;
-  }
-  if (columns && recordId === null && preselected.current === null) {
-    console.debug(
-      `roborock-dashboard-card: showing the newest ${view === 'patrols' ? 'patrol' : 'clean'} as stored, without asking the robot`,
-    );
-    preselected.current = newestFirst(records)[0].record_id;
-  }
-  const shown = recordId ?? (columns ? preselected.current : null);
-  // A preselected clean closes in a card that becomes too narrow for it. A focus
-  // it had goes to its row; read here, while the clean is still on the page.
   const zones = useRef<HTMLDivElement>(null);
   const onScreen = useVisible(zones);
   const figures = data.useStatistics(view !== 'cleans' && onScreen);
@@ -122,13 +103,6 @@ export function HistoryPanel(props: PanelProps) {
       sayOnChange(data.photoChanges, 'roborock-dashboard-card: statistics beside the cleans over time: %s', partsShown);
     }
   }, [partsShown, data.photoChanges]);
-  const closing =
-    shown === null && zones.current?.querySelector('.zone-stage:focus-within, .zone-details:focus-within')
-      ? preselected.current
-      : null;
-  // Back had the focus and goes (the card became wider): read here, while it is
-  // still on the page.
-  const backGoes = !(phone && recordId !== null) && holdsFocus(zones.current?.querySelector('.back') ?? null);
   // The switch goes with the last patrol, and with it the list of patrols: whether
   // the focus was in one of them, or in what stood beside, is read here too.
   const alone = useRef<HTMLDivElement>(null);
@@ -139,31 +113,16 @@ export function HistoryPanel(props: PanelProps) {
   useLayoutEffect(() => {
     hadSwitch.current = switched;
     const place = zones.current ?? alone.current;
-    const next =
-      (switchGoes || retryGoes) &&
-      (place?.querySelector<HTMLElement>('[data-record]') ?? place?.querySelector<HTMLElement>('.notice'));
-    if (next) {
-      if (next.matches('.notice')) {
-        next.tabIndex = -1;
-      }
-      focusIfLost(next);
+    if (switchGoes || retryGoes) {
+      focusList(place);
     }
   });
-  useLayoutEffect(() => {
-    // No row when the clean closed because the history failed or loads again:
-    // then the zones went too.
-    const row = zones.current?.querySelector<HTMLElement>(`[data-record="${closing}"]`);
-    if (row) {
-      focusIfLost(row);
-    } else if (backGoes && !zones.current?.querySelector('[data-record]')) {
-      // No row to take Back's place (the history failed or loads): the focus goes
-      // to the notice that stands in List (inside its region, where that scrolls).
-      const notice = zones.current?.querySelector<HTMLElement>('.zone-list .notice');
-      if (notice) {
-        notice.tabIndex = -1;
-        focusIfLost(notice);
-      }
-    }
+  const { shown, seen } = useShownEntry(zones, {
+    opened: recordId,
+    ids: records && newestFirst(records).map((record) => record.record_id),
+    beside: columns,
+    phone,
+    said: `showing the newest ${view === 'patrols' ? 'patrol' : 'clean'} as stored, without asking the robot`,
   });
   // Only a clean that the user opened may be asked of the robot.
   const opened = recordId !== null;

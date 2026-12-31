@@ -19,7 +19,7 @@ from homeassistant.loader import async_get_integration
 
 from . import DashboardConfigEntry
 from .activity import read_attr
-from .const import DOMAIN, ROBOROCK_DOMAIN
+from .const import DOMAIN, ROBOROCK_DOMAIN, WET_DRY_MANAGERS
 from .entity import async_get_core_device
 from .history import CleanHistory
 from .manager import VacuumManager
@@ -34,7 +34,7 @@ from .options import (
 )
 from .photo_store import vacuum_hash
 from .util import short_id
-from .wet_dry_manager import WET_DRY_MANAGERS, WetDryManager
+from .wet_dry_manager import WetDryManager
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -129,12 +129,20 @@ def _wet_dry(manager: WetDryManager) -> dict[str, Any]:
         "fresh": lambda: manager.fresh,
         "phase": lambda: manager.phase,
         "queries_sent": lambda: manager.queries_sent,
+        "schedule": lambda: _app_schedule(manager),
         "sessions": lambda: _sessions(manager),
     }
     return {
         "short_id": short_id(manager.duid),
         **{name: _part(manager, name, read) for name, read in readers.items()},
     }
+
+
+def _app_schedule(manager: WetDryManager) -> str:
+    """Whether the schedule of the app is on, never when it runs."""
+    if manager.schedule is None:
+        return "unknown"
+    return "on" if manager.schedule.on else "off"
 
 
 def _sessions(manager: WetDryManager) -> dict[str, Any]:

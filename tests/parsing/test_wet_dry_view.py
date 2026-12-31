@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import replace
+from datetime import datetime, time
+from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -11,10 +14,14 @@ from custom_components.roborock_dashboard.const import (
     WET_DRY_CHAIN_SECONDS,
     WET_DRY_DRIED_PERCENT,
     WET_DRY_NO_SELF_CLEAN_SECONDS,
+    WET_DRY_SCHEDULE_GRACE_SECONDS,
     WET_DRY_SHORT_SECONDS,
 )
 from custom_components.roborock_dashboard.parsing.wet_dry import Phase
 from custom_components.roborock_dashboard.parsing.wet_dry_models import features_of
+from custom_components.roborock_dashboard.parsing.wet_dry_schedule import (
+    WetDrySchedule,
+)
 from custom_components.roborock_dashboard.parsing.wet_dry_sessions import (
     Session,
     SessionKind,
@@ -23,10 +30,13 @@ from custom_components.roborock_dashboard.parsing.wet_dry_view import (
     CleanChain,
     DryLine,
     Moment,
+    SelfCleanLine,
     chains,
     dry_line,
     is_complete,
     minutes_left,
+    needs_self_clean,
+    schedule_wait,
     self_clean_line,
 )
 
@@ -34,6 +44,7 @@ T0 = 1_800_000_000
 HOUR = 3600
 DAY = 24 * HOUR
 AFTER = WET_DRY_NO_SELF_CLEAN_SECONDS
+GRACE = WET_DRY_SCHEDULE_GRACE_SECONDS
 # ``WetDryDp.FEATURE_INFO`` of a vacuum that tells the percent of a drying, and not.
 TELLS_PERCENT = 2
 TELLS_TIME = 1
@@ -330,10 +341,10 @@ def test_nothing_joins_after_a_step_that_came_too_late() -> None:
     assert _chains(CLEAN, late, drying) == [CleanChain(CLEAN, ())]
 
 
-def test_a_clean_that_is_not_shown_ends_the_chain_before_it() -> None:
+def test_a_clean_that_is_not_shown_leaves_the_steps_to_the_one_before() -> None:
     short = _clean(620, 649)
     after = _self_clean(660, 750)
-    assert _chains(CLEAN, short, after) == [CleanChain(CLEAN, ())]
+    assert _chains(CLEAN, short, after) == [CleanChain(CLEAN, (after,))]
     # From the limit on it is shown.
     shown = _clean(620, 650)
     assert _chains(CLEAN, shown, after) == [
@@ -394,15 +405,25 @@ def test_steps_join_across_a_clock_set_back_when_recorded_right_after() -> None:
     ]
 
 
-def _missing(
+def _missing(*sessions: Session, **facts: Any) -> tuple[str, int] | None:
+    """What is said of the self-clean without a schedule, and from when."""
+    line = _said(*sessions, **facts)
+    assert line is None or line.planned is None
+    return line and (line.kind, line.at - T0)
+
+
+def _said(  # noqa: PLR0913 - the facts, each by its name
     *sessions: Session,
     gap: int | None = None,
     phase: Phase | None = Phase.DOCKED,
     since: int | None = 605,
     seen: int | None = None,
-) -> tuple[str, int] | None:
-    """The line of the self-clean; its time is in seconds after ``T0``."""
-    line = self_clean_line(
+    waited: int | None = None,
+    planned: int | None = None,
+    grace: int = GRACE,
+) -> SelfCleanLine | None:
+    """The line of the self-clean; the times given are in seconds after ``T0``."""
+    return self_clean_line(
         sessions,
         gap=_at(sessions, gap),
         self_clean=_at(sessions, seen),
@@ -410,8 +431,10 @@ def _missing(
         phase_since=None if since is None else T0 + since,
         after=AFTER,
         short=WET_DRY_SHORT_SECONDS,
+        waited=_at(sessions, waited),
+        planned=None if planned is None else T0 + planned,
+        grace=grace,
     )
-    return line and (line[0], line[1] - T0)
 
 
 def test_no_self_clean_after_some_minutes_on_the_dock() -> None:
@@ -457,10 +480,13 @@ def test_a_self_clean_or_a_gap_counts_by_its_place_and_not_by_the_clock() -> Non
         self_clean=Moment(T0 + 9000, None),
         phase=Phase.DOCKED,
         phase_since=T0 - HOUR + 60,
+        waited=None,
         after=AFTER,
         short=WET_DRY_SHORT_SECONDS,
+        planned=T0,
+        grace=GRACE,
     )
-    assert line == ("unseen", T0 - HOUR)
+    assert line == SelfCleanLine("unseen", T0 - HOUR)
 
 
 @pytest.mark.parametrize(
@@ -488,6 +514,59 @@ def test_the_line_is_that_of_the_last_shown_clean() -> None:
     assert _missing(CLEAN, short, since=635) == ("none", 635 + AFTER)
     assert _missing(CLEAN, short, _self_clean(640, 700), since=700) is None
     assert _missing(CLEAN, _self_clean(610, 615), short, since=635) is None
+
+
+def test_no_self_clean_is_said_only_after_the_run_to_wait_for() -> None:
+    run = 605 + 2 * HOUR
+    assert _said(CLEAN, planned=run) == SelfCleanLine(
+        "none", T0 + run + GRACE, T0 + run
+    )
+    # Never sooner than without one.
+    assert _said(CLEAN, planned=606, grace=60) == SelfCleanLine(
+        "none", T0 + 605 + AFTER, T0 + 606
+    )
+    # Once the word could be said after this clean no other run is waited for.
+    assert _missing(CLEAN, waited=604, planned=run) == ("none", 605 + AFTER)
+    # One of before its end was of an earlier clean.
+    said = _said(CLEAN, waited=100, planned=run)
+    assert said == SelfCleanLine("none", T0 + run + GRACE, T0 + run)
+    # Where one may have been missed there is nothing to wait for.
+    assert _missing(CLEAN, gap=700, planned=run) == ("unseen", 700)
+    assert _said(CLEAN, SELF_CLEAN, planned=run) is None
+    assert _said(CLEAN, phase=Phase.OFF_DOCK, planned=run) is None
+
+
+AT_TWO = time(14)
+EVERY_DAY = tuple(range(7))
+
+
+@pytest.mark.parametrize(
+    ("schedule", "run"),
+    [
+        (WetDrySchedule(on=True, time=AT_TWO, days=EVERY_DAY), "2027-01-15 14:00"),
+        (WetDrySchedule(on=True, time=time(12, 25), days=(5,)), "2027-01-15 12:25"),
+        (
+            WetDrySchedule(on=True, time=time(12, 20), days=EVERY_DAY),
+            "2027-01-16 12:20",
+        ),
+        (WetDrySchedule(on=True, time=time(12, 24), days=(6,)), "2027-01-16 12:24"),
+        (WetDrySchedule(on=True, time=AT_TWO, date=(1, 15)), "2027-01-15 14:00"),
+        # One minute more than a day, and neither today nor tomorrow.
+        (WetDrySchedule(on=True, time=time(12, 25), days=(6,)), None),
+        (WetDrySchedule(on=True, time=AT_TWO, days=(0, 1, 2, 3, 4)), None),
+        (WetDrySchedule(on=True, time=AT_TWO, date=(2, 15)), None),
+        # It ran just before the vacuum was docked.
+        (WetDrySchedule(on=True, time=time(12, 24), date=(1, 15)), None),
+        (WetDrySchedule(on=False), None),
+        (None, None),
+    ],
+)
+def test_the_run_to_wait_for(schedule: WetDrySchedule | None, run: str | None) -> None:
+    zone = ZoneInfo("Europe/Warsaw")
+    # A Friday.
+    docked = datetime(2027, 1, 15, 12, 24, tzinfo=zone)
+    found = schedule_wait(schedule, docked)
+    assert found == (run and datetime.fromisoformat(run).replace(tzinfo=zone))
 
 
 def test_no_line_without_a_clean_that_is_over() -> None:
@@ -549,3 +628,78 @@ def test_no_estimate_for_another_drying_or_model() -> None:
 
 def test_nothing_until_the_vacuum_told_what_it_tells() -> None:
     assert _left(info=None, countdown=17, percent=42) is None
+
+
+def _needs(
+    *sessions: Session, gap: int | None = None, seen: int | None = None
+) -> bool | None:
+    return needs_self_clean(
+        sessions,
+        gap=_at(sessions, gap),
+        self_clean=_at(sessions, seen),
+        short=WET_DRY_SHORT_SECONDS,
+    )
+
+
+NEXT = _clean(2000, 2600)
+SHORT_CLEAN = _clean(2000, 2010)
+
+
+@pytest.mark.parametrize(
+    ("sessions", "gap", "needs"),
+    [
+        pytest.param([], None, None, id="nothing was ever recorded"),
+        pytest.param([DRYING], None, None, id="only a drying was"),
+        pytest.param([SELF_CLEAN], None, False, id="only a self-clean was"),
+        pytest.param([CLEAN], None, True, id="a clean that is over"),
+        pytest.param([CLEAN], 600, None, id="a gap after it"),
+        pytest.param([CLEAN, DRYING], None, True, id="a drying is no self-clean"),
+        pytest.param([CLEAN, DRYING], 650, None, id="a gap before that drying"),
+        pytest.param(USE, None, False, id="a self-clean after it"),
+        pytest.param(USE, 605, False, id="a self-clean after a gap"),
+        pytest.param(USE, 1500, None, id="nothing since the last gap"),
+        pytest.param(USE, 700, None, id="only a drying since the last gap"),
+        pytest.param(
+            [*USE, SHORT_CLEAN], 700, None, id="a drying and a short clean since"
+        ),
+        pytest.param([*USE, _clean(2000, None)], None, False, id="a clean goes on"),
+        pytest.param([*USE, NEXT], 1500, True, id="a clean since the last gap"),
+        pytest.param([*USE, SHORT_CLEAN], None, False, id="a short clean"),
+        pytest.param([CLEAN, SHORT_CLEAN], None, True, id="a short one after a clean"),
+        pytest.param([*USE, SHORT_CLEAN], 1500, None, id="only a short one since"),
+        pytest.param([CLEAN, _self_clean(700, 710)], None, False, id="a short run"),
+        pytest.param([CLEAN, _self_clean(700, None)], None, False, id="one goes on"),
+    ],
+)
+def test_whether_a_self_clean_is_needed(
+    sessions: list[Session], gap: int | None, needs: bool | None
+) -> None:
+    assert _needs(*sessions, gap=gap) is needs
+
+
+@pytest.mark.parametrize(
+    ("sessions", "gap", "seen", "needs"),
+    [
+        pytest.param([CLEAN], None, 650, False, id="after the clean"),
+        pytest.param([CLEAN], 610, 650, False, id="after a gap"),
+        pytest.param([CLEAN], 650, 610, None, id="before a gap"),
+        pytest.param([], 0, 10, False, id="before any session"),
+        pytest.param([*USE, NEXT], None, 1500, True, id="before the clean"),
+        pytest.param([CLEAN, SHORT_CLEAN], None, 650, False, id="before a short one"),
+    ],
+)
+def test_a_self_clean_seen_only_paused_counts_too(
+    sessions: list[Session], gap: int | None, seen: int, needs: bool | None
+) -> None:
+    assert _needs(*sessions, gap=gap, seen=seen) is needs
+
+
+def test_the_need_goes_by_the_order_and_not_by_the_clock() -> None:
+    later = _set_back(_clean(1100, 1700), DAY)
+    needs = needs_self_clean(
+        [*USE, later],
+        gap=Moment(T0 + DAY, DRYING.key),
+        self_clean=Moment(T0 + DAY, SELF_CLEAN.key),
+        short=WET_DRY_SHORT_SECONDS,
+    )
+    assert needs is True

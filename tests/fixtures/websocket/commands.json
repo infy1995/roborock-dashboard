@@ -928,6 +928,19 @@
         "type": "roborock_dashboard/subscribe_wet_dry",
         "device_id": "0123456789abcdef0123456789abcdef"
       },
+      "wet_dry_history": {
+        "type": "roborock_dashboard/wet_dry_history",
+        "device_id": "0123456789abcdef0123456789abcdef"
+      },
+      "wet_dry_history_older": {
+        "type": "roborock_dashboard/wet_dry_history",
+        "device_id": "0123456789abcdef0123456789abcdef",
+        "before": "1796676000-clean"
+      },
+      "wet_dry_statistics": {
+        "type": "roborock_dashboard/wet_dry_statistics",
+        "device_id": "0123456789abcdef0123456789abcdef"
+      },
       "wet_dry_control_start": {
         "type": "roborock_dashboard/wet_dry_control",
         "device_id": "0123456789abcdef0123456789abcdef",
@@ -1026,6 +1039,14 @@
     "errors": {
       "wet_dry_devices": [],
       "subscribe_wet_dry": [
+        "not_found",
+        "not_wet_dry"
+      ],
+      "wet_dry_history": [
+        "not_found",
+        "not_wet_dry"
+      ],
+      "wet_dry_statistics": [
         "not_found",
         "not_wet_dry"
       ],

@@ -32,6 +32,7 @@
     "percent": null
   },
   "self_clean": null,
+  "schedule": null,
   "parts": [
     {
       "key": "filter",

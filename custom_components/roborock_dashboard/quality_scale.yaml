@@ -97,7 +97,8 @@ rules:
     comment: The flow only confirms; there is nothing to enter.
   entity-unavailable:
     status: done
-    comment: The entities are available exactly when core's entities of the vacuum are (the last update of its coordinator succeeded).
+    comment: The entities of a robot are available exactly when core's entities of the vacuum are (the last update of its coordinator succeeded);
+      those of a wet-dry vacuum while we listen to it and Home Assistant is connected to the cloud, as one that sleeps keeps its state.
   integration-owner:
     status: done
     comment: codeowners in the manifest.
@@ -155,15 +156,16 @@ rules:
     comment: docs/automations.md.
   dynamic-devices:
     status: done
-    comment: Entities are added for vacuums attached later (SIGNAL_MANAGER_ADDED), once core's device exists.
+    comment: Entities are added for vacuums attached later (SIGNAL_MANAGER_ADDED, SIGNAL_WET_DRY_ADDED), once core's device exists.
   entity-category: done
   entity-device-class:
     status: done
     comment: "Where one fits: the last-event sensor is an enum; no event device
-      class fits the clean events."
+      class fits the clean events or a finished drying, and none of a binary sensor a missing self-clean."
   entity-disabled-by-default:
     status: done
-    comment: The diagnostic sensor of the live timeline events and the selects of the dock's settings are disabled by default; the other entities are what a user wants.
+    comment: The diagnostic sensor of the live timeline events, the selects of the dock's settings and the two entities of a wet-dry vacuum
+      (drying_finished and needs_self_clean) are disabled by default; the other entities are what a user wants.
   entity-translations: done
   exception-translations:
     status: done

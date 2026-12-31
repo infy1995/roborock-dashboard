@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from custom_components.roborock_dashboard.clean_rows import CleanRow, RoomRun
+from custom_components.roborock_dashboard.periods import day_of
 from custom_components.roborock_dashboard.statistics import (
     KnownMap,
     MapStats,
@@ -19,7 +20,6 @@ from custom_components.roborock_dashboard.statistics import (
     RoomStats,
     Visit,
     cleans_of,
-    day_of,
     is_untold,
     map_stats,
     pace,

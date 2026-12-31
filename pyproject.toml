@@ -80,6 +80,10 @@ modules = [
   "custom_components/roborock_dashboard/options.py",
   # The entities that change a setting of the dock, and who may.
   "custom_components/roborock_dashboard/select.py",
+  # The signals of a wet-dry vacuum that automations rely on.
+  "custom_components/roborock_dashboard/binary_sensor.py",
+  "custom_components/roborock_dashboard/entity.py",
+  "custom_components/roborock_dashboard/event.py",
   # The only place that talks to python-roborock.
   "custom_components/roborock_dashboard/source.py",
   # What comes from the robot is checked and converted here.
@@ -99,7 +103,9 @@ modules = [
   "custom_components/roborock_dashboard/parsing/room_passes.py",
   "custom_components/roborock_dashboard/parsing/timers.py",
   "custom_components/roborock_dashboard/parsing/wet_dry.py",
+  "custom_components/roborock_dashboard/parsing/wet_dry_history.py",
   "custom_components/roborock_dashboard/parsing/wet_dry_models.py",
+  "custom_components/roborock_dashboard/parsing/wet_dry_schedule.py",
   "custom_components/roborock_dashboard/parsing/wet_dry_sessions.py",
   "custom_components/roborock_dashboard/parsing/wet_dry_view.py",
   # The history, its file, and the order of its requests to the robot.
@@ -177,5 +183,7 @@ modules = [
   # What a schedule means, and how far it may be edited.
   "custom_components/roborock_dashboard/parsing/schedules.py",
   # What the statistics say: a wrong figure looks like a right one.
+  "custom_components/roborock_dashboard/periods.py",
   "custom_components/roborock_dashboard/statistics.py",
+  "custom_components/roborock_dashboard/wet_dry_statistics.py",
 ]

@@ -16,6 +16,7 @@ import {
 import { createTranslator } from '../i18n';
 import {
   cleanHeadline,
+  dockMayStart,
   dryLabel,
   errorText,
   lastCleanTitle,
@@ -28,6 +29,7 @@ import {
   programChoice,
   programLine,
   runLabel,
+  scheduleLine,
   seenLine,
   selfCleanLabel,
   cleanStepLabel,
@@ -286,14 +288,14 @@ describe('dryLabel', () => {
 
 describe('selfCleanLabel', () => {
   it('says that there was none only from its time on', () => {
-    const none = { kind: 'none' as const, from: NOW };
+    const none = { kind: 'none' as const, from: NOW, planned: null };
     expect(both((t) => selfCleanLabel(none, NOW, t))).toEqual(['No self-clean', 'Bez samoczyszczenia']);
     expect(selfCleanLabel(none, NOW - 1, en)).toBeNull();
     expect(selfCleanLabel(null, NOW, en)).toBeNull();
   });
 
   it('says at once that it is not known', () => {
-    const unseen = { kind: 'unseen' as const, from: NOW + 100 };
+    const unseen = { kind: 'unseen' as const, from: NOW + 100, planned: null };
     expect(both((t) => selfCleanLabel(unseen, NOW, t))).toEqual(['self-clean not known', 'nie wiadomo, czy było samoczyszczenie']);
   });
 });
@@ -543,6 +545,48 @@ describe('the other words', () => {
     expect(both((t) => [t('wet_dry.no_clean'), t('wet_dry.program')])).toEqual([
       ['Your next clean will appear here.', 'Dock program'], ['Tu pojawi się następne sprzątanie.', 'Program stacji'],
     ]);
+  });
+});
+
+describe('the schedule of the app', () => {
+  const every = { on: true, time: '14:00', days: [0, 1, 2, 3, 4, 5, 6], date: null };
+
+  it.each<[string, object, [string, string]]>([
+    ['every day', {}, ['At 14:00, every day, if you cleaned before.', 'O 14:00, codziennie, jeśli wcześniej było sprzątanie.']],
+    ['on two days', { days: [0, 3] }, ['At 14:00, Wed, Sun, if you cleaned before.', 'O 14:00, śr, nd, jeśli wcześniej było sprzątanie.']],
+    ['on five in a row', { days: [1, 2, 3, 4, 5], time: '07:05' }, ['At 07:05, Mon–Fri, if you cleaned before.', 'O 07:05, pn–pt, jeśli wcześniej było sprzątanie.']],
+    ['once', { days: null, date: '01-02' }, ['At 14:00, once on 2 January, if you cleaned before.', 'O 14:00, jednorazowo 2 stycznia, jeśli wcześniej było sprzątanie.']],
+    ['once on a leap day', { days: null, date: '02-29' }, ['At 14:00, once on 29 February, if you cleaned before.', 'O 14:00, jednorazowo 29 lutego, jeśli wcześniej było sprzątanie.']],
+  ])('is said as it is set: %s', (_, changes, words) => {
+    expect(both((t, language) => scheduleLine({ ...every, ...changes }, t, language))).toEqual(words);
+  });
+
+  it('has no words when it is off or not known', () => {
+    expect([null, { on: false, time: null, days: null, date: null }].map((one) => scheduleLine(one, en, 'en'))).toEqual([null, null]);
+  });
+
+  const at = (iso: string) => Date.parse(iso) / 1000;
+  const waits = (now: string, planned: string | null, zone: string | null = 'Pacific/Auckland', schedule: typeof every | null = every) =>
+    both((t) => dockMayStart(stateOf(docked, { schedule, self_clean: { kind: 'none', from: 0, planned: planned && at(planned) } as never }), at(now), zone, t));
+
+  it('is waited for until its time, by the days of Home Assistant', () => {
+    // 14:00 of the 10th in Auckland, on the 9th and the 10th there.
+    const run = '2027-07-10T02:00:00Z';
+    expect(waits('2027-07-09T11:59:59Z', run)).toEqual(['The dock may start tomorrow at 14:00.', 'Stacja może ruszyć jutro o 14:00.']);
+    expect(waits('2027-07-09T12:00:00Z', run)).toEqual(['The dock may start at 14:00.', 'Stacja może ruszyć o 14:00.']);
+    expect(waits('2027-07-10T01:59:59Z', run)).toEqual(['The dock may start at 14:00.', 'Stacja może ruszyć o 14:00.']);
+    expect(waits(run, run)).toEqual([null, null]);
+  });
+
+  it('goes by the days of the browser where the zone is not known', () => {
+    const run = new Date(2027, 6, 10, 14).toISOString();
+    expect(waits(new Date(2027, 6, 9, 23, 59).toISOString(), run, null)[0]).toBe('The dock may start tomorrow at 14:00.');
+    expect(waits(new Date(2027, 6, 10, 0, 1).toISOString(), run, null)[0]).toBe('The dock may start at 14:00.');
+  });
+
+  it('is not waited for without a run, or once it is off', () => {
+    expect(waits('2027-07-09T12:00:00Z', null)).toEqual([null, null]);
+    expect(waits('2027-07-09T12:00:00Z', '2027-07-10T02:00:00Z', null, null)).toEqual([null, null]);
   });
 });
 

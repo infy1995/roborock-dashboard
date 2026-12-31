@@ -9,6 +9,9 @@ interface Snapshot {
   vacuum: string;
   /** What the integration sent, one payload per frame. */
   frames: { now: number }[];
+  /** What it answered to the two commands for the recorded cleans. */
+  history: object;
+  statistics: object;
 }
 
 const FRAMES = import.meta.glob<Snapshot>('./scenarios/wet-dry-*/frames.json', { eager: true, import: 'default' });
@@ -29,7 +32,9 @@ export const WET_DRY_SCENARIOS = {
   'wet-dry-error': 'Wet-dry: an error',
   'wet-dry-no-clean': 'Wet-dry: no clean yet',
   'wet-dry-no-self-clean': 'Wet-dry: no self-clean after the clean',
+  'wet-dry-schedule': 'Wet-dry: a schedule waits after the clean',
   'wet-dry-self-clean-unknown': 'Wet-dry: self-clean not known',
+  'wet-dry-history': 'Wet-dry: ten weeks of cleans',
   'wet-dry-timed': 'Wet-dry: a model without suction and water',
   'wet-dry-unknown-model': 'Wet-dry: a model the card does not know',
   'wet-dry-by-hand': 'Wet-dry: used by hand',
@@ -40,8 +45,11 @@ export const isWetDry = (name: string): name is WetDryScenario => Object.hasOwn(
 /** The recorded folders, which are these scenarios. */
 export const RECORDED_WET_DRY = Object.keys(FRAMES).map((path) => path.split('/')[2]);
 
-/** The fields that hold a time, in seconds; `mode` and the like are numbers too. */
-const TIMES = ['now', 'last_seen', 'phase_since', 'at', 'from', 'start', 'end', 'lifted'];
+/**
+ * The fields that hold a time, in seconds; `mode` and the like are numbers too. The days of the
+ * statistics are text of the same names, and stay as they were recorded.
+ */
+const TIMES = ['now', 'last_seen', 'phase_since', 'at', 'from', 'start', 'end', 'lifted', 'since', 'waits_until', 'planned'];
 
 /** A copy of a payload with its times `by` seconds later. */
 function moved(value: unknown, by: number, field = ''): unknown {
@@ -63,7 +71,7 @@ export const WET_DRY_DEVICE = 'demo-wet-dry';
 const SILENT_MS = 2000;
 
 export function createFakeWetDry(scenario: WetDryScenario, report: (text: string) => void) {
-  const { vacuum, frames } = FRAMES[`./scenarios/${scenario}/frames.json`];
+  const { vacuum, frames, history, statistics } = FRAMES[`./scenarios/${scenario}/frames.json`];
   // So that the first frame is that of now.
   const by = Math.round(Date.now() / 1000) - frames[0].now;
   let frame = 0;
@@ -95,11 +103,21 @@ export function createFakeWetDry(scenario: WetDryScenario, report: (text: string
     },
   };
 
-  /** The card may ask only which vacuums there are, and ask something of the dock or change a setting, which the vacuum never confirms here. */
+  /** What it asks of the record: that of the first frame, all in one page. */
+  const recorded: Record<string, object> = {
+    'roborock_dashboard/wet_dry_devices': { devices: [WET_DRY_DEVICE] },
+    'roborock_dashboard/wet_dry_history': history,
+    'roborock_dashboard/wet_dry_statistics': statistics,
+  };
+
+  /**
+   * The card may ask only which vacuums there are and what is recorded of one, and ask something of the dock or change a
+   * setting, which the vacuum never confirms here.
+   */
   const callWS = <T,>(message: object): Promise<T> => {
     const { type } = message as { type: string };
-    return type === 'roborock_dashboard/wet_dry_devices'
-      ? Promise.resolve({ devices: [WET_DRY_DEVICE] } as T)
+    return Object.hasOwn(recorded, type)
+      ? Promise.resolve(moved(recorded[type], by) as T)
       : type === 'roborock_dashboard/wet_dry_control'
       ? new Promise((resolve) => {
           report(JSON.stringify(message));

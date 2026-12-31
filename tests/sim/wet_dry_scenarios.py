@@ -15,13 +15,15 @@ from typing import Any
 
 from tests.sim.core import FROZEN_AT
 from tests.sim.snapshot import ABOUT, Snapshot
-from tests.sim.wet_dry import MODEL, WetDryScript
+from tests.sim.wet_dry import MODEL, SCHEDULE_DP, WetDryScript, schedule_text
 
-# Two days after a home is set up, at the same time of day: room for the cleans before.
+# Two days after most homes are set up, at the same time of day: room for the cleans
+# before.
 INSTANT = datetime.fromisoformat(FROZEN_AT) + timedelta(days=2)
 
 # Data points, as in `WetDryDp`.
 _STATUS, _MODE, _BATTERY, _FILTER, _BRUSH, _ERROR = 201, 205, 209, 214, 215, 216
+_SUCTION, _WHEN_DOCKED = 206, 212
 _DRYING, _FEATURES, _COUNTDOWN, _DRYING_NOW = 225, 235, 237, 272
 _SMART, _TEMPERATURE, _STEAM = 239, 242, 4
 _SPONGE, _HOT_WATER, _NO_CLEAN_WATER = 3, 5, 20002
@@ -53,11 +55,23 @@ class WetDryScenario:
         # Minutes of use: 59 h and 12 h are left.
         default_factory=lambda: _status(59, 12)
     )
+    # When the home is set up, in days before the first frame.
+    days: int = 2
+
+    @property
+    def start(self) -> datetime:
+        return INSTANT - timedelta(days=self.days)
 
 
 @dataclass
 class WetDrySnapshot(Snapshot):
-    """What the card gets of a wet-dry vacuum: its frames are the payloads."""
+    """What the card gets of a wet-dry vacuum: its frames are the payloads.
+
+    ``history`` and ``statistics`` are the answers at the first frame.
+    """
+
+    history: dict[str, Any] = field(default_factory=dict)
+    statistics: dict[str, Any] = field(default_factory=dict)
 
     def data(self) -> dict[str, Any]:
         return {
@@ -65,6 +79,8 @@ class WetDrySnapshot(Snapshot):
             "instant": INSTANT.isoformat(),
             "vacuum": self.vacuum,
             "frames": self.frames,
+            "history": self.history,
+            "statistics": self.statistics,
         }
 
 
@@ -246,6 +262,12 @@ def _no_self_clean(script: WetDryScript) -> None:
     _end(script)
 
 
+def _schedule(script: WetDryScript) -> None:
+    """The same, but the schedule of the app may still start the dock today."""
+    script.vacuum.push({SCHEDULE_DP: schedule_text()})
+    _no_self_clean(script)
+
+
 def _self_clean_unknown(script: WetDryScript) -> None:
     """Off the network right on the dock: a self-clean may have been missed."""
     _before(script)
@@ -282,6 +304,91 @@ def _by_hand(script: WetDryScript) -> None:
     _end(script)
 
 
+def _stopped_drying(script: WetDryScript, minutes: int) -> None:
+    """A clean whose drying was stopped at 60%."""
+    script.clean(minutes * 60)
+    script.leave_cleaning()
+    script.tick(8)
+    script.dock()
+    script.self_clean(130)
+    script.dry(60)
+    script.vacuum.push({200: 0, _STATUS: 3})
+    script.tell_settings({_BATTERY: 100})
+
+
+def _eventful(script: WetDryScript) -> None:
+    """Paused twice, with an error and another suction; its self-clean was stopped."""
+    script.lift(15)
+    script.clean(6 * 60)
+    script.vacuum.push({_ERROR: _NO_CLEAN_WATER})
+    script.leave_cleaning()
+    script.tick(95)
+    script.vacuum.push({_ERROR: 0})
+    script.clean(4 * 60)
+    script.vacuum.push({_SUCTION: 4})
+    script.clean(60)
+    script.leave_cleaning()
+    script.tick(240)
+    script.clean(3 * 60)
+    script.leave_cleaning()
+    script.tick(8)
+    script.dock()
+    script.self_clean(45)
+    script.vacuum.push({200: 0, _STATUS: 3})
+    script.vacuum.status[_SUCTION] = 3
+    script.tell_settings({_BATTERY: 100})
+
+
+def _nothing_after(script: WetDryScript) -> None:
+    """A clean, and then the dock where nothing began."""
+    script.clean(5 * 60)
+    script.leave_cleaning()
+    script.tick(8)
+    script.dock()
+    script.vacuum.push({200: 0, _STATUS: 3})
+    script.tick(1200)
+    script.tell_settings({_BATTERY: 100})
+
+
+def _missed(script: WetDryScript) -> None:
+    """A clean after which the vacuum was off the network: what followed is unknown."""
+    script.clean(9 * 60)
+    script.leave_cleaning()
+    script.tick(8)
+    script.dock()
+    script.vacuum.push({200: 0, _STATUS: 3})
+    script.vacuum.online(False)
+    script.tick(3600)
+    script.vacuum.online(True)
+    script.vacuum.push({200: 0, _STATUS: 3, _BATTERY: 100})
+
+
+def _history(script: WetDryScript) -> None:
+    """The cleans of ten weeks, with one of each kind among those of the last."""
+    for day in range(-70, -7, 3):
+        _at(script, day, "09:15")
+        _use(script, 6 + -day % 9, _HOT_WATER if day % 2 else 1)
+    _at(script, -8, "12:00")
+    # A self-clean by hand, which belongs to no clean.
+    script.self_clean(130)
+    script.dry()
+    script.end_drying()
+    _at(script, -7, "18:20")
+    _eventful(script)
+    _at(script, -6, "17:40")
+    _nothing_after(script)
+    _at(script, -5, "18:05")
+    _missed(script)
+    _at(script, -2, "16:10")
+    _stopped_drying(script, 8)
+    _before(script)
+    _at(script, 0, "08:05")
+    _use(script, 5)
+    _at(script, 0, "18:22")
+    _use(script, 14, paused_after=8)
+    _end(script)
+
+
 def _go_on(script: WetDryScript) -> None:
     """Clean for 20 more seconds."""
     script.tick(20)
@@ -303,7 +410,12 @@ WET_DRY_SCENARIOS: dict[str, WetDryScenario] = {
     "wet-dry-error": WetDryScenario(_error),
     "wet-dry-no-clean": WetDryScenario(_end, status=_status(100, 100)),
     "wet-dry-no-self-clean": WetDryScenario(_no_self_clean),
+    # Without a self-clean as it is docked, as the app sets it with a schedule.
+    "wet-dry-schedule": WetDryScenario(
+        _schedule, status=_status(59, 12) | {_WHEN_DOCKED: 0}
+    ),
     "wet-dry-self-clean-unknown": WetDryScenario(_self_clean_unknown),
+    "wet-dry-history": WetDryScenario(_history, days=71),
     # Without suction and water to choose, and a drying by the hours.
     "wet-dry-timed": WetDryScenario(
         _timed_drying,

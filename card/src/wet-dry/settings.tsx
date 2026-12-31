@@ -7,7 +7,7 @@ import type { PendingSetting } from '../data/controls';
 import type { PeriodForm } from '../data/device-settings';
 import type { WetDryPeriod, WetDrySettingKey, WetDrySettingRow, WetDryState } from '../data/wet-dry';
 import type { SettingRequest, WetDryCommands } from '../data/wet-dry-controls';
-import { hoursOf, periodOf, settingChoice, settingName } from '../format/wet-dry';
+import { hoursOf, periodOf, scheduleNote, settingChoice, settingName } from '../format/wet-dry';
 import type { MessageKey, Translate } from '../i18n';
 import type { IconName } from '../ui/icons';
 import { PanelLayout } from '../ui/panel-layout';
@@ -29,9 +29,8 @@ const SECTIONS: readonly { icon: IconName; keys: readonly WetDrySettingKey[]; ti
   },
 ];
 
-/** What a setting brings with it, under its name. */
+/** What a setting brings with it, under its name; that of the self-clean goes by the schedule (`scheduleNote`). */
 const NOTES: Partial<Record<WetDrySettingKey, MessageKey>> = {
-  self_clean_docked: 'wet_dry.schedule_stays',
   start_unlocked: 'wet_dry.tilt_starts',
   screen_off: 'wet_dry.screen_after_a_minute',
 };
@@ -55,7 +54,7 @@ const pendingOf = ({ value }: SettingRequest): PendingSetting => ({
 /** What the row shows as set: the value held, and through a change of it the one that was there at the tap; null while it is not known. */
 const heldOf = (row: WetDrySettingRow, own: SettingRequest | null) => (own ? own.seen : row.known ? row.value : null);
 
-function listRow(row: WetDrySettingRow, own: SettingRequest | null, t: Translate): ListRow {
+function listRow(row: WetDrySettingRow, own: SettingRequest | null, schedule: string | null, t: Translate): ListRow {
   const held = heldOf(row, own);
   const current = held === null ? null : optionOf(held);
   const pending = own && pendingOf(own);
@@ -63,7 +62,7 @@ function listRow(row: WetDrySettingRow, own: SettingRequest | null, t: Translate
   const shown = {
     key: row.key,
     label: settingName(row.key, t),
-    note: NOTES[row.key] && t(NOTES[row.key]!),
+    note: row.key === 'self_clean_docked' ? (schedule ?? undefined) : NOTES[row.key] && t(NOTES[row.key]!),
     value: held === null ? t('wet_dry.unknown_value') : settingChoice(row, held, t),
     stands: 'value' as const,
     current,
@@ -142,13 +141,14 @@ export function WetDrySettings({ state, controls, now, t, language, form, memory
 
   const notice = controls.notice?.at === 'settings' ? controls.notice : null;
   const why = whyNot(settings, state);
+  const schedule = scheduleNote(state.schedule, t, language);
   const sections = SECTIONS.flatMap(({ icon, keys, title }) => {
     const rows = keys.flatMap((key) => settings.rows.find((row) => row.key === key) ?? []);
     return rows.length > 0 ? [{ icon, title: t(title(rows.map(({ key }) => key))), rows }] : [];
   });
-  // A notice, a sentence or an open row moves the rows under it, so a quick press after that was for another one.
+  // A notice, a sentence, a note or an open row moves the rows under it, so a quick press after that was for another one.
   useSwapGuard(
-    JSON.stringify([state.error?.code, notice, why, sections.map(({ rows }) => rows.map(({ key }) => key)), open]),
+    JSON.stringify([state.error?.code, notice, why, schedule, sections.map(({ rows }) => rows.map(({ key }) => key)), open]),
     () => frame.current,
     true,
   );
@@ -174,7 +174,7 @@ export function WetDrySettings({ state, controls, now, t, language, form, memory
       <SettingList
         t={t}
         rows={rows.map((row) => {
-          const listed = listRow(row, own?.setting === row.key ? own : null, t);
+          const listed = listRow(row, own?.setting === row.key ? own : null, schedule, t);
           return dropped?.setting === row.key ? { ...listed, pending: pendingOf(dropped) } : listed;
         })}
         open={open}

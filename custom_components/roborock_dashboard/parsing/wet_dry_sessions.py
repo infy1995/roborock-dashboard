@@ -125,6 +125,12 @@ class Session:
     # Of a clean that ended off the dock: when that was seen, by the message that told
     # of something else. ``None`` when it was not, and for one that ended at work.
     over: int | None = None
+    # Whether messages may have been missed between the session recorded before and
+    # this one. ``None``: stored before this was kept. True for the first one of all.
+    gap_before: bool | None = None
+    # Of a self-clean: seen to end without the drying that the vacuum would have
+    # begun.
+    stopped: bool = False
 
     @property
     def key(self) -> str:
@@ -167,6 +173,7 @@ _SETTINGS: Final = frozenset(
         WetDryDp.AUTO_SELF_CLEAN_SET_MODE,
         WetDryDp.AUTO_SMART_SELF_CLEAN_SET,
         WetDryDp.SILENT_DRY_DURATION,
+        WetDryDp.AUTO_DRY,
     }
 )
 # What the vacuum tells of a self-clean and of a drying around their start.
@@ -177,6 +184,8 @@ _RUN_MODES: Final = frozenset({WetDryDp.SELF_CLEAN_CUR_TEMP, WetDryDp.DRY_CUR_MO
 _START_SECONDS: Final = 10
 # ``WetDryDp.START`` of a vacuum that works.
 _STARTED: Final = 1
+# ``WetDryDp.AUTO_DRY`` of a vacuum that dries after a self-clean.
+_DRIES_AFTER: Final = 1
 # ``Session.intensity`` when the vacuum chooses it by the dirt.
 _SMART_INTENSITY: Final = 3
 
@@ -187,7 +196,9 @@ class SessionTracker:
     ``starts`` are those of the sessions stored before, which are not given again. The
     methods give the rows to store, the older one first: a session as it opens and as
     it ends. What changes in between is in ``open``. A session read from disk
-    (``open_``) stays as it is until the owner calls ``gap``.
+    (``open_``) stays as it is until the owner calls ``gap``. ``auto_dry``: the model
+    has the setting that a drying follows a self-clean; another one may answer when
+    asked for it all the same.
     """
 
     def __init__(
@@ -195,11 +206,15 @@ class SessionTracker:
         *,
         open_: Session | None = None,
         starts: Iterable[tuple[SessionKind, int]] = (),
+        auto_dry: bool = False,
     ) -> None:
+        self._auto_dry = auto_dry
         self._open = open_
         self._from_disk = open_ is not None
         # ``None`` while not sure: at the start and after a gap.
         self._phase: Phase | None = None
+        # Whether messages may have been missed since the last session.
+        self._gap_before = True
         # When the vacuum left its dock, until it cleans or does anything else.
         self._lifted: int | None = None
         # Asleep off its dock, or awake again without a status yet.
@@ -241,6 +256,19 @@ class SessionTracker:
         """What the vacuum does; ``None`` until it tells, also after a gap."""
         return self._phase
 
+    @property
+    def missed(self) -> bool:
+        """Whether messages may have been missed since the session recorded last.
+
+        The next one gets it as its ``gap_before``.
+        """
+        return self._gap_before
+
+    @property
+    def asleep(self) -> bool:
+        """Whether the vacuum is asleep off its dock, or woke without a status yet."""
+        return self._asleep
+
     def message(
         self, values: Mapping[WetDryDp, int], now: int, tick: float
     ) -> list[Session]:
@@ -277,6 +305,9 @@ class SessionTracker:
             if self._open is None and kind is not None:
                 self._start(kind, before, now)
                 opened = True
+            elif self._open is None and phase is Phase.SELF_CLEAN_PAUSED:
+                # The message that it had begun was lost, and there is no row of it.
+                self._gap_before = True
 
         self._settings |= settings
         if self._open is not None:
@@ -293,7 +324,10 @@ class SessionTracker:
         self._from_disk = False
         self._asleep = False
         self._lifted = None
+        self._gap_before = True
         self._make_old()
+        # A drying that does not follow is a proof only while this is surely so.
+        self._settings.pop(WetDryDp.AUTO_DRY, None)
         open_ = self._open
         if open_ is None:
             return []
@@ -383,7 +417,21 @@ class SessionTracker:
             open_ = replace(open_, over=_not_before(open_, now))
         elif phase not in _WORKING:
             open_ = self._with_measured(open_, values)
+            if phase is Phase.DOCKED and self._would_dry(open_, values):
+                open_ = replace(open_, stopped=True)
         return [self._close(open_)]
+
+    def _would_dry(self, session: Session, values: Mapping[WetDryDp, int]) -> bool:
+        """Whether a drying follows a session that goes to its end.
+
+        Not when the message that ends it says that the setting was turned off.
+        """
+        held = self._settings.get(WetDryDp.AUTO_DRY)
+        return (
+            self._auto_dry
+            and session.kind is SessionKind.SELF_CLEAN
+            and held == values.get(WetDryDp.AUTO_DRY, held) == _DRIES_AFTER
+        )
 
     def _start(self, kind: SessionKind, before: Phase | None, now: int) -> None:
         # A self-clean first seen paused began before we listened.
@@ -403,7 +451,9 @@ class SessionTracker:
             last=start,
             start_unknown=unknown,
             battery_start=self._battery,
+            gap_before=self._gap_before,
         )
+        self._gap_before = False
         if kind is SessionKind.SELF_CLEAN:
             temperature = self._run_modes.get(WetDryDp.SELF_CLEAN_CUR_TEMP)
             self._open = replace(self._open, temperature=temperature)
