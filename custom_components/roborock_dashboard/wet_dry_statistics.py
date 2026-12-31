@@ -1,9 +1,12 @@
 """What the history of a wet-dry vacuum comes to: its weeks, months and self-cleans.
 
 The days are those of ``periods.py``, as for the robots; a clean belongs to the day it
-began. ``None`` is "not known", never 0, and a clean of which nobody knows whether a
-self-clean followed it is in no share. A period without a clean is ``partial`` where
-messages may have been missed in it, so that no 0 is said where nothing was heard.
+began, once it is over. ``None`` is "not known", never 0, and a clean of which nobody
+knows whether a self-clean followed it is in no share. A period without a clean is
+``partial`` where messages may have been missed in it, so that no 0 is said where
+nothing was heard. A gap does so to every empty period between the sessions around it,
+not only to the one in which it was. So does a clean that still goes on to the one it
+began in.
 
 Pure functions of the entries (``HistoryEntry``) and of the sessions that they are made
 of, no Home Assistant; nothing here logs.
@@ -36,7 +39,7 @@ class WetDryPeriod:
 
     ``seconds`` is the time of cleaning, without the pauses. With ``partial`` it is a
     minimum, as a start or an end was not seen; without any clean, there may have been
-    one, as messages may have been missed.
+    one, as messages may have been missed, or one that began in it still goes on.
     """
 
     start: date
@@ -144,9 +147,10 @@ def _is_partial(clean: Session) -> bool:
 def _unheard(
     sessions: Sequence[Session], gap: Moment | None, zone: tzinfo, today: date
 ) -> list[tuple[date, date]]:
-    """The first and the last day of each time in which messages may have been missed.
+    """The first and the last day of each time that is no proof of no clean.
 
-    From one session to the next, as nobody knows when in between.
+    Where messages may have been missed, from one session to the next, as nobody knows
+    when in between; and the day of a clean that goes on, as it is no entry yet.
     """
     times: list[tuple[date, date]] = []
     # Nothing is known of the time before the first one.
@@ -159,6 +163,8 @@ def _unheard(
         if missed:
             # The clock may have been set back.
             times.append((min(before, day), max(before, day)))
+        if session.kind is SessionKind.CLEAN and session.end is None:
+            times.append((day, day))
         before, missed = day, False
     if missed or is_since(sessions, len(sessions) - 1, gap):
         times.append((before, today))

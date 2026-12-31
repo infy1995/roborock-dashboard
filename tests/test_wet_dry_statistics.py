@@ -215,6 +215,20 @@ def test_a_gap_since_the_last_row_leaves_the_weeks_up_to_now_open() -> None:
     assert not any(week.partial for week in weeks)
 
 
+def test_a_clean_that_goes_on_is_no_sure_none_of_its_week() -> None:
+    """It is no entry yet, however long it has been paused."""
+    before = clean(ago(15))
+    goes_on = replace(run(SessionKind.CLEAN, ago(8)), end=None, paused=True)
+
+    def weeks(*others: HistoryEntry) -> list[tuple[int, bool]]:
+        found = figures(*others, before, between=(goes_on,)).weeks
+        return [(week.cleans, week.partial) for week in found]
+
+    # Nothing was missed since, so this week is sure.
+    assert weeks() == [(1, False), (0, True), (0, False)]
+    assert weeks(clean(ago(9))) == [(1, False), (1, False), (0, False)]
+
+
 def test_the_time_before_the_first_row_is_not_known() -> None:
     result = figures(clean(ago(0)), alone(SessionKind.DRYING, ago(9)))
     assert [week.partial for week in result.weeks] == [True, False]

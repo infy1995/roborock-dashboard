@@ -1198,6 +1198,31 @@ def _our_lines(caplog: pytest.LogCaptureFixture) -> str:
     )
 
 
+async def test_the_weeks_since_a_restart_are_no_proof_of_none(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    hass_ws_client: Any,
+) -> None:
+    """No session tells of that gap yet, only the manager."""
+    vacuum = SimulatedWetDry()
+    home, _ = await _awake(hass, set_up, vacuum)
+    # Before the clock moves: its token lasts half an hour.
+    client = await hass_ws_client(hass)
+    _use(WetDryScript(vacuum, freezer))
+    freezer.tick(14 * 86_400)
+
+    async def weeks() -> list[tuple[int, bool]]:
+        answer = await _ask(client, "wet_dry_statistics", device_id=_device_id(hass))
+        found = answer["result"]["weeks"]
+        return [(week["cleans"], week["partial"]) for week in found]
+
+    assert await weeks() == [(1, False), (0, False), (0, False)]
+    assert await hass.config_entries.async_reload(home.entry.entry_id)
+    await hass.async_block_till_done()
+    assert await weeks() == [(1, False), (0, True), (0, True)]
+
+
 async def test_every_user_reads_the_history_and_the_vacuum_is_asked_nothing(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
