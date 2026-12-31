@@ -238,6 +238,9 @@ export function WetDryShell({
   const place = useRef<HTMLDivElement>(null);
   const { tabs, tab, setOpen } = useTab(state, controls, frame, place);
   const [past, setPast] = useState(HISTORY_START);
+  // Whether the panel had the focus as the state went.
+  const went = useRef(false);
+  went.current ||= !state && holdsFocus(place.current);
   const now = state && serverNow(state);
   const seen = state && seenLine(state, now!, t, hass.language);
   sayOnChange(
@@ -254,13 +257,13 @@ export function WetDryShell({
         end={state?.battery && <Battery level={state.battery.level} charging={false} t={t} />}
         below={seen}
       />
-      <TabBar tabs={tabs} current={tab} onSelect={(key) => setOpen(key)} t={t} />
+      <TabBar tabs={tabs} current={tab} onSelect={(key) => ((went.current = false), setOpen(key))} t={t} />
       <div class="panel" ref={place}>
         {state ? (
           tab === 'settings' ? (
             <WetDrySettings {...shown!} controls={commands} />
           ) : tab === 'history' ? (
-            <WetDryHistoryPanel {...shown!} hass={hass} device={device} place={place} at={past} onMove={(changes) => setPast((old) => ({ ...old, ...changes }))} />
+            <WetDryHistoryPanel {...shown!} hass={hass} device={device} place={place} went={went} at={past} onMove={(changes) => setPast((old) => ({ ...old, ...changes }))} />
           ) : (
             <WetDryPanel {...shown!} controls={controls ? commands : null} />
           )

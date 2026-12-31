@@ -225,6 +225,88 @@ describe('where the user was in the tab', () => {
     }
   });
 
+  describe.each([['Back', PHONE], ['the row', WIDE]])('with %s (%i px)', (_, width) => {
+    const target = (root: ParentNode) => root.querySelector(width === PHONE ? '.back' : `[data-record="${none.key}"]`);
+    const inClean = async () => {
+      const card = await open({ width });
+      await card.tap(none.key);
+      (document.activeElement as HTMLElement).blur();
+      return card;
+    };
+    /** A reload of the integration, or another tab and back; then the list. */
+    const again = async ({ push, tab, answer }: Awaited<ReturnType<typeof open>>, reload = true) => {
+      await (reload ? push({ state: 'waiting' }) : tab(0));
+      await (reload ? push(docked) : tab(1));
+      await settle(() => {});
+      await answer(example.entries as Entry[]);
+    };
+
+    it('takes no focus after a reload that was nowhere, or on a tab', async () => {
+      const card = await inClean();
+      await again(card);
+      expect([target(card.root) !== null, document.activeElement]).toEqual([true, document.body]);
+      const history = button(card.root, 'History')!;
+      history.focus();
+      await again(card);
+      expect(document.activeElement).toBe(history);
+    });
+
+    it('takes none as the tab is opened again, also where a tap gives the tab none', async () => {
+      const card = await inClean();
+      await again(card, false);
+      expect([target(card.root) !== null, document.activeElement]).toEqual([true, document.body]);
+    });
+
+    it('takes the one that was in the panel, once', async () => {
+      const card = await inClean();
+      (target(card.root) as HTMLElement).focus();
+      await again(card);
+      expect(document.activeElement).toBe(target(card.root));
+      (document.activeElement as HTMLElement).blur();
+      await again(card, false);
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('takes none for a focus that Now had before a reload', async () => {
+      const card = await inClean();
+      await card.tab(0);
+      card.root.querySelector<HTMLElement>('.panel button')!.focus();
+      await card.push({ state: 'waiting' });
+      await card.push(docked);
+      // Now gives it to the panel; a tap on a tab may leave it nowhere.
+      (document.activeElement as HTMLElement).blur();
+      await card.tab(1);
+      await settle(() => {});
+      await card.answer(example.entries as Entry[]);
+      expect([target(card.root) !== null, document.activeElement]).toEqual([true, document.body]);
+    });
+
+    it('takes that of Try again', async () => {
+      const card = await inClean();
+      await card.tab(0);
+      await card.tab(1);
+      await settle(() => {});
+      await settle(() => card.calls.at(-1)!.reject({ code: 'unavailable' }));
+      button(card.root, 'Try again')!.focus();
+      await card.press('Try again');
+      await settle(() => {});
+      await card.answer(example.entries as Entry[]);
+      expect(document.activeElement).toBe(target(card.root));
+    });
+  });
+
+  it('gives the focus of the row to Back as the card gets narrow after coming back', async () => {
+    const { root, tap, tab, answer, row, size } = await open({ width: WIDE });
+    await tap(none.key);
+    await tab(0);
+    await tab(1);
+    await settle(() => {});
+    await answer(example.entries as Entry[]);
+    row(none.key).focus();
+    await size.set(PHONE);
+    expect(document.activeElement).toBe(root.querySelector('.back'));
+  });
+
   it('is the list again where the record lost the clean meanwhile', async () => {
     const { root, tap, tab, answer } = await open();
     await tap(waiting.key);

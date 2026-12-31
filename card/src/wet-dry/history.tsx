@@ -62,6 +62,7 @@ export function WetDryHistoryPanel({
   place,
   form,
   memory,
+  went,
   at: { view, opened: chosen, picked },
   onMove,
   ...words
@@ -73,6 +74,8 @@ export function WetDryHistoryPanel({
   place: RefObject<HTMLElement | null>;
   form: Form;
   memory: object;
+  /** Whether the panel had the focus as the state of the vacuum went; until the list is back. */
+  went: { current: boolean };
   at: HistoryPlace;
   onMove(changes: Partial<HistoryPlace>): void;
 }) {
@@ -102,6 +105,14 @@ export function WetDryHistoryPanel({
   useLayoutEffect(() => {
     if (retryGoes) {
       focusList(place.current);
+    }
+  });
+  // The first list of the tab with an opened entry takes only a focus that the panel had.
+  const first = useRef(true);
+  const quiet = first.current && !went.current && !retryGoes;
+  useLayoutEffect(() => {
+    if (zones.current) {
+      first.current = went.current = false;
     }
   });
   // In the order of the screen, which is that of the days.
@@ -204,7 +215,7 @@ export function WetDryHistoryPanel({
       }
       list={
         phone && entry ? (
-          <Back text={t('panel.history')} label={t('details.back')} onBack={() => onMove({ opened: null })} />
+          <Back text={t('panel.history')} label={t('details.back')} quiet={quiet} onBack={() => onMove({ opened: null })} />
         ) : (
           <>
             {choice}
@@ -217,7 +228,7 @@ export function WetDryHistoryPanel({
                 recorded={recorded}
                 selected={phone ? null : shown}
                 // The first row for one that is not in the list.
-                returnTo={seen.current === null || entries.some(({ key }) => key === seen.current) ? seen.current : entries[0].key}
+                returnTo={quiet ? null : seen.current === null || entries.some(({ key }) => key === seen.current) ? seen.current : entries[0].key}
                 onOpen={(one) => onMove({ opened: one })}
                 {...words}
               />

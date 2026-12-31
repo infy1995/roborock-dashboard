@@ -292,6 +292,7 @@ describe('useWetDryHistory', () => {
     await hook.answer(page(['9']));
     await settle(() => stale.resolve(page(['1'])));
     expect(hook.calls).toHaveLength(3);
+    expect(debug).toHaveBeenCalledWith(expect.stringContaining('older cleans dropped'), '');
     await hook.show({ mark: 'c' });
     await hook.answer(page(['9', '8'], true));
     await settle(() => hook.last.list.loadOlder());

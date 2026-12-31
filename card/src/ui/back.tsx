@@ -9,16 +9,20 @@ import { Icon } from './icon';
  * "‹ History" (`text`, the name of the tab) and is named "Back to History"
  * (`label`): a button named "History" alone would be the tab's.
  */
-export function Back({ text, label, waits = false, onBack }: {
+export function Back({ text, label, waits = false, quiet = false, onBack }: {
   text: string;
   label: string;
   /** Dimmed, and a tap does nothing, as while what is open has changes; never `disabled`, so that a focus on it stays. */
   waits?: boolean;
+  /** It comes by itself, not for a tap or what had the focus: it leaves the focus alone. */
+  quiet?: boolean;
   onBack(): void;
 }) {
   const button = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
-    focusIfLost(button.current!);
+    if (!quiet) {
+      focusIfLost(button.current!);
+    }
   }, []);
   return (
     <button ref={button} type="button" class="back" aria-label={label} aria-disabled={waits || undefined} onClick={() => !waits && onBack()}>
