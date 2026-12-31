@@ -1745,7 +1745,7 @@ In a pause of a clean, on a phone:
 
 ![Wet-dry vacuum in a pause of a clean, on a phone](images/card-wet-dry-phone-light.png)
 
-The Settings tab, wide layout, with the choices of the cleaning solution open:
+The Settings tab, wide layout, with a schedule from the Roborock app and the choices of the cleaning solution open:
 
 ![Settings of a wet-dry vacuum, wide layout](images/card-wet-dry-settings-wide-light.png)
 
@@ -1814,6 +1814,14 @@ This was tried on a simulated vacuum only, not yet on a real one.
 The **History** tab has the cleans that Home Assistant recorded since version 0.23.0, as the vacuum keeps no list of
 them. Opening the tab, a clean or the statistics asks nothing of the vacuum and changes nothing on it.
 
+The list with a clean open, wide layout:
+
+![Recorded cleans of a wet-dry vacuum, wide layout](images/card-wet-dry-history-wide-light.png)
+
+The list on a phone:
+
+![Recorded cleans of a wet-dry vacuum, on a phone](images/card-wet-dry-history-phone-light.png)
+
 **List** shows the cleans by day, the newest first, 50 at a time; **Show older** adds more. A clean that still goes on is
 not in it. Each row has the time, how long the vacuum cleaned (without the pauses), the mode, and what became of the self-clean and
 of the drying after it:
@@ -1849,6 +1857,8 @@ means that its start or its end was not seen.
 - **Last 30 days** (or since the first record, while that is younger): the average time of a clean that was seen from start
   to end, and how many cleans had no self-clean, of those of which that is known (one that ran later is a self-clean too). How many more are not known stands below.
 - **Since the first record**: the cleans, their time and all self-cleans, also stopped ones and those that belong to no clean.
+
+![Statistics of a wet-dry vacuum, wide layout](images/card-wet-dry-statistics-wide-light.png)
 
 A clean counts to the day it began. The list goes by the time zone of your browser, the statistics by that of Home Assistant.
 

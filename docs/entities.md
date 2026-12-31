@@ -215,7 +215,7 @@ See [an example](automations.md#empty-the-bin-only-after-a-clean-at-night).
 
 ## Wet-dry vacuums (event and binary sensor)
 
-A wet-dry vacuum has two entities for [automations](automations.md). Both are disabled by default: enable
+A wet-dry vacuum has two entities for [automations](automations.md#wet-dry-vacuums). Both are disabled by default: enable
 them on the device page of the vacuum. They only follow what the vacuum tells and ask it nothing. Both were tried on a simulated vacuum only,
 not yet on a real one.
 
