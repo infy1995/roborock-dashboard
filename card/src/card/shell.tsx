@@ -33,12 +33,12 @@ import { useFocusFallback } from '../ui/focus';
 import type { LegendMemory } from '../ui/dirty-places';
 import { useForm, useTall } from '../ui/form';
 import { Header, StatePill } from '../ui/header';
-import { Icon } from '../ui/icon';
 import type { ShapeMemory } from '../ui/map-picture';
 import { choiceTarget, roomsLabel, useRoomChoice, useStartingRooms, type RoomChoice } from '../ui/room-choice';
 import { useRoomReset } from '../ui/room-reset';
 import { Section } from '../ui/section';
 import { ShellFrame } from '../ui/shell-frame';
+import { TabBar } from '../ui/tab-bar';
 import { useTapGuard } from '../ui/taps';
 import { WarningList } from '../ui/warnings';
 import { useVisible } from '../ui/visible';
@@ -748,19 +748,7 @@ export function Shell(props: {
           )
         }
       />
-      <nav>
-        {tabs.map(({ id, titleKey, icon }) => (
-          <button
-            key={id}
-            type="button"
-            aria-current={id === position.panel ? 'page' : undefined}
-            onClick={() => nav.open(id)}
-          >
-            <Icon name={icon} />
-            <span class="tab-label">{t(titleKey)}</span>
-          </button>
-        ))}
-      </nav>
+      <TabBar tabs={tabs.map(({ id, ...tab }) => ({ key: id, ...tab }))} current={position.panel} onSelect={(id) => nav.open(id)} t={t} />
       {/* Under the tabs, on whichever is open, and not among the warnings of "Now". */}
       {findShown && find.failed && (
         <Section class="find-notice" warning role="group" aria-label={t('header.find')}>

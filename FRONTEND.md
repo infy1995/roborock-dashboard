@@ -507,7 +507,7 @@ Checking) and does not renumber this rule as 6. -->
     `DayGroups`, `IconButton`, `FigureList`: things by their name with a figure at the right and small lines under it, and
     `PartLine`, the inside of the row of a part, a button with a chevron or an `li` that opens nothing),
     the box of a card with the classes of its layout `ShellFrame` (`ui/shell-frame.tsx`), its head `Header` with the
-    state in a pill `StatePill` (`ui/header.tsx`) and the battery `Battery` (`ui/battery.tsx`),
+    state in a pill `StatePill` (`ui/header.tsx`), the battery `Battery` (`ui/battery.tsx`) and the tabs `TabBar` (`ui/tab-bar.tsx`),
     `Section`, `PanelLayout`, `Icon`, `Timeline`, `MapPicture`, the one photo
     viewer `MediaViewer` with the one `Picture` of the card
     (`ui/media-viewer.tsx`: no other `<img>` of a photo in `ui/` or the panels; the
