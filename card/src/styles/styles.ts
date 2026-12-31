@@ -3969,9 +3969,6 @@ button.setting-row {
   flex: 1;
   color: var(--primary-text-color);
 }
-.room-reset .setting-row > span:empty {
-  display: none;
-}
 .room-reset-actions {
   display: flex;
   flex-direction: column;
@@ -4058,7 +4055,7 @@ button.setting-row {
 }
 /* The rows of the Settings tab (ui/setting-list.tsx), on every width: no icon, as
    their section has one. A row not read says so in the ink of what can be tapped. */
-.section > .setting-list {
+.section > :is(.setting-list, .wet-dry-rows) {
   margin: -6px 0 -8px;
 }
 /* The name wraps between words beside its value; where its longest word leaves the
@@ -4085,7 +4082,7 @@ button.setting-row {
 .setting-list.plain .setting-row {
   padding-inline-end: 0;
 }
-.setting-list .setting-row > span:empty {
+:is(.setting-list, .room-reset, .wet-dry-rows) .setting-row > span:empty {
   display: none;
 }
 /* Why rows of the section wait, above them. */

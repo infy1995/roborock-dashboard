@@ -1820,7 +1820,8 @@ shows them. The mode itself is chosen with the button on the handle, not in the 
 | Sponge | the same | always low |
 | Max, Eco, Hot water, Steam | fixed | fixed |
 
-A change is for the mode that is on, and the vacuum keeps it for the next cleans too. A tap sends one request, once, as
+A change is for the mode that is on, and the vacuum keeps it for the next cleans too. When you changed the mode in a
+pause, **This clean** also shows the mode that is on now, next to the one you cleaned in. A tap sends one request, once, as
 the buttons do, and the old value stays until the vacuum tells the new one. Every signed-in user may change them; the
 option "Who can change the settings of the vacuum" does not cover them. If the card does not take a change, it says why
 under the row:
@@ -1829,7 +1830,7 @@ under the row:
   what is set.
 - **The vacuum has to be asked for its current settings first**: the vacuum has not told what is set now, for example
   after a restart of Home Assistant or a lost connection. Nothing was changed. The integration asks the vacuum for
-  them (at most every 10 minutes), so try again in a moment.
+  them, so try again in a moment. It asks at most every 10 minutes, so it can take that long.
 - **This setting has changed**: the mode or the value is not the one you saw any more, for example after a press on the handle.
   Nothing was sent. Check it and choose again.
 

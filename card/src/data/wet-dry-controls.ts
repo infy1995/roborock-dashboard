@@ -179,7 +179,8 @@ function signOf({ phase, program, parts, controls }: WetDryState, request: WetDr
 
 /**
  * Whether what an answer says of the vacuum does not hold any more: that it was not known what it does,
- * or that the battery held the button back. Of any other answer this tells nothing.
+ * that the battery held the button back, or that the vacuum had not told what a change needs, which
+ * any message after it may have told. Of any other answer this tells nothing.
  */
 function isPast({ action }: WetDryRequest, { code, reason }: WetDryAnswer, hass: Hass, state: WetDryState): boolean {
   if (code === 'unavailable' || (code === 'rejected' && (reason === 'unknown_command' || reason === 'not_found'))) {
@@ -187,8 +188,9 @@ function isPast({ action }: WetDryRequest, { code, reason }: WetDryAnswer, hass:
   }
   return (
     code === 'refused' &&
-    (reason === 'battery' || reason === 'battery_vacuum' || reason === 'battery_unknown') &&
-    state.controls?.buttons.find((button) => button.action === action)?.blocked === null
+    (reason === 'not_known' ||
+      ((reason === 'battery' || reason === 'battery_vacuum' || reason === 'battery_unknown') &&
+        state.controls?.buttons.find((button) => button.action === action)?.blocked === null))
   );
 }
 

@@ -1171,7 +1171,7 @@
   "wet_dry.mode_on_handle": "Tryb wybiera się przyciskiem na uchwycie.",
   "wet_dry.mode_fixed": "W tym trybie ssanie i woda są stałe.",
   "wet_dry.sponge_water": "W trybie Gąbka ilość wody jest stała.",
-  "wet_dry.after_finish": "Ssanie i wodę zmienisz po zakończeniu pracy.",
+  "wet_dry.after_finish": "Ssanie i wodę zmienisz w pauzie albo po zakończeniu pracy.",
   "wet_dry.program": "Program stacji",
   "wet_dry.setting.temperature": "Woda w samoczyszczeniu",
   "wet_dry.setting.intensity": "Intensywność",

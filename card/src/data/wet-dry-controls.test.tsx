@@ -349,6 +349,14 @@ describe('the notice goes', () => {
     expect(controls.notice).toBeNull();
   });
 
+  it.each([SUCTION, SOLUTION])('that something was not known, with the next message of the vacuum after it: %o', async (request) => {
+    await answered(request, { code: 'refused', reason: 'not_known' });
+    await draw(stateOf());
+    expect(controls.notice).not.toBeNull();
+    await draw(later());
+    expect(controls.notice).toBeNull();
+  });
+
   it.each([{ code: 'timeout' }, { code: 'busy' }, { code: 'refused', reason: 'state_changed' }])('not of %j with a message alone', async (reply) => {
     await answered(START, reply);
     await draw(later());

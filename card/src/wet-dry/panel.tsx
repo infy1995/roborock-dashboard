@@ -31,7 +31,6 @@ import {
   LastCleanSection,
   ModeSection,
   PartsSection,
-  saysFixed,
   ThisCleanSection,
   TimelineSection,
   useOpenCleaning,
@@ -78,10 +77,8 @@ const layoutOf = (
     state.controls?.program.editable,
     state.controls?.parts,
     program.open,
+    // With the mode, which has a note.
     cleaning,
-    // The rows and the note of the mode, and that of a clean.
-    saysFixed(state, controls),
-    state.controls?.cleaning?.mode,
   ]);
 
 interface PanelProps {

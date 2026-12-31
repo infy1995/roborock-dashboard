@@ -231,7 +231,8 @@ unknown state or mode shows its number. It has besides:
 - Clean has a row for the mode, plain, with the note that it is chosen on the handle, and under it Suction and Water
   (`SettingRow`), which open a `Choice` in place by the rules of the program (`OpeningRow` serves both), one of the two at
   a time. One closes also with another mode and as the rows move between Clean and This clean, where they stand in a pause of a clean in
-  place of its tiles. What cannot be changed says why, once: the water of Sponge is a plain "Low" with a note, the other modes
+  place of its tiles. There the headline has the mode of the clean; when another one is on by now, the row of the mode stands over
+  them, also where that mode is fixed. What cannot be changed says why, once: the water of Sponge is a plain "Low" with a note, the other modes
   have only the sentence that both are fixed, and while the vacuum cleans a line under the tiles says when they can be changed.
   Asleep in a pause the tiles stay; without a connection the rows are plain. A value that is not known is a dash here, as a row
   that may be tried needs one. The values are called the same in a row, a choice and a tile.
@@ -245,7 +246,7 @@ unknown state or mode shows its number. It has besides:
 - What a request left to say stands where it was tapped: over the buttons, under the row of the program, the suction or the water, or under the part
   (the part notice of a robot's card). That of Dock and of those rows has the warning ink and triangle without the tint, as on the boards
   (the one exception to rule 7). A notice whose place has gone stands in the warnings. It goes with the next tap, once
-  what the vacuum does or what was to change changes, or once what it says of the vacuum no longer holds.
+  what the vacuum does or what was to change changes, or once what it says of the vacuum no longer holds (that something was not known: at the vacuum's next message).
 - A focus that loses its button or choice in Dock as the state changes goes to the first button there, else to the
   program's row, the Dock section, This clean or the panel, the first that there is. One lost by the suction or the water
   goes to a row of Clean, else of This clean, else to This clean or the panel, never to a button of the dock.
@@ -521,7 +522,7 @@ Checking) and does not renumber this rule as 6. -->
     `RoomPage` (`ui/room-page.tsx`: the suggestion and the deletion, in the place of the Clean section or in the sheet of a phone), the choice of one of a
     few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History shows, weeks or months, the goals of a suggestion with a `note` under each; its arrow keys are `onRadioKey`), a value as a level that a list compares `Level` (`ui/level.tsx`: an icon and a few bars, with the value in words as its name), one figure over time as bars of which one is chosen `Bars` (`ui/bars.tsx`: the statistics), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
-    the rows and the phone's sheet `SettingsSheet`; its chips alone are `Choice`, `ui/choice.tsx`), the list of parts whose rows
+    the rows and the phone's sheet `SettingsSheet`; its chips alone are `Choice` and the block around them `ChoiceGroup`, `ui/choice.tsx`), the list of parts whose rows
     open a tile with the question of the counter `PartList` (`ui/part-list.tsx`: one row open, Esc, the focus, the notice of a
     failed reset), the choices of one row under their names `RowChoices` around `SettingChoice` (in the sheet, a room
     and the zones), the row a mode adds

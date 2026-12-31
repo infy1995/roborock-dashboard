@@ -906,7 +906,7 @@ describe('the suction and the water', () => {
   const { cleaning: held } = docked.controls;
   const HANDLE = 'The mode is chosen with the button on the handle.';
   const FIXED = 'This mode has fixed suction and water.';
-  const FINISH = 'You can change suction and water when the vacuum has finished.';
+  const FINISH = 'You can change suction and water when the vacuum is paused or has finished.';
   /** The controls of the example with this of the suction and the water changed. */
   const withCleaning = (more: object | null) => ({ ...docked.controls, cleaning: more && { ...held, ...more } });
   const inMode = (mode: number, raw: object = docked) => ({ ...raw, mode: { mode, suction: null, water: null }, controls: withCleaning(null) });
@@ -926,6 +926,13 @@ describe('the suction and the water', () => {
   const openRow = (root: ParentNode, name: 'suction' | 'water') => act(() => row(root, name).click());
   const notes = (root: ParentNode) => texts(root, '.setting-line, .control-note');
   const options = (root: ParentNode) => texts(root, '.setting-option');
+  /** A pause of a clean in one mode, with another one on by now. */
+  const pausedIn = (mode: number, raw: { mode: unknown; controls: unknown }) => ({
+    ...inPause,
+    mode: raw.mode,
+    controls: { ...(raw.controls as object), buttons: [] },
+    session: { ...inPause.session, mode },
+  });
   const OPEN = ['Mode Auto', 'Suction Standard ›', 'Water Medium ›'];
   const PLAIN = ['Mode Auto', 'Suction Standard', 'Water Medium'];
   const TILES = ['SuctionStandard', 'WaterMedium'];
@@ -940,7 +947,15 @@ describe('the suction and the water', () => {
     ['docked in Steam', inMode(6), ['Mode Steam'], [HANDLE + FIXED], []],
     ['in standby off the dock', { ...docked, phase: 'off_dock', code: 2 }, OPEN, [HANDLE], []],
     ['in a pause of a clean', inPause, OPEN.slice(1), [], []],
-    ['in a pause in a fixed mode', { ...inPause, controls: withCleaning(null) }, [], [], TILES],
+    ['in a pause in a fixed mode', pausedIn(2, inMode(2)), [], [], TILES],
+    ['in a pause of Sponge with Auto on by now', pausedIn(3, docked), OPEN, [HANDLE], []],
+    ['in a pause of Auto with Sponge on by now', pausedIn(1, sponge), ['Mode Sponge', 'Suction Standard ›', 'Water Low'], [HANDLE, 'Sponge mode has a fixed water level.'], []],
+    ['in a pause of Auto with Steam on by now', pausedIn(1, inMode(6)), ['Mode Steam'], [HANDLE + FIXED], []],
+    ['in a pause of Steam with Auto on by now', pausedIn(6, docked), OPEN, [HANDLE], []],
+    ['in a pause of Auto with a mode on that the card does not know', pausedIn(1, inMode(9)), ['Mode Unknown mode (code 9)'], [HANDLE], []],
+    ['in a pause with another mode on, on a model without a choice', { ...pausedIn(1, inMode(6)), model: { ...docked.model, adjustable: false } }, [], [], []],
+    ['in a pause with another mode on that an old integration does not tell of', pausedIn(1, { mode: inMode(6).mode, controls: { ...withCleaning(null), settings: null } }), [], [], TILES],
+    ['without a connection since a clean', { ...docked, phase: 'cleaning', connection: 'offline', fresh: false, controls: withCleaning({ editable: [] }) }, PLAIN, [HANDLE], []],
     ['cleaning', cleaning, [], [FINISH], TILES],
     ['cleaning in a fixed mode', inMode(2, cleaning), [], [], TILES],
     ['cleaning, with no clean told yet', { ...cleaning, session: null }, PLAIN, [HANDLE, FINISH], []],
@@ -1026,6 +1041,16 @@ describe('the suction and the water', () => {
     await answer('ok');
     expect([settingRows(root)[1], chosen(root)]).toEqual(['Suction Turbo ›', ['Turbo']]);
     expect(root.querySelector('[aria-busy], [aria-disabled], .dim, .wet-dry-notice')).toBeNull();
+  });
+
+  it.each<[string, object]>([
+    ['docked', sponge],
+    ['in a pause of Auto', pausedIn(1, sponge)],
+  ])('send the mode that is on now, %s with Sponge', async (_, raw) => {
+    const { root, press, calls } = await open(raw);
+    await openRow(root, 'suction');
+    await press('Turbo');
+    expect(calls[0].message).toMatchObject({ action: 'set_cleaning', setting: 'suction', value: 4, seen: 3, mode: 3 });
   });
 
   it('show the ring in the row of one that was closed before the answer', async () => {
@@ -1406,7 +1431,12 @@ describe('a quick press after something moved', () => {
 
   it.each<[string, object, object]>([
     ['a row becomes plain', docked, cleaningControls({ editable: ['water'] })],
-    ['the note of Sponge comes', docked, cleaningControls({ mode: 3, water: null })],
+    ['the note of Sponge comes', cleaningControls({ editable: [] }), cleaningControls({ mode: 3, water: null, editable: [] })],
+    [
+      'the note of a fixed mode comes',
+      { ...docked, mode: { mode: 9, suction: null, water: null }, controls: { ...docked.controls, cleaning: null } },
+      { ...docked, mode: { mode: 2, suction: null, water: null }, controls: { ...docked.controls, cleaning: null } },
+    ],
     ['the rows go for a fixed mode', docked, { ...docked, mode: { mode: 2, suction: null, water: null }, controls: { ...docked.controls, cleaning: null } }],
   ])('sends nothing as %s', async (_, before, after) => {
     const { root, push, sent } = await open(before);

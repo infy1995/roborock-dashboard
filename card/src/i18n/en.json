@@ -1171,7 +1171,7 @@
   "wet_dry.mode_on_handle": "The mode is chosen with the button on the handle.",
   "wet_dry.mode_fixed": "This mode has fixed suction and water.",
   "wet_dry.sponge_water": "Sponge mode has a fixed water level.",
-  "wet_dry.after_finish": "You can change suction and water when the vacuum has finished.",
+  "wet_dry.after_finish": "You can change suction and water when the vacuum is paused or has finished.",
   "wet_dry.program": "Dock program",
   "wet_dry.setting.temperature": "Self-clean water",
   "wet_dry.setting.intensity": "Intensity",

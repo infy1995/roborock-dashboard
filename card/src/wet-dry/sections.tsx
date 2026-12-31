@@ -43,7 +43,7 @@ import {
 } from '../format/wet-dry';
 import type { MessageKey, Translate } from '../i18n';
 import { FactList, PartItem, Stat, StatGrid } from '../ui/blocks';
-import { Choice } from '../ui/choice';
+import { Choice, ChoiceGroup } from '../ui/choice';
 import { ActionPills, type Pill } from '../ui/controls';
 import { CLEANING_PLACES, DOCK_PLACES, focusable, focusIfLost, holdsFocus, useWetDryFocusFallback } from '../ui/focus';
 import { Icon } from '../ui/icon';
@@ -212,20 +212,6 @@ function OpeningRow<K extends string>({
   );
 }
 
-/** The choices of one setting, dimmed while they wait; `sending` is the one on its way. */
-function ChoiceGroup({
-  label = null,
-  sending,
-  ...choice
-}: Omit<Parameters<typeof Choice>[0], 'pending' | 'off'> & { off: boolean; label?: string | null; sending: string | null }) {
-  return (
-    <div class={['setting-group', choice.off && 'off', sending !== null && 'pending'].filter(Boolean).join(' ')}>
-      {label !== null && <span class="setting-group-label">{label}</span>}
-      <Choice {...choice} pending={sending === null ? null : { option: sending, sending: true }} />
-    </div>
-  );
-}
-
 /** How each button of the dock looks. What `halts` ends or holds what runs; a `stop` also has the look of one. */
 const BUTTONS: Record<WetDryButton['action'], { label: MessageKey; icon: IconName; halts: boolean; stop?: boolean }> = {
   start_self_clean: { label: 'wet_dry.self_clean', icon: 'mopWash', halts: false },
@@ -303,23 +289,23 @@ function ProgramChoices({ state, controls, t }: { state: WetDryState; controls: 
         const waits = pending?.action === 'set_program' && pending.setting === setting ? pending : null;
         const label = programSetting(setting, t);
         return [
-          <ChoiceGroup
-            key={setting}
-            label={label}
-            // A drying is an object, so each value goes by its JSON.
-            options={values.map((value) => ({ value: JSON.stringify(value), text: programChoice(setting, value, t) }))}
-            pressed={held === null ? null : JSON.stringify(held)}
-            name={label}
-            off={off}
-            sending={waits && JSON.stringify(waits.value)}
-            describedBy={lastHeld && !editable ? PROGRAM_WHY : undefined}
-            onChoose={(chosen) => {
-              if (chosen !== JSON.stringify(held)) {
-                // The value is one of this setting, which its type does not tell here.
-                controls.send({ action: 'set_program', setting, value: JSON.parse(chosen), seen: held } as WetDryRequest);
-              }
-            }}
-          />,
+          <ChoiceGroup key={setting} label={label} off={off} pending={waits !== null}>
+            <Choice
+              // A drying is an object, so each value goes by its JSON.
+              options={values.map((value) => ({ value: JSON.stringify(value), text: programChoice(setting, value, t) }))}
+              pressed={held === null ? null : JSON.stringify(held)}
+              name={label}
+              off={off}
+              pending={waits && { option: JSON.stringify(waits.value), sending: true }}
+              describedBy={lastHeld && !editable ? PROGRAM_WHY : undefined}
+              onChoose={(chosen) => {
+                if (chosen !== JSON.stringify(held)) {
+                  // The value is one of this setting, which its type does not tell here.
+                  controls.send({ action: 'set_program', setting, value: JSON.parse(chosen), seen: held } as WetDryRequest);
+                }
+              }}
+            />
+          </ChoiceGroup>,
           lastHeld?.setting === setting && (
             <p key="why" id={PROGRAM_WHY} class="control-note">
               {t('wet_dry.next_time_only')}
@@ -430,46 +416,63 @@ export function DockSection({
 
 /** The rows of the suction and the water, and which of them is open. */
 export interface OpenCleaning extends OpenRow<CleaningSetting> {
-  /** The section that has them: Clean, or This clean in a pause; null where they do not stand. */
+  /** The section that has them, or tells that they are fixed: Clean, or This clean in a pause; null where they do not stand. */
   place: 'clean' | 'this_clean' | null;
+  /** The mode they belong to, where it has a row: in Clean, and in a pause of a clean that was in another mode. */
+  mode: number | null;
+  /** Nobody can choose them in this mode, which its row says. */
+  fixed: boolean;
 }
 
 /**
- * Where the suction and the water stand as rows, and which one is open. One closes once it cannot be
- * changed, with another mode, to which its choice did not belong, or as the rows move to the other section.
+ * Where the suction and the water stand as rows, under which mode, and which one is open. An
+ * integration that knows no settings does not say why there are none. A row closes once it cannot be changed, with
+ * another mode, to which its choice did not belong, or as the rows move to the other section.
  */
 export function useOpenCleaning(state: WetDryState, controls: WetDryCommands | null): OpenCleaning {
-  const cleaning = controls && (state.controls?.cleaning ?? null);
-  const place = cleaning === null ? null : sceneOf(state).mode ? 'clean' : isPaused(state) ? 'this_clean' : null;
+  const told = controls && state.model.adjustable ? state.controls : null;
+  const cleaning = told?.cleaning ?? null;
+  const now = cleaning?.mode ?? state.mode?.mode ?? null;
+  const inClean = sceneOf(state).mode;
+  // The mode can be changed on the handle in a pause, while the headline has that of the clean.
+  const differs = isPaused(state) && now !== null && now !== state.session!.mode;
+  const fixed = cleaning === null && isFixedMode(now);
+  const stands = cleaning !== null || (told?.settings != null && (inClean ? fixed : differs));
+  const place = !stands ? null : inClean ? 'clean' : isPaused(state) ? 'this_clean' : null;
   const opens =
     cleaning === null || place === null
       ? []
       : cleaningRows(cleaning).flatMap(({ setting, fixed }) => (!fixed && cleaning.editable.includes(setting) ? [setting] : []));
-  return { place, ...useOpenRow(opens, (setting) => setting, `${place} ${cleaning?.mode}`) };
+  return {
+    place,
+    mode: place === 'clean' || (place !== null && differs) ? now : null,
+    fixed: place !== null && fixed,
+    ...useOpenRow(opens, (setting) => setting, `${place} ${cleaning?.mode}`),
+  };
 }
-
-/** Whether the row of the mode says that its suction and water are fixed; an integration that knows no settings does not say so. */
-export const saysFixed = (state: WetDryState, controls: WetDryCommands | null): boolean =>
-  controls !== null &&
-  sceneOf(state).mode &&
-  state.model.adjustable &&
-  state.controls !== null &&
-  state.controls.settings !== null &&
-  state.controls.cleaning === null &&
-  isFixedMode(state.mode?.mode ?? null);
 
 /** Whether the notice of a change of the suction or the water has its row on the card. */
 export const hasCleaningRow = ({ controls }: WetDryState, { place }: OpenCleaning, setting: string | undefined): boolean =>
-  place !== null && cleaningRows(controls!.cleaning!).some((row) => row.setting === setting);
+  place !== null && controls!.cleaning !== null && cleaningRows(controls!.cleaning).some((row) => row.setting === setting);
 
-/** The suction and the water of the mode that is on, each with its choices under it while it is open. */
+/** The mode where it has a row, then its suction and water, each with its choices under it while it is open. */
 function CleaningRows({ state, controls, cleaning: rows, t }: Pick<Shown, 'state' | 't'> & { controls: WetDryCommands; cleaning: OpenCleaning }) {
-  const { mode } = state.controls!.cleaning!;
+  const { cleaning } = state.controls!;
   const { pending, notice } = controls;
   const off = pending !== null;
   return (
-    <>
-      {cleaningRows(state.controls!.cleaning!).map(({ setting, value, choices, fixed }) => {
+    <div class="wet-dry-rows">
+      {rows.mode !== null && (
+        <div class="setting-item">
+          <SettingRow icon="cleaningMode" label={t('settings.mode')} value={modeName(rows.mode, t)} />
+          <p class="setting-line">
+            {t('wet_dry.mode_on_handle')}
+            {rows.fixed && <br />}
+            {rows.fixed && t('wet_dry.mode_fixed')}
+          </p>
+        </div>
+      )}
+      {cleaning && cleaningRows(cleaning).map(({ setting, value, choices, fixed }) => {
         const label = cleaningSetting(setting, t);
         const sending = pending?.action === 'set_cleaning' && pending.setting === setting ? String(pending.value) : null;
         return (
@@ -508,24 +511,26 @@ function CleaningRows({ state, controls, cleaning: rows, t }: Pick<Shown, 'state
             {fixed && <p class="setting-line">{t('wet_dry.sponge_water')}</p>}
             {rows.open === setting && (
               <div class="setting-choice">
-                <ChoiceGroup
-                  options={choices.map((choice) => ({ value: String(choice), text: cleaningChoice(setting, choice, state.model, t) }))}
-                  pressed={value === null ? null : String(value)}
-                  name={label}
-                  off={off}
-                  sending={sending}
-                  onChoose={(chosen) => {
-                    if (Number(chosen) !== value) {
-                      controls.send({ action: 'set_cleaning', setting, value: Number(chosen), seen: value, mode });
-                    }
-                  }}
-                />
+                <ChoiceGroup off={off} pending={sending !== null}>
+                  <Choice
+                    options={choices.map((choice) => ({ value: String(choice), text: cleaningChoice(setting, choice, state.model, t) }))}
+                    pressed={value === null ? null : String(value)}
+                    name={label}
+                    off={off}
+                    pending={sending === null ? null : { option: sending, sending: true }}
+                    onChoose={(chosen) => {
+                      if (Number(chosen) !== value) {
+                        controls.send({ action: 'set_cleaning', setting, value: Number(chosen), seen: value, mode: cleaning.mode });
+                      }
+                    }}
+                  />
+                </ChoiceGroup>
               </div>
             )}
           </OpeningRow>
         );
       })}
-    </>
+    </div>
   );
 }
 
@@ -537,7 +542,7 @@ const FinishNote = ({ state, controls, t }: Pick<Shown, 'state' | 't'> & { contr
 
 /**
  * The clean that goes on: its mode with the time worked, and the suction and the water where they can be
- * chosen, in a pause as rows.
+ * chosen, in a pause as rows. The rows change the mode that is on, which they name where it is another one.
  */
 export function ThisCleanSection({
   state,
@@ -569,11 +574,7 @@ export function ThisCleanSection({
           {water !== null && <Stat icon="water" label={t('settings.water')} value={capitalize(water)} />}
         </StatGrid>
       )}
-      {rows && (
-        <div class="wet-dry-rows">
-          <CleaningRows state={state} controls={controls!} cleaning={cleaning} t={t} />
-        </div>
-      )}
+      {rows && <CleaningRows state={state} controls={controls!} cleaning={cleaning} t={t} />}
       <FinishNote state={state} controls={controls} t={t} />
     </Section>
   );
@@ -590,22 +591,10 @@ export function TimelineSection({ state, now, t }: Shown) {
 
 /** The mode of the next clean, as it is set on the vacuum, with its suction and water where they can be chosen. */
 export function ModeSection({ state, controls, cleaning, t }: Shown & { controls: WetDryCommands | null; cleaning: OpenCleaning }) {
-  const fixed = saysFixed(state, controls);
-  const hasRows = cleaning.place === 'clean';
-  if (fixed || hasRows) {
+  if (cleaning.place === 'clean') {
     return (
       <Section class="wet-dry-clean" icon="cleaning" title={t('region.clean')}>
-        <div class="wet-dry-rows">
-          <div class="setting-item">
-            <SettingRow icon="cleaningMode" label={t('settings.mode')} value={modeName((state.controls!.cleaning ?? state.mode!).mode, t)} />
-            <p class="setting-line">
-              {t('wet_dry.mode_on_handle')}
-              {fixed && <br />}
-              {fixed && t('wet_dry.mode_fixed')}
-            </p>
-          </div>
-          {hasRows && <CleaningRows state={state} controls={controls!} cleaning={cleaning} t={t} />}
-        </div>
+        <CleaningRows state={state} controls={controls!} cleaning={cleaning} t={t} />
         <FinishNote state={state} controls={controls} t={t} />
       </Section>
     );

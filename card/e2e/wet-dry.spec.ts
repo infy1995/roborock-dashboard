@@ -189,6 +189,19 @@ test('fits the open suction in its section', { tag: '@desktop' }, async ({ page 
   await shot(card, testInfo, 'wet-dry-suction-390');
 });
 
+test('starts the notes of the mode and the water under their names on a medium card', { tag: '@desktop' }, async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 1000 });
+  const card = await openDemo(page, { state: 'wet-dry-sponge' });
+  const off = await card.locator('.wet-dry-rows .setting-item:has(.setting-line)').evaluateAll((items) =>
+    items.map((item) => {
+      const note = item.querySelector('.setting-line')!;
+      const text = note.getBoundingClientRect().left + parseFloat(getComputedStyle(note).paddingLeft);
+      return Math.round(text - item.querySelector('.setting-label')!.getBoundingClientRect().left);
+    }),
+  );
+  expect(off).toEqual([0, 0]);
+});
+
 test('brings the choices of the water into view after a tap in a pause', { tag: '@phone' }, async ({ page }) => {
   // Wide enough for the bar of the demo: a page wider than the phone also gets a higher viewport than its screen.
   await page.setViewportSize({ width: 430, height: 500 });
