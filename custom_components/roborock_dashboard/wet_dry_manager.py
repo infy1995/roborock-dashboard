@@ -15,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, Final, Literal
@@ -34,16 +34,18 @@ from homeassistant.util.hass_dict import HassKey
 from .const import (
     DOMAIN,
     ROBOROCK_DOMAIN,
+    WET_DRY_NO_SELF_CLEAN_SECONDS,
     WET_DRY_OPEN_SAVE_SECONDS,
     WET_DRY_QUERY_SECONDS,
     WET_DRY_QUERY_TRIES,
+    WET_DRY_SHORT_SECONDS,
 )
 from .entity import async_get_core_device
 from .parsing.wet_dry import Phase, WetDryDp, clean_values
 from .parsing.wet_dry_commands import DockState
 from .parsing.wet_dry_models import WetDryFeatures, features_of
 from .parsing.wet_dry_sessions import Session, SessionTracker
-from .parsing.wet_dry_view import Moment
+from .parsing.wet_dry_view import Moment, self_clean_line
 from .photo_store import vacuum_hash
 from .photos import unix_now
 from .source import WetDrySource
@@ -159,6 +161,9 @@ class WetDryManager:
         # self-clean, also of one seen only as it was paused, which makes no session.
         self.wet: Moment | None = None
         self.self_clean: Moment | None = None
+        # When it last left its dock after "no self-clean" could be said there: that
+        # word stays, wherever the vacuum is since.
+        self.waited: Moment | None = None
         self.stopped = False
         # The queries that were confirmed as sent, since the start.
         self.queries_sent = 0
@@ -214,6 +219,11 @@ class WetDryManager:
         return self._tracker.phase
 
     @property
+    def held_phase(self) -> Phase | None:
+        """``phase``, but asleep off its dock the vacuum is still off the dock."""
+        return Phase.OFF_DOCK if self._tracker.asleep else self.phase
+
+    @property
     def fresh(self) -> bool:
         """Whether a status came since the last gap."""
         return self.phase is not None
@@ -227,6 +237,33 @@ class WetDryManager:
     def session(self) -> Session | None:
         """The session that goes on, with what the last message told."""
         return self._tracker.open
+
+    def sessions(self) -> list[Session]:
+        """All sessions in the order they were recorded, the open one last.
+
+        That one is as it is now, not as it was stored.
+        """
+        sessions = [row for row in self.store.rows() if row.end is not None]
+        if self.session is not None:
+            sessions.append(self.session)
+        return sessions
+
+    def missing_self_clean(
+        self, sessions: Sequence[Session] | None = None
+    ) -> tuple[Literal["none", "unseen"], int] | None:
+        """That no self-clean followed the last clean, and from when to say it.
+
+        ``sessions``: those of ``sessions()``, where the caller has them already.
+        """
+        return self_clean_line(
+            self.sessions() if sessions is None else sessions,
+            gap=self.gap,
+            self_clean=self.self_clean,
+            phase=self.phase,
+            phase_since=self.phase_since,
+            after=WET_DRY_NO_SELF_CLEAN_SECONDS,
+            short=WET_DRY_SHORT_SECONDS,
+        )
 
     @property
     def listening(self) -> bool:
@@ -492,10 +529,13 @@ class WetDryManager:
         if WetDryDp.STATUS in values:
             self._status_tick = tick
         self._note_battery(values)
+        waited = self._waited(values, now)
         before = self._tracker.open
         rows = self._tracker.message(values, now, tick)
         if self._tracker.open is not None:
             self._recorded = self._tracker.open.key
+        if waited is not None and self.phase is not Phase.DOCKED:
+            self.waited = waited
         self._note_phase(values, now)
         self._note_run(before, came)
         self._store(rows, tick)
@@ -588,6 +628,18 @@ class WetDryManager:
             self.wet = self._moment(now)
         if phase in _SELF_CLEAN:
             self.self_clean = self._moment(now)
+
+    def _waited(self, values: Mapping[WetDryDp, int], now: int) -> Moment | None:
+        """This moment, when "no self-clean" may be said by now on the dock.
+
+        Asked before a message is taken in: a clean that it begins is a later one.
+        """
+        if self.phase is not Phase.DOCKED or WetDryDp.STATUS not in values:
+            return None
+        missing = self.missing_self_clean()
+        if missing is None or missing[0] != "none" or now < missing[1]:
+            return None
+        return self._moment(now)
 
     def _moment(self, now: int) -> Moment:
         """This moment, by its place after the session recorded last."""

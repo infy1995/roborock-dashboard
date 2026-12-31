@@ -330,10 +330,10 @@ def test_nothing_joins_after_a_step_that_came_too_late() -> None:
     assert _chains(CLEAN, late, drying) == [CleanChain(CLEAN, ())]
 
 
-def test_a_clean_that_is_not_shown_ends_the_chain_before_it() -> None:
+def test_a_clean_that_is_not_shown_leaves_the_steps_to_the_one_before() -> None:
     short = _clean(620, 649)
     after = _self_clean(660, 750)
-    assert _chains(CLEAN, short, after) == [CleanChain(CLEAN, ())]
+    assert _chains(CLEAN, short, after) == [CleanChain(CLEAN, (after,))]
     # From the limit on it is shown.
     shown = _clean(620, 650)
     assert _chains(CLEAN, shown, after) == [

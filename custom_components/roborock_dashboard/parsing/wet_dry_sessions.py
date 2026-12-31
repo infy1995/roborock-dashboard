@@ -256,6 +256,11 @@ class SessionTracker:
         """What the vacuum does; ``None`` until it tells, also after a gap."""
         return self._phase
 
+    @property
+    def asleep(self) -> bool:
+        """Whether the vacuum is asleep off its dock, or woke without a status yet."""
+        return self._asleep
+
     def message(
         self, values: Mapping[WetDryDp, int], now: int, tick: float
     ) -> list[Session]:

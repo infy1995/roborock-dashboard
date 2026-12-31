@@ -2019,3 +2019,74 @@ async def test_a_self_clean_is_told_as_stopped_only_where_a_drying_was_to_follow
         source.says(values)
     (row,) = rows(manager)
     assert (row.kind, row.stopped) == (SessionKind.SELF_CLEAN, stopped)
+
+
+async def test_the_wait_for_a_self_clean_ends_as_the_vacuum_leaves_its_dock(
+    manager: WetDryManager, source: FakeSource, freezer: FrozenDateTimeFactory
+) -> None:
+    """Only once "no self-clean" was said, and by its place after that clean."""
+
+    def says(seconds: int, status: int) -> None:
+        freezer.tick(seconds)
+        source.says({201: status})
+
+    for seconds, status in ((0, 3), (60, 1), (60, 3)):
+        says(seconds, status)
+    clean = f"{T0 + 60}-clean"
+    assert manager.missing_self_clean() == ("none", T0 + 120 + 180)
+    # Lifted a second too early.
+    says(179, 2)
+    assert manager.waited is None
+    assert manager.missing_self_clean() is None
+    says(1, 3)
+    says(180, 3)
+    assert manager.waited is None
+    # Straight into the next clean: it is no moment of that one.
+    says(0, 1)
+    assert manager.waited == Moment(T0 + 480, clean)
+    assert manager.session is not None
+    assert manager.session.key == f"{T0 + 480}-clean"
+
+
+async def test_the_wait_for_a_self_clean_ends_also_with_the_clock_of_the_dock(
+    manager: WetDryManager, source: FakeSource, freezer: FrozenDateTimeFactory
+) -> None:
+    for seconds, status in ((0, 3), (60, 1), (60, 3), (180, 12)):
+        freezer.tick(seconds)
+        source.says({201: status})
+    # Scheduled is no longer docked at rest.
+    assert manager.waited == Moment(T0 + 300, f"{T0 + 60}-clean")
+
+
+async def test_the_state_asleep_off_the_dock_is_known(
+    manager: WetDryManager, source: FakeSource
+) -> None:
+    assert manager.held_phase is None
+    source.says({201: 3})
+    source.says({201: 2})
+    source.is_online(False)
+    assert (manager.phase, manager.held_phase) == (None, Phase.OFF_DOCK)
+    source.is_connected = False
+    manager.look()
+    assert manager.held_phase is None
+    source.is_connected = True
+    source.says({201: 3})
+    assert manager.held_phase is Phase.DOCKED
+    source.is_online(False)
+    assert manager.held_phase is None
+
+
+async def test_the_sessions_are_told_with_the_open_one_as_it_is_now(
+    manager: WetDryManager, source: FakeSource, freezer: FrozenDateTimeFactory
+) -> None:
+    for seconds, status in ((0, 3), (60, 1), (60, 3), (60, 1)):
+        freezer.tick(seconds)
+        source.says({201: status})
+    freezer.tick(30)
+    source.says({209: 50})
+    [clean, open_] = manager.sessions()
+    assert clean == rows(manager)[0]
+    assert open_ == manager.session
+    assert (open_.seconds, open_.battery_end) == (30, 50)
+    # Not stored yet.
+    assert rows(manager)[1].seconds == 0

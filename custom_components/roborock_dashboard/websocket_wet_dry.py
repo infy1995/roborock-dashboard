@@ -24,7 +24,6 @@ from .const import (
     SIGNAL_WET_DRY_ADDED,
     WET_DRY_CHAIN_SECONDS,
     WET_DRY_DRIED_PERCENT,
-    WET_DRY_NO_SELF_CLEAN_SECONDS,
     WET_DRY_SHORT_SECONDS,
 )
 from .entity import async_get_core_device
@@ -72,7 +71,6 @@ from .parsing.wet_dry_view import (
     is_complete,
     is_since,
     minutes_left,
-    self_clean_line,
 )
 from .photos import unix_now
 from .util import short_id
@@ -422,10 +420,7 @@ class _Said:
 
 def _say(manager: WetDryManager) -> _Said:
     """Ask ``parsing/wet_dry_view.py``; the only place that does so for the sessions."""
-    # In the order they were recorded, and the open one as it is now, not as stored.
-    sessions = [row for row in manager.store.rows() if row.end is not None]
-    if manager.session is not None:
-        sessions.append(manager.session)
+    sessions = manager.sessions()
     dry = None
     # While the dock cleans the brush, that is what there is to say of the dock.
     if manager.phase not in _SELF_CLEAN_PHASES:
@@ -445,15 +440,7 @@ def _say(manager: WetDryManager) -> _Said:
     )
     return _Said(
         dry=dry,
-        self_clean=self_clean_line(
-            sessions,
-            gap=manager.gap,
-            self_clean=manager.self_clean,
-            phase=manager.phase,
-            phase_since=manager.phase_since,
-            after=WET_DRY_NO_SELF_CLEAN_SECONDS,
-            short=WET_DRY_SHORT_SECONDS,
-        ),
+        self_clean=manager.missing_self_clean(sessions),
         cleans=cleans,
         gap=bool(cleans)
         and is_since(sessions, sessions.index(cleans[0].clean), manager.gap),
