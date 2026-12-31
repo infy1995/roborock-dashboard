@@ -236,15 +236,16 @@ the event never fires. A model whose modes the card does not know has no such en
 
 | State | When |
 | --- | --- |
-| on ("Yes") | The last clean is over and no self-clean followed it. It turns on as the clean ends on the dock, without the three minutes that the card waits. |
+| on ("Yes") | The last clean is over and no self-clean followed it. It turns on as the clean ends on the dock, without the three minutes that the card waits. With "Self-clean when docked" on it goes on and off within seconds, so use a `for` in automations. |
 | off ("No") | A clean goes on, also paused, or a self-clean began after the last clean, also one that was stopped. |
-| unknown | A clean or a self-clean may have been missed: after every restart of Home Assistant or reload of the integration, after a lost connection to the Roborock cloud, and when the vacuum went offline at work or on its dock. It is known again with the next clean or self-clean. |
+| unknown | A clean or a self-clean may have been missed: after every restart of Home Assistant or reload of the integration, after a lost connection to the Roborock cloud, and when the vacuum went offline at work or on its dock. It is known again with the next clean or self-clean; a drying alone does not tell. It also stays unknown while the integration cannot read its file of the recorded cleans. |
 
 A clean of under 30 seconds changes nothing once it is over. The attribute `schedule_on` says whether a [schedule from the Roborock
 app](card.md#the-schedule-from-the-app) is on that may still start the dock: `true`, `false`, or empty while it is not known.
 
 Both are unavailable while Home Assistant has no connection to the Roborock cloud. A vacuum that sleeps or is offline by
-itself does not make them unavailable.
+itself does not make them unavailable. But when that connection is lost while the vacuum sleeps, both stay unavailable
+until the vacuum is heard again, also once the connection is back.
 
 ## Event types
 

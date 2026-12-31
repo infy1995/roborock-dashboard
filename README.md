@@ -37,10 +37,10 @@ the buttons of their dock, their suction and water, their history and their sett
   rooms, which the card can suggest. It also sets schedules, finds the robot and runs the app's routines.
 - **Settings of the dock, carpets, floors, vacuum and camera.** On supported robots, from mop washing to quiet hours and
   obstacle photos, with a choice of who may change them. The dock can also clean its tray and drain the vacuum's tank.
-- **Changes during a clean.** On supported robots: skip a room, add an area, empty the bin, wash the mop, go on cleaning.
-- **Entities for automations.** Events for a finished clean and for each step of
-  a live clean, a sensor for the latest step and, off at first, three dock settings. For a wet-dry vacuum, also off at
-  first, an event when it has dried and a sensor that tells when no self-clean followed the last clean.
+- **Changes during a clean.** On supported robots: skip a room, add an area, empty the bin, wash the mop, or send the
+  vacuum back to the clean.
+- **Entities for automations.** Events for a finished clean and each step of a live one, a sensor for the latest step
+  and, off at first, three dock settings and, for a wet-dry vacuum, a finished drying and a missing self-clean.
 - **Wet-dry vacuums.** What the vacuum does, every recorded clean with statistics, the schedule set in the app, parts
   and errors. The card can run a self-clean and a drying, reset the counters of the parts and change the dock program,
   the suction, the water and, in its **Settings** tab, what the vacuum does by itself, its light and its sound.

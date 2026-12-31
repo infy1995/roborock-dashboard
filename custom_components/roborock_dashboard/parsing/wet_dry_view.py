@@ -249,7 +249,8 @@ def needs_self_clean(
 
     True as soon as the clean is over, also when a schedule may still start the dock.
     False while a clean goes on. Not known when one or a self-clean may have been
-    missed: after a gap, until a shown clean, any self-clean or a drying was recorded.
+    missed: after a gap, until a shown clean or any self-clean was recorded. A drying
+    alone proves neither, as it can be started by hand.
     ``self_clean`` is that of ``self_clean_line``.
     """
     clean = _newest(sessions, SessionKind.CLEAN, short)
@@ -267,13 +268,15 @@ def needs_self_clean(
     ):
         return False
     if all(
-        session.kind is SessionKind.CLEAN and is_short(session, short)
+        session.kind is SessionKind.DRYING
+        or (session.kind is SessionKind.CLEAN and is_short(session, short))
         for session in sessions[missed:]
     ):
         return None
-    if any(session.kind is SessionKind.SELF_CLEAN for session in sessions[begun:]):
-        return False
-    return None if clean is None or missed >= begun else True
+    # A clean or a self-clean since the gap: what followed the last clean was seen.
+    return all(
+        session.kind is not SessionKind.SELF_CLEAN for session in sessions[begun:]
+    )
 
 
 def schedule_wait(

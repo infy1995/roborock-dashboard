@@ -658,7 +658,10 @@ SHORT_CLEAN = _clean(2000, 2010)
         pytest.param(USE, None, False, id="a self-clean after it"),
         pytest.param(USE, 605, False, id="a self-clean after a gap"),
         pytest.param(USE, 1500, None, id="nothing since the last gap"),
-        pytest.param(USE, 700, False, id="a drying since the last gap"),
+        pytest.param(USE, 700, None, id="only a drying since the last gap"),
+        pytest.param(
+            [*USE, SHORT_CLEAN], 700, None, id="a drying and a short clean since"
+        ),
         pytest.param([*USE, _clean(2000, None)], None, False, id="a clean goes on"),
         pytest.param([*USE, NEXT], 1500, True, id="a clean since the last gap"),
         pytest.param([*USE, SHORT_CLEAN], None, False, id="a short clean"),

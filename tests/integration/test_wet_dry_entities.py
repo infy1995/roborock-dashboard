@@ -34,12 +34,14 @@ from custom_components.roborock_dashboard.const import (
     DOMAIN,
     SIGNAL_WET_DRY_ADDED,
     WET_DRY_MANAGERS,
+    WET_DRY_STORAGE_VERSION,
 )
 from custom_components.roborock_dashboard.entity import (
     async_add_wet_dry_entities,
     async_get_core_device,
 )
 from custom_components.roborock_dashboard.parsing.wet_dry_sessions import Session
+from custom_components.roborock_dashboard.photo_store import vacuum_hash
 from custom_components.roborock_dashboard.wet_dry_manager import (
     WetDryManager,
     async_get_wet_dry_managers,
@@ -341,6 +343,59 @@ async def test_the_sensor_through_a_day(
     assert _needs(hass) == STATE_UNKNOWN
     _clean(script)
     assert _needs(hass) == STATE_ON
+
+
+@enabled
+async def test_neither_a_short_clean_nor_a_drying_alone_tells_the_need(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUpWetDry
+) -> None:
+    home, script = await _start(hass, freezer, set_up)
+    _clean(script)
+    script.self_clean(60)
+    _rest(script)
+    # A short clean after a self-clean asks for none.
+    _clean(script, seconds=10)
+    assert _needs(hass) == STATE_OFF
+    await _restart(hass, home)
+    script.vacuum.push({201: 3})
+    # Started by hand, perhaps after a clean that was missed.
+    script.dry(10)
+    script.end_drying()
+    assert _needs(hass) == STATE_UNKNOWN
+
+
+@enabled
+async def test_nothing_is_known_without_a_readable_file(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    hass_storage: dict[str, Any],
+) -> None:
+    key = f"{DOMAIN}.wet_dry_sessions.{vacuum_hash(DUID)}"
+    # Of a newer version of the integration: no session is stored.
+    newer = WET_DRY_STORAGE_VERSION + 1
+    hass_storage[key] = {"version": newer, "key": key, "data": {"rows": []}}
+    _, script = await _start(hass, freezer, set_up)
+    assert not _manager(hass).store.readable
+    _clean(script)
+    assert _needs(hass) == STATE_UNKNOWN
+    script.vacuum.push({200: 2, 201: 13})
+    assert _needs(hass) == STATE_UNKNOWN
+    _rest(script)
+    assert _needs(hass) == STATE_UNKNOWN
+
+
+@enabled
+async def test_a_message_without_news_writes_no_state(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUpWetDry
+) -> None:
+    _, script = await _start(hass, freezer, set_up)
+    _clean(script)
+    # Also a state that is written again as it was moves this time.
+    written = [_state(hass, entity).last_reported for entity in (SENSOR, EVENT)]
+    script.tick(20)
+    script.vacuum.push({209: 90})
+    assert [_state(hass, entity).last_reported for entity in (SENSOR, EVENT)] == written
 
 
 @enabled

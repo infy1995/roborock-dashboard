@@ -220,23 +220,32 @@ automation:
         entity_id: binary_sensor.my_vacuum_needs_a_self_clean
         to: "on"
         for: "00:30:00"
+        id: soon
+      - trigger: state
+        entity_id: binary_sensor.my_vacuum_needs_a_self_clean
+        to: "on"
+        for: "25:00:00"
+        id: schedule
     conditions:
       - condition: template
         value_template: >
-          {{ state_attr('binary_sensor.my_vacuum_needs_a_self_clean', 'schedule_on') is not true }}
+          {{ (trigger.id == 'schedule')
+             == (state_attr('binary_sensor.my_vacuum_needs_a_self_clean', 'schedule_on') is true) }}
     actions:
       - action: notify.notify
         data:
           message: The wet-dry vacuum was used and has not cleaned itself yet.
 ```
 
-- The condition leaves out a vacuum with a [schedule from the Roborock app](card.md#the-schedule-from-the-app) that is on: the dock may still
-  start by itself, perhaps hours later, so the reminder would come too early. Then no reminder comes at all, also when the
-  dock does not start. Leave the condition out to be reminded in any case.
+- While a [schedule from the Roborock app](card.md#the-schedule-from-the-app) is on, the dock may still start by itself, perhaps
+  hours later. The condition then lets only the second trigger through, after 25 hours, when a daily schedule has had its
+  turn. Without a schedule, and while it is not known whether one is on, the reminder comes after 30 minutes.
+- A schedule for some days of the week only may have its turn later than that, so the reminder can come too early.
+- A vacuum left off its dock after a clean gives no reminder: that clean counts as paused until the vacuum is docked.
 - After a restart of Home Assistant, a reload of the integration or a lost connection to the Roborock cloud the state is
   `unknown` until the next clean or self-clean, as one may have been missed. A reminder that was waiting ends then and
   does not come.
-- A new clean or a self-clean within the 30 minutes ends the wait too; after another clean it begins anew.
+- A self-clean ends the wait too. So does another clean, also one of under 30 seconds; the wait begins anew after it.
 
 ### When the vacuum has an error
 

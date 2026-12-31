@@ -2698,7 +2698,7 @@ card asks (`look`, which sends nothing). The setup attaches it (see [Attaching](
   that a gap ended (`end_unknown`, no event). Those listeners run inside a callback of the library, before the others; one that fails is logged
   and stops nobody. `needs_self_clean` goes by the order of the sessions: the newest shown clean, what was recorded after it, and the
   place of the last gap. It says on at once, not after `WET_DRY_NO_SELF_CLEAN_SECONDS` as the card, since there is no timer: how long to wait is up
-  to the automation. After a gap a short clean alone does not make it known again. `available` is `reachable`: asleep or offline by
+  to the automation. After a gap neither a short clean nor a drying makes it known again, and without a readable file it is never known. `available` is `reachable`: asleep or offline by
   itself the vacuum keeps its state.
 - The library does not tell a lost connection, so `is_connected` is read at each message, at `look` and when an
   entity of core changes: core makes its entities unavailable after about 2 minutes of failed polls. One gap is

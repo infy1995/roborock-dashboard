@@ -41,7 +41,8 @@ async def async_setup_entry(
 class NeedsSelfCleanSensor(WetDryEntity, BinarySensorEntity):
     """On from the end of a clean until a self-clean begins or the next clean does.
 
-    Unknown while a clean or a self-clean may have been missed, so also after a restart.
+    Unknown while a clean or a self-clean may have been missed, so also after a restart,
+    and while the file of the sessions cannot be read, as then none is recorded.
     """
 
     def __init__(self, manager: WetDryManager, device: DeviceEntry) -> None:
@@ -50,11 +51,15 @@ class NeedsSelfCleanSensor(WetDryEntity, BinarySensorEntity):
     @callback
     def _take(self) -> tuple[object, ...]:
         manager = self._manager
-        needs = needs_self_clean(
-            manager.sessions(),
-            gap=manager.gap,
-            self_clean=manager.self_clean,
-            short=WET_DRY_SHORT_SECONDS,
+        needs = (
+            needs_self_clean(
+                manager.sessions(),
+                gap=manager.gap,
+                self_clean=manager.self_clean,
+                short=WET_DRY_SHORT_SECONDS,
+            )
+            if manager.store.readable
+            else None
         )
         if needs is not self._attr_is_on:
             _LOGGER.debug(

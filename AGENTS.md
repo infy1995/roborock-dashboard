@@ -752,8 +752,10 @@ state of a board says so (FRONTEND rule 10).
   them changes anything. The event fires once for a drying whose end was seen and whose percent proves that it is complete, else
   not at all, never by a guess. The sensor is on as soon as a clean is over without a self-clean, also when the schedule of the app may
   still start one (its attribute `schedule_on`), off while a clean goes on and after any self-clean, and unknown, never off, once one may
-  have been missed: after every gap, so also after every restart, until the next clean or self-clean. Both are unavailable only
-  while we cannot hear the vacuum (`reachable`), not while it sleeps.
+  have been missed: after every gap, so also after every restart, until the next clean or self-clean (a drying alone proves nothing),
+  and while the file of the sessions cannot be read. Both are unavailable only while we cannot hear the vacuum (`reachable`), not
+  while it sleeps. Known limit: the event goes by the last percent told in the run, so one that is stopped after the vacuum told 100%
+  counts as complete, and one whose 100% was lost fires nothing.
 - Nothing of a wet-dry vacuum may stop or fail the setup, the entities, the unload or the removal of the robots, and a
   home with only a wet-dry vacuum works without one: what the setup does for a robot may not assume that there is one.
 - No polling timers of our own: work is triggered by core's updates (the
