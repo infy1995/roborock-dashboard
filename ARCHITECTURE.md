@@ -50,7 +50,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `past_map_view.py` | `PastMapView`, the HTTP view that serves the picture of one kept map of a past clean to a signed-in user, for a record the history still holds, and `past_map_url`, its path. |
 | `links.py` | `SignedLinks`, the signed links one websocket connection gets to pictures that Home Assistant serves (photos and maps), kept until half their life is over, and `connection_links`, which keeps them with the connection. |
 | `photo_view.py` | `PhotoView`, the HTTP view that serves one picture, saved or held in memory, to a signed-in user, and `photo_url`, its path. |
-| `websocket_wet_dry.py` | The commands for wet-dry vacuums, for every signed-in user: `subscribe_wet_dry`, the state, the settings, the parts, the last cleans and what may be asked of one and its dock, `wet_dry_control`, a user's request to it, and `wet_dry_devices`, the Home Assistant devices of all of them for a card added from the card picker ([docs/websocket.md](docs/websocket.md), see [What the card of a wet-dry vacuum gets](#what-the-card-of-a-wet-dry-vacuum-gets)). |
+| `websocket_wet_dry.py` | The commands for wet-dry vacuums, for every signed-in user: `subscribe_wet_dry`, the state, the settings, the parts, the last cleans and what may be asked of one and its dock, `wet_dry_history` and `wet_dry_statistics`, its recorded cleans and their figures, `wet_dry_control`, a user's request to it, and `wet_dry_devices`, the Home Assistant devices of all of them for a card added from the card picker ([docs/websocket.md](docs/websocket.md), see [What the card of a wet-dry vacuum gets](#what-the-card-of-a-wet-dry-vacuum-gets)). |
 | `websocket_photos.py` | The commands that list, star and delete the saved photos and give the photo of an obstacle on the map, with the signed links of their pictures ([docs/websocket.md](docs/websocket.md)). And `patrol_photos`, the photos of a patrol at one place. |
 | `media_source.py` | The media source of the saved photos: their folders in Home Assistant's Media panel and the link a photo resolves to. |
 | `record_retries.py` | The failed requests, of records and of timelines apart: the retry delay and limit, the long wait of a given-up id (`resting`), and records that wait for the end of the dock work. |
@@ -2779,12 +2779,17 @@ sent to the vacuum but by `wet_dry_control`.
   cards are told of it as of any change.
 - A change is sent when the payload differs from the last one in more than `now`. The listener runs inside a
   callback of the library: a payload that fails is logged by its type, and the next change is tried again.
-- `_say` is the one place that asks `parsing/wet_dry_view.py` about the sessions: the rows in the order in which they were
+- `_say` is the one place that asks `parsing/wet_dry_view.py` about the sessions for the state: the rows in the order in which they were
   recorded, all of them, and the open one as the manager has it, not as it was stored.
   What happened outside of a session (the last gap, a wet brush, a self-clean, also one seen only as it was paused) comes
   as a `Moment` of the manager: its time, and the session recorded last by then. So what came after what goes by that order,
   as the wall clock may be set back. The clock still tells three things: how far apart two steps of a chain are, that the
   vacuum was docked in the very second a drying ended, and from when a missing self-clean is said.
+- `wet_dry_history` and `wet_dry_statistics` are answered once, not followed. They call `look` first, as a loss of the connection
+  may have hidden a self-clean. Both go by `_entries`, the whole history of `parsing/wet_dry_history.py`, worked out anew each time out of
+  `WetDryManager.sessions` and `missing_self_clean`, as `_say`, so that the list and the state name the same time.
+  A page has `WET_DRY_HISTORY_PAGE` entries and goes on after a key, not a number, as new entries come on top.
+  `_recorded_payload` adds to a session what the pushed state does not have. A file that cannot be read is told (`readable`), never as no cleans.
 - The percent of a drying counts only where the vacuum says that it tells one (bit 1 of 235). `SessionTracker` judges it as
   it records (`_with_percent`), so a session with a percent always counts, also after a start, when 235 is not known until the
   query is answered. A drying in which it was never known has none, for good: nobody knows whether it was complete. Only the live `run`
@@ -3663,7 +3668,7 @@ the entity states, the first message of each subscription, the answers of the
 commands and the pictures, with every access token and signed link replaced by a
 file name. `tests/integration/test_scenario_snapshots.py` compares that with
 `card/demo/scenarios/` (`scripts/wsl_snapshots.sh` rewrites it), also the scenarios of a wet-dry vacuum
-(`tests/sim/wet_dry_scenarios.py`), whose frames are what `subscribe_wet_dry` sends, and
+(`tests/sim/wet_dry_scenarios.py`), whose frames are what `subscribe_wet_dry` sends, with the answers of `wet_dry_history` and `wet_dry_statistics` at the first, and
 `tests/repo/test_scenario_policy.py` keeps those folders small and made up.
 `tests/integration/test_core_compat.py` warns when core changes the internals
 the integration relies on. `tests/repo/` guards the scripts, workflows,

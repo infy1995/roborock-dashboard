@@ -636,9 +636,10 @@ state of a board says so (FRONTEND rule 10).
   added to core's coordinator, as that would make core poll the vacuum: the states of core's entities are
   followed instead, to see a lost connection. No value of a data point goes into the log but the code of a
   state that we do not know, and none above 9999 is passed on.
-- Every signed-in user gets the state and the sessions of a wet-dry vacuum (`roborock_dashboard/subscribe_wet_dry`)
-  and the list of these vacuums (`roborock_dashboard/wet_dry_devices`), whatever the options say. These two only read what
-  Home Assistant holds: a card that opens has the limits judged (`WetDryManager.look`) and asks the vacuum nothing.
+- Every signed-in user gets the state and the sessions of a wet-dry vacuum (`roborock_dashboard/subscribe_wet_dry`),
+  the list of these vacuums (`roborock_dashboard/wet_dry_devices`), its recorded cleans (`roborock_dashboard/wet_dry_history`)
+  and their figures (`roborock_dashboard/wet_dry_statistics`), whatever the options say. These four only read what
+  Home Assistant holds: a request has the limits judged (`WetDryManager.look`: a lost connection that it finds counts as any other) and asks the vacuum nothing.
   The payload has facts and codes, never the number of a data point, a device id of Roborock, a name or a link,
   and what is not known is null. A change in it may come from inside a callback of the library, so the
   subscription never raises, stops the manager or lets go of the vacuum there.
@@ -728,6 +729,12 @@ state of a board says so (FRONTEND rule 10).
   may come a minute late (with core's poll), so docked and lifted again within it may go unseen: two cleans are then one.
   A second one: a lost Wi-Fi in a pause sends the same notice as the sleep, so what the vacuum did until it came back (a
   self-clean, a drying, another clean) is missed without a word of it, and a self-clean may be said to be missing.
+- What the history of a wet-dry vacuum says of a self-clean or a drying after a clean is only what was seen, by one rule
+  (`parsing/wet_dry_history.py`): "none" needs the proof that nothing was missed up to the next clean, else it is not known. The proof is a field of each
+  row, whether a gap lay before it (`gap_before`); rows stored before 0.26.0 lack it, so of their cleans "none" is never said, and no file is
+  changed for it. The second new field, `stopped`, is a self-clean that ended without the drying that was set to follow; it is told only where that setting was known, so
+  old rows, and those after a gap in which it was not told again, may be stopped ones that nobody knows of. A word that was given does not go back as the vacuum is
+  lifted, and the clean that a self-clean belongs to is the last one that is shown: a short one takes no step from the one before.
 - Nothing of a wet-dry vacuum may stop or fail the setup, the entities, the unload or the removal of the robots, and a
   home with only a wet-dry vacuum works without one: what the setup does for a robot may not assume that there is one.
 - No polling timers of our own: work is triggered by core's updates (the

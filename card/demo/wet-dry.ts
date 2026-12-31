@@ -30,6 +30,7 @@ export const WET_DRY_SCENARIOS = {
   'wet-dry-no-clean': 'Wet-dry: no clean yet',
   'wet-dry-no-self-clean': 'Wet-dry: no self-clean after the clean',
   'wet-dry-self-clean-unknown': 'Wet-dry: self-clean not known',
+  'wet-dry-history': 'Wet-dry: ten weeks of cleans',
   'wet-dry-timed': 'Wet-dry: a model without suction and water',
   'wet-dry-unknown-model': 'Wet-dry: a model the card does not know',
   'wet-dry-by-hand': 'Wet-dry: used by hand',

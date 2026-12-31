@@ -252,6 +252,8 @@ WET_DRY_STORAGE_VERSION = 1
 WET_DRY_ROWS_MAX = 10_000
 # How long a change of the sessions waits before it is written.
 WET_DRY_ROWS_SAVE_DELAY = 10
+# The most entries of the history in one answer.
+WET_DRY_HISTORY_PAGE = 50
 
 # The limits of the sessions of a wet-dry vacuum, in seconds. A clean shorter than
 # this is a short one.

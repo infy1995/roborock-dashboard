@@ -151,6 +151,7 @@ async def test_wet_dry_snapshot_is_current(  # noqa: PLR0913, PLR0917 - fixtures
     assert refresh is not None
     vacuum = SimulatedWetDry(scenario.model)
     vacuum.status.update(scenario.status)
+    freezer.move_to(scenario.start)
     home = await set_up([vacuum])
     (manager,) = async_get_wet_dry_managers(hass)
     await within(
@@ -163,6 +164,14 @@ async def test_wet_dry_snapshot_is_current(  # noqa: PLR0913, PLR0917 - fixtures
         )
     device = async_get_core_device(hass, vacuum.duid)
     assert device is not None
+
+    async def ask(client: Any, command: str) -> dict[str, Any]:
+        await client.send_json_auto_id(
+            {"type": f"{DOMAIN}/{command}", "device_id": device.id}
+        )
+        answer = await within(client.receive_json(), lambda: f"the {command}")
+        result: dict[str, Any] = answer["result"]
+        return result
 
     script = WetDryScript(vacuum, freezer)
     snapshot = WetDrySnapshot(vacuum=scenario.name)
@@ -182,6 +191,9 @@ async def test_wet_dry_snapshot_is_current(  # noqa: PLR0913, PLR0917 - fixtures
         assert answer["success"], answer
         message = await within(client.receive_json(), lambda: "the first message")
         snapshot.frames.append(message["event"])
+        if index == 0:
+            snapshot.history = await ask(client, "wet_dry_history")
+            snapshot.statistics = await ask(client, "wet_dry_statistics")
         await client.close()
 
     directory = SCENARIOS_DIR / name

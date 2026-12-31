@@ -1,16 +1,19 @@
 """Websocket commands that give the state of a wet-dry vacuum to its card.
 
 All but one only read what the manager of the vacuum holds, and send nothing to the
-vacuum. The payload has facts and codes, no numbers of data points; what may be said of
-the sessions is worked out in ``parsing/wet_dry_view.py``. ``wet_dry_control`` hands a
-user's request to ``wet_dry_control.py``, and is the place that knows the user.
+vacuum. The payloads have facts and codes, no numbers of data points; what may be said
+of the sessions is worked out in ``parsing/wet_dry_view.py`` for the state, in
+``parsing/wet_dry_history.py`` for the history and in ``wet_dry_statistics.py`` for the
+figures. ``wet_dry_control`` hands a user's request to ``wet_dry_control.py``, and is
+the place that knows the user.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import asdict, dataclass
+from functools import partial
 from typing import Any, Final, Literal, get_args
 
 import probatio
@@ -18,12 +21,14 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
+from homeassistant.util import dt as dt_util
 
 from .const import (
     ROBOROCK_DOMAIN,
     SIGNAL_WET_DRY_ADDED,
     WET_DRY_CHAIN_SECONDS,
     WET_DRY_DRIED_PERCENT,
+    WET_DRY_HISTORY_PAGE,
     WET_DRY_SHORT_SECONDS,
 )
 from .entity import async_get_core_device
@@ -55,6 +60,7 @@ from .parsing.wet_dry_commands import (
     program_choices,
     settings,
 )
+from .parsing.wet_dry_history import HistoryEntry, Newest, history_entries, page
 from .parsing.wet_dry_models import (
     CleanMode,
     DryingKind,
@@ -72,6 +78,7 @@ from .parsing.wet_dry_view import (
     is_since,
     minutes_left,
 )
+from .periods import RECENT_DAYS
 from .photos import unix_now
 from .util import short_id
 from .websocket import check_fields, follow_manager, integer
@@ -83,11 +90,14 @@ from .wet_dry_manager import (
     async_get_wet_dry_managers,
     is_wet_dry,
 )
+from .wet_dry_statistics import WetDryPeriod, first_start, wet_dry_statistics
 
 _LOGGER = logging.getLogger(__name__)
 
 COMMAND_WET_DRY_DEVICES = "roborock_dashboard/wet_dry_devices"
 COMMAND_SUBSCRIBE_WET_DRY = "roborock_dashboard/subscribe_wet_dry"
+COMMAND_WET_DRY_HISTORY = "roborock_dashboard/wet_dry_history"
+COMMAND_WET_DRY_STATISTICS = "roborock_dashboard/wet_dry_statistics"
 COMMAND_WET_DRY_CONTROL = "roborock_dashboard/wet_dry_control"
 
 type Refusal = Literal["not_found", "not_wet_dry"]
@@ -103,6 +113,9 @@ _SELF_CLEAN_PHASES: Final = frozenset({Phase.SELF_CLEANING, Phase.SELF_CLEAN_PAU
 
 # How many cleans before the last one are given.
 _EARLIER: Final = 3
+
+# A key of an entry is a start and a kind.
+_MAX_KEY: Final = 40
 
 _LIFE_HOURS: Final = PART_LIFE_MINUTES // 60
 
@@ -497,6 +510,112 @@ def wet_dry_payload(manager: WetDryManager | None, *, locked: bool) -> dict[str,
     }
 
 
+def _recorded_payload(session: Session, features: WetDryFeatures) -> dict[str, Any]:
+    """A session of the history: with what the pushed state leaves out."""
+    return _session_payload(session, features) | {
+        "changed": session.changed,
+        "error": session.error,
+        "battery_start": session.battery_start,
+        "battery_end": session.battery_end,
+        "stopped": session.stopped,
+    }
+
+
+def _entry_payload(entry: HistoryEntry, features: WetDryFeatures) -> dict[str, Any]:
+    is_clean = entry.first.kind is SessionKind.CLEAN
+    steps = entry.steps if is_clean else (entry.first, *entry.steps)
+    return {
+        "key": entry.key,
+        "clean": _recorded_payload(entry.first, features) if is_clean else None,
+        "steps": [_recorded_payload(step, features) for step in steps],
+        "self_clean": entry.self_clean,
+        "drying": entry.drying,
+        "waits_until": entry.waits_until,
+    }
+
+
+def _entries(manager: WetDryManager) -> list[HistoryEntry]:
+    """The whole history, the newest first; empty when the sessions cannot be read."""
+    if not manager.store.readable:
+        return []
+    sessions = manager.sessions()
+    # The same line as in the state, so that both name the same time.
+    line = manager.missing_self_clean(sessions)
+    return history_entries(
+        sessions,
+        Newest(
+            gap=manager.gap,
+            self_clean=manager.self_clean,
+            phase=manager.held_phase,
+            none_from=line[1] if line is not None and line[0] == "none" else None,
+            waited=manager.waited,
+        ),
+        short=WET_DRY_SHORT_SECONDS,
+        chain=WET_DRY_CHAIN_SECONDS,
+        dried_percent=WET_DRY_DRIED_PERCENT,
+    )
+
+
+def wet_dry_history_payload(
+    manager: WetDryManager | None, *, before: str | None = None
+) -> dict[str, Any]:
+    """A page of the history: the newest entries, or those after the key ``before``."""
+    if manager is None or manager.stopped:
+        return {"state": "waiting"}
+    entries = _entries(manager)
+    shown, older = page(entries, before=before, limit=WET_DRY_HISTORY_PAGE)
+    _LOGGER.debug(
+        "Wet-dry history of %s: %d entries, older: %s",
+        short_id(manager.duid),
+        len(shown),
+        older,
+    )
+    return {
+        "state": "ready",
+        "readable": manager.store.readable,
+        "since": first_start(entries),
+        "older": older,
+        "entries": [_entry_payload(entry, manager.features) for entry in shown],
+    }
+
+
+def _period_payload(period: WetDryPeriod) -> dict[str, Any]:
+    return asdict(period) | {
+        "start": period.start.isoformat(),
+        "end": period.end.isoformat(),
+    }
+
+
+def wet_dry_statistics_payload(manager: WetDryManager | None) -> dict[str, Any]:
+    """The figures of the history, on the days of Home Assistant's time zone."""
+    if manager is None or manager.stopped:
+        return {"state": "waiting"}
+    figures = wet_dry_statistics(
+        _entries(manager),
+        dt_util.get_default_time_zone(),
+        int(unix_now()),
+        readable=manager.store.readable,
+    )
+    _LOGGER.debug(
+        "Wet-dry statistics of %s: %d rows, %d weeks, %d months",
+        short_id(manager.duid),
+        manager.store.count,
+        len(figures.weeks),
+        len(figures.months),
+    )
+    return {
+        "state": "ready",
+        "readable": figures.readable,
+        "today": figures.today.isoformat(),
+        "since": None if figures.since is None else figures.since.isoformat(),
+        "recent_days": RECENT_DAYS,
+        "weeks": [_period_payload(week) for week in figures.weeks],
+        "months": [_period_payload(month) for month in figures.months],
+        "recent": None if figures.recent is None else asdict(figures.recent),
+        "total": None if figures.total is None else asdict(figures.total),
+    }
+
+
 @callback
 def _find_vacuum(hass: HomeAssistant, device_id: str) -> tuple[str, Refusal | None]:
     """Return the vacuum's own id of a Home Assistant device, and why it is refused.
@@ -630,6 +749,58 @@ def ws_subscribe_wet_dry(
     send(manager)
 
 
+def _recorded_by(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    payload: Callable[[WetDryManager | None], dict[str, Any]],
+) -> None:
+    """Answer with what is recorded of the vacuum of the request; asks it nothing."""
+    duid, refusal = _find_vacuum(hass, msg["device_id"])
+    if refusal is not None:
+        _refuse(connection, msg, duid, refusal)
+        return
+    manager = _manager_of(hass, duid)
+    if manager is not None:
+        # A lost connection may have hidden a self-clean.
+        manager.look()
+    connection.send_result(msg["id"], payload(manager))
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): COMMAND_WET_DRY_HISTORY,
+        probatio.Required("device_id"): cv.string,
+        probatio.Optional("before"): probatio.All(str, probatio.Length(max=_MAX_KEY)),
+    }
+)
+@callback
+def ws_wet_dry_history(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the recorded cleans of a wet-dry vacuum, a page at a time."""
+    payload = partial(wet_dry_history_payload, before=msg.get("before"))
+    _recorded_by(hass, connection, msg, payload)
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): COMMAND_WET_DRY_STATISTICS,
+        probatio.Required("device_id"): cv.string,
+    }
+)
+@callback
+def ws_wet_dry_statistics(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the figures of the recorded cleans of a wet-dry vacuum."""
+    _recorded_by(hass, connection, msg, wet_dry_statistics_payload)
+
+
 def _request_of(manager: WetDryManager, msg: dict[str, Any]) -> Request:
     """What a message asks for, with the values as the vacuum has them.
 
@@ -723,4 +894,6 @@ def async_register_wet_dry_commands(hass: HomeAssistant) -> None:
     """Register the commands (once per Home Assistant start)."""
     websocket_api.async_register_command(hass, ws_wet_dry_devices)
     websocket_api.async_register_command(hass, ws_subscribe_wet_dry)
+    websocket_api.async_register_command(hass, ws_wet_dry_history)
+    websocket_api.async_register_command(hass, ws_wet_dry_statistics)
     websocket_api.async_register_command(hass, ws_wet_dry_control)

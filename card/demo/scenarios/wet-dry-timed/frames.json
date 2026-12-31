@@ -133,5 +133,101 @@
    },
    "earlier": []
   }
- ]
+ ],
+ "history": {
+  "state": "ready",
+  "readable": true,
+  "since": 1796840940,
+  "older": false,
+  "entries": [
+   {
+    "key": "1796840940-clean",
+    "clean": {
+     "kind": "clean",
+     "start": 1796840940,
+     "end": 1796841900,
+     "seconds": 960,
+     "start_unknown": false,
+     "end_unknown": false,
+     "lifted": null,
+     "pauses": [],
+     "mode": 1,
+     "suction": null,
+     "water": null,
+     "temperature": null,
+     "intensity": null,
+     "drying": null,
+     "percent": null,
+     "complete": null,
+     "changed": false,
+     "error": null,
+     "battery_start": 100,
+     "battery_end": 52,
+     "stopped": false
+    },
+    "steps": [
+     {
+      "kind": "self_clean",
+      "start": 1796841908,
+      "end": 1796842038,
+      "seconds": 130,
+      "start_unknown": false,
+      "end_unknown": false,
+      "lifted": null,
+      "pauses": [],
+      "mode": null,
+      "suction": null,
+      "water": null,
+      "temperature": 4,
+      "intensity": 1,
+      "drying": null,
+      "percent": null,
+      "complete": null,
+      "changed": false,
+      "error": null,
+      "battery_start": 52,
+      "battery_end": 52,
+      "stopped": false
+     },
+     {
+      "kind": "drying",
+      "start": 1796842038,
+      "end": null,
+      "seconds": 2562,
+      "start_unknown": false,
+      "end_unknown": false,
+      "lifted": null,
+      "pauses": [],
+      "mode": null,
+      "suction": null,
+      "water": null,
+      "temperature": null,
+      "intensity": null,
+      "drying": {"kind": "minutes", "minutes": 120},
+      "percent": null,
+      "complete": null,
+      "changed": false,
+      "error": null,
+      "battery_start": 52,
+      "battery_end": 88,
+      "stopped": false
+     }
+    ],
+    "self_clean": "done",
+    "drying": "waiting",
+    "waits_until": null
+   }
+  ]
+ },
+ "statistics": {
+  "state": "ready",
+  "readable": true,
+  "today": "2026-12-09",
+  "since": "2026-12-09",
+  "recent_days": 30,
+  "weeks": [{"start": "2026-12-07", "end": "2026-12-13", "cleans": 1, "seconds": 960, "partial": false}],
+  "months": [{"start": "2026-12-01", "end": "2026-12-31", "cleans": 1, "seconds": 960, "partial": false}],
+  "recent": {"cleans": 1, "average": 960, "without": 0, "known": 1, "unknown": 0},
+  "total": {"cleans": 1, "seconds": 960, "partial": false, "self_cleans": 1}
+ }
 }

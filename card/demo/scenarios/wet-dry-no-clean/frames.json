@@ -49,5 +49,7 @@
    "last": null,
    "earlier": []
   }
- ]
+ ],
+ "history": {"state": "ready", "readable": true, "since": null, "older": false, "entries": []},
+ "statistics": {"state": "ready", "readable": true, "today": "2026-12-09", "since": null, "recent_days": 30, "weeks": [], "months": [], "recent": null, "total": null}
 }
