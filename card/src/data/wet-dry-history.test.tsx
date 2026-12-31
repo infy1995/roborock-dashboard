@@ -114,8 +114,8 @@ describe('recordMark', () => {
     ['a gap', { gap: !ready.gap }],
     ['a self-clean', { phase: 'self_cleaning' }],
     ['a self-clean that is paused', { phase: 'self_clean_paused' }],
-    ['another word for the self-clean', { self_clean: { kind: 'unseen', from: 5 } }],
-    ['another time for it', { self_clean: { kind: 'unseen', from: 6 } }],
+    ['another word for the self-clean', { self_clean: { kind: 'unseen', from: 5, planned: null } }],
+    ['another time for it', { self_clean: { kind: 'unseen', from: 6, planned: null } }],
   ])('is another one with %s', (_, changes) => {
     expect(recordMark({ ...ready, ...changes })).not.toBe(mark);
   });

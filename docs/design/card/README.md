@@ -1057,6 +1057,7 @@ open clean the pill says "Paused". A vacuum that sleeps in a pause keeps This cl
 | [wet-dry-settings-phone](wet-dry-settings-phone.html) | Wet-dry vacuum, Settings on a phone | 1672 wide (six cards of 390) | awake on the dock, a model with fixed modes with the hours of the screen open, asleep, not an administrator, one value not known, a change on its way with the one before not confirmed | now |
 | [wet-dry-settings-wide](wet-dry-settings-wide.html) | Wet-dry vacuum, Settings, wide | 1440 wide | docked, the cleaning solution open | now |
 | [wet-dry-settings-medium](wet-dry-settings-medium.html) | Wet-dry vacuum, Settings, medium layout | 900 wide | docked, the volume open | now |
+| [wet-dry-schedule-phone](wet-dry-schedule-phone.html) | Wet-dry vacuum, the schedule of the app on a phone | 1672 wide (six cards of 390) | Now with a schedule for every day and for one day, Settings with it on, off, not known and for one day | now |
 | [wet-dry-history-phone](wet-dry-history-phone.html) | Wet-dry vacuum, History on a phone | 1672 wide (five cards of 390) | the list to its end, an opened clean with changed settings and an error, the statistics, the statistics of the first week, nothing recorded | now |
 | [wet-dry-history-wide](wet-dry-history-wide.html) | Wet-dry vacuum, History, wide | 1440 wide | the list with the newest clean open | now |
 | [wet-dry-history-medium](wet-dry-history-medium.html) | Wet-dry vacuum, History, medium layout | 900 wide | the list with the newest clean open | now |
@@ -1082,6 +1083,12 @@ The boards of Now and Settings show two tabs, without History. No board shows th
 of a week or month, nor a history that cannot be read (its sentence alone), one that was refused (as a robot's, with "Try again")
 or one of an integration older than the card (the sentence to restart Home Assistant). No demo state covers "ran later", "not yet" with a self-clean on its way, or
 the first week.
+
+For the row "Schedule from the app" of Dock and for the note under "Self-clean when docked" the board of the schedule wins over all the others, which
+have no such row and the note of a schedule that is not known. Only a model with known modes whose schedule is on has the row. No board shows a schedule on days of the
+week ("Mon–Fri"), "The dock may start tomorrow at 14:00.", the row without the dock program under it (during a drying, or on a card whose
+vacuum tells no program), nor a medium or a wide card with it: the same row in the same section. No demo state covers a schedule for one day, one on days of
+the week, nor one that is not known on a model with settings.
 
 The guard shows the demo states `wet-dry-*` beside them. Three states have no board: the vacuum came back after a break and did not tell
 its state yet (`wet-dry-not-told`: grey, without a pill, with the line of when it was seen), a clean without a self-clean

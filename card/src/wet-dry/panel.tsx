@@ -80,6 +80,8 @@ const layoutOf = (
     controls?.buttons,
     controls?.notice,
     state.controls?.program.editable,
+    // Its row stands over the program.
+    state.schedule,
     state.controls?.parts,
     program.open,
     // With the mode, which has a note.
@@ -91,6 +93,8 @@ export interface PanelProps {
   /** What asks something of the vacuum; null for a card that only shows. */
   controls: WetDryCommands | null;
   now: number;
+  /** The time zone of Home Assistant; null while it is not known. */
+  zone: string | null;
   t: Translate;
   language: string;
   form: Form;
@@ -100,7 +104,7 @@ export interface PanelProps {
 }
 
 /** The sections, each in the zone that the form of the card gives it; one that has nothing to say draws nothing. */
-export function WetDryPanel({ state, controls, now, t, language, form, memory, frame }: PanelProps) {
+export function WetDryPanel({ state, controls, now, zone, t, language, form, memory, frame }: PanelProps) {
   const scene = sceneOf(state);
   const shown = { state, now, t, language };
   const program = useOpenProgram(state, controls, scene.main === 'dock', t);
@@ -143,7 +147,7 @@ export function WetDryPanel({ state, controls, now, t, language, form, memory, f
   );
   const mode = scene.mode && <ModeSection {...shown} controls={controls} cleaning={cleaning} />;
   const timeline = scene.main === 'clean' && <TimelineSection {...shown} />;
-  const last = scene.last && <LastCleanSection {...shown} />;
+  const last = scene.last && <LastCleanSection {...shown} zone={zone} />;
   const parts = <PartsSection {...shown} controls={controls} />;
   const earlier = <EarlierSection {...shown} />;
   // The timeline and the cleans stand in Details on both widths with columns, so that
@@ -248,7 +252,7 @@ export function WetDryShell({
     'roborock-dashboard-card: the wet-dry vacuum: %s',
     state ? `${state.phase ?? 'no state'}${state.phase === 'unknown' ? ` (code ${state.code})` : ''}${isAway(state) ? ', not of now' : ''}` : answer.status === 'ready' ? 'waiting' : answer.status,
   );
-  const shown = state && { state, now: now!, t, language: hass.language, form, memory, frame };
+  const shown = state && { state, now: now!, zone: hass.config.time_zone ?? null, t, language: hass.language, form, memory, frame };
   return (
     <ShellFrame form={form} full={full} fixed={fixed} frameRef={frame}>
       <Header

@@ -40,9 +40,25 @@ describe('parseWetDry', () => {
       state: 'ready', now: 100, received: AT,
       model: { basic: false, adjustable: false, eco_suction: false, program: false },
       connection: 'unknown', last_seen: null, fresh: false, gap: false, phase: null, code: null, phase_since: null,
-      battery: null, error: null, mode: null, program: null, controls: null, run: null, dry: null, self_clean: null,
+      battery: null, error: null, mode: null, program: null, controls: null, run: null, dry: null, self_clean: null, schedule: null,
       parts: [], session: null, last: null, earlier: [],
     });
+  });
+
+  it('takes a schedule only whole: one that it cannot read is not known, never off', () => {
+    const { schedule } = docked;
+    const read = (changes: object) => ready({ ...docked, schedule: { ...schedule, ...changes } }).schedule;
+    expect(read({})).toEqual(schedule);
+    expect(read({ days: null, date: '01-02' })).toEqual({ on: true, time: '14:00', days: null, date: '01-02' });
+    const off = { on: false, time: null, days: null, date: null };
+    expect(read(off)).toEqual(off);
+    for (const odd of [{ on: 1 }, { time: null }, { time: 'noon' }, { days: null }, { days: [] }, { days: [7] }, { days: null, date: '2 Jan' }]) {
+      expect(read(odd)).toBeNull();
+    }
+  });
+
+  it('has no run to wait for from an integration that tells none', () => {
+    expect(ready({ ...docked, self_clean: { kind: 'none', from: 5 } }).self_clean).toEqual({ kind: 'none', from: 5, planned: null });
   });
 
   it('counts from its own clock only where the message has no time', () => {

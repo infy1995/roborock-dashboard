@@ -143,6 +143,18 @@ export interface LastDrying {
 export interface MissingSelfClean {
   kind: (typeof MISSING_KINDS)[number];
   from: number;
+  /** When the dock may still start by the schedule of the app. */
+  planned: number | null;
+}
+/** The schedule that the app keeps on the vacuum: with a time and either days or a date while it is on. */
+export interface WetDrySchedule {
+  on: boolean;
+  /** As written in it: `14:00`. */
+  time: string | null;
+  /** 0 is Sunday. */
+  days: number[] | null;
+  /** Of one that runs once: `01-02`. */
+  date: string | null;
 }
 export interface WetDryPart {
   key: (typeof PART_KEYS)[number];
@@ -204,6 +216,8 @@ export interface WetDryState {
   run: WetDryRun | null;
   dry: LastDrying | null;
   self_clean: MissingSelfClean | null;
+  /** Null while it is not known, and from an integration that does not tell. */
+  schedule: WetDrySchedule | null;
   parts: WetDryPart[];
   session: WetDrySession | null;
   last: WetDryClean | null;
@@ -363,7 +377,22 @@ function lastDryingOf(fields: Fields): LastDrying | null {
 function missingOf(fields: Fields): MissingSelfClean | null {
   const kind = wordOf('missing self-clean', fields.kind, MISSING_KINDS);
   const from = numberOf(fields.from);
-  return kind === null || from === null ? null : { kind, from };
+  return kind === null || from === null ? null : { kind, from, planned: numberOf(fields.planned) };
+}
+
+const textOf = (value: unknown, form: RegExp): string | null => (typeof value === 'string' && form.test(value) ? value : null);
+
+/** One that is on without a time or a day that this card can read is not known. */
+function scheduleOf(fields: Fields): WetDrySchedule | null {
+  if (fields.on === false) {
+    return { on: false, time: null, days: null, date: null };
+  }
+  const time = textOf(fields.time, /^\d\d:\d\d$/);
+  const date = textOf(fields.date, /^\d\d-\d\d$/);
+  const days = listOf(fields.days, numberOf).filter((day) => Number.isInteger(day) && day >= 0 && day <= 6);
+  return fields.on !== true || time === null || (date === null && days.length === 0)
+    ? null
+    : { on: true, time, days: date === null ? days : null, date };
 }
 
 function partOf(value: unknown): WetDryPart | null {
@@ -454,6 +483,7 @@ export function parseWetDry(raw: unknown, received: number): WetDryData {
     run: within(fields.run, runOf),
     dry: within(fields.dry, lastDryingOf),
     self_clean: within(fields.self_clean, missingOf),
+    schedule: within(fields.schedule, scheduleOf),
     parts: listOf(fields.parts, partOf),
     session: sessionOf(fields.session),
     last: cleanOf(fields.last),

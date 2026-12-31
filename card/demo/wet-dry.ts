@@ -32,6 +32,7 @@ export const WET_DRY_SCENARIOS = {
   'wet-dry-error': 'Wet-dry: an error',
   'wet-dry-no-clean': 'Wet-dry: no clean yet',
   'wet-dry-no-self-clean': 'Wet-dry: no self-clean after the clean',
+  'wet-dry-schedule': 'Wet-dry: a schedule waits after the clean',
   'wet-dry-self-clean-unknown': 'Wet-dry: self-clean not known',
   'wet-dry-history': 'Wet-dry: ten weeks of cleans',
   'wet-dry-timed': 'Wet-dry: a model without suction and water',
@@ -48,7 +49,7 @@ export const RECORDED_WET_DRY = Object.keys(FRAMES).map((path) => path.split('/'
  * The fields that hold a time, in seconds; `mode` and the like are numbers too. The days of the
  * statistics are text of the same names, and stay as they were recorded.
  */
-const TIMES = ['now', 'last_seen', 'phase_since', 'at', 'from', 'start', 'end', 'lifted', 'since', 'waits_until'];
+const TIMES = ['now', 'last_seen', 'phase_since', 'at', 'from', 'start', 'end', 'lifted', 'since', 'waits_until', 'planned'];
 
 /** A copy of a payload with its times `by` seconds later. */
 function moved(value: unknown, by: number, field = ''): unknown {

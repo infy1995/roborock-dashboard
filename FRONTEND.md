@@ -296,6 +296,10 @@ unknown state or mode shows its number. It has besides:
   phone. Timeline stands only while a clean goes on, so never together with Last clean. Its column on a medium and a
   wide card follows the newest step until the user scrolls away, as Details of a robot's Now, and nothing in it is drawn
   anew between the two widths.
+- The schedule of the app is a row of Dock over the dock program, only while it is on, and never a button, as the card cannot change it. One that is off or
+  not known has no row; Settings says under "Self-clean when docked" what is known. Its time is written as the schedule has it,
+  never through a time zone, unlike all other times of the card, which are in that of the browser. Whether "The dock may start" is
+  for tomorrow goes by the days of Home Assistant's zone. From that time until "No self-clean" may be said the line is empty.
 - A clean is shown by its steps where it was lifted off the dock or paused, and while it goes on: "Lifted off the dock"
   (where it was seen), then "Cleaning" and "Paused" in turn, each with its length, in seconds below a minute, the last
   one of an open clean "so far". A clean that is over without either is one step, as a self-clean or a drying. The mode is

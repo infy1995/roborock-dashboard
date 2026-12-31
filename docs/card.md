@@ -1761,7 +1761,8 @@ The card has the tabs **Now**, described here, **History** ([below](#recorded-cl
 - **A drawing** of the vacuum, on its dock or on the floor where that is known.
 - **Dock**: how long the self-clean has run, or how far the drying is, else how the last drying ended. Below it the
   dock program: the water and strength of the self-clean and the kind of drying. The program is not shown during a
-  drying.
+  drying. While a schedule set in the Roborock app is on, it stands above the program
+  ([below](#the-schedule-from-the-app)).
 - **This clean**, while the vacuum cleans: since when, the mode, the time worked, and suction and water on a model where
   you can choose them. In a pause you can [change them](#suction-and-water) there.
 - **Timeline**, while a clean goes on: when the vacuum was lifted off the dock (where that was seen), then the cleaning
@@ -1773,7 +1774,7 @@ The card has the tabs **Now**, described here, **History** ([below](#recorded-cl
   used by hand or in Combo mode, nor in a state that the card does not know.
 - **Last clean**: its day, time and length, and its steps: the clean, with its lifting and pauses as in Timeline, then the self-cleans and dryings that followed
   it, each within 2 hours of the step before. "No self-clean" shows once the vacuum has been on its dock for 3 minutes
-  without one, "Self-clean not known" when one could have been missed. A clean, self-clean or drying that was seen from
+  without one, or 10 minutes after the time of a [schedule](#the-schedule-from-the-app) that was still to come; "Self-clean not known" when one could have been missed. A clean, self-clean or drying that was seen from
   start to end and took under 30 seconds is left out; a lift that short takes no self-clean from the clean before it. A clean that stops off the dock is still the same one for as
   long as the vacuum does nothing else off the dock or on it, also while it sleeps in a pause, and Home Assistant keeps
   its connection and is not restarted. The last time off the dock before the dock is its end, not a pause.
@@ -1787,6 +1788,24 @@ scroll on their own, as those of a robot.
 How the drying ended is told only as far as it was seen: "Dried" (complete, and on the dock since), "Last drying:
 complete", "Drying stopped" (with the percent where the vacuum tells it) or "Was drying until" (nobody knows whether it
 was complete). A vacuum lifted off its dock and put back after a complete drying shows "Last drying: complete".
+
+### The schedule from the app
+
+The Roborock app can set a time at which the dock cleans the vacuum by itself. While it is on, **Dock** has the row
+**Schedule from the app** with its time and days, or its date for one that runs once: "At 14:00, every day, if you cleaned
+before." The **Settings** tab says the same under "Self-clean when docked".
+
+- **The card only shows it.** Change it or turn it off in the Roborock app.
+- **It is no promise.** The vacuum starts it only if you cleaned before, and the card does not know whether it will.
+- After a clean without a self-clean, **Last clean** says "The dock may start at 14:00." when that time comes within 24 hours after the
+  vacuum was docked. "No self-clean" shows only when 10 minutes have passed after it and nothing started; History and the statistics wait as long.
+- **A change made in the app can show late**, as the vacuum tells it only at some times: usually after
+  a restart of Home Assistant or a reload of the integration at the latest.
+- The vacuum does not tell its time zone, so the card takes the time as that of Home Assistant.
+- No row means that the schedule is off, that there is none, or that it is not known.
+  In the last case Settings says that a schedule may still start the dock.
+
+This was tried on a simulated vacuum only, not yet on a real one.
 
 ### Recorded cleans
 
@@ -1802,7 +1821,7 @@ of the drying after it:
 | **done** | It ran. |
 | **stopped** | It was seen to stop before its end. |
 | **ran later** | It ran before the next clean, but began more than 2 hours after this one. It then has a row of its own. |
-| **not yet** | It still runs, or it is too early to say that there is none. |
+| **not yet** | It still runs, or it is too early to say that there is none, also while the [schedule from the app](#the-schedule-from-the-app) may still start it. |
 | **none** | There was none, and nothing is known to have been missed. |
 | **not known** | None was seen, but one may have been missed. |
 
@@ -1907,7 +1926,7 @@ The **Settings** tab has what the vacuum does by itself, its light and its sound
 The F25 Ultra has the first five and the volume. Good to know:
 
 - **A schedule set in the Roborock app** stays as it is, also when you turn the self-clean when docked off here, and may still
-  start the dock. The card neither shows nor changes it.
+  start the dock. The card [shows it](#the-schedule-from-the-app) but cannot change it.
 - It is **not known whether turning on "Self-clean when docked" starts the dock at once** when the vacuum was put on its dock
   without a self-clean. Before you turn it on, make sure that the dock may run.
 - With **Start when unlocked** the vacuum starts as you tilt the handle.

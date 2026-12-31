@@ -92,8 +92,8 @@ describe('the states of a wet-dry vacuum', () => {
   it('says how the last drying ended and what the dock does after a clean', async () => {
     const dock = section(await shown(docked), 'Dock')!;
     expect(texts(dock, 'dt, dd')).toEqual(['Dried', expect.stringMatching(/^at \d+:\d\d$/)]);
-    expect(texts(dock, '.wet-dry-set-name')).toEqual(['Dock program']);
-    expect(texts(dock, '.wet-dry-set-value')).toHaveLength(1);
+    expect(texts(dock, '.wet-dry-set-name')).toEqual(['Schedule from the app', 'Dock program']);
+    expect(texts(dock, '.wet-dry-set-value')).toHaveLength(2);
     expect(dock.querySelector('.progress-bar')).toBeNull();
   });
 
@@ -101,7 +101,7 @@ describe('the states of a wet-dry vacuum', () => {
     const dock = section(await shown(drying), 'Dock')!;
     expect(texts(dock, 'dt, dd')).toEqual(['Fast drying', '42%, about 3 min left']);
     expect(dock.querySelector<HTMLElement>('.progress-bar')!.style.getPropertyValue('--done')).toBe('0.42');
-    expect(dock.querySelector('.wet-dry-set')).toBeNull();
+    expect(texts(dock, '.wet-dry-set-name')).toEqual(['Schedule from the app']);
   });
 
   it('dries without a bar where the vacuum gives no percent', async () => {
@@ -114,7 +114,7 @@ describe('the states of a wet-dry vacuum', () => {
   it('keeps the program of the dock through a self-clean', async () => {
     const dock = section(await shown({ ...drying, phase: 'self_cleaning', code: 4, run: run('self_clean') }), 'Dock')!;
     expect(texts(dock, 'dt')).toHaveLength(1);
-    expect(texts(dock, '.wet-dry-set-name')).toEqual(['Dock program']);
+    expect(texts(dock, '.wet-dry-set-name')).toEqual(['Schedule from the app', 'Dock program']);
   });
 
   it('tells the mode, the time and the settings of a clean that goes on', async () => {
@@ -357,6 +357,16 @@ describe('the last clean', () => {
     expect(await line(missing('unseen', from))).toEqual([expect.stringMatching(/^Self-clean not known/)]);
   });
 
+  it('says when the dock may still start, nothing right after that, and then that there was none', async () => {
+    const planned = docked.now + 3600;
+    const at = async (now: number) =>
+      texts(section(await shown({ ...docked, now, self_clean: { kind: 'none', from: planned + 600, planned } }), 'Last clean')!, '.wet-dry-line');
+    expect(await at(planned - 1)).toEqual(['The dock may start at 14:00.']);
+    expect(await at(planned)).toEqual([]);
+    expect(await at(planned + 599)).toEqual([]);
+    expect(await at(planned + 600)).toEqual(['No self-clean']);
+  });
+
   it('says where the first one will be', async () => {
     const root = await shown({ ...docked, last: null, earlier: [], dry: null, self_clean: null }, WIDE);
     expect(section(root, 'Last clean')!.querySelector('.wet-dry-line')!.textContent).toBe(createTranslator('en')('wet_dry.no_clean'));
@@ -385,7 +395,7 @@ describe('a state that is not that of now', () => {
 
   it('keeps the program of the dock also where the last thing told was a drying', async () => {
     const away = { ...drying, connection: 'offline', fresh: false, gap: true, run: null };
-    expect(texts(section(await shown(away), 'Dock')!, '.wet-dry-set-name')).toEqual(['Dock program']);
+    expect(texts(section(await shown(away), 'Dock')!, '.wet-dry-set-name')).toEqual(['Schedule from the app', 'Dock program']);
   });
 
   it('has no pill after another gap, only when it was seen', async () => {
@@ -515,6 +525,47 @@ async function open(raw: object = docked, { controls = true, language = 'en', wi
 const selfCleaning = { ...drying, ...SELF_CLEANING, run: run('self_clean') };
 const paused = { ...drying, ...PAUSED, run: run('self_clean') };
 
+describe('the schedule of the app', () => {
+  const OFF = { on: false, time: null, days: null, date: null };
+  const row = (root: ParentNode) => root.querySelector('.wet-dry-schedule');
+
+  it('is a row of the dock that is never a button, also on a card without controls', async () => {
+    for (const controls of [true, false]) {
+      const { root } = await open(docked, { controls });
+      expect(texts(row(root)!, '.wet-dry-set-name, .wet-dry-set-value')).toEqual(['Schedule from the app', 'At 14:00, every day, if you cleaned before.']);
+      expect(row(root)!.querySelector('path')!.getAttribute('d')).toBe(ICONS.schedule);
+      expect(row(root)!.closest('button') ?? row(root)!.querySelector('button, a, [role="button"], [tabindex]')).toBeNull();
+    }
+  });
+
+  it('has no row when it is off, not known or not told', async () => {
+    for (const raw of [{ ...docked, schedule: OFF }, { ...docked, schedule: null }, { ...docked, schedule: undefined }]) {
+      const { root } = await open(raw);
+      expect(row(root)).toBeNull();
+      expect(texts(section(root, 'Dock')!, '.wet-dry-set-name')).toEqual(['Dock program']);
+    }
+  });
+
+  it('keeps the dock on the card where there is nothing else to say of it', async () => {
+    const root = await shown({ ...docked, dry: null, program: null, controls: null });
+    expect([...section(root, 'Dock')!.children].map((part) => part.classList[0])).toEqual(['section-head', 'wet-dry-schedule']);
+  });
+
+  it('is waited for by the day of Home Assistant, not of the browser', async () => {
+    // 23:30 of the 9th in Kiritimati (UTC+14), and 14:00 of the 10th.
+    const [now, planned] = ['2027-07-09T09:30:00Z', '2027-07-10T00:00:00Z'].map((iso) => Date.parse(iso) / 1000);
+    const fake = fakeConnection();
+    const hass = fakeHass({ connection: fake.connection, config: { components: [], time_zone: 'Pacific/Kiritimati' } });
+    const root = await mount(<WetDryShell hass={hass} device={DEVICE} panel={false} controls t={createTranslator('en')} />);
+    const line = async (at: number) => {
+      await settle(() => fake.subscriptions[0].send({ ...docked, now: at, self_clean: { kind: 'none', from: planned + 600, planned } }));
+      return texts(section(root, 'Last clean')!, '.wet-dry-line');
+    };
+    expect(await line(now)).toEqual(['The dock may start tomorrow at 14:00.']);
+    expect(await line(now + 1800)).toEqual(['The dock may start at 14:00.']);
+  });
+});
+
 describe('the buttons of the dock', () => {
   it.each<[string, object, string[], string[], IconName[]]>([
     ['docked', docked, ['Samoczyszczenie', 'Suszenie'], [], ['mopWash', 'mopDry']],
@@ -536,7 +587,7 @@ describe('the buttons of the dock', () => {
     await press('Dry');
     await answer('timeout');
     expect([...section(root, 'Dock')!.children].map((block) => block.className)).toEqual([
-      'section-head', 'facts', 'wet-dry-notice', 'station-actions', 'wet-dry-program-box',
+      'section-head', 'facts', 'wet-dry-notice', 'station-actions', 'wet-dry-schedule', 'wet-dry-program-box',
     ]);
     expect(texts(root, '.wet-dry-notice [role="status"]')).toEqual(["The vacuum didn't confirm the start. It may have started anyway."]);
   });
@@ -545,13 +596,13 @@ describe('the buttons of the dock', () => {
     for (const { root } of [await open(docked, { controls: false }), await open({ ...docked, controls: null })]) {
       expect([tappable(root), rows(root)]).toEqual([[], []]);
       expect([...section(root, 'Dock')!.children].map((block) => block.className)).toEqual([
-        'section-head', 'facts', 'wet-dry-program-box',
+        'section-head', 'facts', 'wet-dry-schedule', 'wet-dry-program-box',
       ]);
     }
   });
 
   it('keep the dock on the card where there is nothing else to say of it', async () => {
-    const { root } = await open({ ...docked, dry: null, program: null });
+    const { root } = await open({ ...docked, dry: null, schedule: null, program: null });
     expect([...section(root, 'Dock')!.children].map((block) => block.className)).toEqual(['section-head', 'station-actions']);
   });
 
@@ -1502,6 +1553,19 @@ describe('a quick press after something moved', () => {
         expect(sent()).toEqual([]);
       }
     });
+
+  it('opens nothing as the row of the schedule comes over the program', async () => {
+    const { root, push } = await open({ ...docked, schedule: null });
+    const program = () => root.querySelector('button.wet-dry-program')!;
+    now += QUICK;
+    await push(docked);
+    now += 100;
+    await tapOn(program());
+    expect(program().getAttribute('aria-expanded')).toBe('false');
+    now += QUICK;
+    await tapOn(program());
+    expect(program().getAttribute('aria-expanded')).toBe('true');
+  });
 
   it('counts where only a figure changed', async () => {
     const { root, push, sent } = await open();

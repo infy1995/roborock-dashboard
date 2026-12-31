@@ -12,14 +12,17 @@ import type {
   WetDryPeriod,
   WetDryProgram,
   WetDryRun,
+  WetDrySchedule,
   WetDrySession,
   WetDrySetting,
   WetDrySettingKey,
   WetDrySettingRow,
   WetDryState,
 } from '../data/wet-dry';
-import type { MessageKey, Translate } from '../i18n';
+import { wallTime } from '../data/schedules';
+import { localeFor, type MessageKey, type Translate } from '../i18n';
 import { dayAndTime, formatTime, isoOf, shortDayLabel } from './dates';
+import { dateInSentence, daysText } from './schedules';
 import { atLeast } from './statistics';
 import { capitalize, DASH, formatDuration, formatPercent } from './values';
 
@@ -294,6 +297,51 @@ export function selfCleanLabel(missing: MissingSelfClean | null, now: number, t:
     return t('wet_dry.self_clean_unseen');
   }
   return missing && now >= missing.from ? t('wet_dry.no_self_clean') : null;
+}
+
+/** A sentence of when the schedule of the app may start the dock; null for one that is off or not known. */
+function scheduleSentence(
+  key: 'wet_dry.schedule_line' | 'wet_dry.schedule_setting',
+  schedule: WetDrySchedule | null,
+  t: Translate,
+  language: string,
+): string | null {
+  if (!schedule?.on) {
+    return null;
+  }
+  const { time, days, date } = schedule;
+  const when =
+    date !== null
+      ? t('wet_dry.schedule_once', { date: dateInSentence(date, language) })
+      : days!.length === 7
+        ? t('wet_dry.schedule_every_day')
+        : daysText(days!, t);
+  // Polish days are lower case inside a sentence.
+  return t(key, { time: time!, days: localeFor(language) === 'pl' ? when.toLowerCase() : when });
+}
+
+/** The schedule of the app as its row says it. */
+export const scheduleLine = (schedule: WetDrySchedule | null, t: Translate, language: string): string | null =>
+  scheduleSentence('wet_dry.schedule_line', schedule, t, language);
+
+/** What the setting of the self-clean when docked has to say of the schedule: nothing of one that is off. */
+export const scheduleNote = (schedule: WetDrySchedule | null, t: Translate, language: string): string | null =>
+  schedule === null ? t('wet_dry.schedule_stays') : scheduleSentence('wet_dry.schedule_setting', schedule, t, language);
+
+/** The day of a time in Home Assistant's zone, or in the browser's where that is not known. */
+function dayIn(zone: string | null, at: number): string {
+  const date = new Date(at * 1000);
+  return wallTime(zone, date)?.date ?? date.toDateString();
+}
+
+/** That the schedule may still start the dock after the last clean; null from its time on. The time is as written in it. */
+export function dockMayStart({ self_clean: missing, schedule }: WetDryState, now: number, zone: string | null, t: Translate): string | null {
+  const planned = missing?.planned ?? null;
+  if (planned === null || now >= planned || !schedule?.on) {
+    return null;
+  }
+  const tomorrow = dayIn(zone, planned) !== dayIn(zone, now);
+  return t(tomorrow ? 'wet_dry.schedule_waits_tomorrow' : 'wet_dry.schedule_waits', { time: schedule.time! });
 }
 
 /** The time worked of the session that goes on: it counts on only while the vacuum works. */

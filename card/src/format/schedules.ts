@@ -47,6 +47,11 @@ const datePart = (date: string, options: Intl.DateTimeFormatOptions, language: s
     new Date(`${date}T00:00:00Z`),
   );
 
+/** The day of a year that the vacuum does not keep (`12-25`) in a sentence: `25 December`. */
+export const dateInSentence = (date: string, language: string): string =>
+  // A year with a 29 February.
+  datePart(`2024-${date}`, { day: 'numeric', month: 'long' }, language);
+
 const DAY_AND_MONTH = { day: 'numeric', month: 'short' } as const;
 
 /** The name of a day of the week on its button, in two letters. */
