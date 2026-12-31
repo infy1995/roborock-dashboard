@@ -9,6 +9,27 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-31
+
+### Added
+
+- **A Settings tab for wet-dry vacuums.** Turn the self-clean when docked and the drying after it on or off, and set the
+  cleaning solution, the wheel assistance, the dirt light, the volume, whether it starts when unlocked and the hours when
+  its screen turns off. The tab shows only what your model has. A schedule set in the Roborock app stays as it is.
+- **Suction and water of a wet-dry vacuum can be chosen in the card**, on models that let you choose them: with the vacuum
+  on its dock, off it without a clean, or in a pause of a clean. They belong to the mode that is on, which you still
+  choose with the button on the handle, and stay for the next cleans. Every signed-in user may change them.
+
+  Good to know: both were tried on a simulated vacuum only. It is not known yet whether turning on "Self-clean when
+  docked" starts the dock at once while the vacuum stands on it. `controls: false` hides the tab and the choice of suction
+  and water. If something does not work on yours, please open an issue. More in the
+  [card guide](https://github.com/infy1995/roborock-dashboard/blob/main/docs/card.md#settings-of-the-vacuum).
+
+### Changed
+
+- **Check this if you limited who may change the vacuum's settings:** the option "Who can change the settings of the
+  vacuum" now also covers the new settings of a wet-dry vacuum. Its suction and water stay for everyone.
+
 ## [0.24.0] - 2026-12-31
 
 ### Added

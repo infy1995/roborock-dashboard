@@ -5,19 +5,23 @@ import type {
   DryingName,
   LastDrying,
   MissingSelfClean,
+  WetDryCleaning,
   WetDryMode,
   WetDryModel,
   WetDryPart,
+  WetDryPeriod,
   WetDryProgram,
   WetDryRun,
   WetDrySession,
   WetDrySetting,
+  WetDrySettingKey,
+  WetDrySettingRow,
   WetDryState,
 } from '../data/wet-dry';
 import type { MessageKey, Translate } from '../i18n';
 import { dayAndTime, formatTime, isoOf, shortDayLabel } from './dates';
 import { atLeast } from './statistics';
-import { capitalize, formatDuration, formatPercent } from './values';
+import { capitalize, DASH, formatDuration, formatPercent } from './values';
 
 /** A name and what is said of it: a row, a mode with its settings, or a step. */
 export interface Labelled {
@@ -125,6 +129,9 @@ const WATER: Readonly<Record<number, MessageKey>> = {
 
 export const waterText = (code: number | null, t: Translate): string | null => wordOf(WATER, code, t);
 
+/** Whether the mode has a suction and a water that nobody can choose; not of one that this card does not know. */
+export const isFixedMode = (mode: number | null): boolean => mode !== null && mode in MODES && mode !== AUTO && mode !== SPONGE;
+
 /**
  * The mode of cleaning with its suction and water. A model on which they cannot be chosen
  * says nothing of them, nor does an unknown mode, of which nobody knows whether they are fixed.
@@ -138,7 +145,7 @@ export function modeLine(set: WetDryMode | null, model: WetDryModel, t: Translat
   if (!model.adjustable || !(mode! in MODES)) {
     return { label, value: null };
   }
-  if (mode !== AUTO && mode !== SPONGE) {
+  if (isFixedMode(mode)) {
     return { label, value: t('wet_dry.fixed_settings') };
   }
   const suction = suctionText(set.suction, model, t);
@@ -200,6 +207,63 @@ export const programChoice = (setting: WetDrySetting, value: number | DryingName
       ? dryingShort(value, t)
       : wordOf(setting === 'temperature' ? TEMPERATURE_CHOICES : INTENSITY_CHOICES, value, t)!,
   );
+
+/** The suction or the water of the cleaning mode. */
+export type CleaningSetting = WetDryCleaning['editable'][number];
+
+/** What the suction or the water is called. */
+export const cleaningSetting = (setting: CleaningSetting, t: Translate): string =>
+  t(setting === 'suction' ? 'settings.fan' : 'settings.water');
+
+const LOW_WATER = 2;
+
+/** A value of the suction or the water as a row and a choice have it, in the words of a clean; a dash for one that is not known. */
+export const cleaningChoice = (setting: CleaningSetting, value: number | null, model: WetDryModel, t: Translate): string =>
+  capitalize((setting === 'suction' ? suctionText(value, model, t) : waterText(value, t)) ?? DASH);
+
+/** The settings of the cleaning mode that have a row, each with its value; `fixed` for the water of Sponge, which is always low. */
+export function cleaningRows({ mode, suction, water }: WetDryCleaning): { setting: CleaningSetting; value: number | null; choices: number[]; fixed: boolean }[] {
+  return [
+    { setting: 'suction', ...suction, fixed: false },
+    ...(water
+      ? [{ setting: 'water' as const, ...water, fixed: false }]
+      : mode === SPONGE
+        ? [{ setting: 'water' as const, value: LOW_WATER, choices: [], fixed: true }]
+        : []),
+  ];
+}
+
+/** What a setting of what the vacuum does by itself is called. */
+export const settingName = (key: WetDrySettingKey, t: Translate): string =>
+  t(key === 'volume' ? 'device.volume' : `wet_dry.setting.${key}`);
+
+const ON_OFF: Readonly<Record<number, MessageKey>> = { 0: 'device.off', 1: 'device.on' };
+const SETTING_CHOICES: Partial<Record<WetDrySettingKey, Readonly<Record<number, MessageKey>>>> = {
+  solution: { 0: 'wet_dry.solution.off', 1: 'wet_dry.solution.low', 2: 'wet_dry.solution.standard', 3: 'wet_dry.solution.high' },
+  wheel_assist: { 1: 'wet_dry.wheels.light', 2: 'wet_dry.wheels.medium', 3: 'wet_dry.wheels.strong' },
+};
+/** The light of the models with a choice between on and off. */
+const LIGHT_CHOICES: Readonly<Record<number, MessageKey>> = { 0: 'device.off', 1: 'wet_dry.light.when_needed', 2: 'wet_dry.light.always' };
+
+const clock = (minutes: number): string => [Math.floor(minutes / 60), minutes % 60].map((n) => String(n).padStart(2, '0')).join(':');
+/** The hours as the form of a period has them, `22:00-07:00`. */
+export const hoursOf = ({ from, to }: WetDryPeriod): string => `${clock(from)}-${clock(to)}`;
+/** The hours of such a text, on or off. */
+export function periodOf(on: boolean, hours: string): WetDryPeriod {
+  const [from, to] = hours.split('-').map((time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3)));
+  return { on, from, to };
+}
+
+/** A value of a setting as its row and a choice have it; one outside the choices is its code. */
+export function settingChoice({ key, choices }: Pick<WetDrySettingRow, 'key' | 'choices'>, value: number | WetDryPeriod, t: Translate): string {
+  if (typeof value === 'object') {
+    return value.on ? hoursOf(value).replace('-', '–') : t('device.off');
+  }
+  if (key === 'volume') {
+    return formatPercent(value);
+  }
+  return wordOf(key === 'dirt_light' && choices?.includes(2) ? LIGHT_CHOICES : (SETTING_CHOICES[key] ?? ON_OFF), value, t)!;
+}
 
 /** How the last drying ended. */
 export function dryLabel(dry: LastDrying | null, now: number, t: Translate, language: string): Labelled | null {

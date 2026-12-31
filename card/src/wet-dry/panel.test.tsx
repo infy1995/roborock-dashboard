@@ -54,7 +54,7 @@ const pill = (root: ParentNode) => {
   return chip && [chip.textContent, chip.classList.contains('chip-primary') ? 'primary' : 'neutral', chip.querySelector('.chip-dot')!.classList.contains('success')];
 };
 /** What of the card may be tapped. */
-const tappable = (root: ParentNode) => texts(root, ':is(button, a, input, [role="button"], [tabindex]):not(.part, .wet-dry-program)');
+const tappable = (root: ParentNode) => texts(root, '.panel :is(button, a, input, [role="button"], [tabindex]):not(.part, .wet-dry-program, .setting-row)');
 /** The rows that open. */
 const rows = (root: ParentNode) => texts(root, 'button.wet-dry-program .wet-dry-set-name, button.part .part-name');
 /** The controls with these buttons. */
@@ -510,7 +510,7 @@ async function open(raw: object = docked, { controls = true, language = 'en', wi
   const sent = () => calls.map(({ message }) => message.action);
   const pills = () => texts(root, '.wet-dry-dock .station-action');
   const press = (label: string) => act(() => button(root, label)!.click());
-  return { fake, calls, root, push, answer, sent, pills, press, size };
+  return { fake, hass, calls, root, push, answer, sent, pills, press, size };
 }
 const selfCleaning = { ...drying, ...SELF_CLEANING, run: run('self_clean') };
 const paused = { ...drying, ...PAUSED, run: run('self_clean') };
@@ -902,6 +902,278 @@ describe('the dock program', () => {
   });
 });
 
+describe('the suction and the water', () => {
+  const { cleaning: held } = docked.controls;
+  const HANDLE = 'The mode is chosen with the button on the handle.';
+  const FIXED = 'This mode has fixed suction and water.';
+  const FINISH = 'You can change suction and water when the vacuum is paused or has finished.';
+  /** The controls of the example with this of the suction and the water changed. */
+  const withCleaning = (more: object | null) => ({ ...docked.controls, cleaning: more && { ...held, ...more } });
+  const inMode = (mode: number, raw: object = docked) => ({ ...raw, mode: { mode, suction: null, water: null }, controls: withCleaning(null) });
+  const sponge = { ...docked, mode: { mode: 3, suction: 3, water: null }, controls: withCleaning({ mode: 3, water: null, editable: ['suction'] }) };
+  const inPause = {
+    ...cleaning,
+    phase: 'off_dock',
+    code: 2,
+    controls: { ...withCleaning({}), buttons: [] },
+    session: { ...cleaning.session, pauses: [{ start: cleaning.session.start + 60, end: null }] },
+  };
+  /** The rows by their name and value, those that open with a chevron. */
+  const settingRows = (root: ParentNode) =>
+    [...root.querySelectorAll('.setting-row')].map((row) =>
+      [...texts(row, '.setting-label, .setting-value'), ...(row.matches('button[aria-expanded]') ? ['›'] : [])].join(' '));
+  const row = (root: ParentNode, name: 'suction' | 'water') => root.querySelector<HTMLElement>(`.wet-dry-${name}`)!;
+  const openRow = (root: ParentNode, name: 'suction' | 'water') => act(() => row(root, name).click());
+  const notes = (root: ParentNode) => texts(root, '.setting-line, .control-note');
+  const options = (root: ParentNode) => texts(root, '.setting-option');
+  /** A pause of a clean in one mode, with another one on by now. */
+  const pausedIn = (mode: number, raw: { mode: unknown; controls: unknown }) => ({
+    ...inPause,
+    mode: raw.mode,
+    controls: { ...(raw.controls as object), buttons: [] },
+    session: { ...inPause.session, mode },
+  });
+  const OPEN = ['Mode Auto', 'Suction Standard ›', 'Water Medium ›'];
+  const PLAIN = ['Mode Auto', 'Suction Standard', 'Water Medium'];
+  const TILES = ['SuctionStandard', 'WaterMedium'];
+  const tiles = (root: ParentNode) => texts(root, '.stat').map((tile) => tile.replace(/\s/g, ''));
+
+  it.each<[string, object, string[], string[], string[]]>([
+    ['docked in Auto', docked, OPEN, [HANDLE], []],
+    ['docked in Sponge', sponge, ['Mode Sponge', 'Suction Standard ›', 'Water Low'], [HANDLE, 'Sponge mode has a fixed water level.'], []],
+    ['docked in Max', inMode(2), ['Mode Max'], [HANDLE + FIXED], []],
+    ['docked in Eco', inMode(4), ['Mode Eco'], [HANDLE + FIXED], []],
+    ['docked in Hot water', inMode(5), ['Mode Hot water'], [HANDLE + FIXED], []],
+    ['docked in Steam', inMode(6), ['Mode Steam'], [HANDLE + FIXED], []],
+    ['in standby off the dock', { ...docked, phase: 'off_dock', code: 2 }, OPEN, [HANDLE], []],
+    ['in a pause of a clean', inPause, OPEN.slice(1), [], []],
+    ['in a pause in a fixed mode', pausedIn(2, inMode(2)), [], [], TILES],
+    ['in a pause of Sponge with Auto on by now', pausedIn(3, docked), OPEN, [HANDLE], []],
+    ['in a pause of Auto with Sponge on by now', pausedIn(1, sponge), ['Mode Sponge', 'Suction Standard ›', 'Water Low'], [HANDLE, 'Sponge mode has a fixed water level.'], []],
+    ['in a pause of Auto with Steam on by now', pausedIn(1, inMode(6)), ['Mode Steam'], [HANDLE + FIXED], []],
+    ['in a pause of Steam with Auto on by now', pausedIn(6, docked), OPEN, [HANDLE], []],
+    ['in a pause of Auto with a mode on that the card does not know', pausedIn(1, inMode(9)), ['Mode Unknown mode (code 9)'], [HANDLE], []],
+    ['in a pause with another mode on, on a model without a choice', { ...pausedIn(1, inMode(6)), model: { ...docked.model, adjustable: false } }, [], [], []],
+    ['in a pause with another mode on that an old integration does not tell of', pausedIn(1, { mode: inMode(6).mode, controls: { ...withCleaning(null), settings: null } }), [], [], TILES],
+    ['without a connection since a clean', { ...docked, phase: 'cleaning', connection: 'offline', fresh: false, controls: withCleaning({ editable: [] }) }, PLAIN, [HANDLE], []],
+    ['cleaning', cleaning, [], [FINISH], TILES],
+    ['cleaning in a fixed mode', inMode(2, cleaning), [], [], TILES],
+    ['cleaning, with no clean told yet', { ...cleaning, session: null }, PLAIN, [HANDLE, FINISH], []],
+    ['cleaning on a model without a choice', { ...inMode(1, cleaning), model: { ...cleaning.model, adjustable: false } }, [], [], []],
+    ['self-cleaning', selfCleaning, [], [], []],
+    ['drying', drying, [], [], []],
+    ['asleep in a pause', asleep, [], [], TILES],
+    ['without a connection', { ...docked, connection: 'offline', fresh: false, controls: withCleaning({ editable: [] }) }, PLAIN, [HANDLE], []],
+  ])('stand as they can be changed, %s', async (_, raw, wanted, said, shownTiles) => {
+    const { root } = await open(raw);
+    expect(settingRows(root)).toEqual(wanted);
+    expect(notes(root)).toEqual(said);
+    expect(tiles(root)).toEqual(shownTiles);
+  });
+
+  it.each<[string, object, boolean]>([
+    ['a card without controls', docked, false],
+    ['a mode without a choice that is not known to be fixed', inMode(9), true],
+    ['an integration that does not say', { ...inMode(2), controls: { ...withCleaning(null), settings: null } }, true],
+    ['a model without a choice', { ...inMode(2), model: { ...docked.model, adjustable: false } }, true],
+  ])('are the plain mode of before for %s', async (_, raw, controls) => {
+    const { root } = await open(raw, { controls });
+    const clean = section(root, 'Clean')!;
+    expect(clean.className).toBe('section');
+    expect([...clean.children].map((block) => block.className)).toEqual(['section-head', 'wet-dry-set']);
+    expect(notes(root)).toEqual([]);
+  });
+
+  it('are the tiles of before in a clean of a card without controls', async () => {
+    for (const raw of [cleaning, inPause]) {
+      const { root } = await open(raw, { controls: false });
+      expect([tiles(root), settingRows(root), notes(root)]).toEqual([TILES, [], []]);
+    }
+  });
+
+  it.each<[string, object]>([['Clean', docked], ['This clean', inPause]])('open in place, one at a time, in %s', async (_, raw) => {
+    const { root, calls } = await open(raw);
+    await openRow(root, 'suction');
+    expect([options(root), chosen(root)]).toEqual([['Eco', 'Standard', 'Turbo'], ['Standard']]);
+    expect(row(root, 'suction').parentElement!.querySelector('.setting-options')!.getAttribute('aria-label')).toBe('Suction');
+    await openRow(root, 'water');
+    expect([options(root), chosen(root)]).toEqual([['Low', 'Medium', 'High'], ['Medium']]);
+    expect([row(root, 'suction'), row(root, 'water')].map((one) => one.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
+    await openRow(root, 'water');
+    expect(options(root)).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  it('are named in Polish', async () => {
+    const { root } = await open(docked, { language: 'pl' });
+    expect(settingRows(root)).toEqual(['Tryb Automatyczny', 'Ssanie Standardowe ›', 'Woda Średnio ›']);
+    await openRow(root, 'water');
+    expect(options(root)).toEqual(['Mało', 'Średnio', 'Dużo']);
+  });
+
+  it('call the lowest suction as the model does', async () => {
+    const { root } = await open({ ...docked, model: { ...docked.model, eco_suction: false } });
+    await openRow(root, 'suction');
+    expect(options(root)).toEqual(['Gentle', 'Standard', 'Turbo']);
+  });
+
+  it('send one request with the mode and what the user saw, and keep the value until the vacuum tells', async () => {
+    const { root, press, calls, push, answer } = await open();
+    await openRow(root, 'suction');
+    await press('Standard');
+    expect(calls).toEqual([]);
+    await press('Turbo');
+    await press('Turbo');
+    await press('Eco');
+    await openRow(root, 'water');
+    await press('Dry');
+    expect(calls.map(({ message }) => message)).toEqual([
+      { type: 'roborock_dashboard/wet_dry_control', device_id: DEVICE, action: 'set_cleaning', setting: 'suction', value: 4, seen: 3, mode: 1 },
+    ]);
+    // The ring is in the choice, and everything else waits.
+    expect(texts(root, '[aria-busy="true"]')).toEqual(['Turbo']);
+    expect([row(root, 'suction'), row(root, 'water')].map((one) => [one.getAttribute('aria-disabled'), one.classList.contains('dim')])).toEqual([
+      ['true', false],
+      ['true', true],
+    ]);
+    expect([settingRows(root), chosen(root)]).toEqual([OPEN, ['Standard']]);
+    await push({ ...docked, controls: withCleaning({ suction: { ...held.suction, value: 4 } }) });
+    await answer('ok');
+    expect([settingRows(root)[1], chosen(root)]).toEqual(['Suction Turbo ›', ['Turbo']]);
+    expect(root.querySelector('[aria-busy], [aria-disabled], .dim, .wet-dry-notice')).toBeNull();
+  });
+
+  it.each<[string, object]>([
+    ['docked', sponge],
+    ['in a pause of Auto', pausedIn(1, sponge)],
+  ])('send the mode that is on now, %s with Sponge', async (_, raw) => {
+    const { root, press, calls } = await open(raw);
+    await openRow(root, 'suction');
+    await press('Turbo');
+    expect(calls[0].message).toMatchObject({ action: 'set_cleaning', setting: 'suction', value: 4, seen: 3, mode: 3 });
+  });
+
+  it('show the ring in the row of one that was closed before the answer', async () => {
+    const { root, press } = await open();
+    await openRow(root, 'suction');
+    button(root, 'Turbo')!.focus();
+    await press('Turbo');
+    await escape();
+    expect([options(root), row(root, 'suction').getAttribute('aria-busy')]).toEqual([[], 'true']);
+  });
+
+  it('have a dash where the value is not known, to choose from where that may be tried', async () => {
+    const unknown = { suction: { ...held.suction, value: null } };
+    const { root, press, calls } = await open({ ...docked, controls: withCleaning(unknown) });
+    expect(settingRows(root)[1]).toBe('Suction – ›');
+    await openRow(root, 'suction');
+    expect(chosen(root)).toEqual([]);
+    await press('Standard');
+    expect(calls[0].message).toMatchObject({ setting: 'suction', value: 3, seen: null, mode: 1 });
+    const plain = await open({ ...docked, controls: withCleaning({ ...unknown, editable: ['water'] }) });
+    expect(settingRows(plain.root)).toEqual(['Mode Auto', 'Suction –', 'Water Medium ›']);
+  });
+
+  it('say what came of a change under its row, open or not', async () => {
+    const { root, press, answer } = await open();
+    await openRow(root, 'water');
+    await press('High');
+    await answer('timeout');
+    const said = () => texts(row(root, 'water').nextElementSibling!, '[role="status"]');
+    expect(said()).toEqual(['The vacuum didn\'t confirm the change of "Water". Check what is set now.']);
+    await openRow(root, 'water');
+    expect(said()).toHaveLength(1);
+    expect(root.querySelectorAll('[role="status"]')).toHaveLength(1);
+  });
+
+  it('never have the notice of the dock program, nor the dock theirs', async () => {
+    const { root, press, answer } = await open();
+    await toggle(root);
+    await press('Quiet');
+    await answer('refused', 'settings_changed');
+    expect(root.querySelector('.wet-dry-clean [role="status"]')).toBeNull();
+    await openRow(root, 'suction');
+    await press('Turbo');
+    await answer('refused', 'settings_changed');
+    expect(root.querySelector('.wet-dry-dock [role="status"]')).toBeNull();
+    expect(root.querySelectorAll('.wet-dry-clean [role="status"]')).toHaveLength(1);
+  });
+
+  it.each<[string, object]>([['the rows', cleaning], ['the section', selfCleaning]])('leave the notice in the warnings, once, where %s went', async (_, next) => {
+    const { root, press, answer, push } = await open();
+    await openRow(root, 'suction');
+    await press('Turbo');
+    await push(next);
+    await answer('refused', 'state_changed');
+    expect(texts(root, '[role="status"]')).toEqual(["The vacuum's state has changed. Nothing was sent."]);
+    expect(root.querySelectorAll('.now-warnings [role="status"]')).toHaveLength(1);
+  });
+
+  it('close as the mode changes, also where the new one has the row too, and stay closed', async () => {
+    const { root, push } = await open();
+    await openRow(root, 'suction');
+    button(root, 'Turbo')!.focus();
+    await push(sponge);
+    expect([options(root), document.activeElement]).toEqual([[], row(root, 'suction')]);
+    await push(docked);
+    expect(options(root)).toEqual([]);
+    expect(debug).toHaveBeenCalledWith('roborock-dashboard-card: controls: the open %s closed (nothing to change now)', 'suction');
+  });
+
+  it('are scrolled into view as they open, not as the card takes another width', async () => {
+    // jsdom has no scrolling: what is asked of the browser is all there is to see.
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      const { root, size } = await open();
+      expect(scroll).not.toHaveBeenCalled();
+      await openRow(root, 'water');
+      expect(scroll.mock.contexts).toEqual([row(root, 'water').parentElement]);
+      expect(scroll.mock.calls).toEqual([[{ block: 'nearest', behavior: 'instant' }]]);
+      await size.set(MEDIUM);
+      await size.set(WIDE);
+      await openRow(root, 'water');
+      expect(scroll).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
+  it('close by Esc, with the focus on the row', async () => {
+    const { root } = await open();
+    await openRow(root, 'water');
+    button(root, 'High')!.focus();
+    await escape();
+    expect([options(root), document.activeElement]).toEqual([[], row(root, 'water')]);
+  });
+
+  it('stay open as the card takes another width', async () => {
+    const { root, size } = await open();
+    await openRow(root, 'water');
+    for (const width of [MEDIUM, WIDE, PHONE]) {
+      await size.set(width);
+      expect(options(root)).toHaveLength(3);
+    }
+  });
+
+  it.each<[string, object, object, string]>([
+    ['its plain row', docked, { ...docked, controls: withCleaning({ editable: [] }) }, '.wet-dry-suction'],
+    ['the mode, in one that is fixed', docked, inMode(2), '.wet-dry-clean .setting-row'],
+    ['This clean, as the vacuum cleans', docked, cleaning, '.this-clean'],
+    ['a row of This clean in a pause', docked, inPause, '.this-clean .wet-dry-suction'],
+    ['This clean, as it goes on', inPause, cleaning, '.this-clean'],
+    ['the panel, not a button of the dock', docked, selfCleaning, '.panel'],
+  ])('give a lost focus to %s', async (_, before, after, place) => {
+    const { root, push } = await open(before);
+    await openRow(root, 'suction');
+    button(root, 'Turbo')!.focus();
+    await push(after);
+    expect(options(root)).toEqual([]);
+    expect(root.querySelector(place)).not.toBeNull();
+    expect(document.activeElement).toBe(root.querySelector(place));
+  });
+});
+
 describe('the reset of a part', () => {
   const partRow = (root: ParentNode, name: string) =>
     [...root.querySelectorAll<HTMLElement>('.part')].find((row) => row.querySelector('.part-name')!.textContent === name)!;
@@ -1143,6 +1415,50 @@ describe('a quick press after something moved', () => {
     expect(sent()).toEqual(['set_program']);
   });
 
+  const suctionRow = (root: ParentNode) => root.querySelector('.wet-dry-suction')!;
+  const cleaningControls = (more: object) => ({ ...docked, controls: { ...docked.controls, cleaning: { ...docked.controls.cleaning, ...more } } });
+
+  it('chooses nothing as the suction opens', async () => {
+    const { root, sent } = await open();
+    await tapOn(suctionRow(root));
+    now += 100;
+    await tapOn(button(root, 'Turbo')!);
+    expect(sent()).toEqual([]);
+    now += QUICK;
+    await tapOn(button(root, 'Turbo')!);
+    expect(sent()).toEqual(['set_cleaning']);
+  });
+
+  it.each<[string, object, object]>([
+    ['a row becomes plain', docked, cleaningControls({ editable: ['water'] })],
+    ['the note of Sponge comes', cleaningControls({ editable: [] }), cleaningControls({ mode: 3, water: null, editable: [] })],
+    [
+      'the note of a fixed mode comes',
+      { ...docked, mode: { mode: 9, suction: null, water: null }, controls: { ...docked.controls, cleaning: null } },
+      { ...docked, mode: { mode: 2, suction: null, water: null }, controls: { ...docked.controls, cleaning: null } },
+    ],
+    ['the rows go for a fixed mode', docked, { ...docked, mode: { mode: 2, suction: null, water: null }, controls: { ...docked.controls, cleaning: null } }],
+  ])('sends nothing as %s', async (_, before, after) => {
+    const { root, push, sent } = await open(before);
+    now += QUICK;
+    await push(after);
+    now += 100;
+    await tapOn(button(root, 'Dry')!);
+    expect(sent()).toEqual([]);
+    now += QUICK;
+    await tapOn(button(root, 'Dry')!);
+    expect(sent()).toEqual(['start_drying']);
+  });
+
+  it('counts where only the value of the suction changed', async () => {
+    const { root, push, sent } = await open();
+    await tapOn(suctionRow(root));
+    now += 2 * QUICK;
+    await push(cleaningControls({ suction: { value: 2, choices: [2, 3, 4] } }));
+    await tapOn(button(root, 'Turbo')!);
+    expect(sent()).toEqual(['set_cleaning']);
+  });
+
   it('resets nothing as the question comes, and presses nothing as it goes', async () => {
     const { root, sent } = await open();
     await tapOn(partRow(root));
@@ -1192,5 +1508,120 @@ describe('a quick press after something moved', () => {
     await push({ ...docked, battery: { level: 50, at: 1 }, last_seen: docked.last_seen + 60 });
     await tapOn(button(root, 'Dry')!);
     expect(sent()).toEqual(['start_drying']);
+  });
+});
+
+describe('the tabs', () => {
+  const tabs = (root: ParentNode) => texts(root, 'nav button');
+  const current = (root: ParentNode) => texts(root, 'nav [aria-current="page"]');
+  const withSettings = (settings: object | null) => ({ ...docked, controls: { ...docked.controls, settings } });
+  const inSettings = async (raw: object = docked, options = {}) => {
+    const card = await open(raw, options);
+    await card.press('Settings');
+    return card;
+  };
+
+  it('are Now and Settings, with Now open', async () => {
+    const { root } = await open(docked, { language: 'pl' });
+    expect(tabs(root)).toEqual(['Teraz', 'Ustawienia']);
+    expect(current(root)).toEqual(['Teraz']);
+    expect([...root.querySelectorAll('nav path')].map((path) => path.getAttribute('d'))).toEqual([ICONS.wetDryVacuum, ICONS.settings]);
+    // Under the head, as those of a robot.
+    expect(root.querySelector('header')!.nextElementSibling!.tagName).toBe('NAV');
+  });
+
+  it.each<[string, object, boolean]>([
+    ['a basic model', basic, true],
+    ['a card without controls', docked, false],
+    ['an integration without settings', withSettings(null), true],
+    ['a vacuum without a setting', withSettings({ rows: [], editable: true, locked: false }), true],
+  ])('are not there for %s', async (_, raw, controls) => {
+    const { root } = await open(raw, { controls });
+    expect(root.querySelector('nav')).toBeNull();
+    expect(titles(root)).toContain(PARTS);
+  });
+
+  it('change what is under them, and keep the head', async () => {
+    const { root, press } = await open();
+    const before = root.querySelector('header')!.outerHTML;
+    const sections = titles(root);
+    await press('Settings');
+    expect(current(root)).toEqual(['Settings']);
+    expect(titles(root)).not.toEqual(sections);
+    expect(root.querySelector('.wet-dry-drawing')).toBeNull();
+    expect(root.querySelector('header')!.outerHTML).toBe(before);
+    await press('Now');
+    expect(titles(root)).toEqual(sections);
+  });
+
+  it('begin at Now with each load, as nothing is stored', async () => {
+    const stored = vi.spyOn(Storage.prototype, 'setItem');
+    await inSettings();
+    expect(current((await open()).root)).toEqual(['Now']);
+    expect(stored).not.toHaveBeenCalled();
+  });
+
+  it('have an error on both', async () => {
+    const { root, press } = await open({ ...docked, error: { code: 20001, at: docked.now } });
+    const warning = texts(root, '.part-warnings');
+    expect(warning).toHaveLength(1);
+    await press('Settings');
+    expect(texts(root, '.part-warnings')).toEqual(warning);
+  });
+
+  it('stay, with the open one, while the integration has no state or is away', async () => {
+    const { fake, root, push } = await inSettings();
+    await push({ state: 'waiting' });
+    expect([tabs(root), current(root), titles(root)]).toEqual([['Now', 'Settings'], ['Settings'], []]);
+    await push(docked);
+    expect(current(root)).toEqual(['Settings']);
+    await push(offline);
+    expect(current(root)).toEqual(['Settings']);
+    await settle(() => fake.lose());
+    expect(current(root)).toEqual(['Settings']);
+  });
+
+  it('go to Now for good once there are no settings, with a lost focus on the panel', async () => {
+    const { root, push } = await inSettings();
+    root.querySelectorAll<HTMLElement>('nav button')[1].focus();
+    await push(withSettings(null));
+    expect(root.querySelector('nav')).toBeNull();
+    expect(titles(root)).toContain(PARTS);
+    expect(document.activeElement).toBe(root.querySelector('.panel'));
+    await push(docked);
+    expect(current(root)).toEqual(['Now']);
+  });
+
+  it('leave the focus on the panel also as the tab Now goes', async () => {
+    const { root, push } = await open();
+    root.querySelector<HTMLElement>('nav button')!.focus();
+    await push(withSettings(null));
+    expect(document.activeElement).toBe(root.querySelector('.panel'));
+  });
+
+  it('take no focus as they go that the user has elsewhere, or that was nowhere', async () => {
+    const { push } = await inSettings();
+    await push(withSettings(null));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('go to Now as the card loses its controls', async () => {
+    const { root, hass } = await inSettings();
+    const draw = (controls: boolean) => mount(<WetDryShell hass={hass} device={DEVICE} panel={false} controls={controls} t={createTranslator('en')} />, root);
+    await draw(false);
+    expect(root.querySelector('nav')).toBeNull();
+    await draw(true);
+    expect(current(root)).toEqual(['Now']);
+  });
+
+  it('let a request of the dock go on, whose notice is only on Now', async () => {
+    const { root, press, answer, sent } = await open();
+    await press('Self-clean');
+    await press('Settings');
+    await answer('timeout');
+    expect(root.textContent).not.toContain("didn't confirm");
+    await press('Now');
+    expect(texts(root, '.wet-dry-notice li')).toEqual(["The vacuum didn't confirm the start. It may have started anyway."]);
+    expect(sent()).toEqual(['start_self_clean']);
   });
 });

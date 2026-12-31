@@ -148,30 +148,44 @@ export function useChoiceFocusFallback(
   );
 }
 
-/** Where the focus of the dock of a wet-dry vacuum goes without a button in it, the first that is there, with its name in the log. */
-const WET_DRY_PLACES = [
-  ['.wet-dry-dock .wet-dry-program', 'the dock program'],
-  ['.wet-dry-dock', 'the dock'],
+/** Places on the card of a wet-dry vacuum by their selector, the first to go to first, each with its name in the log. */
+type WetDryPlaces = readonly (readonly [selector: string, name: string])[];
+
+/** What stands in the place of a section that went. */
+const WET_DRY_REST: WetDryPlaces = [
   ['.this-clean', 'this clean'],
   ['.panel', 'the panel'],
-] as const;
+];
+/** Where the focus of the dock goes: to its first button, else the row of the program, else the section. */
+export const DOCK_PLACES: WetDryPlaces = [
+  ['.wet-dry-dock .station-action', 'the first button'],
+  ['.wet-dry-dock .wet-dry-program', 'the dock program'],
+  ['.wet-dry-dock', 'the dock'],
+  ...WET_DRY_REST,
+];
+/** Where that of the suction and the water goes: to a row of theirs, one that opens first, and never to the dock. */
+export const CLEANING_PLACES: WetDryPlaces = [
+  ['.wet-dry-clean button.setting-row', 'a row of Clean'],
+  ['.wet-dry-clean .setting-row', 'a row of Clean'],
+  ['.this-clean button.setting-row', 'a row of This clean'],
+  ...WET_DRY_REST,
+];
 
 /**
- * `useFocusFallback` of a part of the section Dock of a wet-dry vacuum, which goes as what the dock
- * does changes, or with the whole section as the vacuum is lifted: its focus goes to the first button
- * of the section, else to the row of the program, else to the section, and without it to the clean
- * that took its place, else to the panel. `what` names it in the log.
+ * `useFocusFallback` of a part of the card of a wet-dry vacuum that goes as what the vacuum does
+ * changes, alone or with its section: its focus goes to the first of the `places` that is there.
+ * `what` names it in the log.
  */
-export function useWetDryFocusFallback(self: RefObject<HTMLElement | null>, what: string): void {
+export function useWetDryFocusFallback(self: RefObject<HTMLElement | null>, what: string, places: WetDryPlaces): void {
   useFocusFallback(
     self,
     (root) => {
-      const place = WET_DRY_PLACES.find(([selector]) => root.querySelector(selector));
-      return [root.querySelector<HTMLElement>('.wet-dry-dock button') ?? (place && held(root, place[0]))];
+      const place = places.find(([selector]) => root.querySelector(selector));
+      return [place && held(root, place[0])];
     },
     (next) => [
       `roborock-dashboard-card: controls: the focused ${what} went; the focus goes to %s`,
-      next ? (WET_DRY_PLACES.find(([selector]) => next.matches(selector))?.[1] ?? 'the first button') : 'nothing',
+      next ? places.find(([selector]) => next.matches(selector))![1] : 'nothing',
     ],
   );
 }

@@ -16,6 +16,8 @@ const FRAMES = import.meta.glob<Snapshot>('./scenarios/wet-dry-*/frames.json', {
 /** The label of each by its folder. */
 export const WET_DRY_SCENARIOS = {
   'wet-dry-docked': 'Wet-dry: docked',
+  'wet-dry-sponge': 'Wet-dry: docked, the sponge mode',
+  'wet-dry-standby': 'Wet-dry: off the dock without a clean',
   'wet-dry-cleaning': 'Wet-dry: cleaning',
   'wet-dry-off-dock': 'Wet-dry: off the dock in a clean',
   'wet-dry-asleep': 'Wet-dry: asleep in a pause',
@@ -43,6 +45,10 @@ const TIMES = ['now', 'last_seen', 'phase_since', 'at', 'from', 'start', 'end', 
 
 /** A copy of a payload with its times `by` seconds later. */
 function moved(value: unknown, by: number, field = ''): unknown {
+  // The value of a setting: the hours of the screen are no times.
+  if (field === 'value') {
+    return value;
+  }
   if (Array.isArray(value)) {
     return value.map((item) => moved(item, by));
   }
@@ -89,7 +95,7 @@ export function createFakeWetDry(scenario: WetDryScenario, report: (text: string
     },
   };
 
-  /** The card may ask only which vacuums there are, and ask something of the dock, which never confirms it here. */
+  /** The card may ask only which vacuums there are, and ask something of the dock or change a setting, which the vacuum never confirms here. */
   const callWS = <T,>(message: object): Promise<T> => {
     const { type } = message as { type: string };
     return type === 'roborock_dashboard/wet_dry_devices'

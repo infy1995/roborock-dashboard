@@ -457,6 +457,40 @@ describe('the vacuum of a device', () => {
     expect(fake.subscriptions[0].unsubscribe).toHaveBeenCalled();
   });
 
+  describe('with the tab Settings of a wet-dry vacuum open', () => {
+    const current = (root: ParentNode) => texts(root, 'nav [aria-current="page"]');
+    const inSettings = async (hass = hassWith()) => {
+      const { element, root } = await add(byDevice, hass);
+      await settle(() => fake.subscriptions[0].send(wetDry));
+      await settle(() => root.querySelectorAll<HTMLElement>('nav button')[1].click());
+      expect(current(root)).toEqual(['Settings']);
+      return { element, root };
+    };
+
+    it('begins at Now for another vacuum, wet-dry or a robot', async () => {
+      const { element, root } = await inSettings(hassWith(ofDevice(VACUUM, 'roborock', 'robot-device')));
+      await settle(() => element.setConfig({ ...byDevice, device: 'other' }));
+      expect(root.querySelector('nav')).toBeNull();
+      await settle(() => fake.subscriptions[1].send(wetDry));
+      expect(current(root)).toEqual(['Now']);
+      await settle(() => element.setConfig({ ...byDevice, device: 'robot-device' }));
+      await settle(() => element.setConfig(byDevice));
+      expect(root.querySelector('nav')).toBeNull();
+      await settle(() => fake.subscriptions.at(-1)!.send(wetDry));
+      expect(current(root)).toEqual(['Now']);
+    });
+
+    it('keeps it through a change of another option, and goes to Now without the controls', async () => {
+      const { element, root } = await inSettings();
+      await settle(() => element.setConfig({ ...byDevice, room_colors: 'vivid' }));
+      expect(current(root)).toEqual(['Settings']);
+      await settle(() => element.setConfig({ ...byDevice, controls: false }));
+      expect(root.querySelector('nav')).toBeNull();
+      await settle(() => element.setConfig(byDevice));
+      expect(current(root)).toEqual(['Now']);
+    });
+  });
+
   it('shows a wet-dry vacuum by the name the user gave it, else by its own', async () => {
     const named = (device: object) => hassWith({}, { devices: { [DEVICE]: { identifiers: [], ...device } } });
     const { element, root } = await add(byDevice, named({ name: 'F25 Ultra', name_by_user: 'Mop' }));
@@ -467,8 +501,8 @@ describe('the vacuum of a device', () => {
     expect(texts(root, 'header .name')[0]).toBe('Vacuum');
   });
 
-  // Self-clean, Dry, the dock program and two parts.
-  it.each([[undefined, 5], [true, 5], [false, 0]])('has the buttons of a wet-dry vacuum with controls: %s', async (controls, count) => {
+  // The suction, the water, self-clean, Dry, the dock program and two parts.
+  it.each([[undefined, 7], [true, 7], [false, 0]])('has the buttons of a wet-dry vacuum with controls: %s', async (controls, count) => {
     const { root } = await add({ ...byDevice, controls }, hassWith());
     await settle(() => fake.subscriptions[0].send(wetDry));
     expect(root.querySelectorAll('.panel button')).toHaveLength(count);

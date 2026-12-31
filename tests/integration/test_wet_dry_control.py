@@ -6,6 +6,7 @@ The vacuum obeys in any state, so every refusal is shown by what was not sent.
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -19,8 +20,14 @@ from custom_components.roborock_dashboard.manager import async_get_managers
 from custom_components.roborock_dashboard.parsing.wet_dry import Phase, WetDryDp
 from custom_components.roborock_dashboard.parsing.wet_dry_commands import (
     Action,
+    CleaningSetting,
+    Period,
     Request,
+    Value,
+    cleaning,
+    settings,
 )
+from custom_components.roborock_dashboard.parsing.wet_dry_models import SettingKey
 from custom_components.roborock_dashboard.websocket_wet_dry import wet_dry_payload
 from custom_components.roborock_dashboard.wet_dry_control import (
     WetDryResult,
@@ -41,6 +48,15 @@ OK = WetDryResult("ok")
 TIMEOUT = WetDryResult("timeout")
 UNAVAILABLE = WetDryResult("unavailable")
 CHANGED = WetDryResult("refused", "state_changed")
+OTHER_SETTINGS = WetDryResult("refused", "settings_changed")
+NOT_KNOWN = WetDryResult("refused", "not_known")
+
+# Has the hours of its screen and the start when unlocked, but only fixed modes.
+A56 = "roborock.wdv.a56"
+# Its suction is a single value.
+A251 = "roborock.wdv.a251"
+# Its light has a third choice.
+A202 = "roborock.wdv.a202"
 
 SELF_CLEANING = {200: 1, 201: 4}
 PAUSED = {200: 2, 201: 13}
@@ -57,6 +73,23 @@ STOPS: list[tuple[Action, dict[int, int]]] = [
 
 def temperature(value: int, seen: int) -> Request:
     return Request("set_program", setting="temperature", value=value, seen=seen)
+
+
+def adjust(
+    setting: CleaningSetting, value: int, seen: int | None, mode: int = 1
+) -> Request:
+    return Request("set_cleaning", setting=setting, value=value, seen=seen, mode=mode)
+
+
+def change(setting: SettingKey, value: Value, seen: Value) -> Request:
+    return Request("set_setting", setting=setting, value=value, seen=seen)
+
+
+# The hours of the screen as the vacuum has them from the start.
+NIGHT = Period(on=False, start=1320, end=360)
+SCREEN_ON = change("screen_off", Period(on=True, start=1320, end=360), NIGHT)
+SUCTION = adjust("suction", 4, 3)
+VOLUME = change("volume", 37, 50)
 
 
 @dataclass
@@ -81,6 +114,27 @@ class Dock:
 
     async def result(self, task: asyncio.Task[WetDryResult]) -> WetDryResult:
         return await within(task, lambda: "the answer to a request")
+
+    def held(self, setting: str) -> Value | None:
+        """The suction, the water or a setting as the card gets it."""
+        state = self.manager.known_dock_state()
+        if setting in {"suction", "water"}:
+            adjusted = cleaning(state)
+            assert adjusted is not None
+            return adjusted.suction if setting == "suction" else adjusted.water
+        [row] = [row for row in settings(state) if row.key == setting]
+        return row.value
+
+    async def tell(self, values: Mapping[int, int]) -> None:
+        """A message of the vacuum, and a query that it may set off."""
+        self.vacuum.push(values)
+        await self.hass.async_block_till_done(wait_background_tasks=True)
+
+    def gap(self) -> None:
+        """Off the network for a moment; then it tells its status alone."""
+        self.vacuum.online(False)
+        self.vacuum.online(True)
+        self.vacuum.push(DOCKED)
 
     async def sent(self, count: int = 1) -> None:
         await until(lambda: len(self.vacuum.commands) >= count, "a command")
@@ -234,19 +288,92 @@ async def test_each_request_sends_one_message_and_is_confirmed(  # noqa: PLR0913
     assert f"Wet-dry control {request_.action} of ...0001: ok" in caplog.messages
 
 
+@pytest.mark.parametrize(
+    ("model", "before", "request_", "message"),
+    [
+        (MODEL, {206: 3, 208: 2}, adjust("suction", 2, 3), [(206, 2), (208, 1)]),
+        (MODEL, {206: 2, 208: 1}, adjust("suction", 3, 2), [(206, 3), (208, 2)]),
+        (MODEL, {206: 3, 208: 2}, adjust("suction", 4, 3), [(206, 4), (208, 2)]),
+        # The sponge mode has a pair of its own.
+        (
+            MODEL,
+            {205: 3, 244: 3, 245: 2},
+            adjust("suction", 2, 3, 3),
+            [(244, 2), (245, 1)],
+        ),
+        (MODEL, {205: 3}, adjust("suction", 3, 2, 3), [(244, 3), (245, 2)]),
+        (MODEL, {205: 3}, adjust("suction", 4, 2, 3), [(244, 4), (245, 2)]),
+        (A251, {206: 2}, adjust("suction", 3, 2), [(206, 3)]),
+        (A251, {205: 3}, adjust("suction", 3, 2, 3), [(244, 3)]),
+        (MODEL, {}, adjust("water", 2, 3), [(207, 2)]),
+        (MODEL, {207: 2}, adjust("water", 3, 2), [(207, 3)]),
+        (A251, {}, adjust("water", 4, 3), [(207, 4)]),
+        (A56, {212: 0}, change("self_clean_docked", 1, 0), [(212, 1)]),
+        (MODEL, {}, change("auto_dry", 0, 1), [(213, 0)]),
+        (MODEL, {}, change("solution", 3, 2), [(238, 3)]),
+        (MODEL, {}, change("wheel_assist", 1, 2), [(241, 1)]),
+        (A202, {}, change("dirt_light", 2, 1), [(240, 2)]),
+        (A56, {222: 0}, change("start_unlocked", 1, 0), [(222, 1)]),
+        (MODEL, {}, change("volume", 0, 50), [(221, 0)]),
+        (MODEL, {}, change("volume", 100, 50), [(221, 100)]),
+        (
+            A56,
+            {},
+            change("screen_off", Period(on=True, start=1320, end=420), NIGHT),
+            [(226, 1), (227, 1320), (228, 420)],
+        ),
+        (
+            A56,
+            {226: 1},
+            change("screen_off", NIGHT, Period(on=True, start=1320, end=360)),
+            [(226, 0), (227, 1320), (228, 360)],
+        ),
+    ],
+)
+async def test_each_change_sends_one_message_and_is_confirmed(  # noqa: PLR0913, PLR0917 - the columns of the table
+    set_up_dock: SetUpDock,
+    caplog: pytest.LogCaptureFixture,
+    model: str,
+    before: dict[int, int],
+    request_: Request,
+    message: list[tuple[int, int]],
+) -> None:
+    dock = await set_up_dock(model, values=before)
+    assert request_.setting is not None
+    assert dock.held(request_.setting) == request_.seen
+    assert await dock.do(request_) == OK
+    [sent] = dock.vacuum.commands
+    assert list(sent.items()) == message
+    assert dock.held(request_.setting) == request_.value
+    if request_.action == "set_cleaning":
+        mode = wet_dry_payload(dock.manager, locked=False)["mode"]
+        assert mode[request_.setting] == request_.value
+    assert dock.is_free()
+    line = f"Wet-dry control {request_.action} {request_.setting} of ...0001: ok"
+    assert line in caplog.messages
+
+
+@pytest.mark.parametrize(
+    ("request_", "name"),
+    [
+        ("start_drying", "start_drying"),
+        (SUCTION, "set_cleaning suction"),
+        (VOLUME, "set_setting volume"),
+    ],
+)
 async def test_silence_is_a_timeout_and_nothing_goes_again(
-    dock: Dock, caplog: pytest.LogCaptureFixture
+    dock: Dock, caplog: pytest.LogCaptureFixture, request_: Request | Action, name: str
 ) -> None:
     dock.vacuum.answers = "silent"
-    task = dock.ask("start_drying")
+    task = dock.ask(request_)
     await dock.sent()
     await dock.wait(9)
     assert not task.done()
     await dock.wait(1)
     assert await dock.result(task) == TIMEOUT
     assert dock.is_free()
-    assert "Wet-dry control start_drying of ...0001: timeout" in caplog.messages
-    line = "Wet-dry control start_drying of ...0001 given up: no answer"
+    assert f"Wet-dry control {name} of ...0001: timeout" in caplog.messages
+    line = f"Wet-dry control {name} of ...0001 given up: no answer"
     assert line in caplog.messages
     for _ in range(2):
         await dock.wait(300)
@@ -284,6 +411,19 @@ async def test_a_late_confirmation_shows_as_the_state(dock: Dock) -> None:
     await dock.wait(2)
     dock.vacuum.confirm()
     assert wet_dry_payload(dock.manager, locked=False)["phase"] == Phase.DRYING
+    assert len(dock.vacuum.commands) == 1
+
+
+async def test_a_late_echo_of_a_change_shows_as_the_state(dock: Dock) -> None:
+    dock.vacuum.answers = "late"
+    task = dock.ask(SUCTION)
+    await dock.sent()
+    await dock.wait(10)
+    assert await dock.result(task) == TIMEOUT
+    assert dock.held("suction") == 3
+    await dock.wait(2)
+    dock.vacuum.confirm()
+    assert dock.held("suction") == 4
     assert len(dock.vacuum.commands) == 1
 
 
@@ -326,6 +466,390 @@ async def test_a_value_that_is_set_already_is_not_sent(
     assert caplog.messages.count(line) == 2
 
 
+async def test_a_setting_that_is_so_already_is_not_sent(
+    set_up_dock: SetUpDock, caplog: pytest.LogCaptureFixture
+) -> None:
+    dock = await set_up_dock(A56)
+    assert await dock.do(change("screen_off", NIGHT, NIGHT)) == OK
+    assert await dock.do(change("volume", 50, 50)) == OK
+    assert dock.vacuum.commands == []
+    line = "Wet-dry control set_setting volume of ...0001 is so already, nothing sent"
+    assert line in caplog.messages
+    dock.gap()
+    assert await dock.do(change("volume", 50, 50)) == OK
+    assert dock.vacuum.commands == [{221: 50}]
+
+
+async def test_both_values_of_a_suction_have_to_be_told_to_leave_it(
+    dock: Dock,
+) -> None:
+    same = adjust("suction", 3, 3)
+    assert await dock.do(same) == OK
+    assert dock.vacuum.commands == []
+    dock.gap()
+    dock.vacuum.push({205: 1, 206: 3})
+    assert await dock.do(same) == OK
+    assert dock.vacuum.commands == [{206: 3, 208: 2}]
+
+
+async def test_a_vacuum_that_tells_only_what_changed_confirms(dock: Dock) -> None:
+    dock.vacuum.tells = "changed"
+    told: list[set[int]] = []
+    dock.manager.add_message_listener(lambda values: told.append(set(values or ())))
+    # The second value stays.
+    assert await dock.do(adjust("suction", 4, 3)) == OK
+    assert await dock.do(adjust("suction", 2, 4)) == OK
+    assert await dock.do(adjust("suction", 3, 2)) == OK
+    assert told == [{206}, {206, 208}, {206, 208}]
+    assert len(dock.vacuum.commands) == 3
+
+
+async def test_the_screen_switched_on_with_the_same_hours_tells_the_switch(
+    set_up_dock: SetUpDock,
+) -> None:
+    dock = await set_up_dock(A56)
+    dock.vacuum.tells = "changed"
+    told: list[set[int]] = []
+    dock.manager.add_message_listener(lambda values: told.append(set(values or ())))
+    assert await dock.do(SCREEN_ON) == OK
+    assert told == [{226}]
+
+
+async def test_a_half_not_told_since_a_gap_leaves_the_suction_in_doubt(
+    dock: Dock, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A known limit: the vacuum did it, but not all of it is proven."""
+    dock.gap()
+    dock.vacuum.push({205: 1, 206: 3})
+    dock.vacuum.tells = "changed"
+    task = dock.ask(SUCTION)
+    await dock.sent()
+    await dock.wait(10)
+    assert await dock.result(task) == TIMEOUT
+    assert dock.vacuum.status[206] == 4
+    line = "Query of wet-dry vacuum ...0001 due: a change that was not confirmed"
+    assert caplog.messages.count(line) == 1
+
+
+async def test_half_an_echo_is_no_confirmation(set_up_dock: SetUpDock) -> None:
+    dock = await set_up_dock(values={206: 2, 208: 1})
+    dock.vacuum.refuse(208)
+    for sent, seen in enumerate((2, None), start=1):
+        task = dock.ask(adjust("suction", 3, seen))
+        await dock.sent(sent)
+        await dock.wait(9)
+        assert not task.done()
+        await dock.wait(1)
+        assert await dock.result(task) == TIMEOUT
+        # Neither the old one nor the new one.
+        assert dock.held("suction") is None
+    dock.vacuum.accept(208)
+    assert await dock.do(adjust("suction", 3, None)) == OK
+    assert dock.held("suction") == 3
+    assert dock.vacuum.commands == [{206: 3, 208: 2}] * 3
+
+
+async def test_two_halves_in_two_messages_confirm(set_up_dock: SetUpDock) -> None:
+    dock = await set_up_dock(values={206: 2, 208: 1})
+    dock.vacuum.answers = "silent"
+    task = dock.ask(adjust("suction", 3, 2))
+    await dock.sent()
+    dock.vacuum.push({206: 3})
+    await dock.wait(2)
+    assert not task.done()
+    dock.vacuum.push({208: 2})
+    assert await dock.result(task) == OK
+
+
+@pytest.mark.parametrize("by_query", [False, True])
+async def test_hours_that_were_not_confirmed_are_not_written_over(
+    set_up_dock: SetUpDock, by_query: bool
+) -> None:
+    dock = await set_up_dock(A56)
+    dock.vacuum.refuse(228)
+    later = change("screen_off", Period(on=True, start=1320, end=420), NIGHT)
+    task = dock.ask(later)
+    await dock.sent()
+    await dock.wait(10)
+    assert await dock.result(task) == TIMEOUT
+    assert await dock.do(later) == NOT_KNOWN
+    assert len(dock.vacuum.commands) == 1
+    if by_query:
+        await dock.wait(600)
+        await dock.tell({209: 90})
+        assert len(dock.vacuum.our_queries) == 2
+    else:
+        await dock.tell({226: 1, 227: 1320, 228: 360})
+    seen = Period(on=True, start=1320, end=360)
+    earlier = change("screen_off", Period(on=True, start=1300, end=360), seen)
+    assert await dock.do(earlier) == OK
+    assert dock.vacuum.commands[1:] == [{226: 1, 227: 1300, 228: 360}]
+
+
+async def test_hours_from_before_a_gap_are_not_written(set_up_dock: SetUpDock) -> None:
+    dock = await set_up_dock(A56)
+    dock.vacuum.lose_cloud()
+    dock.manager.look()
+    dock.vacuum.find_cloud()
+    await dock.tell(DOCKED)
+    assert await dock.do(SCREEN_ON) == NOT_KNOWN
+    await dock.wait(600)
+    await dock.tell({209: 90})  # the query goes, and is answered
+    assert dock.vacuum.commands == []
+    assert await dock.do(SCREEN_ON) == OK
+    dock.gap()
+    off = change("screen_off", NIGHT, Period(on=True, start=1320, end=360))
+    assert await dock.do(off) == NOT_KNOWN
+    dock.vacuum.push({226: 1, 227: 1320})
+    assert await dock.do(off) == NOT_KNOWN
+    assert len(dock.vacuum.commands) == 1
+    dock.vacuum.push({228: 360})
+    assert await dock.do(off) == OK
+
+
+def _offline(dock: Dock) -> None:
+    dock.gap()
+
+
+def _cloud_lost(dock: Dock) -> None:
+    dock.vacuum.lose_cloud()
+    dock.manager.look()
+    dock.vacuum.find_cloud()
+    dock.vacuum.push(DOCKED)
+
+
+@pytest.mark.parametrize("gap", [_offline, _cloud_lost])
+async def test_a_mode_changed_in_a_gap_gets_nothing(
+    dock: Dock, gap: Callable[[Dock], None]
+) -> None:
+    dock.vacuum.status[205] = 2
+    gap(dock)
+    assert dock.manager.numbers[WetDryDp.CLEAN_MODE] == 1
+    assert await dock.do(SUCTION) == NOT_KNOWN
+    assert await dock.do(adjust("water", 4, 3)) == NOT_KNOWN
+    await dock.wait(600)
+    await dock.tell({209: 90})
+    assert dock.manager.numbers[WetDryDp.CLEAN_MODE] == 2
+    assert await dock.do(SUCTION) == OTHER_SETTINGS
+    assert dock.vacuum.commands == []
+
+
+@pytest.mark.parametrize("gap", [_offline, _cloud_lost])
+@pytest.mark.parametrize(
+    ("model", "request_"),
+    [(MODEL, SUCTION), (MODEL, adjust("water", 4, 3)), (A56, SCREEN_ON)],
+)
+async def test_a_refusal_for_what_is_not_told_asks_at_once(
+    set_up_dock: SetUpDock,
+    caplog: pytest.LogCaptureFixture,
+    model: str,
+    request_: Request,
+    gap: Callable[[Dock], None],
+) -> None:
+    dock = await set_up_dock(model)
+    # The query of a lost connection waits for its ten minutes.
+    gap(dock)
+    await dock.wait(600)
+    assert len(dock.vacuum.our_queries) == 1
+    assert await dock.do(request_) == NOT_KNOWN
+    # No message of the vacuum but the answer.
+    await dock.hass.async_block_till_done(wait_background_tasks=True)
+    assert len(dock.vacuum.our_queries) == 2
+    # What was refused is not sent for it.
+    assert dock.vacuum.commands == []
+    due = "Query of wet-dry vacuum ...0001 due: a change needs what was not told"
+    assert caplog.messages.count(due) == int(gap is _offline)
+    assert await dock.do(request_) == OK
+    assert len(dock.vacuum.commands) == 1
+    assert len(dock.vacuum.our_queries) == 2
+
+
+async def test_refusals_at_once_ask_once(dock: Dock) -> None:
+    dock.gap()
+    await dock.wait(600)
+    dock.vacuum.silent = True
+    for _ in range(3):
+        assert await dock.do(SUCTION) == NOT_KNOWN
+        await dock.wait(100)
+    assert len(dock.vacuum.our_queries) == 2
+
+
+async def test_a_refusal_soon_after_a_query_asks_later(dock: Dock) -> None:
+    dock.gap()
+    await dock.wait(300)
+    assert await dock.do(SUCTION) == NOT_KNOWN
+    await dock.tell({209: 90})
+    assert len(dock.vacuum.our_queries) == 1
+    # No timer: a message brings it.
+    await dock.wait(300)
+    assert len(dock.vacuum.our_queries) == 1
+    await dock.tell({209: 90})
+    assert len(dock.vacuum.our_queries) == 2
+    assert await dock.do(SUCTION) == OK
+
+
+async def test_other_refusals_ask_nothing(dock: Dock) -> None:
+    dock.gap()
+    dock.vacuum.push({209: 5})
+    await dock.wait(600)
+    for request in (
+        "start_self_clean",
+        "stop_drying",
+        temperature(4, 1),
+        temperature(9, 3),
+        Request("reset_part"),
+        change("start_unlocked", 1, 0),
+        change("volume", 37, 9),
+    ):
+        assert (await dock.do(request)).code == "refused"
+    dock.vacuum.online(False)
+    assert await dock.do(SUCTION) == CHANGED
+    dock.vacuum.lose_cloud()
+    assert await dock.do(SUCTION) == UNAVAILABLE
+    await dock.hass.async_block_till_done(wait_background_tasks=True)
+    assert len(dock.vacuum.our_queries) == 1
+    assert dock.vacuum.commands == []
+
+
+async def test_the_mode_that_the_user_did_not_see_gets_nothing(dock: Dock) -> None:
+    """It was changed on the handle after the card was drawn."""
+    dock.vacuum.push({205: 2})
+    assert await dock.do(SUCTION) == OTHER_SETTINGS
+    assert await dock.do(adjust("water", 4, 3)) == OTHER_SETTINGS
+    assert dock.vacuum.commands == []
+
+
+@pytest.mark.parametrize(
+    "told",
+    [
+        {205: 2},
+        {205: 3},
+        # The other mode comes with the very suction that was asked for this one.
+        {205: 2, 206: 4, 207: 4, 208: 2},
+    ],
+)
+async def test_a_message_that_waits_does_not_go_once_the_mode_changed(
+    dock: Dock, caplog: pytest.LogCaptureFixture, told: dict[int, int]
+) -> None:
+    task, free = await dock.ask_and_hold(SUCTION)
+    # The same mode again.
+    dock.vacuum.push({205: 1, 209: 90})
+    await dock.wait(1)
+    assert not task.done()
+    # The connection was just freed as the message came, in the same turn of the loop.
+    free.set()
+    dock.vacuum.push(told)
+    assert await dock.result(task) == TIMEOUT
+    line = (
+        "Wet-dry control set_cleaning suction of ...0001 given up: "
+        "another cleaning mode is on"
+    )
+    assert caplog.messages.count(line) == 1
+    assert dock.is_free()
+    await dock.wait(1)
+    assert dock.vacuum.commands == []
+
+
+async def test_the_mode_told_anew_cancels_nothing(dock: Dock) -> None:
+    task, free = await dock.ask_and_hold(SUCTION)
+    dock.vacuum.push({205: 1})
+    free.set()
+    assert await dock.result(task) == OK
+    assert len(dock.vacuum.commands) == 1
+
+
+async def test_a_mode_that_changes_after_the_send_leaves_the_wait(dock: Dock) -> None:
+    dock.vacuum.answers = "silent"
+    task = dock.ask(SUCTION)
+    await dock.sent()
+    dock.vacuum.push({205: 2})
+    await dock.wait(5)
+    assert not task.done()
+    dock.vacuum.push({206: 4})
+    assert await dock.result(task) == OK
+
+
+async def test_a_setting_that_waits_goes_whatever_the_vacuum_does(dock: Dock) -> None:
+    task, free = await dock.ask_and_hold(VOLUME)
+    dock.vacuum.push({205: 2})
+    dock.vacuum.push(CLEANING)
+    free.set()
+    assert await dock.result(task) == OK
+    assert dock.vacuum.commands == [{221: 37}]
+
+
+@pytest.mark.parametrize("request_", [SUCTION, VOLUME])
+async def test_a_change_needs_a_state_of_now(dock: Dock, request_: Request) -> None:
+    dock.vacuum.push(CLEANING)
+    dock.vacuum.push({200: 0, 201: 2})
+    dock.vacuum.online(False)  # asleep in a pause
+    assert await dock.do(request_) == CHANGED
+    dock.vacuum.online(True)
+    assert await dock.do(request_) == CHANGED
+    dock.vacuum.push(DOCKED)
+    dock.vacuum.lose_cloud()
+    assert await dock.do(request_) == UNAVAILABLE
+    assert dock.vacuum.commands == []
+
+
+async def test_a_slider_and_a_switch_at_once_send_one_message(dock: Dock) -> None:
+    slider, switch = dock.ask(VOLUME), dock.ask(change("auto_dry", 0, 1))
+    assert await dock.result(switch) == WetDryResult("busy")
+    assert await dock.result(slider) == OK
+    assert dock.vacuum.commands == [{221: 37}]
+    assert dock.held("auto_dry") == 1
+
+
+@pytest.mark.parametrize("confirmed", [False, True])
+async def test_auto_drying_raises_the_battery_that_a_self_clean_needs(
+    set_up_dock: SetUpDock, confirmed: bool
+) -> None:
+    dock = await set_up_dock("roborock.wdv.a319", values={213: 0, 209: 20})
+
+    def block() -> tuple[str | None, int | None]:
+        offered = wet_dry_payload(dock.manager, locked=False)["controls"]["buttons"]
+        [button] = [b for b in offered if b["action"] == "start_self_clean"]
+        return button["blocked"], button["needs"]
+
+    assert block() == (None, None)
+    if not confirmed:
+        dock.vacuum.refuse(213)
+    task = dock.ask(change("auto_dry", 1, 0))
+    await dock.sent()
+    if confirmed:
+        assert await dock.result(task) == OK
+        assert block() == ("battery", 25)
+        return
+    await dock.wait(10)
+    assert await dock.result(task) == TIMEOUT
+    # A known limit: it goes by the value that is held.
+    assert block() == (None, None)
+
+
+async def test_the_log_names_the_setting_and_no_value(
+    set_up_dock: SetUpDock, caplog: pytest.LogCaptureFixture
+) -> None:
+    dock = await set_up_dock(A56)
+    assert await dock.do(VOLUME) == OK
+    hours = Period(on=True, start=1313, end=427)
+    assert await dock.do(change("screen_off", hours, NIGHT)) == OK
+    assert await dock.do(change("wheel_assist", 1, 2)) == WetDryResult(
+        "refused", "not_offered"
+    )
+    ours = [
+        record.getMessage()
+        for record in caplog.records
+        if record.name.startswith("custom_components.roborock_dashboard")
+    ]
+    for line in (
+        "Wet-dry control set_setting volume of ...0001: ok",
+        "Wet-dry control set_setting screen_off of ...0001: ok",
+        "Wet-dry control set_setting wheel_assist of ...0001: refused (not_offered)",
+    ):
+        assert line in ours
+    assert not [line for line in ours if re.search(r"\b(37|1313|427)\b", line)]
+
+
 @pytest.mark.parametrize("cancelled", [False, True])
 async def test_a_change_in_doubt_makes_the_value_before_it_doubtful(
     dock: Dock, caplog: pytest.LogCaptureFixture, cancelled: bool
@@ -341,9 +865,7 @@ async def test_a_change_in_doubt_makes_the_value_before_it_doubtful(
     else:
         await dock.wait(10)
         assert await dock.result(task) == TIMEOUT
-    line = (
-        "Query of wet-dry vacuum ...0001 due: a program change that was not confirmed"
-    )
+    line = "Query of wet-dry vacuum ...0001 due: a change that was not confirmed"
     assert caplog.messages.count(line) == 1
     dock.vacuum.answers = "obey"
     assert await dock.do(temperature(3, 3)) == OK
@@ -395,7 +917,7 @@ async def test_a_confirmed_change_leaves_no_query_due(
     dock: Dock, caplog: pytest.LogCaptureFixture
 ) -> None:
     assert await dock.do(temperature(4, 3)) == OK
-    assert "a program change that was not confirmed" not in caplog.text
+    assert "a change that was not confirmed" not in caplog.text
 
 
 async def test_two_at_once_send_one_message(
@@ -556,6 +1078,9 @@ async def test_a_vacuum_that_cleans_by_now_is_not_stopped(
         ("start_self_clean", DOCKED, SELF_CLEANING, "ok"),
         # There it would end the self-clean.
         (temperature(4, 3), DOCKED, SELF_CLEANING, "timeout"),
+        (SUCTION, DOCKED, CLEANING, "timeout"),
+        # Goes in every state that we know.
+        (VOLUME, DOCKED, {201: 99}, "timeout"),
     ],
 )
 async def test_a_message_that_waits_does_not_go_once_the_phase_changed(  # noqa: PLR0913, PLR0917 - the columns of the table
@@ -667,8 +1192,9 @@ async def test_a_reset_is_shown_at_once_and_goes_again(
     assert left()["filter"] == (98, 98)
 
 
-async def test_an_unconfirmed_program_change_makes_the_query_due(
-    dock: Dock, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize("change_", [temperature(4, 3), SUCTION, VOLUME])
+async def test_an_unconfirmed_change_makes_the_query_due(
+    dock: Dock, caplog: pytest.LogCaptureFixture, change_: Request
 ) -> None:
     async def tell(asked: int) -> None:
         dock.vacuum.push({209: 90})
@@ -676,28 +1202,31 @@ async def test_an_unconfirmed_program_change_makes_the_query_due(
         assert len(dock.vacuum.our_queries) == asked
 
     dock.vacuum.silent = True
-    task = dock.ask("start_drying")
-    await dock.sent()
-    await dock.wait(10)
-    assert await dock.result(task) == TIMEOUT
+    others: list[Request | Action] = [
+        "start_drying",
+        Request("reset_part", part="filter"),
+    ]
+    for sent, other in enumerate(others, start=1):
+        task = dock.ask(other)
+        await dock.sent(sent)
+        await dock.wait(10)
+        assert await dock.result(task) == TIMEOUT
     await dock.wait(600)
-    # Not after a start: its state comes by itself.
+    # Not after these: a state comes by itself, and nothing of a reset is asked for.
     await tell(1)
-    for sent in (2, 3):
-        task = dock.ask(temperature(4, 3))
+    for sent in (3, 4):
+        task = dock.ask(change_)
         await dock.sent(sent)
         await dock.wait(10)
         assert await dock.result(task) == TIMEOUT
         # At the next message, but at most every ten minutes.
         await tell(2)
-    line = (
-        "Query of wet-dry vacuum ...0001 due: a program change that was not confirmed"
-    )
+    line = "Query of wet-dry vacuum ...0001 due: a change that was not confirmed"
     assert caplog.messages.count(line) == 2
     for asked in (3, 4, 5, 5, 5):
         await dock.wait(600)
         await tell(asked)
-    assert len(dock.vacuum.commands) == 3
+    assert len(dock.vacuum.commands) == 4
 
 
 async def test_a_program_change_cut_off_by_a_stop_asks_nothing(
@@ -708,7 +1237,7 @@ async def test_a_program_change_cut_off_by_a_stop_asks_nothing(
     await dock.sent()
     await dock.manager.async_stop()
     assert await dock.result(task) == TIMEOUT
-    assert "a program change that was not confirmed" not in caplog.text
+    assert "a change that was not confirmed" not in caplog.text
 
 
 @pytest.mark.parametrize("confirmed", [False, True])

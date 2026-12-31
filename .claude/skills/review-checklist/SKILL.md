@@ -136,13 +136,15 @@ safety), check that:
   a re-render, a retry and a second tap on the pending button: none of them
   sends it again. The one exception are the select entities of three settings of the
   dock (`select.py`): a call of their action sends it too, also by an automation, but
-  none of the things above does;
+  none of the things above does. A refused request to a wet-dry vacuum (`not_known`) may send its
+  read-only query, never the change later;
 - it is pinned: the command with its builder in
   `tests/integration/test_control.py` and in `WRITES` of
   `tests/sim/commands.py`, and what the card sends on either path in a test. For a
   wet-dry vacuum: the message in `tests/parsing/test_wet_dry_commands.py`, when it goes and
   what confirms it in `tests/integration/test_wet_dry_control.py`, and who may ask for it in
-  `tests/integration/test_websocket_wet_dry_control.py`. A simulated one fails a test that gets a
+  `tests/integration/test_websocket_wet_dry_control.py`. The data points that may be written are listed by number in
+  `WET_DRY_WRITES` of `tests/integration/conftest.py`. A simulated one fails a test that gets a
   command and does not say so (`expects_commands`).
 
 `WRITES` holds names only: a command listed there passes in every simulated

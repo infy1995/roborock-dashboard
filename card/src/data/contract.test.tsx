@@ -24,6 +24,7 @@ import wetDryBasic from '../../../tests/fixtures/websocket/wet_dry_basic.json';
 import wetDryCleaning from '../../../tests/fixtures/websocket/wet_dry_cleaning.json';
 import wetDryDocked from '../../../tests/fixtures/websocket/wet_dry_docked.json';
 import wetDryDrying from '../../../tests/fixtures/websocket/wet_dry_drying.json';
+import wetDryFixedModes from '../../../tests/fixtures/websocket/wet_dry_fixed_modes.json';
 import wetDryOffline from '../../../tests/fixtures/websocket/wet_dry_offline.json';
 import { reasonText } from '../format/room-advice';
 import { createTranslator } from '../i18n';
@@ -330,10 +331,16 @@ describe('the requests', () => {
 });
 
 describe('the card of a wet-dry vacuum', () => {
-  const examples = { wetDryBasic, wetDryCleaning, wetDryDocked, wetDryDrying, wetDryOffline };
+  const examples = { wetDryBasic, wetDryCleaning, wetDryDocked, wetDryDrying, wetDryFixedModes, wetDryOffline };
 
   it.each(Object.entries(examples))('takes all of the example %s as it is', (_, example) => {
-    expect(parseWetDry(example, 5)).toEqual({ ...example, received: 5 });
+    // A model without a choice of the water temperature is not sent its list, which is read as an empty one.
+    const { controls } = example;
+    const read = controls && {
+      ...controls,
+      program: { ...controls.program, choices: { temperature: [], ...controls.program.choices } },
+    };
+    expect(parseWetDry(example, 5)).toEqual({ ...example, controls: read, received: 5 });
   });
 
   it('asks as the integration expects', async () => {
@@ -356,6 +363,19 @@ describe('the card of a wet-dry vacuum', () => {
     [sending.wet_dry_control_minutes, { action: 'set_program', setting: 'drying', value: { kind: 'minutes', minutes: 120 }, seen: null }],
     [sending.wet_dry_control_temperature, { action: 'set_program', setting: 'temperature', value: 4, seen: 3 }],
     [sending.wet_dry_control_part, { action: 'reset_part', part: 'brush' }],
+    [sending.wet_dry_control_suction, { action: 'set_cleaning', setting: 'suction', value: 4, seen: 3, mode: 1 }],
+    [sending.wet_dry_control_water, { action: 'set_cleaning', setting: 'water', value: 2, seen: null, mode: 1 }],
+    [sending.wet_dry_control_setting, { action: 'set_setting', setting: 'solution', value: 2, seen: 1 }],
+    [sending.wet_dry_control_volume, { action: 'set_setting', setting: 'volume', value: 40, seen: null }],
+    [
+      sending.wet_dry_control_screen,
+      {
+        action: 'set_setting',
+        setting: 'screen_off',
+        value: { on: true, from: 1320, to: 420 },
+        seen: { on: false, from: 1320, to: 420 },
+      },
+    ],
   ])('sends %o', async (message, request) => {
     const callWS = vi.fn(() => Promise.resolve({ code: 'ok' }));
     await requestWetDry(fakeHass({ callWS: callWS as never }), sending.wet_dry_control_start.device_id, request);

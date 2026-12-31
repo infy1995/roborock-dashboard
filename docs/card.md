@@ -1722,16 +1722,18 @@ narrower card and in a lower window.
 
 Of a Roborock wet-dry vacuum (A01 protocol, "Dyad") the card shows what it does and, on your tap only, starts and
 stops the work of its dock, changes the dock program and resets the counters of the filter and the roller (see
-[Buttons and the dock program](#buttons-and-the-dock-program)). `controls: false` hides all of that, and `room_colors`
-does nothing there. The integration itself asks
-the vacuum once for values that it does not tell by itself, after a start of the integration and after Home Assistant
-lost its connection to the Roborock cloud. Without an answer it tries again later, three times in all. A model without
-known modes (below) is not asked.
+[Buttons and the dock program](#buttons-and-the-dock-program)), and changes the [suction and the water](#suction-and-water)
+of a clean and the [settings of the vacuum](#settings-of-the-vacuum). With `controls: false` there is nothing to tap and no
+Settings tab, and `room_colors` does nothing there. The integration itself
+asks the vacuum for values that it does not tell by itself: after a start of the integration, after Home Assistant lost its
+connection to the Roborock cloud, after a change that the vacuum did not confirm, and when a change needs a value that the
+vacuum has not told. Without an answer it tries again later, three times in all, at least 10 minutes apart. A model
+without known modes (below) is not asked.
 
 On a real F25 Ultra the water, the intensity smart and deep, and the start, pause and resume of a self-clean were tried;
-everything else, and every other model, only on a simulated vacuum. What each model has follows the Roborock app's own
+everything else, also the suction and the water of a clean and the settings, and every other model, only on a simulated vacuum. What each model has follows the Roborock app's own
 table (compared with the app plugin). For a model that the table does not know, or that the app does not offer, the card
-shows no mode, no dock program and no buttons.
+shows no mode, no dock program, no buttons and no settings.
 
 To add it, choose the vacuum in the editor, or give its `device` in YAML (see [Adding it](#adding-it)).
 
@@ -1743,7 +1745,14 @@ In a pause of a clean, on a phone:
 
 ![Wet-dry vacuum in a pause of a clean, on a phone](images/card-wet-dry-phone-light.png)
 
+The Settings tab, wide layout, with the choices of the cleaning solution open:
+
+![Settings of a wet-dry vacuum, wide layout](images/card-wet-dry-settings-wide-light.png)
+
 ### What it shows
+
+The card has the tabs **Now**, described here, and **Settings** ([below](#settings-of-the-vacuum)). A vacuum without settings,
+or a card with `controls: false`, has no tabs and shows Now.
 
 - **The head**: the name of the device, its state (Docked, Cleaning, Paused, Off the dock, Self-cleaning, Self-clean paused,
   Docked · drying, Scheduled, Handheld vacuuming, Combo mode) and its battery level. It does not show whether the vacuum
@@ -1754,12 +1763,13 @@ In a pause of a clean, on a phone:
   dock program: the water and strength of the self-clean and the kind of drying. The program is not shown during a
   drying.
 - **This clean**, while the vacuum cleans: since when, the mode, the time worked, and suction and water on a model where
-  you can choose them.
+  you can choose them. In a pause you can [change them](#suction-and-water) there.
 - **Timeline**, while a clean goes on: when the vacuum was lifted off the dock (where that was seen), then the cleaning
   and the pauses in turn, each with its time and how long it took. A pause is a time off the dock without cleaning; the
   head says "Paused" then, and "Off the dock" when no clean is open. The time worked in **This clean** does not count the
   pauses.
-- **Clean**: the mode that is set on the vacuum. Not shown while it cleans (also in a pause), self-cleans, dries, is
+- **Clean**: the mode that is set on the vacuum and, where you can choose them, its
+  [suction and water](#suction-and-water). Not shown while it cleans (also in a pause), self-cleans, dries, is
   used by hand or in Combo mode, nor in a state that the card does not know.
 - **Last clean**: its day, time and length, and its steps: the clean, with its lifting and pauses as in Timeline, then the self-cleans and dryings that followed
   it, each within 2 hours of the step before. "No self-clean" shows once the vacuum has been on its dock for 3 minutes
@@ -1805,6 +1815,89 @@ change the settings of the vacuum" set to [administrators only](entities.md#opti
 the program; the buttons and the resets stay for everyone.
 
 A tap on a part asks whether to reset its counter, after you have replaced it. A reset cannot be undone.
+
+### Suction and water
+
+On a model whose suction and water can be chosen, **Suction** and **Water** open their choices in **Clean** while the
+vacuum is on its dock, or off it without a clean, and in **This clean** while a clean is paused. While it cleans the card only
+shows them. The mode itself is chosen with the button on the handle, not in the card:
+
+| Mode | Suction | Water |
+| --- | --- | --- |
+| Auto | Eco (Gentle on some models), Standard, Turbo | Low, Medium, High |
+| Sponge | the same | always low |
+| Max, Eco, Hot water, Steam | fixed | fixed |
+
+A change is for the mode that is on, and the vacuum keeps it for the next cleans too. When you changed the mode in a
+pause, **This clean** also shows the mode that is on now, next to the one you cleaned in. A tap sends one request, once, as
+the buttons do, and the old value stays until the vacuum tells the new one. Every signed-in user may change them; the
+option "Who can change the settings of the vacuum" does not cover them. If the card does not take a change, it says why
+under the row:
+
+- **The vacuum didn't confirm the change**: no answer came in time. It may have been changed all the same, so check
+  what is set.
+- **The vacuum has to be asked for its current settings first**: the vacuum has not told what is set now, so nothing
+  was changed. See [When a value is not known](#when-a-value-is-not-known).
+- **This setting has changed**: the mode or the value is not the one you saw any more, for example after a press on the handle.
+  Nothing was sent. Check it and choose again.
+
+This was tried on a simulated vacuum only, not yet on a real one.
+
+### Settings of the vacuum
+
+The **Settings** tab has what the vacuum does by itself, its light and its sound. It shows only what your model has:
+
+| Setting | Choices | Models |
+| --- | --- | --- |
+| **Self-clean when docked** | on, off | all that the card knows |
+| **Dry after a self-clean** | on, off | all but a few of those whose suction can be chosen |
+| **Cleaning solution** | Off, Low, Standard, High | those whose suction can be chosen, and most with fixed suction and water; not those with a turbo drying |
+| **Wheel assistance** | Light, Medium, Strong | those whose suction can be chosen, and most with a turbo drying |
+| **Dirt light** | on, off; on one model Off, When spraying or lying flat, Always | those with a hot water or steam mode, and most with a turbo drying |
+| **Start when unlocked** | on, off | those with fixed suction and water, where the vacuum tells that it has it |
+| **Volume** | 0% to 100% | all that the card knows |
+| **Screen off at night** | Off, or the hours from and to | those with fixed suction and water, but not those with a turbo drying |
+
+The F25 Ultra has the first five and the volume. Good to know:
+
+- **A schedule set in the Roborock app** stays as it is, also when you turn the self-clean when docked off here, and may still
+  start the dock. The card neither shows nor changes it.
+- It is **not known whether turning on "Self-clean when docked" starts the dock at once** when the vacuum was put on its dock
+  without a self-clean. Before you turn it on, make sure that the dock may run.
+- With **Start when unlocked** the vacuum starts as you tilt the handle.
+- **Screen off at night**: within the hours the screen turns off a minute after charging starts. Both ends go together
+  with a tap on Set. Turning it off keeps the hours for the next time.
+
+A tap sends one request, once, as the buttons do. The old value stays, with a ring, until the vacuum tells the new one. The
+volume goes when you let go of the slider. A change that you tap while another one is on its way is not sent, and the card says so,
+also once the other one is done: choose it again. If the card does not take a change, the notice at the top of the tab says why:
+
+- **The vacuum didn't confirm the change of ...**: no answer came in time. It may have been changed all the same, so check
+  what is set now.
+- **The vacuum has to be asked for its current settings first**: see [When a value is not known](#when-a-value-is-not-known).
+- **This setting has changed**: the value is not the one you saw any more. Nothing was sent.
+
+A change made in the Roborock app shows only when the vacuum tells it, so the card may show the old value for some time.
+A volume that is not known has no slider until the vacuum tells it.
+
+While there is no connection to the vacuum the rows are dimmed, and a sentence above them says why. The same goes
+while it is not known what the vacuum is doing. One that fell asleep off its dock wakes when you dock it or turn it on.
+
+With the option "Who can change the settings of the vacuum" set to [administrators only](entities.md#options), only an
+administrator can change these settings, as the dock program; anyone else sees the values. The suction and the water of a
+clean stay for every signed-in user.
+
+All of this was tried on a simulated vacuum only, not yet on a real one.
+
+### When a value is not known
+
+After a restart of Home Assistant or a lost connection the vacuum may not have told yet what is set: a setting then says
+**Unknown**, the suction or the water shows a dash or the value from before, and the hours of the screen can show those from
+before too. When you choose one, nothing is changed, but the integration asks the vacuum for its values. Choose again once the answer is there, usually in a moment.
+
+The integration asks at most every 10 minutes. If it asked less than 10 minutes ago, waiting alone may not help: it asks
+again at the next message of the vacuum after that time, or when you tap once more then. That tap is refused too; choose
+again once the answer is there.
 
 ### No connection
 

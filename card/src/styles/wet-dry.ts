@@ -116,6 +116,24 @@ button.wet-dry-set > .icon:first-child {
   color: var(--rr-warning-ink);
   font-size: 13px;
 }
+/* The rows of the suction and the water, on every width. */
+.wet-dry-rows + .control-note {
+  margin-top: 12px;
+}
+.this-clean-headline + .wet-dry-rows {
+  margin-top: 6px;
+}
+/* One that does not open has its value at the edge, as no chevron stands there. */
+.wet-dry-rows div.setting-row > .setting-value {
+  grid-column: 3 / -1;
+}
+/* A note starts under the name, also with the smaller icon and gap of a medium card. */
+.medium .wet-dry-rows .setting-line {
+  padding-inline-start: 28px;
+}
+.wet-dry-rows .wet-dry-notice {
+  padding: 4px 0 12px;
+}
 /* Why a button waits: a line for each. */
 .wet-dry-station > .control-note + .control-note {
   margin-top: 4px;

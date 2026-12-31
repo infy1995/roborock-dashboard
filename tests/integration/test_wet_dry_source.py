@@ -374,7 +374,7 @@ async def test_a_command_is_one_message_of_plain_integers(
         {},
         {WetDryDp.POWER: 1},
         # One that may be written does not take another one along.
-        {WetDryDp.START: 0, WetDryDp.AUTO_DRY: 0},
+        {WetDryDp.START: 0, WetDryDp.CLEAN_MODE: 1},
         {10000: 1},
     ],
 )

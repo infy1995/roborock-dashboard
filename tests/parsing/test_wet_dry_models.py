@@ -30,6 +30,9 @@ BASIC = WetDryFeatures(
     intensities=(),
     dryings=(),
     battery=None,
+    paired_suction=False,
+    first_query=(),
+    settings={},
 )
 COMMON_QUERY = (201, 205, 206, 207, 212, 213, 223, 225, 235, 237)
 FIXED = WetDryGroup.FIXED_MODES
@@ -426,3 +429,136 @@ def test_every_offered_model_has_limits_and_names_for_its_dryings() -> None:
 
 def test_a_basic_model_offers_no_dryings() -> None:
     assert drying_choices(BASIC, dock_type=2, feature_info=1) == ()
+
+
+# The settings of every available model, in the order they are shown.
+SETTINGS_ROWS = [
+    (
+        "a55 a56 a61 a80 a81 a82 a83 a107",
+        "self_clean_docked auto_dry solution start_unlocked volume screen_off",
+    ),
+    ("a99 a108", "self_clean_docked auto_dry start_unlocked volume screen_off"),
+    ("a109 a132", "self_clean_docked auto_dry start_unlocked volume"),
+    (
+        "a110 a111 a137 a138",
+        "self_clean_docked auto_dry wheel_assist dirt_light start_unlocked volume",
+    ),
+    (
+        "a150 a151 a173 a174 a238",
+        "self_clean_docked solution wheel_assist volume",
+    ),
+    (
+        "a251 a252 a319 a320 a341 a342 a398 a399 a400 a259 a260 a365 a366 a367 "
+        "a368 a369 a370",
+        "self_clean_docked auto_dry solution wheel_assist volume",
+    ),
+    (
+        "a193 a194 a202 a256 a257 a299 a300 a321 a322 a356 a357 a362 a393 a396 a397",
+        "self_clean_docked auto_dry solution wheel_assist dirt_light volume",
+    ),
+]
+
+
+@pytest.mark.parametrize(("models", "keys"), SETTINGS_ROWS)
+def test_the_settings_of_each_model(models: str, keys: str) -> None:
+    for suffix in models.split():
+        features = features_of(f"roborock.wdv.{suffix}")
+        assert list(features.settings) == keys.split(), suffix
+
+
+def test_the_table_of_settings_names_every_available_model() -> None:
+    """The suffixes of ``SETTINGS_ROWS`` are those of the available models."""
+    named = [suffix for models, _ in SETTINGS_ROWS for suffix in models.split()]
+
+    assert sorted(named) == sorted(
+        suffix for suffix, model in MODELS.items() if model.available
+    )
+
+
+@pytest.mark.parametrize(
+    ("model", "light"),
+    [("a202", (0, 1, 2)), ("a194", (0, 1)), ("a111", (0, 1))],
+)
+def test_the_choices_of_the_light(model: str, light: tuple[int, ...]) -> None:
+    assert features_of(f"roborock.wdv.{model}").settings["dirt_light"] == light
+
+
+def test_the_choices_of_the_settings() -> None:
+    expected = {
+        "self_clean_docked": (0, 1),
+        "auto_dry": (0, 1),
+        "solution": (0, 1, 2, 3),
+        "wheel_assist": (1, 2, 3),
+        "start_unlocked": (0, 1),
+        "volume": None,
+        "screen_off": None,
+    }
+    for suffix in MODELS:
+        for key, choices in features_of(f"roborock.wdv.{suffix}").settings.items():
+            if key != "dirt_light":
+                assert choices == expected[key], (suffix, key)
+
+
+def test_which_models_pair_the_suction() -> None:
+    paired = (
+        "a150 a151 a173 a174 a193 a194 a202 a238 a256 a257 a259 a260 a299 a300 a319 "
+        "a320 a321 a322 a341 a342 a356 a357 a362 a393 a396 a397"
+    )
+
+    assert {
+        suffix
+        for suffix in MODELS
+        if features_of(f"roborock.wdv.{suffix}").paired_suction
+    } == set(paired.split())
+    for suffix in ("a56", "a111", "a251", "a366", "a999"):
+        assert not features_of(f"roborock.wdv.{suffix}").paired_suction, suffix
+
+
+@pytest.mark.parametrize(
+    ("model", "added"),
+    [
+        ("a56", {221, 222, 226, 227, 228, 238}),
+        ("a99", {221, 222, 226, 227, 228}),
+        ("a109", {221, 222}),
+        ("a111", {221, 222, 240, 241}),
+        ("a150", {208, 221, 238, 241, 245}),
+        ("a251", {221, 238, 241}),
+        ("a366", {221, 238, 241}),
+        ("a260", {208, 221, 238, 241, 245}),
+        ("a194", {208, 221, 238, 240, 241, 245}),
+        ("a202", {208, 221, 238, 240, 241, 245}),
+    ],
+)
+def test_what_the_first_query_gained(model: str, added: set[int]) -> None:
+    features = features_of(f"roborock.wdv.{model}")
+
+    assert set(features.first_query) - set(features.query) == added
+    assert set(features.query) <= set(features.first_query)
+    assert list(features.first_query) == sorted(set(features.first_query))
+
+
+@pytest.mark.parametrize(
+    ("model", "extra"),
+    [
+        ("a56", ()),
+        ("a99", ()),
+        ("a109", (239, 242, 243)),
+        ("a111", (239, 242, 243)),
+        ("a150", (239, 242, 244, 247)),
+        ("a251", (239, 242, 244, 247)),
+        ("a366", (239, 242, 244, 247)),
+        ("a260", (239, 242, 244, 247, 271, 272)),
+        ("a194", (239, 242, 244, 247, 271, 272)),
+        ("a202", (239, 242, 244, 247, 271, 272)),
+    ],
+)
+def test_the_query_is_that_of_before(model: str, extra: tuple[int, ...]) -> None:
+    features = features_of(f"roborock.wdv.{model}")
+
+    assert features.query == tuple(sorted(COMMON_QUERY + extra))
+
+
+def test_the_first_query_never_asks_private_data() -> None:
+    assert not any(
+        10005 in features_of(f"roborock.wdv.{suffix}").first_query for suffix in MODELS
+    )

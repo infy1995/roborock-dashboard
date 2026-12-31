@@ -24,6 +24,7 @@ from custom_components.roborock_dashboard.const import (
     ROBOROCK_DOMAIN,
 )
 from custom_components.roborock_dashboard.parsing.wet_dry import Phase, WetDryDp
+from custom_components.roborock_dashboard.parsing.wet_dry_commands import WRITABLE
 from custom_components.roborock_dashboard.parsing.wet_dry_models import features_of
 from custom_components.roborock_dashboard.parsing.wet_dry_sessions import (
     Session,
@@ -44,6 +45,15 @@ MINUTES = 60
 
 # The first of the messages that answer the query; the second holds the rest.
 ANSWER = {212: 1, 213: 1, 223: 1, 235: 2, 237: 0}
+# The longer query of the F25 Ultra, with its settings, and the one of version 0.24.0.
+LONG = [
+    *[201, 205, 206, 207, 208, 212, 213, 221, 223, 225, 235, 237, 238, 239],
+    *[240, 241, 242, 244, 245, 247, 271, 272],
+]
+SHORT = [
+    *[201, 205, 206, 207, 212, 213, 223, 225, 235, 237, 239, 242, 244, 247],
+    *[271, 272],
+]
 
 
 class FakeSource:
@@ -92,6 +102,10 @@ class FakeSource:
                 self.cancelled = True
                 raise
         return self.sent
+
+    async def async_send(self, values: Mapping[WetDryDp, int]) -> bool:
+        assert WRITABLE.issuperset(values)
+        return True
 
     def snapshot(self) -> tuple[dict[WetDryDp, int], int | None]:
         return self.core
@@ -309,7 +323,7 @@ async def test_asks_once_at_the_first_message(
     # Nothing goes out inside the callback of the library.
     assert source.queries == []
     await settle(hass)
-    assert source.queries == [list(features_of(MODEL).query)]
+    assert source.queries == [LONG]
     assert manager.queries_sent == 1
     source.says(ANSWER)
     source.says({239: 1, 242: 3})
@@ -570,15 +584,320 @@ async def test_an_echo_of_a_change_does_not_answer_the_query(
     source.says({201: 3})
     await settle(hass)
     # All that a request may write.
-    source.says(
-        {200: 1, 203: 1, 204: 1, 218: 1, 219: 1, 223: 1, 225: 5, 239: 0, 242: 3}
-    )
+    for dp in sorted(WRITABLE):
+        await manager.start_send({dp: 1})
+        source.says({dp: 1})
     for asked in (2, 2):
         freezer.tick(10 * MINUTES)
         source.says({209: 90})
         await settle(hass)
         assert len(source.queries) == asked
         source.says({235: 2})
+
+
+@pytest.mark.parametrize(
+    ("written", "answer"), [(212, 213), (212, 235), (213, 212), (213, 235)]
+)
+async def test_what_a_command_did_not_write_still_answers_the_query(  # noqa: PLR0913, PLR0917 - fixtures
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    written: int,
+    answer: int,
+) -> None:
+    answered = "Query of wet-dry vacuum ...ABCD answered"
+    source.says({201: 3})
+    await settle(hass)
+    await manager.start_send({WetDryDp(written): 1})
+    source.says({written: 1})
+    assert answered not in caplog.messages
+    source.says({answer: 1})
+    assert caplog.messages.count(answered) == 1
+    # Due anew: nothing of ours is on its way any more.
+    source.is_connected = False
+    manager.look()
+    source.is_connected = True
+    freezer.tick(10 * MINUTES)
+    source.says({201: 3})
+    await settle(hass)
+    assert len(source.queries) == 2
+    source.says({written: 1})
+    assert caplog.messages.count(answered) == 2
+
+
+@pytest.mark.parametrize("written", [212, 213])
+async def test_a_late_echo_does_not_answer_the_query_after_its_change(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+    written: int,
+) -> None:
+    source.says({201: 3})
+    await settle(hass)
+    source.says(ANSWER)
+    freezer.tick(10 * MINUTES)
+    await manager.start_send({WetDryDp(written): 0})
+    manager.note_unconfirmed_change()
+    source.says({201: 3})
+    await settle(hass)
+    assert len(source.queries) == 2
+    source.says({written: 0})
+    for _ in range(2):
+        freezer.tick(10 * MINUTES)
+        source.says({201: 3})
+        await settle(hass)
+        assert len(source.queries) == 3
+        source.says({235: 2})
+
+
+async def _answered_and_back(
+    hass: HomeAssistant, source: FakeSource, freezer: FrozenDateTimeFactory
+) -> None:
+    """The query was answered ten minutes ago, then it slept and is back."""
+    source.says({201: 3})
+    await settle(hass)
+    source.says(ANSWER)
+    freezer.tick(10 * MINUTES)
+    source.is_online(False)
+    source.is_online(True)
+    source.says({201: 3})
+    await settle(hass)
+    assert len(source.queries) == 1
+
+
+async def test_what_was_not_told_is_asked_for_at_once_and_once(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    await _answered_and_back(hass, source, freezer)
+    source.gate = asyncio.Event()
+    manager.note_not_told()
+    manager.note_not_told()
+    # Not from inside the request.
+    assert len(source.queries) == 1
+    await asyncio.sleep(0)
+    assert source.queries[1:] == [LONG]
+    # While it is on its way, however long that takes.
+    freezer.tick(10 * MINUTES)
+    manager.note_not_told()
+    await asyncio.sleep(0)
+    assert len(source.queries) == 2
+    source.gate.set()
+    await settle(hass)
+    # The tries of one reason: the next one is of the query before.
+    manager.note_not_told()
+    await settle(hass)
+    assert source.queries[1:] == [LONG, SHORT]
+
+
+async def test_what_was_not_told_is_not_asked_for_out_of_reach(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    await _answered_and_back(hass, source, freezer)
+    source.is_online(False)
+    manager.note_not_told()
+    source.is_online(True)
+    source.is_connected = False
+    manager.note_not_told()
+    source.is_connected = True
+    source.says({201: 3})
+    await settle(hass)
+    # Nor was it noted for later.
+    assert len(source.queries) == 1
+
+
+async def test_what_was_not_told_is_asked_for_after_the_last_try_of_another(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    async def tell() -> int:
+        source.says({201: 3})
+        await settle(hass)
+        return len(source.queries)
+
+    for asked in (1, 2, 3):
+        assert await tell() == asked
+        freezer.tick(9 * MINUTES)
+        if asked == 3:
+            manager.note_not_told()
+        freezer.tick(1 * MINUTES)
+    # The three of the tap, whatever is tapped before the last of them, then no more.
+    for asked in (4, 5, 6, 6, 6):
+        assert await tell() == asked
+        if asked < 6:
+            manager.note_not_told()
+        freezer.tick(10 * MINUTES)
+    # A tap after that is a reason of its own, and needs no message.
+    manager.note_not_told()
+    await settle(hass)
+    assert len(source.queries) == 7
+
+
+async def test_an_answer_to_the_last_try_keeps_the_promise_of_another_query(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The last try asks without the settings, so its answer lacks what a tap needs."""
+    due = "Query of wet-dry vacuum ...ABCD due: a change needs what was not told"
+
+    async def tell(values: Mapping[int, object]) -> list[list[int]]:
+        source.says(values)
+        await settle(hass)
+        return source.queries
+
+    for tries in ([LONG], [LONG, SHORT], [LONG, SHORT, SHORT]):
+        assert await tell({201: 3}) == tries
+        freezer.tick(10 * MINUTES - 1)
+        if len(tries) < 3:
+            freezer.tick(1)
+    manager.note_not_told()
+    assert due not in caplog.messages
+    # The answer comes in several messages; the time between two tries still counts.
+    for values in ({212: 1, 213: 1}, {235: 2}):
+        assert len(await tell(values)) == 3
+        assert caplog.messages.count(due) == 1
+    freezer.tick(1)
+    assert (await tell({201: 3}))[3:] == [LONG]
+    # That one asked for all there is: its answer ends it.
+    await tell(ANSWER)
+    for _ in range(2):
+        freezer.tick(10 * MINUTES)
+        assert len(await tell(ANSWER)) == 4
+    assert caplog.messages.count(due) == 1
+
+
+async def test_an_answer_to_the_last_try_alone_asks_nothing_more(
+    hass: HomeAssistant,
+    manager: WetDryManager,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    for _ in range(3):
+        source.says({201: 3})
+        await settle(hass)
+        freezer.tick(10 * MINUTES)
+    for _ in range(2):
+        source.says(ANSWER)
+        await settle(hass)
+        freezer.tick(10 * MINUTES)
+    assert len(source.queries) == 3
+
+
+async def test_a_last_try_that_nothing_can_answer_keeps_the_promise_too(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    source.schema = (201, 205, 238)
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    source.sent = False
+    for _ in range(2):
+        source.says({201: 3})
+        await settle(hass)
+        freezer.tick(10 * MINUTES)
+    source.sent = True
+    source.gate = asyncio.Event()
+    source.says({201: 3})
+    await asyncio.sleep(0)
+    # On its way: once it is confirmed as sent, it is over.
+    manager.note_not_told()
+    source.gate.set()
+    await settle(hass)
+    assert source.queries[2:] == [[201, 205]]
+    for _ in range(2):
+        freezer.tick(10 * MINUTES)
+        source.says({201: 3})
+        await settle(hass)
+        assert source.queries[3:] == [[201, 205, 238]]
+
+
+async def test_an_echo_of_the_only_data_point_that_tells_the_answer(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The query goes on: it is not taken for one that nothing can answer."""
+    source.schema = (201, 205, 212)
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+    source.says({201: 3})
+    await settle(hass)
+    await manager.start_send({WetDryDp.AUTO_SELF_CLEAN_SET: 1})
+    source.says({212: 1})
+    for asked in (2, 3, 3):
+        freezer.tick(10 * MINUTES)
+        source.says({201: 3})
+        await settle(hass)
+        assert len(source.queries) == asked
+
+
+@pytest.mark.parametrize(
+    ("schema", "first", "later"),
+    [
+        ((), LONG, SHORT),
+        ((201, 205, 235, 238), [201, 205, 235, 238], [201, 205, 235]),
+        (
+            (201, 205, 235, 238, 276),
+            [201, 205, 235, 238, 276],
+            [201, 205, 235, 276],
+        ),
+    ],
+)
+async def test_the_first_try_asks_for_the_settings_too(  # noqa: PLR0913, PLR0917 - fixtures
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    source: FakeSource,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    schema: tuple[int, ...],
+    first: list[int],
+    later: list[int],
+) -> None:
+    """A vacuum that does not answer the longer query may answer that of before."""
+    source.schema = schema
+    manager = make_manager(hass, entry, source)
+    await manager.async_start()
+
+    async def tell() -> None:
+        source.says({201: 3})
+        await settle(hass)
+        freezer.tick(10 * MINUTES)
+
+    for _ in range(3):
+        await tell()
+    assert source.queries == [first, later, later]
+    source.says({235: 2})
+    await tell()
+    assert len(source.queries) == 3
+    source.is_connected = False
+    manager.look()
+    source.is_connected = True
+    await tell()
+    await tell()
+    assert source.queries[3:] == [first, later]
+    lines = [line for line in caplog.messages if " of at most 3" in line]
+    query = "Query of wet-dry vacuum ...ABCD:"
+    assert lines[:3] == [
+        f"{query} 1 of at most 3, with the settings",
+        f"{query} 2 of at most 3, without the settings",
+        f"{query} 3 of at most 3, without the settings",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -694,6 +1013,32 @@ async def test_a_value_is_told_only_since_the_last_gap(
     # Asleep off its dock, which is no gap, or out of reach: nobody can tell.
     source.is_online(False)
     assert not manager.is_told({WetDryDp.SELF_CLEAN_WATER_TEMP_LEVEL_SET: 3})
+
+
+async def test_the_state_for_a_request_says_what_was_told(
+    manager: WetDryManager, source: FakeSource
+) -> None:
+    def told() -> frozenset[WetDryDp]:
+        return manager.dock_state().told
+
+    assert told() == frozenset()
+    source.says({201: 3, 226: 0, 227: 1320})
+    before = told()
+    assert before == {WetDryDp(201), WetDryDp(226), WetDryDp(227)}
+    # What a command writes is in doubt until it is told again.
+    await manager.start_send({WetDryDp.SILENT_MODE: 1})
+    assert told() == {WetDryDp(201), WetDryDp(227)}
+    source.says({226: 1})
+    assert told() == before
+    source.is_online(False)
+    assert told() == frozenset()
+    source.is_online(True)
+    source.says({201: 3})
+    assert told() == {WetDryDp(201)}
+    source.is_connected = False
+    assert told() == frozenset()
+    # What was handed out does not change behind the back of the one who judges by it.
+    assert len(before) == 3
 
 
 async def test_messages_are_handed_on_once_the_state_took_them(
@@ -1336,7 +1681,7 @@ async def test_a_listener_can_stop_the_manager(
     await settle(hass)
     source.unsubscribe.assert_called_once_with()
     assert source.queries == []
-    assert "Query of wet-dry vacuum ...ABCD: 1 of at most 3" not in caplog.messages
+    assert "Query of wet-dry vacuum ...ABCD: 1 of at most 3" not in caplog.text
     assert len(hass_storage[KEY]["data"]["rows"]) == 1
 
 
@@ -1601,7 +1946,7 @@ async def test_the_log_tells_the_changes_and_no_values(
         "Gap of wet-dry vacuum ...ABCD: no connection to the cloud": 1,
         "Query of wet-dry vacuum ...ABCD due: a start": 1,
         "Query of wet-dry vacuum ...ABCD due: no connection to the cloud": 1,
-        "Query of wet-dry vacuum ...ABCD: 1 of at most 3": 1,
+        "Query of wet-dry vacuum ...ABCD: 1 of at most 3, with the settings": 1,
         "Query of wet-dry vacuum ...ABCD answered": 1,
         "Unknown state of wet-dry vacuum ...ABCD: code 99": 1,
         "Unknown state of wet-dry vacuum ...ABCD: code 98": 1,

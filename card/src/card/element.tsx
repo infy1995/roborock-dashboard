@@ -83,7 +83,7 @@ function Card({
       <style>{wetDry ? STYLES + WET_DRY_STYLES : STYLES}</style>
       <ha-card>
         {wetDry ? (
-          <WetDryShell hass={hass} device={wetDry} panel={panel} controls={controls !== false} t={t} />
+          <WetDryShell key={wetDry} hass={hass} device={wetDry} panel={panel} controls={controls !== false} t={t} />
         ) : !entity ? (
           <Notice>{t('notice.choose_vacuum')}</Notice>
         ) : !vacuum ? (

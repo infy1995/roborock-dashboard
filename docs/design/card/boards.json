@@ -1288,6 +1288,56 @@
       "height": null,
       "stage": "now",
       "demo": [{ "state": "wet-dry-docked", "view": "card", "width": 1392, "click": ".wet-dry-program", "wait": ".wet-dry-choices" }]
+    },
+    {
+      "file": "wet-dry-cleaning-settings-phone.html",
+      "title": "Wet-dry vacuum, suction and water on a phone",
+      "width": 1672,
+      "height": null,
+      "stage": "now",
+      "demo": [
+        { "state": "wet-dry-docked", "view": "card", "click": ".wet-dry-suction", "wait": ".setting-choice" },
+        { "state": "wet-dry-sponge", "view": "card" },
+        { "state": "wet-dry-cleaning", "view": "card" },
+        { "state": "wet-dry-standby", "view": "card" },
+        { "state": "wet-dry-off-dock", "view": "card" }
+      ]
+    },
+    {
+      "file": "wet-dry-now-tabs-wide.html",
+      "title": "Wet-dry vacuum, Now with the tabs, wide",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "demo": [{ "state": "wet-dry-docked", "view": "card", "width": 1392, "click": ".wet-dry-water", "wait": ".setting-choice" }]
+    },
+    {
+      "file": "wet-dry-settings-phone.html",
+      "title": "Wet-dry vacuum, Settings on a phone",
+      "width": 1672,
+      "height": null,
+      "stage": "now",
+      "demo": [
+        { "state": "wet-dry-docked", "view": "card", "tab": "Settings" },
+        { "state": "wet-dry-timed", "view": "card", "tab": "Settings", "click": ["button:has-text('Screen off at night')", "button:has-text('At set hours')"], "wait": ".setting-time" },
+        { "state": "wet-dry-asleep", "view": "card", "tab": "Settings" }
+      ]
+    },
+    {
+      "file": "wet-dry-settings-wide.html",
+      "title": "Wet-dry vacuum, Settings, wide",
+      "width": 1440,
+      "height": null,
+      "stage": "now",
+      "demo": [{ "state": "wet-dry-docked", "view": "card", "width": 1392, "tab": "Settings", "click": "button:has-text('Cleaning solution')", "wait": ".setting-choice" }]
+    },
+    {
+      "file": "wet-dry-settings-medium.html",
+      "title": "Wet-dry vacuum, Settings, medium layout",
+      "width": 900,
+      "height": null,
+      "stage": "now",
+      "demo": [{ "state": "wet-dry-docked", "view": "card", "width": 852, "tab": "Settings", "click": "button:has-text('Volume')", "wait": "input[type=range]" }]
     }
   ]
 }

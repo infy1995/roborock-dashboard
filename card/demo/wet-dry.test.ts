@@ -33,18 +33,29 @@ describe('the demo of the card of a wet-dry vacuum', () => {
     expect(RECORDED_WET_DRY.sort()).toEqual(Object.keys(WET_DRY_SCENARIOS).sort());
   });
 
-  it.each(Object.keys(WET_DRY_SCENARIOS) as WetDryScenario[])('"%s" shows the vacuum, today and yesterday, and only its dock and its parts to tap', async (scenario) => {
+  it.each(Object.keys(WET_DRY_SCENARIOS) as WetDryScenario[])('"%s" shows the vacuum, today and yesterday, and only its tabs, its dock, its settings and its parts to tap', async (scenario) => {
     const { fake, root } = await open(scenario);
     expect(fake.coming()).toBe(0);
     expect(root.querySelector('.notice')).toBeNull();
     expect(root.querySelectorAll('section').length).toBeGreaterThan(1);
     const buttons = root.querySelectorAll('button, a, input');
-    expect([...buttons].filter((one) => !one.matches('.wet-dry-dock :is(.station-action, .wet-dry-program), .wet-dry-parts .part'))).toEqual([]);
+    expect([...buttons].filter((one) => !one.matches('nav > button, .wet-dry-dock :is(.station-action, .wet-dry-program), .wet-dry-rows .setting-row, .wet-dry-parts .part'))).toEqual([]);
     const days = texts(root, '.last-clean-headline, .wet-dry-earlier time');
     expect(days.filter((day) => !/^(Today|Yesterday), /.test(day))).toEqual([]);
     // What the demo shows is of the day it is opened.
     const times = [...root.querySelectorAll('time')].map((time) => NOW - Date.parse(time.dateTime));
     expect(times.filter((ago) => ago < 0 || ago > 2 * 86_400_000)).toEqual([]);
+  });
+
+  it('leaves the hours of the screen as they were recorded', async () => {
+    const { root } = await open('wet-dry-timed');
+    root.querySelectorAll<HTMLElement>('nav button')[1].click();
+    await vi.advanceTimersByTimeAsync(100);
+    root.querySelector<HTMLElement>('[data-setting="screen_off"] .setting-row')!.click();
+    await vi.advanceTimersByTimeAsync(100);
+    root.querySelectorAll<HTMLElement>('.setting-list-option')[1].click();
+    await vi.advanceTimersByTimeAsync(100);
+    expect([...root.querySelectorAll<HTMLInputElement>('input[type="time"]')].map(({ value }) => value)).toEqual(['22:00', '06:00']);
   });
 
   it('lets a press of a button wait and then go without a confirmation', async () => {
@@ -54,6 +65,18 @@ describe('the demo of the card of a wet-dry vacuum', () => {
     expect(texts(root, '[aria-busy="true"]')).toEqual(['Self-clean']);
     await vi.advanceTimersByTimeAsync(3000);
     expect(texts(root, '.wet-dry-notice')).toHaveLength(1);
+  });
+
+  it.each([
+    { action: 'set_cleaning', setting: 'suction', value: 4, seen: 3, mode: 1 },
+    { action: 'set_setting', setting: 'solution', value: 3, seen: 2 },
+  ])('confirms no change of a setting either: %o', async (request) => {
+    const report = vi.fn();
+    const hass = createFakeWetDry('wet-dry-docked', report).hass('en');
+    const answer = hass.callWS({ type: 'roborock_dashboard/wet_dry_control', device_id: WET_DRY_DEVICE, ...request });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await answer).toEqual({ code: 'timeout' });
+    expect(report).toHaveBeenCalledOnce();
   });
 
   it('steps to the next frame, and stays at the last one', async () => {

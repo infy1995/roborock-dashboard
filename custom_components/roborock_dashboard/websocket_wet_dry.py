@@ -9,7 +9,7 @@ user's request to ``wet_dry_control.py``, and is the place that knows the user.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Final, Literal, get_args
 
@@ -38,20 +38,28 @@ from .parsing.wet_dry import (
 )
 from .parsing.wet_dry_commands import (
     Action,
+    CleaningSetting,
     CommandRefused,
+    DockState,
+    Period,
     Request,
     Setting,
+    Value,
     battery_block,
     buttons,
     can_reset,
+    can_set,
+    cleaning,
     editable_settings,
     held_setting,
     is_for_next_time,
     program_choices,
+    settings,
 )
 from .parsing.wet_dry_models import (
     CleanMode,
     DryingKind,
+    SettingKey,
     WetDryFeatures,
     drying_name,
 )
@@ -109,25 +117,37 @@ _DRYING = probatio.Schema(
         probatio.Required("minutes"): probatio.Any(None, _CODE),
     }
 )
+_MINUTE = probatio.All(integer, probatio.Range(min=0, max=24 * 60 - 1))
+_PERIOD = probatio.Schema(
+    {
+        probatio.Required("on"): bool,
+        probatio.Required("from"): _MINUTE,
+        probatio.Required("to"): _MINUTE,
+    }
+)
 
 
-def _change_of(settings: list[Setting], value: Any) -> probatio.Schema:
+def _change_of(names: Iterable[str], value: Any, **more: Any) -> probatio.Schema:
     """A change of one of the settings, whose values are of this form."""
     return probatio.Schema(
         {
-            probatio.Required("setting"): probatio.In(settings),
+            probatio.Required("setting"): probatio.In(list(names)),
             probatio.Required("value"): value,
             # As the state gave it; null for one that was not known.
             probatio.Required("seen"): probatio.Any(None, value),
+            **{probatio.Required(name): form for name, form in more.items()},
         }
     )
 
+
+# The one setting whose value is no number.
+_SCREEN: Final = "screen_off"
 
 _CONTROL_FIELDS: Final[Mapping[str, probatio.Schema]] = {
     **{
         action: probatio.Schema({})
         for action in get_args(Action.__value__)
-        if action not in {"set_program", "reset_part"}
+        if action not in {"set_program", "reset_part", "set_cleaning", "set_setting"}
     },
     "set_program": probatio.Schema(
         probatio.Any(
@@ -135,10 +155,22 @@ _CONTROL_FIELDS: Final[Mapping[str, probatio.Schema]] = {
             _change_of(["drying"], _DRYING),
         )
     ),
+    # With the mode that the user saw, by its code.
+    "set_cleaning": _change_of(get_args(CleaningSetting.__value__), _CODE, mode=_CODE),
+    "set_setting": probatio.Schema(
+        probatio.Any(
+            _change_of(
+                (key for key in get_args(SettingKey.__value__) if key != _SCREEN), _CODE
+            ),
+            _change_of([_SCREEN], _PERIOD),
+        )
+    ),
     "reset_part": probatio.Schema(
         {probatio.Required("part"): probatio.In(list(PART_USE))}
     ),
 }
+# The actions that the option can leave to administrators.
+_LOCKABLE: Final[frozenset[Action]] = frozenset({"set_program", "set_setting"})
 # What every request has; the rest is the action's.
 _CONTROL_BASE: Final = ("id", "type", "device_id", "action")
 
@@ -212,10 +244,59 @@ def _named(features: WetDryFeatures, setting: Setting, code: int | None) -> Any:
     return _drying(features, code) if setting == "drying" else code
 
 
-def _controls_payload(manager: WetDryManager, *, locked: bool) -> dict[str, Any] | None:
-    """What a user may ask of the dock now, by the rules that judge the request.
+def _value_payload(value: Value | None) -> Any:
+    """A value of a setting of the vacuum as the card gets it and sends it back."""
+    if isinstance(value, Period):
+        return {"on": value.on, "from": value.start, "to": value.end}
+    return value
 
-    Nothing for a model we do not know. ``locked``: the user may not change the program.
+
+def _value_of(sent: Any) -> Value | None:
+    """The same back, from a message whose form was checked."""
+    if isinstance(sent, dict):
+        return Period(on=sent["on"], start=sent["from"], end=sent["to"])
+    value: int | None = sent
+    return value
+
+
+def _adjusts_payload(state: DockState) -> dict[str, Any] | None:
+    """The suction and the water of the mode that is on; ``None`` when it is fixed."""
+    if (adjusts := cleaning(state)) is None:
+        return None
+    water = {"value": adjusts.water, "choices": list(adjusts.water_choices)}
+    return {
+        "mode": int(adjusts.mode),
+        "suction": {
+            "value": adjusts.suction,
+            "choices": list(adjusts.suction_choices),
+        },
+        "water": water if adjusts.water_choices else None,
+        "editable": list(adjusts.editable),
+    }
+
+
+def _settings_payload(state: DockState, *, locked: bool) -> dict[str, Any]:
+    """What the vacuum does by itself; the rows stay when nothing can be changed."""
+    return {
+        "rows": [
+            {
+                "key": row.key,
+                "value": _value_payload(row.value),
+                "choices": None if row.choices is None else list(row.choices),
+                "known": row.known,
+            }
+            for row in settings(state)
+        ],
+        "editable": can_set(state),
+        "locked": locked,
+    }
+
+
+def _controls_payload(manager: WetDryManager, *, locked: bool) -> dict[str, Any] | None:
+    """What a user may ask of the vacuum now, by the rules that judge the request.
+
+    Nothing for a model we do not know. ``locked``: the user may change neither the
+    program nor the settings.
     """
     features = manager.features
     if features.basic:
@@ -237,6 +318,8 @@ def _controls_payload(manager: WetDryManager, *, locked: bool) -> dict[str, Any]
             "next_time": is_for_next_time(state),
         },
         "parts": can_reset(state),
+        "cleaning": _adjusts_payload(state),
+        "settings": _settings_payload(state, locked=locked),
     }
 
 
@@ -380,7 +463,8 @@ def _say(manager: WetDryManager) -> _Said:
 def wet_dry_payload(manager: WetDryManager | None, *, locked: bool) -> dict[str, Any]:
     """Return what the card shows of a wet-dry vacuum; ``None`` is not known.
 
-    ``locked``: the user it goes to may not change the program of the dock.
+    ``locked``: the user it goes to may change neither the program of the dock nor the
+    settings of the vacuum.
 
     ``waiting`` without a manager that works: core has not set the vacuum up (yet), or
     ours is being loaded again.
@@ -466,10 +550,10 @@ def _manager_of(hass: HomeAssistant, duid: str) -> WetDryManager | None:
     return next((m for m in async_get_wet_dry_managers(hass) if m.duid == duid), None)
 
 
-def _may_change_program(
+def _may_change_settings(
     manager: WetDryManager, connection: websocket_api.ActiveConnection
 ) -> bool:
-    """Whether the user of the connection may change the program of the dock now."""
+    """Whether the user of the connection may do what is in ``_LOCKABLE`` now."""
     return may_change(
         manager.entry.options, ROBOT_GROUP, is_admin=connection.user.is_admin
     )
@@ -530,7 +614,7 @@ def ws_subscribe_wet_dry(
         # Called from inside a callback of the library, so it never raises.
         nonlocal sent
         try:
-            locked = manager is not None and not _may_change_program(
+            locked = manager is not None and not _may_change_settings(
                 manager, connection
             )
             payload = wet_dry_payload(manager, locked=locked)
@@ -564,10 +648,21 @@ def _request_of(manager: WetDryManager, msg: dict[str, Any]) -> Request:
 
     ``seen`` is compared in the form in which the card got it, as a code without a name
     has none there. A value that is not offered is left out, which refuses the request.
+
+    That is only for the program. The others go on as they are: ``wet_dry_control.py``
+    has the vacuum asked for a value that a change needs and that was not told, and a
+    refusal from here would keep that back.
     """
     action: Action = msg["action"]
     if action != "set_program":
-        return Request(action, part=msg.get("part"))
+        return Request(
+            action,
+            setting=msg.get("setting"),
+            value=_value_of(msg.get("value")),
+            seen=_value_of(msg.get("seen")),
+            part=msg.get("part"),
+            mode=msg.get("mode"),
+        )
     features, state = manager.features, manager.known_dock_state()
     setting: Setting = msg["setting"]
     held = held_setting(state, setting)
@@ -587,7 +682,7 @@ def _judge(
     """What to ask of which vacuum, or the answer when it does not come to that."""
     if manager is None or manager.stopped:
         return WetDryResult("unavailable")
-    if msg["action"] == "set_program" and not _may_change_program(manager, connection):
+    if msg["action"] in _LOCKABLE and not _may_change_settings(manager, connection):
         return WetDryResult("refused", "admins_only")
     try:
         return manager, _request_of(manager, msg)
@@ -614,12 +709,13 @@ async def ws_wet_dry_control(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Answer a user's request to the dock of a wet-dry vacuum.
+    """Answer a user's request to a wet-dry vacuum or its dock.
 
     Every answer about the vacuum is a result with its code; errors are a device that is
-    none (as for the subscription) and a malformed request. The program is for those
-    who may change the settings of the vacuum, the rest for everybody: a user who may
-    not is refused here, before the request takes its turn.
+    none (as for the subscription) and a malformed request. The program and
+    the settings are for those who may change the settings of the vacuum, the rest, also
+    the suction and the water, for everybody: a user who may not is refused here, before
+    the request takes its turn.
     """
     duid, refusal = _find_vacuum(hass, msg["device_id"])
     if refusal is not None:
@@ -628,7 +724,7 @@ async def ws_wet_dry_control(
     judged = _judge(_manager_of(hass, duid), connection, msg)
     if isinstance(judged, WetDryResult):
         result = judged
-        log_result(msg["action"], duid, result)
+        log_result(msg["action"], duid, result, setting=msg.get("setting"))
     else:
         # In the same turn of the loop, so by the values that were just compared.
         result = await async_wet_dry_control(*judged)

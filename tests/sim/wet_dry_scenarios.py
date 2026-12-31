@@ -24,7 +24,7 @@ INSTANT = datetime.fromisoformat(FROZEN_AT) + timedelta(days=2)
 _STATUS, _MODE, _BATTERY, _FILTER, _BRUSH, _ERROR = 201, 205, 209, 214, 215, 216
 _DRYING, _FEATURES, _COUNTDOWN, _DRYING_NOW = 225, 235, 237, 272
 _SMART, _TEMPERATURE, _STEAM = 239, 242, 4
-_HOT_WATER, _NO_CLEAN_WATER = 5, 20002
+_SPONGE, _HOT_WATER, _NO_CLEAN_WATER = 3, 5, 20002
 
 type Steps = Callable[[WetDryScript], None]
 
@@ -119,6 +119,18 @@ def _docked(script: WetDryScript) -> None:
     _at(script, 0, "18:22")
     _use(script, 14, paused_after=8)
     _end(script)
+
+
+def _sponge(script: WetDryScript) -> None:
+    """On the dock, with the sponge chosen on the handle."""
+    _docked(script)
+    script.vacuum.push({_MODE: _SPONGE})
+
+
+def _standby(script: WetDryScript) -> None:
+    """Lifted off the dock, without a clean."""
+    _docked(script)
+    script.lift(0)
 
 
 def _start_cleaning(script: WetDryScript) -> None:
@@ -278,6 +290,8 @@ def _go_on(script: WetDryScript) -> None:
 
 WET_DRY_SCENARIOS: dict[str, WetDryScenario] = {
     "wet-dry-docked": WetDryScenario(_docked),
+    "wet-dry-sponge": WetDryScenario(_sponge),
+    "wet-dry-standby": WetDryScenario(_standby),
     "wet-dry-cleaning": WetDryScenario(_cleaning, (_go_on,)),
     "wet-dry-off-dock": WetDryScenario(_off_dock),
     "wet-dry-asleep": WetDryScenario(_asleep),
