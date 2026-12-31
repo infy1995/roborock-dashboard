@@ -241,8 +241,9 @@ automation:
   hours later. The condition then lets only the second trigger through, after 25 hours, when a daily schedule has had its
   turn. Without a schedule, and while it is not known whether one is on, the reminder comes after 30 minutes.
 - A schedule for some days of the week only may have its turn later than that, so the reminder can come too early.
+- When the schedule is turned off, or one that runs once is over, between the 30 minutes and the 25 hours, no reminder comes.
 - A vacuum left off its dock after a clean gives no reminder: that clean counts as paused until the vacuum is docked.
-- After a restart of Home Assistant, a reload of the integration or a lost connection to the Roborock cloud the state is
+- After a restart of Home Assistant, a reload of the integration or a noticed loss of the connection to the Roborock cloud the state is
   `unknown` until the next clean or self-clean, as one may have been missed. A reminder that was waiting ends then and
   does not come.
 - A self-clean ends the wait too. So does another clean, also one of under 30 seconds; the wait begins anew after it.

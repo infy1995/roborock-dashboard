@@ -765,8 +765,8 @@ example at startup), no repair is shown. The repair also appears when you
 remove or disable the last core Roborock entry while Roborock Dashboard runs. It goes away when a core entry is loaded again.
 
 **No entities.** Check that the core Roborock integration is loaded and works,
-and that the vacuum uses the Roborock V1 protocol (a wet-dry vacuum has only
-[two entities](entities.md#wet-dry-vacuums-event-and-binary-sensor), both disabled at first). The entities are on the
+and that the vacuum uses the Roborock V1 protocol (a wet-dry vacuum has at most
+[two entities](entities.md#wet-dry-vacuums-event-and-binary-sensor), disabled at first). The entities are on the
 vacuum's device page; "Live timeline events" is listed under diagnostics.
 
 **No "Clean finished" event after a clean.** It comes only once the record was

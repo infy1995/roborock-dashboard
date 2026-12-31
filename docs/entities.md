@@ -215,7 +215,7 @@ See [an example](automations.md#empty-the-bin-only-after-a-clean-at-night).
 
 ## Wet-dry vacuums (event and binary sensor)
 
-A wet-dry vacuum has two entities for [automations](automations.md#wet-dry-vacuums). Both are disabled by default: enable
+A wet-dry vacuum has two entities for [automations](automations.md#wet-dry-vacuums), one whose modes the card does not know only the second. They are disabled by default: enable
 them on the device page of the vacuum. They only follow what the vacuum tells and ask it nothing. Both were tried on a simulated vacuum only,
 not yet on a real one.
 
@@ -230,7 +230,7 @@ not yet on a real one.
 It fires only with a proof: the vacuum told 100% and then that the drying is over. So nothing comes for a drying that was stopped
 before, also at 99%, nor for one whose end was missed, as during a restart of Home Assistant, while the vacuum was offline or without a connection to the
 Roborock cloud. Only some models tell the percent, the F25 Ultra among them; on one that tells the time left instead
-the event never fires. A model whose modes the card does not know has no such entity.
+the event never fires.
 
 **Needs a self-clean** (binary sensor):
 
@@ -238,10 +238,11 @@ the event never fires. A model whose modes the card does not know has no such en
 | --- | --- |
 | on ("Yes") | The last clean is over and no self-clean followed it. It turns on as the clean ends on the dock, without the three minutes that the card waits. With "Self-clean when docked" on it goes on and off within seconds, so use a `for` in automations. |
 | off ("No") | A clean goes on, also paused, or a self-clean began after the last clean, also one that was stopped. |
-| unknown | A clean or a self-clean may have been missed: after every restart of Home Assistant or reload of the integration, after a lost connection to the Roborock cloud, and when the vacuum went offline at work or on its dock. It is known again with the next clean or self-clean; a drying alone does not tell. It also stays unknown while the integration cannot read its file of the recorded cleans. |
+| unknown | A clean or a self-clean may have been missed: after every restart of Home Assistant or reload of the integration, after a lost connection to the Roborock cloud, and when the vacuum went offline at work or on its dock. It is known again with the next clean or self-clean; a drying alone does not tell. It also stays unknown while the integration cannot read its file of the recorded cleans. Not every gap is noticed: after a very short loss of the connection, or of the vacuum's Wi-Fi in a pause off its dock, the state before stays, even if a self-clean was missed. |
 
 A clean of under 30 seconds changes nothing once it is over. The attribute `schedule_on` says whether a [schedule from the Roborock
-app](card.md#the-schedule-from-the-app) is on that may still start the dock: `true`, `false`, or empty while it is not known.
+app](card.md#the-schedule-from-the-app) is on that may still start the dock: `true`, `false`, or empty while it is not known. After a schedule that runs once it can stay `true`
+until the vacuum tells something new.
 
 Both are unavailable while Home Assistant has no connection to the Roborock cloud. A vacuum that sleeps or is offline by
 itself does not make them unavailable. But when that connection is lost while the vacuum sleeps, both stay unavailable
