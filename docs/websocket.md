@@ -2365,7 +2365,7 @@ An entry:
 | `done` | It ran, also when nobody can tell whether to its end, or whether it belongs to this clean (after the clock was set back). |
 | `stopped` | It was seen to stop before its end. |
 | `later` | It ran before the next clean, but began more than 2 hours after this one. |
-| `waiting` | It goes on, also a paused one, or it is too early to say that there is none. A further run changes nothing of what an earlier one has given. |
+| `waiting` | It goes on, also a paused one, or it is too early to say that there is none. A further run that goes on changes nothing of what an earlier one has given; the last one that is over within the 2 hours counts. |
 | `none` | There was none, and nothing is known to have been missed. One limit: the vacuum tells a lost Wi-Fi in a pause off its dock like falling asleep, so a self-clean that it did until it came back is missed without a word of it. |
 | `unknown` | None was seen, but messages may have been missed. Always so instead of `none` for a clean of a version before 0.26.0. |
 

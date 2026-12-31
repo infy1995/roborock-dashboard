@@ -192,11 +192,10 @@ def _recorded(
     limits: _Limits,
 ) -> StepState | None:
     """What the sessions after a clean tell of a kind; ``None`` when there is none."""
-    own = [step for step in steps if step.kind is kind]
+    # One that goes on takes back no word that an earlier one, also a short one, gave.
+    own = [step for step in steps if step.kind is kind and step.end is not None]
     if own:
         last = own[-1]
-        if last.end is None:
-            return "waiting"
         cut = is_complete(last, limits.dried_percent) is False
         return "stopped" if last.stopped or cut else "done"
     # The first one, so that a later one does not change the word.

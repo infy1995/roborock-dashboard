@@ -200,6 +200,21 @@ def test_a_late_self_clean_that_goes_on_is_told_and_no_entry_yet() -> None:
     assert _of(CLEAN, CLEAN, SELF_CLEAN, late, newest=washing)[0] == "done"
 
 
+def test_a_further_run_that_goes_on_takes_no_word_back() -> None:
+    """Also one soon enough to be a step of the clean."""
+    washing = replace(ON_DOCK, phase=Phase.SELF_CLEANING, none_from=None)
+    again = _self_clean(1100, None)
+    steps = [SELF_CLEAN, DRYING]
+    assert _of(CLEAN, CLEAN, *steps, again, newest=washing) == ("done", "done", None)
+    stopped = replace(SELF_CLEAN, stopped=True)
+    assert _of(CLEAN, CLEAN, stopped, again, newest=washing)[0] == "stopped"
+    short = _self_clean(610, 620)
+    assert _of(CLEAN, CLEAN, short, again, newest=washing)[0] == "done"
+    drying = replace(ON_DOCK, phase=Phase.DRYING, none_from=None)
+    dries = _drying(1100, None)
+    assert _of(CLEAN, CLEAN, *steps, dries, newest=drying)[1] == "done"
+
+
 @pytest.mark.parametrize("gap", [None, _after(CLEAN)])
 @pytest.mark.parametrize("phase", [Phase.SELF_CLEANING, Phase.SELF_CLEAN_PAUSED])
 def test_a_self_clean_without_a_session_is_waited_for_while_it_goes_on(
