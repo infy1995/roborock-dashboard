@@ -1723,8 +1723,8 @@ narrower card and in a lower window.
 Of a Roborock wet-dry vacuum (A01 protocol, "Dyad") the card shows what it does and, on your tap only, starts and
 stops the work of its dock, changes the dock program and resets the counters of the filter and the roller (see
 [Buttons and the dock program](#buttons-and-the-dock-program)), and changes the [suction and the water](#suction-and-water)
-of a clean and the [settings of the vacuum](#settings-of-the-vacuum). With `controls: false` there is nothing to tap and no
-Settings tab, and `room_colors` does nothing there. The integration itself
+of a clean and the [settings of the vacuum](#settings-of-the-vacuum). Its [recorded cleans](#recorded-cleans) are in the History tab.
+With `controls: false` there is nothing to change and no Settings tab, and `room_colors` does nothing there. The integration itself
 asks the vacuum for values that it does not tell by itself: after a start of the integration, after Home Assistant lost its
 connection to the Roborock cloud, after a change that the vacuum did not confirm, and when a change needs a value that the
 vacuum has not told. Without an answer it tries again later, three times in all, at least 10 minutes apart. A model
@@ -1751,8 +1751,8 @@ The Settings tab, wide layout, with the choices of the cleaning solution open:
 
 ### What it shows
 
-The card has the tabs **Now**, described here, and **Settings** ([below](#settings-of-the-vacuum)). A vacuum without settings,
-or a card with `controls: false`, has no tabs and shows Now.
+The card has the tabs **Now**, described here, **History** ([below](#recorded-cleans)) and **Settings**
+([below](#settings-of-the-vacuum)). A vacuum without settings, or a card with `controls: false`, has no Settings tab.
 
 - **The head**: the name of the device, its state (Docked, Cleaning, Paused, Off the dock, Self-cleaning, Self-clean paused,
   Docked · drying, Scheduled, Handheld vacuuming, Combo mode) and its battery level. It does not show whether the vacuum
@@ -1787,6 +1787,50 @@ scroll on their own, as those of a robot.
 How the drying ended is told only as far as it was seen: "Dried" (complete, and on the dock since), "Last drying:
 complete", "Drying stopped" (with the percent where the vacuum tells it) or "Was drying until" (nobody knows whether it
 was complete). A vacuum lifted off its dock and put back after a complete drying shows "Last drying: complete".
+
+### Recorded cleans
+
+The **History** tab has the cleans that Home Assistant recorded since version 0.23.0, as the vacuum keeps no list of
+them. Opening the tab, a clean or the statistics asks nothing of the vacuum and changes nothing on it.
+
+**List** shows the cleans by day, the newest first, 50 at a time; **Show older** adds more. A clean that still goes on is
+not in it. Each row has the time, how long the vacuum cleaned (without the pauses), the mode, and what became of the self-clean and
+of the drying after it:
+
+| Word | Meaning |
+| --- | --- |
+| **done** | It ran. |
+| **stopped** | It was seen to stop before its end. |
+| **ran later** | It ran before the next clean, but began more than 2 hours after this one. It then has a row of its own. |
+| **not yet** | It still runs, or it is too early to say that there is none. |
+| **none** | There was none, and nothing is known to have been missed. |
+| **not known** | None was seen, but one may have been missed. |
+
+**None** is said only when Home Assistant heard the vacuum all the time up to the next clean. A restart of Home Assistant
+or a lost connection to the Roborock cloud before the next clean or self-clean therefore turns "none" into "not known". Cleans from
+before version 0.26.0 never say "none", as the versions before it did not note whether something may have been missed. One limit: when the
+vacuum loses its Wi-Fi in a pause off its dock, that looks like falling asleep, and a self-clean in that time is missed
+without a word of it.
+
+"Settings changed" after the mode means that the mode, the suction or the water was changed during the clean; the mode is
+the last one. A self-clean or a drying that belongs to no clean, for example one that you started by hand hours later, has a quieter
+row of its own.
+
+A tap on a row opens it, on a phone in place of the list and else beside it, where the newest one is open at first. It
+shows the cleaning time, the mode, the suction and the water (not when the settings were changed), the battery level at the
+start and at the end, the pauses, the first error that came, and the timeline. What is not known is left out. "At least" before a time
+means that its start or its end was not seen.
+
+**Statistics** has:
+
+- **Cleans over time**: the time cleaned in each of the last weeks or months; tap a bar for its cleans and time. "No data" means that
+  no clean was recorded in it but one may have been missed; 0 that there was none.
+- **Last 30 days** (or since the first record, while that is younger): the average time of a clean that was seen from start
+  to end, and how many cleans had no self-clean, of those of which that is known (one that ran later is a self-clean too). How many more are not known stands below.
+- **Since the first record**: the cleans, their time and all self-cleans, also stopped ones and those that belong to no clean.
+
+A clean counts to the day it began, in the time zone of Home Assistant. This tab was tried on a simulated vacuum only, not yet
+on a real one.
 
 ### Buttons and the dock program
 

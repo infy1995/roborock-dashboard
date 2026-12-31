@@ -1033,7 +1033,7 @@ guard.
 
 ## Wet-dry vacuums
 
-What the card shows of a wet-dry vacuum: the tabs Now and Settings where the vacuum has settings and the card its controls.
+What the card shows of a wet-dry vacuum: the tabs Now and History, and Settings where the vacuum has settings and the card its controls.
 The first seven boards below were drawn before the tab bar: it stands under their head as on the boards of the suction and water
 and of the settings, which win over them in that. The first five are of the first, read-only form of Now, without
 buttons, where a row that opens something later only shows its value (no chevron, a neutral icon); the two boards of the
@@ -1057,6 +1057,10 @@ open clean the pill says "Paused". A vacuum that sleeps in a pause keeps This cl
 | [wet-dry-settings-phone](wet-dry-settings-phone.html) | Wet-dry vacuum, Settings on a phone | 1672 wide (six cards of 390) | awake on the dock, a model with fixed modes with the hours of the screen open, asleep, not an administrator, one value not known, a change on its way with the one before not confirmed | now |
 | [wet-dry-settings-wide](wet-dry-settings-wide.html) | Wet-dry vacuum, Settings, wide | 1440 wide | docked, the cleaning solution open | now |
 | [wet-dry-settings-medium](wet-dry-settings-medium.html) | Wet-dry vacuum, Settings, medium layout | 900 wide | docked, the volume open | now |
+| [wet-dry-history-phone](wet-dry-history-phone.html) | Wet-dry vacuum, History on a phone | 1672 wide (five cards of 390) | the list to its end, an opened clean with an error, the statistics, the statistics of the first week, nothing recorded | now |
+| [wet-dry-history-wide](wet-dry-history-wide.html) | Wet-dry vacuum, History, wide | 1440 wide | the list with the newest clean open | now |
+| [wet-dry-history-medium](wet-dry-history-medium.html) | Wet-dry vacuum, History, medium layout | 900 wide | the list with the newest clean open | now |
+| [wet-dry-history-statistics-wide](wet-dry-history-statistics-wide.html) | Wet-dry vacuum, Statistics, wide | 1440 wide | the statistics by week | now |
 
 For the section Dock (its buttons, the dock program and the notes under them) and for the parts, the two boards of the
 dock controls win over the five others, which still show both read-only. For the section Clean and for the suction and the water in This clean the two boards of suction
@@ -1064,12 +1068,20 @@ and water win: they are rows that open, and under them the notes. No board shows
 also for the steps of Last clean, which the boards of the suction and water show as one step.
 On the boards of the settings a row that waits keeps the old value beside the ring, and a value that is not known can be opened. No demo
 state covers these two, nor a user who is not an administrator. No board shows the light with three choices (one model: a row that opens
-a list, as the cleaning solution), a card with `controls: false` (no tabs, and Now as on the first five boards),
+a list, as the cleaning solution), a card with `controls: false` (no tab Settings, and Now as on the first five boards),
 a volume that is not known (a plain row), a model with two sections (the two columns of a robot's settings), the sentences over the rows but that
 of the vacuum that sleeps and that for administrators (no connection, not known what the vacuum does: the same line), the notice of a change
 that was not sent as another one was on its way (as that of one not confirmed), nor an error over Settings (the section of Now, over the rows).
 No demo state covers a mode with fixed suction and water (Steam), a self-clean that is paused, a battery too low to start, or a button that waits and gets no
 answer; an open dock program, an open part and an open suction or water are reached from `wet-dry-docked` by a tap.
+
+The boards of the history were drawn before three things that win over them: the line since when cleans are recorded ends "from times when Home Assistant
+had no connection to the vacuum" and stands under the bars of the statistics too; as in the History of a robot a row has its chevron only on a phone, days are
+parted by lines, Show older stands under the list, the value of the error beside its name, and an opened clean on a phone keeps the head and the tabs; and
+what ran without a clean opens too, so it has the chevron there. The boards of Now and Settings show two tabs, without History. No board shows the words
+"ran later" and "not yet", a model without known modes, the statistics on a medium card (the bars at the left, the other two under each other at the right), "No data"
+of a week or month, nor a history that cannot be read (its sentence alone). No demo state covers "ran later", "not yet" with a self-clean on its way, or
+the first week.
 
 The guard shows the demo states `wet-dry-*` beside them. Three states have no board: the vacuum came back after a break and did not tell
 its state yet (`wet-dry-not-told`: grey, without a pill, with the line of when it was seen), a clean without a self-clean
