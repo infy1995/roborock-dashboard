@@ -150,8 +150,10 @@ MAP_SAVED = 4
 # library's ``RoborockMessageProtocol``.
 ONLINE_PROTOCOL: Final = 500
 # The data points above it are details of the network and the account of a wet-dry
-# vacuum: never asked, passed on or logged.
+# vacuum: never asked, passed on or logged. With one exception, only read and never
+# logged: the schedule that the app keeps on the vacuum.
 MAX_WET_DRY_DP: Final = 9999
+WET_DRY_SCHEDULE_DP: Final = int(RoborockDyadDataProtocol.SCHEDULE_TASK)
 LIVE_COMMAND = "get_rt_clean_detail"
 MAX_PAGES = 20
 NO_MAP = 63  # The map flag of "no map".
@@ -2287,6 +2289,11 @@ def _online_notice(payload: bytes | None) -> bool:
     return online
 
 
+def _is_ours(dp: int) -> bool:
+    """Whether a data point of a wet-dry vacuum may be asked for and passed on."""
+    return dp <= MAX_WET_DRY_DP or dp == WET_DRY_SCHEDULE_DP
+
+
 class WetDrySource:
     """Listens to one wet-dry vacuum on core's connection, asks it and commands it.
 
@@ -2363,7 +2370,7 @@ class WetDrySource:
                     values = {
                         dp: value
                         for dp, value in decode_a01_response(message).items()
-                        if dp <= MAX_WET_DRY_DP
+                        if _is_ours(dp)
                     }
                     tell = partial(on_values, values)
                 elif protocol == ONLINE_PROTOCOL:
@@ -2407,9 +2414,7 @@ class WetDrySource:
         """Those of the data points that the vacuum has, by its product."""
         # Empty: the account does not tell what the product has.
         known = read_attr(self._product, "supported_schema_ids")
-        return [
-            int(dp) for dp in dps if dp <= MAX_WET_DRY_DP and (not known or dp in known)
-        ]
+        return [int(dp) for dp in dps if _is_ours(dp) and (not known or dp in known)]
 
     def lists(self, dp: int) -> bool:
         """Whether the product names the data point; false when it names none at all."""

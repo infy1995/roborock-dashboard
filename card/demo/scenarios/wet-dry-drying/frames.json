@@ -44,6 +44,7 @@
    "run": {"kind": "drying", "percent": 42, "minutes_left": 3, "estimate": true, "at": 1796844564, "drying": {"kind": "fast", "minutes": null}},
    "dry": null,
    "self_clean": null,
+   "schedule": {"on": false, "time": null, "days": null, "date": null},
    "parts": [{"key": "filter", "left_hours": 59, "life_hours": 100, "percent": 59}, {"key": "brush", "left_hours": 12, "life_hours": 100, "percent": 12}],
    "session": {
     "kind": "drying",

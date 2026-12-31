@@ -69,7 +69,7 @@ button.wet-dry-set > .icon:first-child {
   color: var(--secondary-text-color);
 }
 /* The dock: its row, the bar of a drying, a notice and the buttons 12px under each other, and
-   the program under a line. */
+   the schedule of the app and the program each under a line. */
 .wet-dry-station > dl {
   margin-top: 0;
 }
@@ -91,7 +91,8 @@ button.wet-dry-set > .icon:first-child {
   height: 4px;
   border-radius: 2px;
 }
-.wet-dry-station > :is(dl, .wet-dry-notice, .station-actions) ~ .wet-dry-program-box {
+.wet-dry-station > :is(dl, .wet-dry-notice, .station-actions) ~ :is(.wet-dry-schedule, .wet-dry-program-box),
+.wet-dry-schedule + .wet-dry-program-box {
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--divider-color);

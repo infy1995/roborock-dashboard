@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
+from datetime import time as time_of
 from typing import Any
 
 import pytest
@@ -23,11 +25,15 @@ from roborock.exceptions import RoborockException
 
 from custom_components.roborock_dashboard.manager import async_get_managers
 from custom_components.roborock_dashboard.parsing.wet_dry import Phase, WetDryDp
+from custom_components.roborock_dashboard.parsing.wet_dry_schedule import (
+    WetDrySchedule,
+)
 from custom_components.roborock_dashboard.parsing.wet_dry_sessions import (
     Session,
     SessionKind,
 )
 from custom_components.roborock_dashboard.photo_store import vacuum_hash
+from custom_components.roborock_dashboard.util import short_id
 from custom_components.roborock_dashboard.wet_dry_manager import (
     WetDryManager,
     async_get_wet_dry_managers,
@@ -43,14 +49,22 @@ from tests.sim.house import OFFICE
 from tests.sim.script import RoomSettings, Script
 from tests.sim.vacuum import SimulatedVacuum
 from tests.sim.websocket import within
-from tests.sim.wet_dry import CORE_POLL, DUID, SimulatedWetDry, WetDryScript
+from tests.sim.wet_dry import (
+    CORE_POLL,
+    DUID,
+    SCHEDULE_DP,
+    SimulatedWetDry,
+    WetDryScript,
+    schedule_text,
+)
 
 pytestmark = pytest.mark.timeout(30)
 
 # Core's own listeners of a vacuum: that of the device and that of its api.
 CORE_LISTENERS = 2
 
-# The longer query, with the settings of the vacuum.
+# The query of version 0.25.0, with the settings of the vacuum. The first try asks for
+# the schedule of the app too.
 F25_QUERY = [
     *[201, 205, 206, 207, 208, 212, 213, 221, 223, 225, 235, 237, 238, 239],
     *[240, 241, 242, 244, 245, 247, 271, 272],
@@ -63,7 +77,7 @@ A56_QUERY = [
     *[201, 205, 206, 207, 212, 213, 221, 222, 223, 225, 226, 227, 228],
     *[235, 237, 238],
 ]
-# What is asked when the longer one was not answered: the query of version 0.24.0.
+# What is asked when the two longer ones were not answered: the query of version 0.24.0.
 F25_SHORT_QUERY = [
     *[201, 205, 206, 207, 212, 213, 223, 225, 235, 237, 239, 242, 244, 247],
     *[271, 272],
@@ -213,7 +227,12 @@ async def test_a_clean_a_self_clean_and_a_drying(
     assert list(manager.store.rows()) == [clean, self_clean, drying]
     assert manager.docked_since == begin + 638
     # Core's setup, its two polls here, and ours once.
-    assert vacuum.queries == [CORE_POLL, CORE_POLL, F25_QUERY, CORE_POLL]
+    assert vacuum.queries == [
+        CORE_POLL,
+        CORE_POLL,
+        [*F25_QUERY, SCHEDULE_DP],
+        CORE_POLL,
+    ]
     assert manager.queries_sent == 1
 
     await manager.store.async_flush()
@@ -276,7 +295,7 @@ async def test_each_group_of_models_sets_up(
         await _poll(home)
     [clean] = manager.store.rows()
     assert (clean.kind, clean.seconds) == (SessionKind.CLEAN, 60)
-    assert vacuum.our_queries == ([] if query is None else [query])
+    assert vacuum.our_queries == ([] if query is None else [[*query, SCHEDULE_DP]])
     assert len(vacuum.queries) == 6 + len(vacuum.our_queries)
 
 
@@ -413,7 +432,7 @@ async def test_after_its_sleep_a_poll_of_core_brings_the_state(
     await _poll(home)
     assert manager.phase is Phase.DOCKED
     await hass.async_block_till_done()
-    assert vacuum.our_queries == [F25_QUERY]
+    assert vacuum.our_queries == [[*F25_QUERY, SCHEDULE_DP]]
 
 
 async def test_a_lost_connection_shows_by_the_entities_of_core(
@@ -438,7 +457,7 @@ async def test_a_lost_connection_shows_by_the_entities_of_core(
     assert manager.phase is None
     [clean] = manager.store.rows()
     assert (clean.end, clean.end_unknown) == (seen, True)
-    assert vacuum.our_queries == [F25_QUERY]
+    assert vacuum.our_queries == [[*F25_QUERY, SCHEDULE_DP]]
 
     vacuum.find_cloud()
     await _poll(home)
@@ -478,7 +497,7 @@ async def test_a_robot_and_a_wet_dry_vacuum_work_side_by_side(
         SessionKind.SELF_CLEAN,
         SessionKind.DRYING,
     ]
-    assert vacuum.our_queries == [F25_QUERY]
+    assert vacuum.our_queries == [[*F25_QUERY, SCHEDULE_DP]]
 
     await _reload_core(hass, freezer, home, devices=2)
     [ours] = async_get_managers(hass)
@@ -516,7 +535,11 @@ async def test_an_unanswered_query_does_not_count_for_the_shared_connection(
         vacuum.push({209: 90})
         await until(lambda n=asked: len(vacuum.our_queries) >= n, "our query")
         await pass_time(hass, freezer, 600)
-    assert vacuum.our_queries == [F25_QUERY, F25_SHORT_QUERY, F25_SHORT_QUERY]
+    assert vacuum.our_queries == [
+        [*F25_QUERY, SCHEDULE_DP],
+        F25_QUERY,
+        F25_SHORT_QUERY,
+    ]
     restart.assert_not_awaited()
     # Nor did ours start the count again.
     await _poll_in_vain(hass, freezer, home, vacuum)
@@ -538,3 +561,32 @@ async def test_a_vacuum_that_core_reaches_later_is_followed_then(
     late.push({200: 1, 201: 1})
     assert _manager(hass, late.duid).phase is Phase.CLEANING
     assert _manager(hass).phase is None
+
+
+async def test_the_schedule_of_the_app_is_read_and_followed(
+    hass: HomeAssistant, set_up: SetUpWetDry, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="custom_components.roborock_dashboard")
+    vacuum = SimulatedWetDry()
+    home = await set_up([vacuum])
+    manager = _manager(hass)
+    assert manager.schedule is None
+    await _poll(home)
+    await _answered(manager)
+    await until(lambda: manager.schedule is not None, "the schedule")
+    assert manager.schedule == WetDrySchedule(on=False)
+    # Changed in the app: the vacuum tells it by itself.
+    vacuum.push({SCHEDULE_DP: schedule_text("5 14 * * 1,2")})
+    assert manager.schedule == WetDrySchedule(on=True, time=time_of(14, 5), days=(1, 2))
+    vacuum.push({SCHEDULE_DP: schedule_text("30 7 2 1 *")})
+    assert manager.schedule == WetDrySchedule(on=True, time=time_of(7, 30), date=(1, 2))
+    vacuum.push({SCHEDULE_DP: schedule_text("30 7 2 1 *", on=False)})
+    assert manager.schedule == WetDrySchedule(on=False)
+    # Asked once, and nothing else was sent.
+    assert vacuum.our_queries == [[*F25_QUERY, SCHEDULE_DP]]
+    assert (vacuum.commands, vacuum.others) == ([], [])
+    lines = [line for line in caplog.messages if line.startswith("Schedule of wet-dry")]
+    short = short_id(DUID)
+    assert lines == [
+        f"Schedule of wet-dry vacuum {short}: {told}" for told in ("off", "on", "off")
+    ]

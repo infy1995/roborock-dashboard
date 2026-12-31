@@ -148,6 +148,12 @@
   "run": null,
   "dry": null,
   "self_clean": null,
+  "schedule": {
+    "on": false,
+    "time": null,
+    "days": null,
+    "date": null
+  },
   "parts": [
     {
       "key": "filter",

@@ -262,6 +262,8 @@ WET_DRY_SHORT_SECONDS = 30
 WET_DRY_CHAIN_SECONDS = 7200
 # How long after a clean a missing self-clean is said.
 WET_DRY_NO_SELF_CLEAN_SECONDS = 180
+# The same after a time at which the schedule of the app may start the dock.
+WET_DRY_SCHEDULE_GRACE_SECONDS = 600
 # The percent from which a drying counts as complete: seen on an F25 Ultra, in the
 # fast and in the quiet drying.
 WET_DRY_DRIED_PERCENT: int = 100

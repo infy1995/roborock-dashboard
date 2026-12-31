@@ -91,6 +91,10 @@ from roborock.exceptions import (
 from roborock.mqtt import health_manager, roborock_session
 from roborock.mqtt.roborock_session import RoborockMqttSession
 from roborock.mqtt.session import MqttParams
+from roborock.protocols.a01_protocol import (
+    decode_rpc_response as decode_a01_response,
+)
+from roborock.protocols.a01_protocol import encode_mqtt_payload
 from roborock.protocols.v1_protocol import (
     RequestMessage,
     SecurityData,
@@ -146,6 +150,7 @@ from custom_components.roborock_dashboard.source import (
     FEATURE_CLEAN_MOTOR_MODE,
     FEATURE_SEGMENT_CLEAN_OPTIONS,
     ONLINE_PROTOCOL,
+    WET_DRY_SCHEDULE_DP,
     RawCommandSource,
     RobotTimeout,
     WetDrySource,
@@ -1351,6 +1356,15 @@ def test_library_lets_the_source_listen_to_a_wet_dry_vacuum() -> None:
     assert "health_manager" not in inspect.getsource(channel.publish)
     # The library still has no name for the notice, or this could go through it.
     assert ONLINE_PROTOCOL not in {int(member) for member in RoborockMessageProtocol}
+
+
+def test_library_gives_the_schedule_of_a_wet_dry_vacuum_as_a_list() -> None:
+    assert RoborockDyadDataProtocol.SCHEDULE_TASK == WET_DRY_SCHEDULE_DP == 10002
+    task = {"id": 1, "on": True, "cron": "5 14 * * 1", "dpAction": {"200": 1}}
+    damaged = '[{"id": 1, "on"'
+    for told, decoded in ((json.dumps([task]), [task]), ("", ""), (damaged, damaged)):
+        message = encode_mqtt_payload({RoborockDyadDataProtocol.SCHEDULE_TASK: told})
+        assert decode_a01_response(message) == {WET_DRY_SCHEDULE_DP: decoded}
 
 
 def test_library_still_asks_a_wet_dry_vacuum_as_the_source_does() -> None:

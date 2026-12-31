@@ -19,8 +19,14 @@ changes bump the minor version.
   cannot say that there was no self-clean, only that it is not known. Tried on a simulated vacuum only. More in the
   [card guide](https://github.com/infy1995/roborock-dashboard/blob/main/docs/card.md#recorded-cleans).
 
+- **The schedule from the Roborock app on the card of a wet-dry vacuum.** The Dock section and the Settings tab show when it
+  may start the self-clean. You still change it in the app, and a change there can show late. Tried on a simulated vacuum only. More in the
+  [card guide](https://github.com/infy1995/roborock-dashboard/blob/main/docs/card.md#the-schedule-from-the-app).
+
 ### Fixed
 
+- **"No self-clean" waits for the schedule.** When the card knows of a schedule set in the Roborock app that may still start the
+  dock after a clean, it says when, and that there was no self-clean only after that time.
 - **A self-clean of a wet-dry vacuum stays with its clean.** Now no longer loses it when you lift the vacuum off its dock
   for a moment and put it back.
 - Good to know before going back to 0.25.0 or older after this version: the older version shows no cleans of the

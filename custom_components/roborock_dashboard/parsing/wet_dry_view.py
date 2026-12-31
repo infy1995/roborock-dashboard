@@ -28,16 +28,19 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Final, Literal
 
 from .wet_dry import Phase, shows_percent
 from .wet_dry_models import WetDryFeatures, drying_name
+from .wet_dry_schedule import WetDrySchedule, next_run
 from .wet_dry_sessions import Session, SessionKind
 
 __all__ = [
     "CleanChain",
     "DryLine",
     "Moment",
+    "SelfCleanLine",
     "chains",
     "dry_line",
     "is_complete",
@@ -46,11 +49,14 @@ __all__ = [
     "joined",
     "minutes_left",
     "over_at",
+    "schedule_wait",
     "self_clean_line",
 ]
 
 # The percent of a drying that has nothing left to do.
 _FULL_PERCENT: Final = 100
+# A run of the schedule that is further away is not waited for.
+_WAIT: Final = timedelta(days=1)
 # How long a fast drying takes for 1 %, on a vacuum with ``fast_estimate``.
 _FAST_SECONDS_PER_PERCENT: Final = 3
 
@@ -81,6 +87,21 @@ class DryLine:
     at: int
     # Of a stopped one only.
     percent: int | None = None
+
+
+@dataclass(frozen=True)
+class SelfCleanLine:
+    """That no self-clean followed the last clean.
+
+    ``none``: true once ``at`` has passed. ``unseen``: there may have been one in a gap,
+    which was at ``at``; true at once.
+    """
+
+    kind: Literal["none", "unseen"]
+    # UTC seconds.
+    at: int
+    # Of ``none`` only: when the schedule of the app may start the dock before that.
+    planned: int | None = None
 
 
 @dataclass(frozen=True)
@@ -172,20 +193,26 @@ def self_clean_line(  # noqa: PLR0913 - the facts and the limits, each by its na
     *,
     gap: Moment | None,
     self_clean: Moment | None,
+    waited: Moment | None,
     phase: Phase | None,
     phase_since: int | None,
     after: int,
     short: int,
-) -> tuple[Literal["none", "unseen"], int] | None:
+    planned: int | None,
+    grace: int,
+) -> SelfCleanLine | None:
     """That no self-clean followed the last clean, and from when to say it.
 
     ``self_clean``: when the vacuum was last seen in a self-clean, also in a paused one,
-    of which there may be no session.
+    of which there may be no session. ``waited``: when it last left its dock after
+    "none" could be said there: that word stays, so no later run of the schedule is
+    waited for.
 
     ``none``: the clean was seen to end, and the vacuum has been on its dock since
-    ``phase_since``; true once that is ``after`` seconds ago. ``unseen``: there was a
-    gap after the clean, so there may have been one; true at once. Neither while a
-    self-clean is scheduled.
+    ``phase_since``; true once that is ``after`` seconds ago, and ``planned``, the run
+    of the schedule to wait for (``schedule_wait``), ``grace`` seconds. ``unseen``:
+    there was a gap after the clean, so there may have been one; true at once. Neither
+    while a self-clean is scheduled.
     """
     index = _newest(sessions, SessionKind.CLEAN, short)
     if index is None or phase is Phase.SCHEDULED:
@@ -199,10 +226,31 @@ def self_clean_line(  # noqa: PLR0913 - the facts and the limits, each by its na
     ):
         return None
     if gap is not None and is_since(sessions, index, gap):
-        return "unseen", gap.at
+        return SelfCleanLine("unseen", gap.at)
     if phase is Phase.DOCKED and phase_since is not None and not clean.end_unknown:
-        return "none", phase_since + after
+        at = phase_since + after
+        if is_since(sessions, index, waited):
+            planned = None
+        if planned is not None:
+            at = max(at, planned + grace)
+        return SelfCleanLine("none", at, planned)
     return None
+
+
+def schedule_wait(
+    schedule: WetDrySchedule | None, docked_since: datetime
+) -> datetime | None:
+    """The run of the schedule to wait for, in UTC; ``None`` without one.
+
+    The first one after the vacuum was docked, if that is at most a day later. So one
+    that runs once is waited for also right after its time, and one that was over as the
+    vacuum was docked is not: its next date is most of a year away. ``docked_since`` is
+    aware, in the zone of the schedule. One that is not known (``None``) says nothing.
+    """
+    if schedule is None:
+        return None
+    run = next_run(schedule, docked_since)
+    return run if run is not None and run - docked_since <= _WAIT else None
 
 
 def minutes_left(

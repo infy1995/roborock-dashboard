@@ -1340,6 +1340,18 @@
       "demo": [{ "state": "wet-dry-docked", "view": "card", "width": 852, "tab": "Settings", "click": "button:has-text('Volume')", "wait": "input[type=range]" }]
     },
     {
+      "file": "wet-dry-schedule-phone.html",
+      "title": "Wet-dry vacuum, the schedule of the app on a phone",
+      "width": 1672,
+      "height": null,
+      "stage": "now",
+      "demo": [
+        { "state": "wet-dry-schedule", "view": "card" },
+        { "state": "wet-dry-schedule", "view": "card", "tab": "Settings" },
+        { "state": "wet-dry-docked", "view": "card", "tab": "Settings" }
+      ]
+    },
+    {
       "file": "wet-dry-history-phone.html",
       "title": "Wet-dry vacuum, History on a phone",
       "width": 1672,

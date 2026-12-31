@@ -44,6 +44,7 @@
    "run": null,
    "dry": null,
    "self_clean": null,
+   "schedule": {"on": false, "time": null, "days": null, "date": null},
    "parts": [{"key": "filter", "left_hours": 100, "life_hours": 100, "percent": 100}, {"key": "brush", "left_hours": 100, "life_hours": 100, "percent": 100}],
    "session": null,
    "last": null,

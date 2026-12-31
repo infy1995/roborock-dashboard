@@ -68,10 +68,12 @@ from .parsing.wet_dry_models import (
     WetDryFeatures,
     drying_name,
 )
+from .parsing.wet_dry_schedule import WetDrySchedule, is_over
 from .parsing.wet_dry_sessions import Session, SessionKind, intensity_of, suction_of
 from .parsing.wet_dry_view import (
     CleanChain,
     DryLine,
+    SelfCleanLine,
     chains,
     dry_line,
     is_complete,
@@ -369,6 +371,20 @@ def _run_payload(manager: WetDryManager) -> dict[str, Any] | None:
     }
 
 
+def _schedule_payload(schedule: WetDrySchedule | None) -> dict[str, Any] | None:
+    """When the schedule of the app may start the dock; a "once" that is over is off."""
+    if schedule is None:
+        return None
+    if schedule.time is None or is_over(schedule, dt_util.now()):
+        return {"on": False, "time": None, "days": None, "date": None}
+    return {
+        "on": True,
+        "time": schedule.time.isoformat("minutes"),
+        "days": None if schedule.days is None else list(schedule.days),
+        "date": None if schedule.date is None else "{:02}-{:02}".format(*schedule.date),
+    }
+
+
 def _parts_payload(manager: WetDryManager) -> list[dict[str, Any]]:
     values = _numbers(manager.values)
     parts = []
@@ -424,7 +440,7 @@ class _Said:
     """What may be said of the sessions."""
 
     dry: DryLine | None
-    self_clean: tuple[Literal["none", "unseen"], int] | None
+    self_clean: SelfCleanLine | None
     # The newest first; none that goes on.
     cleans: list[CleanChain]
     # There may have been a newer clean than the first of them, which we did not see.
@@ -502,7 +518,13 @@ def wet_dry_payload(manager: WetDryManager | None, *, locked: bool) -> dict[str,
         "controls": _controls_payload(manager, locked=locked),
         "run": _run_payload(manager),
         "dry": dry and {"kind": dry.kind, "at": dry.at, "percent": dry.percent},
-        "self_clean": self_clean and {"kind": self_clean[0], "from": self_clean[1]},
+        "self_clean": self_clean
+        and {
+            "kind": self_clean.kind,
+            "from": self_clean.at,
+            "planned": self_clean.planned,
+        },
+        "schedule": _schedule_payload(manager.schedule),
         "parts": _parts_payload(manager),
         "session": None if open_ is None else _session_payload(open_, features),
         "last": None if last is None else _chain_payload(last, features),
@@ -547,7 +569,7 @@ def _entries(manager: WetDryManager) -> list[HistoryEntry]:
             missed=manager.missed,
             self_clean=manager.self_clean,
             phase=manager.held_phase,
-            none_from=line[1] if line is not None and line[0] == "none" else None,
+            none_from=line.at if line is not None and line.kind == "none" else None,
             waited=manager.waited,
         ),
         short=WET_DRY_SHORT_SECONDS,

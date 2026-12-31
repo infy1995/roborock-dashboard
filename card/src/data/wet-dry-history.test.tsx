@@ -8,6 +8,7 @@ import { parseWetDry, type WetDryState } from './wet-dry';
 import {
   parseWetDryHistory,
   parseWetDryStatistics,
+  figuresMark,
   recordMark,
   useWetDryHistory,
   useWetDryStatistics,
@@ -114,8 +115,8 @@ describe('recordMark', () => {
     ['a gap', { gap: !ready.gap }],
     ['a self-clean', { phase: 'self_cleaning' }],
     ['a self-clean that is paused', { phase: 'self_clean_paused' }],
-    ['another word for the self-clean', { self_clean: { kind: 'unseen', from: 5 } }],
-    ['another time for it', { self_clean: { kind: 'unseen', from: 6 } }],
+    ['another word for the self-clean', { self_clean: { kind: 'unseen', from: 5, planned: null } }],
+    ['another time for it', { self_clean: { kind: 'unseen', from: 6, planned: null } }],
   ])('is another one with %s', (_, changes) => {
     expect(recordMark({ ...ready, ...changes })).not.toBe(mark);
   });
@@ -129,6 +130,23 @@ describe('recordMark', () => {
       recordMark({ ...ready, self_clean } as WetDryState),
     );
     expect(new Set(marks).size).toBe(3);
+  });
+});
+
+describe('the marks through the wait for a run of the schedule', () => {
+  const ready = parseWetDry(docked, 0) as WetDryState;
+  const [planned, from] = [ready.now + 60, ready.now + 660];
+  const waits = { ...ready, self_clean: { kind: 'none' as const, from, planned } };
+
+  it('is another one once for the figures, as the wait is over, not at the time of the run', () => {
+    const marks = [ready.now, planned, from - 1, from, from + 1, from + 86_400].map((now) => figuresMark(waits, now));
+    expect(marks.map((mark, index) => index > 0 && mark !== marks[index - 1])).toEqual([false, false, false, true, false, false]);
+  });
+
+  it('is another one for both as the schedule moves the wait', () => {
+    const moved = { ...waits, self_clean: { ...waits.self_clean, from: from + 60, planned: planned + 60 } };
+    expect(recordMark(moved)).not.toBe(recordMark(waits));
+    expect(figuresMark(moved, ready.now)).not.toBe(figuresMark(waits, ready.now));
   });
 });
 

@@ -73,6 +73,11 @@ describe('the demo of the card of a wet-dry vacuum', () => {
     expect(first).toContain(since);
   });
 
+  it('moves the run of the schedule with the rest', async () => {
+    const { root } = await open('wet-dry-schedule');
+    expect(texts(root, '.wet-dry-last .wet-dry-line')).toEqual([expect.stringMatching(/^The dock may start (tomorrow )?at 14:00\.$/)]);
+  });
+
   it('leaves the hours of the screen as they were recorded', async () => {
     const { root } = await open('wet-dry-timed');
     root.querySelectorAll<HTMLElement>('nav button')[2].click();

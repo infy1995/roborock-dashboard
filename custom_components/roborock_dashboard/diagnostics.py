@@ -129,12 +129,20 @@ def _wet_dry(manager: WetDryManager) -> dict[str, Any]:
         "fresh": lambda: manager.fresh,
         "phase": lambda: manager.phase,
         "queries_sent": lambda: manager.queries_sent,
+        "schedule": lambda: _app_schedule(manager),
         "sessions": lambda: _sessions(manager),
     }
     return {
         "short_id": short_id(manager.duid),
         **{name: _part(manager, name, read) for name, read in readers.items()},
     }
+
+
+def _app_schedule(manager: WetDryManager) -> str:
+    """Whether the schedule of the app is on, never when it runs."""
+    if manager.schedule is None:
+        return "unknown"
+    return "on" if manager.schedule.on else "off"
 
 
 def _sessions(manager: WetDryManager) -> dict[str, Any]:

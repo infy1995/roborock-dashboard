@@ -57,7 +57,7 @@ WET_DRY_MEMBERS: tuple[str, ...] = (
 )
 
 # What the stock simulator lacks: the use of the parts (minutes), and what we ask for.
-_STATUS: dict[int, int] = {
+_STATUS: dict[int, int | str] = {
     200: 0,
     205: 1,
     206: 3,
@@ -87,7 +87,20 @@ _STATUS: dict[int, int] = {
     247: 0,
     271: 3,
     272: 5,
+    # The schedule of the app, as the JSON text of a real one; none is set.
+    10002: "",
 }
+# The schedule of a real F25 Ultra: a time each day, and what the app always writes with
+# it.
+SCHEDULE_DP = 10002
+
+
+def schedule_text(cron: str = "0 14 * * 0,1,2,3,4,5,6", *, on: bool = True) -> str:
+    """The value of the schedule as the app writes it."""
+    task = {"id": 1700000000000, "on": on, "cron": cron}
+    return json.dumps([{**task, "dpAction": {"200": 1, "204": 1}}])
+
+
 # A longer answer comes in two messages.
 _ONE_MESSAGE = 6
 _ID_QUERY = int(RoborockDyadDataProtocol.ID_QUERY)
