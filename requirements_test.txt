@@ -14,7 +14,7 @@
 # same PR as a plugin bump. The long form `--constraint` is deliberate: Dependabot
 # would look for a `-c` URL as a file of the repository and fail.
 --constraint https://raw.githubusercontent.com/home-assistant/core/2026.12.3/homeassistant/package_constraints.txt
-pytest-homeassistant==2026.12.3
+pytest-homeassistant==2026.12.4
 # For the simulated vacuum (tests/sim): roborock.testing imports aioresponses
 # (its fake cloud, which we do not use). Dependabot's python group bumps it;
 # test_ha_pins.py ignores it.
