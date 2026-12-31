@@ -170,6 +170,20 @@
     "percent": null
   },
   "self_clean": null,
+  "schedule": {
+    "on": true,
+    "time": "14:00",
+    "days": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "date": null
+  },
   "parts": [
     {
       "key": "filter",

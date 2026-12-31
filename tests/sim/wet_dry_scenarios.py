@@ -15,7 +15,7 @@ from typing import Any
 
 from tests.sim.core import FROZEN_AT
 from tests.sim.snapshot import ABOUT, Snapshot
-from tests.sim.wet_dry import MODEL, WetDryScript
+from tests.sim.wet_dry import MODEL, SCHEDULE_DP, WetDryScript, schedule_text
 
 # Two days after most homes are set up, at the same time of day: room for the cleans
 # before.
@@ -23,7 +23,7 @@ INSTANT = datetime.fromisoformat(FROZEN_AT) + timedelta(days=2)
 
 # Data points, as in `WetDryDp`.
 _STATUS, _MODE, _BATTERY, _FILTER, _BRUSH, _ERROR = 201, 205, 209, 214, 215, 216
-_SUCTION = 206
+_SUCTION, _WHEN_DOCKED = 206, 212
 _DRYING, _FEATURES, _COUNTDOWN, _DRYING_NOW = 225, 235, 237, 272
 _SMART, _TEMPERATURE, _STEAM = 239, 242, 4
 _SPONGE, _HOT_WATER, _NO_CLEAN_WATER = 3, 5, 20002
@@ -262,6 +262,12 @@ def _no_self_clean(script: WetDryScript) -> None:
     _end(script)
 
 
+def _schedule(script: WetDryScript) -> None:
+    """The same, but the schedule of the app may still start the dock today."""
+    script.vacuum.push({SCHEDULE_DP: schedule_text()})
+    _no_self_clean(script)
+
+
 def _self_clean_unknown(script: WetDryScript) -> None:
     """Off the network right on the dock: a self-clean may have been missed."""
     _before(script)
@@ -404,6 +410,10 @@ WET_DRY_SCENARIOS: dict[str, WetDryScenario] = {
     "wet-dry-error": WetDryScenario(_error),
     "wet-dry-no-clean": WetDryScenario(_end, status=_status(100, 100)),
     "wet-dry-no-self-clean": WetDryScenario(_no_self_clean),
+    # Without a self-clean as it is docked, as the app sets it with a schedule.
+    "wet-dry-schedule": WetDryScenario(
+        _schedule, status=_status(59, 12) | {_WHEN_DOCKED: 0}
+    ),
     "wet-dry-self-clean-unknown": WetDryScenario(_self_clean_unknown),
     "wet-dry-history": WetDryScenario(_history, days=71),
     # Without suction and water to choose, and a drying by the hours.

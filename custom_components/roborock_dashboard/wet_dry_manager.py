@@ -17,6 +17,7 @@ import logging
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from types import MappingProxyType
 from typing import Any, Final, Literal
 
@@ -29,6 +30,7 @@ from homeassistant.core import (
 )
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from .const import (
@@ -38,6 +40,7 @@ from .const import (
     WET_DRY_OPEN_SAVE_SECONDS,
     WET_DRY_QUERY_SECONDS,
     WET_DRY_QUERY_TRIES,
+    WET_DRY_SCHEDULE_GRACE_SECONDS,
     WET_DRY_SHORT_SECONDS,
 )
 from .entity import async_get_core_device
@@ -46,7 +49,12 @@ from .parsing.wet_dry_commands import DockState
 from .parsing.wet_dry_models import WetDryFeatures, features_of
 from .parsing.wet_dry_schedule import WetDrySchedule, schedule_of
 from .parsing.wet_dry_sessions import Session, SessionTracker
-from .parsing.wet_dry_view import Moment, self_clean_line
+from .parsing.wet_dry_view import (
+    Moment,
+    SelfCleanLine,
+    schedule_wait,
+    self_clean_line,
+)
 from .photo_store import vacuum_hash
 from .photos import unix_now
 from .source import WET_DRY_SCHEDULE_DP, WetDrySource
@@ -271,7 +279,7 @@ class WetDryManager:
 
     def missing_self_clean(
         self, sessions: Sequence[Session] | None = None
-    ) -> tuple[Literal["none", "unseen"], int] | None:
+    ) -> SelfCleanLine | None:
         """That no self-clean followed the last clean, and from when to say it.
 
         ``sessions``: those of ``sessions()``, where the caller has them already.
@@ -284,7 +292,20 @@ class WetDryManager:
             phase_since=self.phase_since,
             after=WET_DRY_NO_SELF_CLEAN_SECONDS,
             short=WET_DRY_SHORT_SECONDS,
+            planned=self._planned(),
+            grace=WET_DRY_SCHEDULE_GRACE_SECONDS,
         )
+
+    def _planned(self) -> int | None:
+        """When the schedule may start the dock, if that is to be waited for."""
+        if self.phase_since is None:
+            return None
+        # The vacuum does not tell us its zone.
+        zone = dt_util.get_default_time_zone()
+        run = schedule_wait(
+            self.schedule, datetime.fromtimestamp(self.phase_since, zone)
+        )
+        return None if run is None else int(run.timestamp())
 
     @property
     def listening(self) -> bool:
@@ -679,7 +700,7 @@ class WetDryManager:
         if self.phase is not Phase.DOCKED or WetDryDp.STATUS not in values:
             return None
         missing = self.missing_self_clean()
-        if missing is None or missing[0] != "none" or now < missing[1]:
+        if missing is None or missing.kind != "none" or now < missing.at:
             return None
         return self._moment(now)
 

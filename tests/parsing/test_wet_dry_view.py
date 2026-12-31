@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import replace
+from datetime import datetime, time
+from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -11,10 +14,14 @@ from custom_components.roborock_dashboard.const import (
     WET_DRY_CHAIN_SECONDS,
     WET_DRY_DRIED_PERCENT,
     WET_DRY_NO_SELF_CLEAN_SECONDS,
+    WET_DRY_SCHEDULE_GRACE_SECONDS,
     WET_DRY_SHORT_SECONDS,
 )
 from custom_components.roborock_dashboard.parsing.wet_dry import Phase
 from custom_components.roborock_dashboard.parsing.wet_dry_models import features_of
+from custom_components.roborock_dashboard.parsing.wet_dry_schedule import (
+    WetDrySchedule,
+)
 from custom_components.roborock_dashboard.parsing.wet_dry_sessions import (
     Session,
     SessionKind,
@@ -23,10 +30,12 @@ from custom_components.roborock_dashboard.parsing.wet_dry_view import (
     CleanChain,
     DryLine,
     Moment,
+    SelfCleanLine,
     chains,
     dry_line,
     is_complete,
     minutes_left,
+    schedule_wait,
     self_clean_line,
 )
 
@@ -34,6 +43,7 @@ T0 = 1_800_000_000
 HOUR = 3600
 DAY = 24 * HOUR
 AFTER = WET_DRY_NO_SELF_CLEAN_SECONDS
+GRACE = WET_DRY_SCHEDULE_GRACE_SECONDS
 # ``WetDryDp.FEATURE_INFO`` of a vacuum that tells the percent of a drying, and not.
 TELLS_PERCENT = 2
 TELLS_TIME = 1
@@ -394,15 +404,24 @@ def test_steps_join_across_a_clock_set_back_when_recorded_right_after() -> None:
     ]
 
 
-def _missing(
+def _missing(*sessions: Session, **facts: Any) -> tuple[str, int] | None:
+    """What is said of the self-clean without a schedule, and from when."""
+    line = _said(*sessions, **facts)
+    assert line is None or line.planned is None
+    return line and (line.kind, line.at - T0)
+
+
+def _said(  # noqa: PLR0913 - the facts, each by its name
     *sessions: Session,
     gap: int | None = None,
     phase: Phase | None = Phase.DOCKED,
     since: int | None = 605,
     seen: int | None = None,
-) -> tuple[str, int] | None:
-    """The line of the self-clean; its time is in seconds after ``T0``."""
-    line = self_clean_line(
+    planned: int | None = None,
+    grace: int = GRACE,
+) -> SelfCleanLine | None:
+    """The line of the self-clean; the times given are in seconds after ``T0``."""
+    return self_clean_line(
         sessions,
         gap=_at(sessions, gap),
         self_clean=_at(sessions, seen),
@@ -410,8 +429,9 @@ def _missing(
         phase_since=None if since is None else T0 + since,
         after=AFTER,
         short=WET_DRY_SHORT_SECONDS,
+        planned=None if planned is None else T0 + planned,
+        grace=grace,
     )
-    return line and (line[0], line[1] - T0)
 
 
 def test_no_self_clean_after_some_minutes_on_the_dock() -> None:
@@ -459,8 +479,10 @@ def test_a_self_clean_or_a_gap_counts_by_its_place_and_not_by_the_clock() -> Non
         phase_since=T0 - HOUR + 60,
         after=AFTER,
         short=WET_DRY_SHORT_SECONDS,
+        planned=T0,
+        grace=GRACE,
     )
-    assert line == ("unseen", T0 - HOUR)
+    assert line == SelfCleanLine("unseen", T0 - HOUR)
 
 
 @pytest.mark.parametrize(
@@ -488,6 +510,54 @@ def test_the_line_is_that_of_the_last_shown_clean() -> None:
     assert _missing(CLEAN, short, since=635) == ("none", 635 + AFTER)
     assert _missing(CLEAN, short, _self_clean(640, 700), since=700) is None
     assert _missing(CLEAN, _self_clean(610, 615), short, since=635) is None
+
+
+def test_no_self_clean_is_said_only_after_the_run_to_wait_for() -> None:
+    run = 605 + 2 * HOUR
+    assert _said(CLEAN, planned=run) == SelfCleanLine(
+        "none", T0 + run + GRACE, T0 + run
+    )
+    # Never sooner than without one.
+    assert _said(CLEAN, planned=606, grace=60) == SelfCleanLine(
+        "none", T0 + 605 + AFTER, T0 + 606
+    )
+    # Where one may have been missed there is nothing to wait for.
+    assert _missing(CLEAN, gap=700, planned=run) == ("unseen", 700)
+    assert _said(CLEAN, SELF_CLEAN, planned=run) is None
+    assert _said(CLEAN, phase=Phase.OFF_DOCK, planned=run) is None
+
+
+AT_TWO = time(14)
+EVERY_DAY = tuple(range(7))
+
+
+@pytest.mark.parametrize(
+    ("schedule", "run"),
+    [
+        (WetDrySchedule(on=True, time=AT_TWO, days=EVERY_DAY), "2027-01-15 14:00"),
+        (WetDrySchedule(on=True, time=time(12, 25), days=(5,)), "2027-01-15 12:25"),
+        (
+            WetDrySchedule(on=True, time=time(12, 20), days=EVERY_DAY),
+            "2027-01-16 12:20",
+        ),
+        (WetDrySchedule(on=True, time=time(12, 24), days=(6,)), "2027-01-16 12:24"),
+        (WetDrySchedule(on=True, time=AT_TWO, date=(1, 15)), "2027-01-15 14:00"),
+        # One minute more than a day, and neither today nor tomorrow.
+        (WetDrySchedule(on=True, time=time(12, 25), days=(6,)), None),
+        (WetDrySchedule(on=True, time=AT_TWO, days=(0, 1, 2, 3, 4)), None),
+        (WetDrySchedule(on=True, time=AT_TWO, date=(2, 15)), None),
+        # It ran just before the vacuum was docked.
+        (WetDrySchedule(on=True, time=time(12, 24), date=(1, 15)), None),
+        (WetDrySchedule(on=False), None),
+        (None, None),
+    ],
+)
+def test_the_run_to_wait_for(schedule: WetDrySchedule | None, run: str | None) -> None:
+    zone = ZoneInfo("Europe/Warsaw")
+    # A Friday.
+    docked = datetime(2027, 1, 15, 12, 24, tzinfo=zone)
+    found = schedule_wait(schedule, docked)
+    assert found == (run and datetime.fromisoformat(run).replace(tzinfo=zone))
 
 
 def test_no_line_without_a_clean_that_is_over() -> None:

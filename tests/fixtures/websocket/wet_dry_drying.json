@@ -164,6 +164,12 @@
   },
   "dry": null,
   "self_clean": null,
+  "schedule": {
+    "on": true,
+    "time": "07:30",
+    "days": null,
+    "date": "01-02"
+  },
   "parts": [
     {
       "key": "filter",

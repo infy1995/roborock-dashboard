@@ -43,7 +43,8 @@
    },
    "run": null,
    "dry": null,
-   "self_clean": {"kind": "unseen", "from": 1796841368},
+   "self_clean": {"kind": "unseen", "from": 1796841368, "planned": null},
+   "schedule": {"on": false, "time": null, "days": null, "date": null},
    "parts": [{"key": "filter", "left_hours": 59, "life_hours": 100, "percent": 59}, {"key": "brush", "left_hours": 12, "life_hours": 100, "percent": 12}],
    "session": null,
    "last": {

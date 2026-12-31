@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import json
 from collections.abc import Awaitable, Callable
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
@@ -30,7 +31,11 @@ from custom_components.roborock_dashboard.parsing.wet_dry_sessions import (
 )
 from custom_components.roborock_dashboard.photo_store import vacuum_hash
 from custom_components.roborock_dashboard.util import short_id
-from custom_components.roborock_dashboard.websocket_wet_dry import wet_dry_payload
+from custom_components.roborock_dashboard.websocket_wet_dry import (
+    wet_dry_history_payload,
+    wet_dry_payload,
+    wet_dry_statistics_payload,
+)
 from custom_components.roborock_dashboard.wet_dry_manager import (
     WetDryManager,
     async_get_wet_dry_managers,
@@ -52,7 +57,13 @@ from tests.sim.core import (
 )
 from tests.sim.vacuum import SimulatedVacuum
 from tests.sim.websocket import Subscription, within
-from tests.sim.wet_dry import DUID, SimulatedWetDry, WetDryScript
+from tests.sim.wet_dry import (
+    DUID,
+    SCHEDULE_DP,
+    SimulatedWetDry,
+    WetDryScript,
+    schedule_text,
+)
 from tests.wet_dry_helpers import washer_coordinator
 
 pytestmark = pytest.mark.timeout(30)
@@ -177,6 +188,11 @@ def _basic(script: WetDryScript) -> None:
     script.vacuum.push({216: 20001})
 
 
+# The schedule of the app of an example; none is set in the others.
+_SCHEDULES = {
+    "docked": schedule_text(),
+    "drying": schedule_text("30 7 2 1 *"),
+}
 # What a vacuum of an example never tells, so that it has a value that is not known.
 _NEVER_TOLD = {"fixed_modes": (int(WetDryDp.VOLUME_SET),)}
 
@@ -206,6 +222,8 @@ async def test_a_card_gets_the_example(  # noqa: PLR0913, PLR0917 - fixtures
     vacuum = SimulatedWetDry(model)
     for dp in _NEVER_TOLD.get(name, ()):
         del vacuum.status[dp]
+    if (schedule := _SCHEDULES.get(name)) is not None:
+        vacuum.status[SCHEDULE_DP] = schedule
     await _awake(hass, set_up, vacuum)
     # Before the clock moves: its token lasts half an hour.
     client = await hass_ws_client(hass)
@@ -282,6 +300,7 @@ async def test_before_the_vacuum_speaks(
         "run",
         "dry",
         "self_clean",
+        "schedule",
         "session",
         "last",
     )
@@ -951,7 +970,11 @@ async def test_a_self_clean_seen_only_as_it_was_paused_is_not_missing(
         return wet_dry_payload(manager, locked=False)["self_clean"]
 
     assert clean(2, 13, 3) is None
-    assert clean(2, 3) == {"kind": "none", "from": manager.docked_since + 180}  # type: ignore[operator]  # it is docked
+    assert clean(2, 3) == {
+        "kind": "none",
+        "from": manager.docked_since + 180,  # type: ignore[operator]  # it is docked
+        "planned": None,
+    }
 
 
 async def test_the_program_has_the_stored_settings_that_were_told(
@@ -1072,7 +1095,11 @@ async def test_a_sleep_in_a_pause_is_no_gap_after_the_clean(
     payload = wet_dry_payload(manager, locked=False)
     assert (payload["gap"], payload["session"]) == (False, None)
     # Not that one may have been missed; true once the three minutes are over.
-    assert payload["self_clean"] == {"kind": "none", "from": payload["now"] + 180}
+    assert payload["self_clean"] == {
+        "kind": "none",
+        "from": payload["now"] + 180,
+        "planned": None,
+    }
     script.tick(20)
     script.self_clean(130)
     script.dry()
@@ -1497,3 +1524,143 @@ async def test_a_self_clean_seen_only_paused_is_done_and_then_not_known(
     script.tick(3600)
     _no_step(script)
     assert (await _states_of(client, hass))[1] == ("unknown", "unknown", None)
+
+
+async def _docked_at_12_24(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    told: object,
+) -> tuple[SimulatedWetDry, WetDryManager]:
+    """Docked on a Friday at 12:24 in Warsaw after a clean, with this schedule."""
+    await hass.config.async_set_time_zone("Europe/Warsaw")
+    vacuum = SimulatedWetDry()
+    _, manager = await _awake(hass, set_up, vacuum)
+    freezer.move_to("2027-01-15T11:21:50+00:00")
+    _no_step(WetDryScript(vacuum, freezer))
+    vacuum.push({SCHEDULE_DP: told})
+    return vacuum, manager
+
+
+def _warsaw(time: str, day: int = 15) -> int:
+    zone = ZoneInfo("Europe/Warsaw")
+    text = f"2027-01-{day} {time}"
+    return int(datetime.fromisoformat(text).replace(tzinfo=zone).timestamp())
+
+
+_OFF = {"on": False, "time": None, "days": None, "date": None}
+
+
+@pytest.mark.parametrize(
+    ("told", "said_from", "planned", "schedule"),
+    [
+        (
+            schedule_text("0 14 * * 0,1,2,3,4,5,6"),
+            _warsaw("14:10"),
+            _warsaw("14:00"),
+            _OFF | {"on": True, "time": "14:00", "days": [0, 1, 2, 3, 4, 5, 6]},
+        ),
+        (
+            schedule_text("25 12 * * 5"),
+            _warsaw("12:35"),
+            _warsaw("12:25"),
+            _OFF | {"on": True, "time": "12:25", "days": [5]},
+        ),
+        (
+            schedule_text("20 12 * * 5,6"),
+            _warsaw("12:30", 16),
+            _warsaw("12:20", 16),
+            _OFF | {"on": True, "time": "12:20", "days": [5, 6]},
+        ),
+        # Over midnight, by the clock of Home Assistant.
+        (
+            schedule_text("5 0 * * 6"),
+            _warsaw("00:15", 16),
+            _warsaw("00:05", 16),
+            _OFF | {"on": True, "time": "00:05", "days": [6]},
+        ),
+        (
+            schedule_text("0 9 * * 0,1"),
+            _warsaw("12:27"),
+            None,
+            _OFF | {"on": True, "time": "09:00", "days": [0, 1]},
+        ),
+        (
+            schedule_text("30 7 2 3 *"),
+            _warsaw("12:27"),
+            None,
+            _OFF | {"on": True, "time": "07:30", "date": "03-02"},
+        ),
+        # A "once" that is over, off, none, and one that is not understood.
+        (schedule_text("0 12 15 1 *"), _warsaw("12:27"), None, _OFF),
+        (schedule_text(on=False), _warsaw("12:27"), None, _OFF),
+        ("", _warsaw("12:27"), None, _OFF),
+        ("made up", _warsaw("12:27"), None, None),
+    ],
+)
+async def test_no_self_clean_is_not_said_before_the_schedule_had_its_time(  # noqa: PLR0913, PLR0917 - fixtures
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    told: object,
+    said_from: int,
+    planned: int | None,
+    schedule: Payload | None,
+) -> None:
+    _, manager = await _docked_at_12_24(hass, freezer, set_up, told)
+    assert manager.docked_since == _warsaw("12:24")
+    payload = wet_dry_payload(manager, locked=False)
+    assert payload["self_clean"] == {
+        "kind": "none",
+        "from": said_from,
+        "planned": planned,
+    }
+    assert payload["schedule"] == schedule
+    # The list waits for the same time.
+    [entry] = wet_dry_history_payload(manager)["entries"]
+    assert (entry["self_clean"], entry["waits_until"]) == ("waiting", said_from)
+
+
+async def test_a_once_that_has_just_passed_keeps_its_ten_minutes(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUpWetDry
+) -> None:
+    told = schedule_text("0 14 15 1 *")
+    _, manager = await _docked_at_12_24(hass, freezer, set_up, told)
+    line = {"kind": "none", "from": _warsaw("14:10"), "planned": _warsaw("14:00")}
+    for time, on in (
+        ("13:59:59", True),
+        ("14:00:00", False),
+        ("14:00:01", False),
+        ("14:05", False),
+        ("14:11", False),
+    ):
+        freezer.move_to(datetime.fromtimestamp(_warsaw(time), UTC))
+        payload = wet_dry_payload(manager, locked=False)
+        assert (payload["self_clean"], payload["schedule"]["on"]) == (line, on)
+
+
+async def test_the_figures_wait_for_the_schedule_and_its_self_clean_ends_the_wait(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, set_up: SetUpWetDry
+) -> None:
+    vacuum, manager = await _docked_at_12_24(hass, freezer, set_up, schedule_text())
+
+    def recent(time: str) -> tuple[int, int]:
+        freezer.move_to(datetime.fromtimestamp(_warsaw(time), UTC))
+        figures = wet_dry_statistics_payload(manager)["recent"]
+        return figures["without"], figures["known"]
+
+    def said_from() -> int | None:
+        line = wet_dry_payload(manager, locked=False)["self_clean"]
+        return line and line["from"]
+
+    assert recent("13:00") == (0, 0)
+    # Changed in the app: at once.
+    vacuum.push({SCHEDULE_DP: schedule_text(on=False)})
+    assert (said_from(), recent("13:00")) == (_warsaw("12:27"), (1, 1))
+    vacuum.push({SCHEDULE_DP: schedule_text("30 14 * * 5")})
+    assert (said_from(), recent("14:39")) == (_warsaw("14:40"), (0, 0))
+    vacuum.push({SCHEDULE_DP: schedule_text()})
+    assert recent("14:11") == (1, 1)
+    # It ran after all.
+    vacuum.push({200: 1, 201: 4})
+    assert said_from() is None

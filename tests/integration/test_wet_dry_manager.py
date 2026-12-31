@@ -33,7 +33,10 @@ from custom_components.roborock_dashboard.parsing.wet_dry_sessions import (
     Session,
     SessionKind,
 )
-from custom_components.roborock_dashboard.parsing.wet_dry_view import Moment
+from custom_components.roborock_dashboard.parsing.wet_dry_view import (
+    Moment,
+    SelfCleanLine,
+)
 from custom_components.roborock_dashboard.photo_store import vacuum_hash
 from custom_components.roborock_dashboard.source import WetDrySource
 from custom_components.roborock_dashboard.wet_dry_manager import Known, WetDryManager
@@ -2046,7 +2049,7 @@ async def test_the_wait_for_a_self_clean_ends_as_the_vacuum_leaves_its_dock(
     for seconds, status in ((0, 3), (60, 1), (60, 3)):
         says(seconds, status)
     clean = f"{T0 + 60}-clean"
-    assert manager.missing_self_clean() == ("none", T0 + 120 + 180)
+    assert manager.missing_self_clean() == SelfCleanLine("none", T0 + 120 + 180)
     # Lifted a second too early.
     says(179, 2)
     assert manager.waited is None
