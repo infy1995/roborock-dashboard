@@ -57,7 +57,9 @@ def schedule_of(told: object) -> WetDrySchedule | None:
     on, cron = told[0].get("on"), told[0].get("cron")
     if on is False:
         return WetDrySchedule(on=False)
-    when = parse_cron(cron) if on is True and isinstance(cron, str) else None
+    # The app writes every task with this key; one without it is of somebody else.
+    ours = on is True and "dpAction" in told[0]
+    when = parse_cron(cron) if ours and isinstance(cron, str) else None
     if when is None:
         return None
     if isinstance(when, Weekly):

@@ -69,6 +69,7 @@ def test_a_schedule_that_is_understood(told: object, schedule: WetDrySchedule) -
         [task("5 14 * * 1", on=0)],
         [task("5 14 * * 1", on=None)],
         [task(514)],
+        [{"id": 1, "on": True, "cron": "5 14 * * 1"}],
         *(
             [task(cron)]
             for cron in (
