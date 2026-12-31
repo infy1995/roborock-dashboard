@@ -377,9 +377,9 @@ def build(state: DockState, request: Request) -> Command:
 
     In this order: what the model does not offer, the phase, a setting that is not the
     one the user saw, a change that would end the self-clean, the battery. A request of
-    the card has its right and the setting that the user saw judged before this
-    (``websocket_wet_dry.py``). The order of ``set_cleaning`` and ``set_setting`` is
-    theirs (``_cleaning``, ``_own_setting``).
+    the card has its right and, for the program, the value that the user saw judged
+    before this (``websocket_wet_dry.py``). The order of ``set_cleaning`` and
+    ``set_setting`` is theirs (``_cleaning``, ``_own_setting``).
     """
     if state.features.basic:
         raise CommandRefused("not_offered")

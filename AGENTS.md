@@ -104,7 +104,7 @@ state of a board says so (FRONTEND rule 10).
   counts as, is everybody. The live payload gives the rows that reason per connection
   (`locked_groups`), at every push, and says `can_change` of the schedules. Everything else stays for everybody: cleaning and its
   settings, those of the rooms (but deleting all of them), a part's counter, the jobs of the dock, the reads, seeing
-  photos, starring them, and history. Of a wet-dry vacuum the option covers the program of its dock only (below).
+  photos, starring them, and history. Of a wet-dry vacuum the option covers its settings and the program of its dock (below).
   The option does not cover the entities and actions of core's Roborock integration
   nor the app: its description says so.
 - Three settings of the dock are also select entities (`select.py`): when the bin is emptied,
@@ -618,12 +618,20 @@ state of a board says so (FRONTEND rule 10).
   `source.py`), over the MQTT connection that the robots of the account share. Two things are ever sent to it: a command
   on a user's request (below), and a query for data points, only those that the product has and none above
   9999 (details of the network and the account). The type of the dock (243) is asked only of the models whose drying goes by it,
-  and what the vacuum lets start (276) only of a product that lists it. The query goes at the first message of the vacuum after a start,
-  after Home Assistant lost its connection to the cloud and after a change of the dock program that was not confirmed: never as a card opens, after the vacuum was offline
-  (core's next poll brings its state) or to a model whose modes we do not know. Without an answer it goes again at a later message,
-  3 tries in all, and no query goes less than 10 minutes after the one before, also after another lost connection:
-  one that is due waits for a later message. A reload counts as a start and begins anew, also these 10 minutes. One that is not confirmed as sent is a try too,
-  as it may have gone out. It is published and not waited for, as an answer that
+  and what the vacuum lets start (276) only of a product that lists it.
+- The query of a wet-dry vacuum goes at the first message of the vacuum after a start,
+  after Home Assistant lost its connection to the cloud and after a change of the dock program, the suction, the water or a
+  setting that was not confirmed. It goes also when a user's request is refused as `not_known` (below): then at once, without a
+  message of the vacuum, and the refused change is never sent later. An offline notice of the vacuum (core's next poll brings
+  its state) or an opened card alone asks nothing, and a model whose modes we do not know is never asked. Without an answer it goes again at a later message,
+  3 tries in all, and no query goes less than 10 minutes after the one before, whatever the reason:
+  one that is due waits for a later message or such a request. A reload counts as a start and begins anew, also these 10 minutes. One that is not confirmed as sent is a try too,
+  as it may have gone out.
+- The first try also asks for the settings that the model has by our table and for the second value of a paired suction. The
+  other two ask only for the rest, as a vacuum may leave the longer one without an answer. An answer never proves that a model has
+  a setting: only the table does. The answer is told by data points that the vacuum does not send by itself (212, 213 and 235),
+  less those that a command of ours has written since the query became due, or by the change that made it due, as they come back as its echo.
+- The query is published and not waited for, as an answer that
   does not come would else count as a timeout, three of which restart that connection. No listener is
   added to core's coordinator, as that would make core poll the vacuum: the states of core's entities are
   followed instead, to see a lost connection. No value of a data point goes into the log but the code of a
@@ -635,40 +643,68 @@ state of a board says so (FRONTEND rule 10).
   and what is not known is null. A change in it may come from inside a callback of the library, so the
   subscription never raises, stops the manager or lets go of the vacuum there.
 - The writes to a wet-dry vacuum, approved by the owner and compared with the app plugin: start, pause, resume and stop a
-  self-clean, start and stop a drying, change one setting of the dock program (the water, the intensity, the drying) and
-  reset the counter of the filter or the brush. `parsing/wet_dry_commands.py` builds every message, only out of the data
+  self-clean, start and stop a drying, change one setting of the dock program (the water, the intensity, the drying),
+  reset the counter of the filter or the brush, and change the suction, the water or a setting (next rule). `parsing/wet_dry_commands.py` builds every message, only out of the data
   points in `WRITABLE` and only with values that the model offers, and `wet_dry_control.py` sends it, only on a signed-in
   user's `roborock_dashboard/wet_dry_control`: never on an update, a timer, a start, a reload, a reconnect or a retry. A
   request is one message, published once: nothing is sent again after silence, nothing waits in a queue, and a second
   request to the same vacuum meanwhile is `busy` at once. A model that we do not know gets none (`not_offered`). A new
   write needs the owner's yes, as for a robot.
+- The suction, the water of a clean and the settings of a wet-dry vacuum, approved with the roadmap of this stage, compared
+  with the app plugin, tried on the simulated vacuum only. `set_cleaning` changes the suction (2 to 4) or the water (2 to 4)
+  stored for the mode auto, or the suction of the sponge mode; every other mode is fixed. On the models whose suction goes with
+  a second value both go in one message, always as a pair of the app. `set_setting` changes one of: the self-clean when docked
+  and the drying after it (on or off), the solution (0 to 3), the help of the wheels (1 to 3), the light that shows dirt (on or
+  off, on one model a third choice), the start when unlocked (on or off), the volume (0 to 100), and the hours in which the
+  screen turns off. These hours are three values (on or off, from, to), always in one message; turning them off changes neither end.
+  Which model has which setting is in `parsing/wet_dry_models.py`; the start when unlocked also needs the vacuum to say that its
+  data point means that (bit 3 of 235 is 0). The mode (205) and the vacuum's own schedule are never written.
+- None of these messages holds a start or a stop, but whether turning on the self-clean when docked (212 = 1) starts the
+  dock at once, on a vacuum that was docked without a self-clean, is not known. The app also turns its schedule off at a
+  change of that setting; we do not.
+- A change of the suction, the water or a setting goes only for the value that the user saw, and one of the suction or the
+  water only for the mode that the user saw and while the vacuum is on its dock or off it at rest (`settings_changed`,
+  `state_changed`). What the message or its check needs must have been told: the mode and the three values of the screen since the last gap or
+  offline notice, any other value at any time. Else it is `not_known`, nothing is sent, and the vacuum is asked (above). An unknown value is
+  never guessed and never written over. The state offers what is held, also from before a gap (`known`, `editable`), so that
+  the user can tap. `websocket_wet_dry.py` decides only the right (below), never `not_known` or `settings_changed` of these two, as no query would go then.
 - The integration judges the state itself, right as it sends, and does not rely on what the card disables. An action names
-  the state that it needs (`stop_self_clean`, not "stop") and goes only in it, a reset in any state that we know, and only by a
+  the state that it needs (`stop_self_clean`, not "stop") and goes only in it, a reset and a setting in any state that we know, and only by a
   state of now: told since the last gap, by a vacuum that is not offline, with Home Assistant connected (else
   `state_changed`, or `unavailable` without that connection). The stop of the dock is the message that ends a clean of the
   floor too, so it also needs a status not older than 150 s (`WET_DRY_STOP_STATUS_SECONDS`; core's poll brings one every
   minute), else `unavailable`. A message that still waits for the connection is cancelled by the message of the vacuum that
-  tells another state, right in that callback.
+  tells a state in which it may not go, a suction or a water also by one that tells another mode, right in that callback.
 - A start needs the battery level of the app's limits, by the highest one where a setting that decides it is not known, or the
-  vacuum's own yes where it tells one. A change of the program goes only for the value that the user saw
-  (`settings_changed`), sends nothing when it is so already, and is refused during a self-clean where it would have to end it
+  vacuum's own yes where it tells one. A change of the program, the suction, the water or a setting sends nothing when it is so already. One of the program goes only for the
+  value that the user saw (`settings_changed`) and is refused during a self-clean where it would have to end it
   (`next_time_only`), and in every other work of the dock.
 - Only what the vacuum tells after the send confirms a request, within 10 s (`WET_DRY_ANSWER_SECONDS`): the state that it
-  asked for, the values of a setting, any value of the data point of a reset. Else it is `timeout`, as it may have been done all
+  asked for, the values of a setting, any value of the data point of a reset. Of a suction, a water or a setting every value that had to
+  change, or was not told since the last gap, must come back; one that had not to change may be left out. Else it is `timeout`, as it may have been done all
   the same. The message is published and not waited for in the library, as the query, so that silence never restarts the
   connection of the robots. A confirmed pause or stop of a self-clean holds the vacuum's turn 3 s more
   (`WET_DRY_SETTLE_SECONDS`), while the dock collects dirty water.
-- The program of the dock is for who may change the settings of the vacuum (`change_device_settings`, above): anybody else is
+- The program of the dock and the settings of a wet-dry vacuum are for who may change the settings of the vacuum (`change_device_settings`, above): anybody else is
   refused (`admins_only`) before the request takes its turn, and the state says so per connection, at every push (`locked`). The
-  self-cleans, the dryings and the counters are for every signed-in user.
+  suction, the water of a clean, the self-cleans, the dryings and the counters are for every signed-in user.
 - Known limits of these writes. A stop can reach a vacuum that was lifted when the message of the lift was lost, for up to
   150 s after its last status, and the up to 10 s more that its message may wait for the connection. A stop is refused when core does not poll the vacuum, as with all its entities disabled. A lost
   connection to the cloud is seen only at a message, a change of core's entities or a request, so a message that waits through a
   short one can still go within its 10 s, and one that was handed to the MQTT client may be out although it was cancelled. A
   firmware update, which the app checks, is not seen, as only a data point above 9999 tells it.
+- Known limits of what we know of its settings. A change made in the app shows only when the vacuum tells it. After an unconfirmed
+  change of the drying after a self-clean the battery limit goes by the value told last. A vacuum that leaves the first query
+  without an answer gets its mode and its program at least 10 minutes later than in 0.24.0, and what only that try asks for stays unknown until
+  the vacuum tells it. A request that finds a query whose first try got no answer gets the next try, without the settings (and so
+  without the hours of the screen). Hours that we do not understand stay `not_known`, and each tap may ask again, at most every
+  10 minutes. A fixed mode held from before an offline notice gives no suction to tap until the vacuum tells its mode.
+- Known limits of the changes. A mode changed after the message was published may give `ok` for the new mode. A vacuum that tells
+  only what changed does not confirm a pair of which one half was not told since the last gap. A
+  request whose waiting message is ended by a message of the vacuum that already tells the asked values is `ok`, although nothing was sent.
 - Tried by hand on one F25 Ultra: the water (both values), the intensity (smart and deep), and the start, the pause and the
   resume of a self-clean. All else was tried on the simulated vacuum only: the intensity standard, the drying setting, every
-  stop, the start of a drying, the resets, and every other model.
+  stop, the start of a drying, the resets, the suction, the water of a clean, the settings, and every other model.
 - There is one card (`custom:roborock-dashboard-card`). It takes a robot by `entity` or any vacuum by `device`
   (`entity` wins), and shows a device as a robot only when core has a vacuum entity on it, decided from the registry
   alone, without a request. Of a wet-dry vacuum it reads with the two commands that read and sends, on a user's tap only,
@@ -1057,7 +1093,7 @@ state of a board says so (FRONTEND rule 10).
   modes, the options per mode, the command each model takes),
   `parsing/device_settings.py` (which robot has a setting of the vacuum or the dock, its values and
   its command) and, for wet-dry vacuums, `parsing/wet_dry_models.py` with `parsing/wet_dry_commands.py` (what each has, the
-  battery limits of its starts, and the commands of its dock) are the
+  battery limits of its starts, and the commands to it and its dock) are the
   three exceptions to "raise the minimum instead of a workaround": each goes when core
   ships a `python-roborock` with its rules, the last one with these models.
 - `quality_scale.yaml` records the integration against Home Assistant's

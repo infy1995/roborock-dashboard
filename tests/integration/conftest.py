@@ -48,6 +48,19 @@ SIMULATED_TIMEOUT = 30
 
 LOGGER = "custom_components.roborock_dashboard"
 
+# The data points that may reach a wet-dry vacuum in a command, by their numbers: on
+# purpose not taken from the code that sends them.
+WET_DRY_WRITES = frozenset(
+    {
+        # The work of the dock, its program and the counters of the parts.
+        *(200, 203, 204, 218, 219, 223, 225, 239, 242),
+        # The suction and the water.
+        *(206, 207, 208, 244, 245),
+        # What the vacuum does by itself.
+        *(212, 213, 221, 222, 226, 227, 228, 238, 240, 241),
+    }
+)
+
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     """Give every test that uses the simulated vacuum a wall-clock limit."""
@@ -160,7 +173,7 @@ async def set_up(
     """Set a home with wet-dry vacuums up, and maybe a robot.
 
     At the end nothing else may have been published to anyone, and a command only to a
-    vacuum whose test expects one (`expects_commands`).
+    vacuum whose test expects one (`expects_commands`), of `WET_DRY_WRITES` alone.
     """
     caplog.set_level(logging.DEBUG, logger=LOGGER)
     freezer.move_to(FROZEN_AT)
@@ -185,6 +198,7 @@ async def set_up(
         for device in home.devices:
             assert device.others == []
             assert device.expects_commands or device.commands == []
+            assert set().union(*device.commands) <= WET_DRY_WRITES
             assert device.listeners == 0
             assert not any(device.duid in line for line in ours)
         if home.robot is not None:
