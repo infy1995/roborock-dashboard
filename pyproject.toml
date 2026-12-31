@@ -180,4 +180,5 @@ modules = [
   # What the statistics say: a wrong figure looks like a right one.
   "custom_components/roborock_dashboard/periods.py",
   "custom_components/roborock_dashboard/statistics.py",
+  "custom_components/roborock_dashboard/wet_dry_statistics.py",
 ]
