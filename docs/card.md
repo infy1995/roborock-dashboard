@@ -1722,14 +1722,15 @@ narrower card and in a lower window.
 
 Of a Roborock wet-dry vacuum (A01 protocol, "Dyad") the card shows what it does and, on your tap only, starts and
 stops the work of its dock, changes the dock program and resets the counters of the filter and the roller (see
-[Buttons and the dock program](#buttons-and-the-dock-program)). `controls: false` hides all of that, and `room_colors`
-does nothing there. The integration itself asks
-the vacuum once for values that it does not tell by itself, after a start of the integration and after Home Assistant
-lost its connection to the Roborock cloud. Without an answer it tries again later, three times in all. A model without
-known modes (below) is not asked.
+[Buttons and the dock program](#buttons-and-the-dock-program)), and changes the [suction and the water](#suction-and-water)
+of a clean. With `controls: false` there is nothing to tap, and `room_colors` does nothing there. The integration itself
+asks the vacuum for values that it does not tell by itself: after a start of the integration, after Home Assistant lost its
+connection to the Roborock cloud, after a change that the vacuum did not confirm, and when a change needs a value that the
+vacuum has not told. Without an answer it tries again later, three times in all, at least 10 minutes apart. A model
+without known modes (below) is not asked.
 
 On a real F25 Ultra the water, the intensity smart and deep, and the start, pause and resume of a self-clean were tried;
-everything else, and every other model, only on a simulated vacuum. What each model has follows the Roborock app's own
+everything else, also the suction and the water of a clean, and every other model, only on a simulated vacuum. What each model has follows the Roborock app's own
 table (compared with the app plugin). For a model that the table does not know, or that the app does not offer, the card
 shows no mode, no dock program and no buttons.
 
@@ -1754,12 +1755,13 @@ In a pause of a clean, on a phone:
   dock program: the water and strength of the self-clean and the kind of drying. The program is not shown during a
   drying.
 - **This clean**, while the vacuum cleans: since when, the mode, the time worked, and suction and water on a model where
-  you can choose them.
+  you can choose them. In a pause you can [change them](#suction-and-water) there.
 - **Timeline**, while a clean goes on: when the vacuum was lifted off the dock (where that was seen), then the cleaning
   and the pauses in turn, each with its time and how long it took. A pause is a time off the dock without cleaning; the
   head says "Paused" then, and "Off the dock" when no clean is open. The time worked in **This clean** does not count the
   pauses.
-- **Clean**: the mode that is set on the vacuum. Not shown while it cleans (also in a pause), self-cleans, dries, is
+- **Clean**: the mode that is set on the vacuum and, where you can choose them, its
+  [suction and water](#suction-and-water). Not shown while it cleans (also in a pause), self-cleans, dries, is
   used by hand or in Combo mode, nor in a state that the card does not know.
 - **Last clean**: its day, time and length, and its steps: the clean, with its lifting and pauses as in Timeline, then the self-cleans and dryings that followed
   it, each within 2 hours of the step before. "No self-clean" shows once the vacuum has been on its dock for 3 minutes
@@ -1805,6 +1807,33 @@ change the settings of the vacuum" set to [administrators only](entities.md#opti
 the program; the buttons and the resets stay for everyone.
 
 A tap on a part asks whether to reset its counter, after you have replaced it. A reset cannot be undone.
+
+### Suction and water
+
+On a model whose suction and water can be chosen, **Suction** and **Water** open their choices in **Clean** while the
+vacuum is on its dock, or off it without a clean, and in **This clean** while a clean is paused. While it cleans the card only
+shows them. The mode itself is chosen with the button on the handle, not in the card:
+
+| Mode | Suction | Water |
+| --- | --- | --- |
+| Auto | Eco (Gentle on some models), Standard, Turbo | Low, Medium, High |
+| Sponge | the same | always low |
+| Max, Eco, Hot water, Steam | fixed | fixed |
+
+A change is for the mode that is on, and the vacuum keeps it for the next cleans too. A tap sends one request, once, as
+the buttons do, and the old value stays until the vacuum tells the new one. Every signed-in user may change them; the
+option "Who can change the settings of the vacuum" does not cover them. If the card does not take a change, it says why
+under the row:
+
+- **The vacuum didn't confirm the change**: no answer came in time. It may have been changed all the same, so check
+  what is set.
+- **The vacuum has to be asked for its current settings first**: the vacuum has not told what is set now, for example
+  after a restart of Home Assistant or a lost connection. Nothing was changed. The integration asks the vacuum for
+  them (at most every 10 minutes), so try again in a moment.
+- **This setting has changed**: the mode or the value is not the one you saw any more, for example after a press on the handle.
+  Nothing was sent. Check it and choose again.
+
+This was tried on a simulated vacuum only, not yet on a real one.
 
 ### No connection
 

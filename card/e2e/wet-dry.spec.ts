@@ -1,6 +1,7 @@
 // The card for wet-dry vacuums on a phone, a medium and a wide card: which section stands
 // where on the screen, and nothing beyond its edges; the columns of a panel view, and a
-// text twice as large; the buttons of the dock and of the parts under a finger.
+// text twice as large; the buttons of the dock and of the parts, and the choices of the
+// suction and the water, under a finger.
 import type { Locator } from '@playwright/test';
 import { expect, openDemo, shot, sticking, test } from './card';
 
@@ -138,12 +139,12 @@ test('breaks the rows of the dock between words with a large text', { tag: '@des
 });
 
 /**
- * The buttons of the dock and of the parts that are lower than a finger needs, that cut their
- * words, or that end outside their section; and the strips of the program that do.
+ * The buttons of the dock, of the parts and of the suction and the water that are lower than a finger
+ * needs, that cut their words, or that end outside their section; and the strips of choices that do.
  */
 const illFitting = (card: Locator): Promise<string[]> =>
   card.evaluate((host) =>
-    [...host.shadowRoot!.querySelectorAll('.wet-dry-dock :is(button, .setting-options), .wet-dry-parts button')].flatMap((element) => {
+    [...host.shadowRoot!.querySelectorAll(':is(.wet-dry-dock, .wet-dry-rows) :is(button, .setting-options), .wet-dry-parts button')].flatMap((element) => {
       const { left, right, height } = element.getBoundingClientRect();
       const section = element.closest('section')!.getBoundingClientRect();
       const wrong = [
@@ -172,6 +173,31 @@ for (const width of [390, 900, 1440]) {
     await shot(card, testInfo, `wet-dry-program-${width}`);
   });
 }
+
+test('fits the open suction in its section', { tag: '@desktop' }, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 1000 });
+  const card = await openDemo(page, { state: 'wet-dry-docked', lang: 'pl' });
+  await card.locator('button.wet-dry-suction').click();
+  await expect(card.locator('.wet-dry-rows .setting-option')).toHaveCount(3);
+  for (const text of ['as it is', 'twice as large']) {
+    if (text === 'twice as large') {
+      await doubleText(card);
+    }
+    expect(await illFitting(card), text).toEqual([]);
+    expect(await sticking(card), text).toEqual([]);
+  }
+  await shot(card, testInfo, 'wet-dry-suction-390');
+});
+
+test('brings the choices of the water into view after a tap in a pause', { tag: '@phone' }, async ({ page }) => {
+  // Wide enough for the bar of the demo: a page wider than the phone also gets a higher viewport than its screen.
+  await page.setViewportSize({ width: 430, height: 500 });
+  const card = await openDemo(page, { state: 'wet-dry-off-dock' });
+  const row = card.locator('.this-clean button.wet-dry-water');
+  await row.evaluate((button) => button.scrollIntoView({ block: 'end' }));
+  await row.tap();
+  await expect(card.locator('.this-clean .setting-options')).toBeInViewport({ ratio: 0.99 });
+});
 
 // Only a browser says whether what opens under the last row of a card is on the screen.
 test('brings the question of a part into view after a tap on the last one', { tag: '@phone' }, async ({ page }) => {
