@@ -25,7 +25,7 @@ import { forClean, type StickMemory, useStickToEnd } from '../ui/stick';
 import { useSwapGuard } from '../ui/press';
 import { useTapGuard } from '../ui/taps';
 import { WetDryDrawing } from './drawing';
-import { WetDryHistoryPanel } from './history';
+import { HISTORY_START, WetDryHistoryPanel } from './history';
 import { isAway, sceneOf } from './scene';
 import {
   DockSection,
@@ -237,6 +237,7 @@ export function WetDryShell({
   const commands = useWetDryControls(hass, device, state);
   const place = useRef<HTMLDivElement>(null);
   const { tabs, tab, setOpen } = useTab(state, controls, frame, place);
+  const [past, setPast] = useState(HISTORY_START);
   const now = state && serverNow(state);
   const seen = state && seenLine(state, now!, t, hass.language);
   sayOnChange(
@@ -259,7 +260,7 @@ export function WetDryShell({
           tab === 'settings' ? (
             <WetDrySettings {...shown!} controls={commands} />
           ) : tab === 'history' ? (
-            <WetDryHistoryPanel {...shown!} hass={hass} device={device} place={place} />
+            <WetDryHistoryPanel {...shown!} hass={hass} device={device} place={place} at={past} onMove={(changes) => setPast((old) => ({ ...old, ...changes }))} />
           ) : (
             <WetDryPanel {...shown!} controls={controls ? commands : null} />
           )

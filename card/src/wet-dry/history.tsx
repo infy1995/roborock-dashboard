@@ -4,7 +4,7 @@
 // A switch over the list shows the statistics instead (statistics.tsx).
 // It only shows, and nothing of it is asked of the vacuum.
 import type { RefObject } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Hass } from '../data/hass';
 import type { WetDryState } from '../data/wet-dry';
 import { recordMark, useWetDryHistory, useWetDryStatistics, type WetDryEntry, type WetDryHistory } from '../data/wet-dry-history';
@@ -14,23 +14,34 @@ import type { Translate } from '../i18n';
 import { Back } from '../ui/back';
 import { DayGroups, FactList, Stat, StatGrid } from '../ui/blocks';
 import { EntryRow } from '../ui/entry-row';
+import { holdsFocus } from '../ui/focus';
 import type { Form } from '../ui/form';
 import { Icon } from '../ui/icon';
 import type { IconName } from '../ui/icons';
-import { useListPlace, useOlderFocus, useShownEntry } from '../ui/list-place';
-import { ErrorNotice, Notice } from '../ui/notice';
+import { focusList, useListPlace, useOlderFocus, useShownEntry } from '../ui/list-place';
+import { Notice } from '../ui/notice';
 import { PanelLayout } from '../ui/panel-layout';
 import { usePeriodFocus, type Picked } from '../ui/period-chart';
 import { RadioTabs } from '../ui/radio-tabs';
+import { useRefusal } from '../ui/refusal';
 import { SCROLL_NAME } from '../ui/region';
 import { sayOnChange } from '../ui/said';
 import { Section } from '../ui/section';
 import { StepsSection } from '../ui/timeline';
 import { useVisible } from '../ui/visible';
-import { CleansOverTime, figuresState, figureSections } from './statistics';
+import { CleansOverTime, figuresState, figureSections, RecordRefusal } from './statistics';
 import { WetDrySteps } from './steps';
 
 type View = 'list' | 'statistics';
+
+/** Where the user is in the tab. The card holds it, so that it stays through another tab and a reload of the integration. */
+export interface HistoryPlace {
+  view: View;
+  /** The opened entry as it was then, as the list may come back without its older pages. */
+  opened: WetDryEntry | null;
+  picked: Picked;
+}
+export const HISTORY_START: HistoryPlace = { view: 'list', opened: null, picked: { unit: 'week', start: null } };
 
 /** What every part of the tab is drawn with. */
 interface Words {
@@ -51,6 +62,8 @@ export function WetDryHistoryPanel({
   place,
   form,
   memory,
+  at: { view, opened: chosen, picked },
+  onMove,
   ...words
 }: Words & {
   hass: Hass;
@@ -60,14 +73,16 @@ export function WetDryHistoryPanel({
   place: RefObject<HTMLElement | null>;
   form: Form;
   memory: object;
+  at: HistoryPlace;
+  onMove(changes: Partial<HistoryPlace>): void;
 }) {
   const { t, now, language } = words;
-  const [view, setView] = useState<View>('list');
+  const [retries, setRetries] = useState({ list: 0, statistics: 0 });
+  const retry = () => setRetries((old) => ({ ...old, [view]: old[view] + 1 }));
   const [mark, visible] = [recordMark(state), useVisible(place)];
-  const { history, loadOlder, olderFailed } = useWetDryHistory(hass, device, mark, visible && view === 'list');
-  const figures = useWetDryStatistics(hass, device, mark, visible && view === 'statistics');
-  const [picked, setPicked] = useState<Picked>({ unit: 'week', start: null });
-  const [chosen, setChosen] = useState<string | null>(null);
+  const { history, loadOlder, olderFailed } = useWetDryHistory(hass, device, mark, visible && view === 'list', retries.list);
+  const figures = useWetDryStatistics(hass, device, mark, visible && view === 'statistics', retries.statistics);
+  const refusal = useRefusal(history, retry);
   const zones = useRef<HTMLDivElement>(null);
   const said = history.status === 'ready' ? stateOf(history.data) : history.status === 'error' ? `not there (${history.code})` : null;
   useEffect(() => {
@@ -82,12 +97,22 @@ export function WetDryHistoryPanel({
     }
   }, [counted, memory]);
   usePeriodFocus(zones);
+  // "Try again" goes with the answer; that of the older ones goes by the list.
+  const retryGoes = holdsFocus(place.current?.querySelector('.history > .action') ?? null);
+  useLayoutEffect(() => {
+    if (retryGoes) {
+      focusList(place.current);
+    }
+  });
   // In the order of the screen, which is that of the days.
   const entries = history.status === 'ready' && history.data.readable ? inDayOrder(history.data.entries, startOf) : [];
+  // One that the record no longer has is closed; one from before what is listed, of an older page that is not read again, stays.
+  const last = history.status === 'ready' && history.data.older ? entries.at(-1) : undefined;
+  const further = chosen && last && startOf(chosen) < startOf(last) ? chosen : null;
+  const kept = entries.find(({ key }) => key === chosen?.key) ?? further;
   const phone = form === 'narrow' || form === 'split';
   const { shown, seen } = useShownEntry(zones, {
-    // One that the record no longer has is closed.
-    opened: entries.some(({ key }) => key === chosen) ? chosen : null,
+    opened: kept?.key ?? null,
     ids: entries.map(({ key }) => key),
     beside: view === 'list' && !phone && entries.length > 0,
     phone,
@@ -107,8 +132,7 @@ export function WetDryHistoryPanel({
         if (next !== view) {
           // The list comes back without an opened entry, whose row would take the focus.
           seen.current = null;
-          setChosen(null);
-          setView(next);
+          onMove({ view: next, opened: null });
         }
       }}
     />
@@ -133,7 +157,7 @@ export function WetDryHistoryPanel({
           <>
             {choice}
             <div key={view} class="statistics-scroll" {...{ [SCROLL_NAME]: name }}>
-              <CleansOverTime figures={figures} picked={picked} onPick={setPicked} t={t} language={language} />
+              <CleansOverTime figures={figures} onRetry={retry} picked={picked} onPick={(next) => onMove({ picked: next })} t={t} language={language} />
             </div>
           </>
         }
@@ -142,11 +166,11 @@ export function WetDryHistoryPanel({
       />
     );
   }
-  if (history.status === 'loading') {
-    return <Notice>{t('notice.loading')}</Notice>;
+  if (refusal) {
+    return <RecordRefusal refusal={refusal} t={t} />;
   }
-  if (history.status === 'error') {
-    return <ErrorNotice code={history.code} later t={t} />;
+  if (history.status !== 'ready') {
+    return <Notice>{t('notice.loading')}</Notice>;
   }
   const { readable, since, older } = history.data;
   if (!readable) {
@@ -162,7 +186,7 @@ export function WetDryHistoryPanel({
       </Section>
     );
   }
-  const entry = entries.find(({ key }) => key === shown);
+  const entry = entries.find(({ key }) => key === shown) ?? kept;
   const opened = entry && openedParts(entry, state, words);
   const listName = t('region.list');
   return (
@@ -180,7 +204,7 @@ export function WetDryHistoryPanel({
       }
       list={
         phone && entry ? (
-          <Back text={t('panel.history')} label={t('details.back')} onBack={() => setChosen(null)} />
+          <Back text={t('panel.history')} label={t('details.back')} onBack={() => onMove({ opened: null })} />
         ) : (
           <>
             {choice}
@@ -192,8 +216,9 @@ export function WetDryHistoryPanel({
                 loadOlder={loadOlder}
                 recorded={recorded}
                 selected={phone ? null : shown}
-                returnTo={seen.current}
-                onOpen={setChosen}
+                // The first row for one that is not in the list.
+                returnTo={seen.current === null || entries.some(({ key }) => key === seen.current) ? seen.current : entries[0].key}
+                onOpen={(one) => onMove({ opened: one })}
                 {...words}
               />
             </div>
@@ -235,7 +260,7 @@ function List({
   recorded: string | null;
   selected: string | null;
   returnTo: string | null;
-  onOpen(key: string): void;
+  onOpen(entry: WetDryEntry): void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   useListPlace(root, { selected, returnTo });
@@ -261,7 +286,7 @@ function List({
                 source={<Source {...said} />}
                 label={said.label}
                 current={entry.key === selected}
-                onOpen={() => onOpen(entry.key)}
+                onOpen={() => onOpen(entry)}
                 chevron
               />
             );

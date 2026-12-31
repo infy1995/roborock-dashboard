@@ -186,14 +186,45 @@ describe('without figures', () => {
   });
 
   it('says that they load, and why there are none', async () => {
-    const { root, calls, push, click, radio } = await open();
+    const { root, calls, push, click, radio, answer, sent } = await open();
     await click(radio(0));
     await click(radio(1));
     await push({ ...docked, gap: !docked.gap });
     await settle(() => calls.at(-1)!.reject({ code: 'unavailable' }));
     expect(texts(root, '[role="alert"]')).toHaveLength(1);
     expect(texts(root, 'section')).toEqual([]);
+    const again = root.querySelector<HTMLElement>('.history .action')!;
+    expect(again.textContent).toBe('Try again');
+    again.focus();
+    await click(again);
+    expect([sent().at(-1), document.activeElement]).toEqual([FIGURES, again]);
+    await answer({ ...example, weeks: WEEKS });
+    expect(document.activeElement).toBe(root.querySelector('.bar[aria-checked="true"]'));
     const said = debug.mock.calls.filter(([text]: unknown[]) => String(text).includes('wet-dry statistics: ')).map(([, word]: unknown[]) => word);
-    expect(said).toEqual(['shown', 'not there (unavailable)']);
+    expect(said).toEqual(['shown', 'not there (unavailable)', 'shown']);
+  });
+
+  it('says to restart where the integration is older than the card', async () => {
+    const { root, calls, push } = await open();
+    await push({ state: 'waiting' });
+    await push(docked);
+    await settle(() => calls.at(-1)!.reject({ code: 'unknown_command' }));
+    expect(texts(root, '[role="alert"]')).toEqual([expect.stringContaining('Restart Home Assistant')]);
+    expect(root.querySelector('.history .action')).toBeNull();
+  });
+
+  it('stay, with the chosen week, through Now and a reload of the integration', async () => {
+    const { root, push, click, answer } = await open({ weeks: WEEKS });
+    await click(bars(root)[1]);
+    const checked = () => bars(root).map((bar) => bar.getAttribute('aria-checked'));
+    expect(checked()).toEqual(['false', 'true', 'false']);
+    await click(root.querySelectorAll('nav button')[0]);
+    await click(root.querySelectorAll('nav button')[1]);
+    await answer({ ...example, weeks: WEEKS });
+    expect(checked()).toEqual(['false', 'true', 'false']);
+    await push({ state: 'waiting' });
+    await push(docked);
+    await answer({ ...example, weeks: WEEKS });
+    expect(checked()).toEqual(['false', 'true', 'false']);
   });
 });

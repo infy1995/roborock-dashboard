@@ -1,7 +1,7 @@
 // What Home Assistant recorded of a wet-dry vacuum (docs/websocket.md): its cleans with what
 // the dock did after each, a page at a time, and the figures of them. Read from Home Assistant
 // alone: nothing here asks the vacuum.
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { failed } from './client';
 import type { Hass } from './hass';
 import { useLoadable, type Loadable } from './hooks';
@@ -106,14 +106,13 @@ function entryOf(value: unknown): WetDryEntry | null {
 /** An answer to `wet_dry_history`; null while the integration waits for the vacuum. */
 export function parseWetDryHistory(raw: unknown): WetDryHistory | null {
   const fields = fieldsOf(raw);
-  return fields?.state !== 'ready'
-    ? null
-    : {
-        readable: fields.readable === true,
-        since: numberOf(fields.since),
-        older: fields.older === true,
-        entries: listOf(fields.entries, entryOf),
-      };
+  if (fields?.state !== 'ready') {
+    return null;
+  }
+  const entries = listOf(fields.entries, entryOf);
+  // Entries of which nothing can be read do not say that nothing was recorded.
+  const lost = entries.length === 0 && Array.isArray(fields.entries) && fields.entries.length > 0;
+  return { readable: fields.readable === true && !lost, since: numberOf(fields.since), older: fields.older === true, entries };
 }
 
 const dayOf = (value: unknown): string | null =>
@@ -219,17 +218,18 @@ function ask<T>(hass: Hass, message: { type: string; device_id: string; before?:
 
 /**
  * The answer to a command of the record while it is `wanted`: asked for as that begins, at
- * another `mark` (but not as it goes), at another count of `days` and on a reconnect. The one
+ * another `mark` (but not as it goes), at another count of `days` or of the user's `retries`, and on a reconnect. The one
  * before stays until the next. `waiting` is no answer: it stays "loading", and what was there
  * before stays, until the mark comes back with the state.
  */
 function useRecord<T extends object>(
   hass: Hass,
   device: string,
-  { command, mark, wanted, read, days, asked }: {
+  { command, mark, wanted, retries, read, days, asked }: {
     command: string;
     mark: string | null;
     wanted: boolean;
+    retries: number;
     read(raw: unknown): T | null;
     days?: { turned: number; cause: string };
     asked?(): void;
@@ -237,15 +237,17 @@ function useRecord<T extends object>(
 ): Loadable<T> {
   const { connection } = hass;
   const day = days?.turned ?? 0;
-  const turns = useRef({ mark, day, count: 0, cause: '' });
+  const turns = useRef({ mark, day, retries, count: 0, cause: '' });
   const before = turns.current;
-  if (before.mark !== mark || before.day !== day) {
+  if (before.mark !== mark || before.day !== day || before.retries !== retries) {
     const due = mark !== null && before.mark !== mark;
+    const again = before.retries !== retries;
     turns.current = {
       mark,
       day,
-      count: before.count + (due || before.day !== day ? 1 : 0),
-      cause: due ? 'the record changed' : (days?.cause ?? before.cause),
+      retries,
+      count: before.count + (due || again || before.day !== day ? 1 : 0),
+      cause: due ? 'the record changed' : again ? 'the user asked' : (days?.cause ?? before.cause),
     };
   }
   const answer = useLoadable<T | null>(hass, { device }, {
@@ -284,7 +286,7 @@ interface Held {
 }
 
 /** The recorded cleans, and the older ones that the user asked for. */
-export function useWetDryHistory(hass: Hass, device: string, mark: string | null, wanted: boolean): {
+export function useWetDryHistory(hass: Hass, device: string, mark: string | null, wanted: boolean, retries = 0): {
   history: Loadable<WetDryHistory>;
   /** Asks for the next page, also after one that failed. */
   loadOlder(): void;
@@ -298,7 +300,7 @@ export function useWetDryHistory(hass: Hass, device: string, mark: string | null
   const [, redraw] = useState(0);
   const pending = useRef<Held | null>(null);
   const [refused, setRefused] = useState<Held | null>(null);
-  const answer = useRecord(hass, device, { command: WET_DRY_HISTORY, mark, wanted, read: parseWetDryHistory, days: lost });
+  const answer = useRecord(hass, device, { command: WET_DRY_HISTORY, mark, wanted, retries, read: parseWetDryHistory, days: lost });
   if (answer.status === 'ready' && held.current?.first !== answer.data) {
     const same = !gone.current && held.current?.connection === connection && held.current.device === device;
     gone.current = false;
@@ -309,7 +311,10 @@ export function useWetDryHistory(hass: Hass, device: string, mark: string | null
       all: same ? withFirst(held.current!.all, answer.data) : answer.data,
     };
   }
-  const loadOlder = () => {
+  // Nothing more is asked for a card that is gone.
+  useEffect(() => () => void (held.current = null), []);
+  // Once more for a tap whose answer belongs to a list that was read anew meanwhile (`again`).
+  const load = (again: boolean) => {
     const from = held.current;
     const last = from?.all.entries.at(-1);
     if (!from || !last || !from.all.older || pending.current === from) {
@@ -322,7 +327,14 @@ export function useWetDryHistory(hass: Hass, device: string, mark: string | null
         pending.current = null;
         return true;
       }
-      console.debug('roborock-dashboard-card: wet-dry history: older cleans dropped, as the list was read anew meanwhile');
+      const more = !again && held.current?.connection === connection && held.current.device === device && held.current.all.older;
+      console.debug(
+        'roborock-dashboard-card: wet-dry history: older cleans dropped, as the list was read anew meanwhile%s',
+        more ? '; asking once more' : '',
+      );
+      if (more) {
+        load(true);
+      }
       return false;
     };
     ask(hass, { type: WET_DRY_HISTORY, device_id: device, before: last.key }, {
@@ -330,7 +342,7 @@ export function useWetDryHistory(hass: Hass, device: string, mark: string | null
         if (!isHeld()) {
           return;
         }
-        if (page === null) {
+        if (!page?.readable) {
           setRefused(from);
         } else if (page.entries.length === 0) {
           gone.current = true;
@@ -351,18 +363,25 @@ export function useWetDryHistory(hass: Hass, device: string, mark: string | null
   };
   return {
     history: answer.status === 'ready' ? { status: 'ready', data: held.current!.all } : answer,
-    loadOlder,
+    loadOlder: () => load(false),
     olderFailed: refused !== null && refused === held.current,
   };
 }
 
 /** The figures of the recorded cleans, asked for also as a day begins in Home Assistant's zone. */
-export function useWetDryStatistics(hass: Hass, device: string, mark: string | null, wanted: boolean): Loadable<WetDryStatistics> {
+export function useWetDryStatistics(
+  hass: Hass,
+  device: string,
+  mark: string | null,
+  wanted: boolean,
+  retries = 0,
+): Loadable<WetDryStatistics> {
   const days = useDayTurns(hass);
   const figures = useRecord(hass, device, {
     command: WET_DRY_STATISTICS,
     mark,
     wanted,
+    retries,
     read: parseWetDryStatistics,
     days,
     asked: days.asked,

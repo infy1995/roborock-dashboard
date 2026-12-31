@@ -228,6 +228,10 @@ unknown state or mode shows its number. It has besides:
   the cleans over time, the last 30 days, all since the first record. A wide card has the three beside each other, a medium one the last two under each
   other at the right. A week or month without a clean says "No data" where one may have been missed, and 0 only where not. The figure of cleans
   without a self-clean names of how many that is known, and a line how many more are not.
+- List or Statistics, the opened entry and the chosen week or month stay through another tab and a reload of the integration, until the
+  page is loaded again or the card shows another vacuum; choosing List or Statistics closes the entry. An opened one of an older page
+  stays open though the list comes back without that page. A first read that was refused has "Try again", as in the History of a robot,
+  but where the integration does not know the command: then it is older than the card, and the sentence says to restart Home Assistant.
 - Settings has the sections Dock, Vacuum and Sound (Sound and screen where the vacuum has hours for it), only those with a row: three columns
   on a wide card, Dock beside the other two on a medium one, and the two columns of a robot's settings where there are two.
   The rows are those of `SettingList`, one open in the whole tab. They stay open to a tap while a request is on its way: a
@@ -546,7 +550,7 @@ Checking) and does not renumber this rule as 6. -->
     few things side by side as radio buttons `RadioTabs` (`ui/radio-tabs.tsx`: What to clean, how often a clean of the schedule runs, what History shows, weeks or months, the goals of a suggestion with a `note` under each; its arrow keys are `onRadioKey`), a value as a level that a list compares `Level` (`ui/level.tsx`: an icon and a few bars, with the value in words as its name), one figure over time as bars of which one is chosen `Bars` (`ui/bars.tsx`: the statistics),
     the weeks or months of a statistic with their switch and the figures of the chosen one `PeriodChart` (`ui/period-chart.tsx`, with `usePeriodFocus`, which keeps the focus on them), an entry
     of a list of History `EntryRow` of `ui/entry-row.tsx` (`RecordRow` of `ui/blocks.tsx` is that of a clean of a robot; the one of `ui/setting-list.tsx`
-    has a switch beside it) with the place, the focus and the opened entry of such a list, `useListPlace`, `useOlderFocus` and `useShownEntry` (`ui/list-place.ts`), the one choice of a
+    has a switch beside it) with the place, the focus and the opened entry of such a list, `useListPlace`, `useOlderFocus`, `useShownEntry` and `focusList` (`ui/list-place.ts`), a list or figures that were refused with "Try again" `RefusalNotice` with `useRefusal` (`ui/refusal.tsx`), the one choice of a
     setting `SettingChoice` (`ui/settings.tsx`: chips or the water slider, for
     the rows and the phone's sheet `SettingsSheet`; its chips alone are `Choice` and the block around them `ChoiceGroup`, `ui/choice.tsx`), the list of parts whose rows
     open a tile with the question of the counter `PartList` (`ui/part-list.tsx`: one row open, Esc, the focus, the notice of a

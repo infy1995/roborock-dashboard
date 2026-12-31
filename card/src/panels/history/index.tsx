@@ -9,8 +9,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
 import { Back } from '../../ui/back';
-import { focusIfLost, holdsFocus } from '../../ui/focus';
-import { useShownEntry } from '../../ui/list-place';
+import { holdsFocus } from '../../ui/focus';
+import { focusList, useShownEntry } from '../../ui/list-place';
 import { fitMap, MAP_FLOOR, PanelLayout, px, sceneLine } from '../../ui/panel-layout';
 import { SCROLL_NAME } from '../../ui/region';
 import { sayOnChange } from '../../ui/said';
@@ -113,14 +113,8 @@ export function HistoryPanel(props: PanelProps) {
   useLayoutEffect(() => {
     hadSwitch.current = switched;
     const place = zones.current ?? alone.current;
-    const next =
-      (switchGoes || retryGoes) &&
-      (place?.querySelector<HTMLElement>('[data-record]') ?? place?.querySelector<HTMLElement>('.notice'));
-    if (next) {
-      if (next.matches('.notice')) {
-        next.tabIndex = -1;
-      }
-      focusIfLost(next);
+    if (switchGoes || retryGoes) {
+      focusList(place);
     }
   });
   const { shown, seen } = useShownEntry(zones, {

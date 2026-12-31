@@ -9,6 +9,7 @@ import type { Translate } from '../i18n';
 import { FactList, Stat, StatGrid } from '../ui/blocks';
 import { ErrorNotice, Notice } from '../ui/notice';
 import { PeriodChart, type Picked } from '../ui/period-chart';
+import { RefusalNotice, useRefusal, type Refusal } from '../ui/refusal';
 import { Section } from '../ui/section';
 
 interface Words {
@@ -28,17 +29,34 @@ export const figuresState = (figures: Loadable<WetDryStatistics>): string | null
           ? 'nothing recorded'
           : 'shown';
 
+/**
+ * Why there is no list or no figure, with "Try again". An integration that has the vacuum but not the
+ * command is older than the card, as after an update without a restart.
+ */
+export const RecordRefusal = ({ refusal, t }: { refusal: Refusal; t: Translate }) => (
+  <RefusalNotice refusal={refusal} t={t}>
+    {refusal.code === 'unknown_command' ? (
+      <Notice alert>{t('wet_dry.restart_needed')}</Notice>
+    ) : (
+      <ErrorNotice code={refusal.code} later t={t} />
+    )}
+  </RefusalNotice>
+);
+
 /** The weeks or months as bars of the time cleaned, with the figures of the chosen one, or why there are none. */
-export function CleansOverTime({ figures, picked, onPick, t, language }: Words & {
+export function CleansOverTime({ figures, onRetry, picked, onPick, t, language }: Words & {
   figures: Loadable<WetDryStatistics>;
+  /** Asks for them again after a refusal. */
+  onRetry(): void;
   picked: Picked;
   onPick(picked: Picked): void;
 }) {
-  if (figures.status === 'loading') {
-    return <Notice>{t('notice.loading')}</Notice>;
+  const refusal = useRefusal(figures, onRetry);
+  if (refusal) {
+    return <RecordRefusal refusal={refusal} t={t} />;
   }
-  if (figures.status === 'error') {
-    return <ErrorNotice code={figures.code} later t={t} />;
+  if (figures.status !== 'ready') {
+    return <Notice>{t('notice.loading')}</Notice>;
   }
   const { readable, since, today, weeks, months } = figures.data;
   if (!readable) {

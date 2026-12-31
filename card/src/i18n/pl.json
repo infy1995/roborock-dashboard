@@ -1278,6 +1278,7 @@
   "wet_dry.recorded_since": "Zapisujemy sprzątania od {date}. Może brakować sprzątań z czasu, gdy Home Assistant nie miał połączenia z odkurzaczem.",
   "wet_dry.nothing_recorded": "Nie ma jeszcze zapisanych sprzątań.",
   "wet_dry.history_unreadable": "Nie udało się odczytać zapisanych sprzątań.",
+  "wet_dry.restart_needed": "Ta karta jest nowsza niż działająca integracja. Uruchom ponownie Home Assistanta, żeby zobaczyć historię.",
   "wet_dry.cleaning_time": "Czas sprzątania",
   "wet_dry.battery_range": "{start} → {end}",
   "wet_dry.pauses": "Przerwy",

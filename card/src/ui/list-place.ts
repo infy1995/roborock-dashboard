@@ -67,6 +67,15 @@ export function useShownEntry<I extends string | number>(
   return { shown, seen };
 }
 
+/** Gives a lost focus to the first row of the list in `place`, else to what says why there is none. */
+export function focusList(place: Element | null): void {
+  const next =
+    place?.querySelector<HTMLElement>('[data-record]') ?? place?.querySelector<HTMLElement>('.notice, .wet-dry-unrecorded');
+  if (next) {
+    focusIfLost(focusable(next));
+  }
+}
+
 const rowOf = (root: Element, id: Id | undefined) => root.querySelector<HTMLElement>(`[data-record="${id}"]`);
 
 /**

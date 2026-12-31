@@ -1,6 +1,7 @@
 import commands from '../../../tests/fixtures/websocket/commands.json';
 import recorded from '../../../tests/fixtures/websocket/live_active.json';
 import wetDry from '../../../tests/fixtures/websocket/wet_dry_docked.json';
+import wetDryHistory from '../../../tests/fixtures/websocket/wet_dry_history.json';
 import type { Hass } from '../data/hass';
 import {
   fakeConnection,
@@ -455,6 +456,22 @@ describe('the vacuum of a device', () => {
     expect(sent().map(({ device_id }) => device_id)).toEqual([DEVICE, 'other']);
     expect(said(root)).toBe('Loading…');
     expect(fake.subscriptions[0].unsubscribe).toHaveBeenCalled();
+  });
+
+  it('begins its History anew for another wet-dry vacuum', async () => {
+    const { element, root } = await add(byDevice, hassWith({}, { callWS: vi.fn().mockResolvedValue(wetDryHistory) }));
+    const openHistory = async () => {
+      await settle(() => fake.subscriptions.at(-1)!.send(wetDry));
+      await settle(() => root.querySelectorAll<HTMLElement>('nav button')[1].click());
+      await settle(() => {});
+    };
+    const clean = () => root.querySelector<HTMLElement>('[data-record]');
+    await openHistory();
+    await settle(() => clean()!.click());
+    expect([clean(), root.querySelector('.back')]).toEqual([null, expect.anything()]);
+    await settle(() => element.setConfig({ ...byDevice, device: 'other' }));
+    await openHistory();
+    expect([clean(), root.querySelector('.back')]).toEqual([expect.anything(), null]);
   });
 
   describe('with the tab Settings of a wet-dry vacuum open', () => {

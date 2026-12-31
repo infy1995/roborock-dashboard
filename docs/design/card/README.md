@@ -1078,9 +1078,11 @@ answer; an open dock program, an open part and an open suction or water are reac
 The boards of the history were drawn before three things that win over them: the line since when cleans are recorded ends "from times when Home Assistant
 had no connection to the vacuum" and stands under the bars of the statistics too; as in the History of a robot a row has its chevron only on a phone, days are
 parted by lines, Show older stands under the list, the value of the error beside its name, and an opened clean on a phone keeps the head and the tabs; and
-what ran without a clean opens too, so it has the chevron there. The boards of Now and Settings show two tabs, without History. No board shows the words
+what ran without a clean opens too, so it has the chevron there. The board of the statistics on a phone has a base line for the weeks
+before the record began, too; the card draws only the weeks and months that have figures, so there is none before the first. The boards of Now and Settings show two tabs, without History. No board shows the words
 "ran later" and "not yet", a model without known modes, the statistics on a medium card (the bars at the left, the other two under each other at the right), "No data"
-of a week or month, nor a history that cannot be read (its sentence alone). No demo state covers "ran later", "not yet" with a self-clean on its way, or
+of a week or month, nor a history that cannot be read (its sentence alone), one that was refused (as a robot's, with "Try again")
+or one of an integration older than the card (the sentence to restart Home Assistant). No demo state covers "ran later", "not yet" with a self-clean on its way, or
 the first week.
 
 The guard shows the demo states `wet-dry-*` beside them. Three states have no board: the vacuum came back after a break and did not tell

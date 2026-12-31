@@ -140,7 +140,9 @@ describe('without a list', () => {
     await tab(1);
     expect(texts(root, '.panel')).toEqual(['Loading…']);
     await settle(() => calls.at(-1)!.reject({ code: 'unknown_command' }));
-    expect(texts(root, '[role="alert"]')).toHaveLength(1);
+    expect(texts(root, '[role="alert"]')).toEqual([
+      'This card is newer than the integration that is running. Restart Home Assistant to see the history.',
+    ]);
     expect(root.querySelector('.panel button')).toBeNull();
     await tab(0);
     await tab(1);
@@ -149,6 +151,106 @@ describe('without a list', () => {
     expect(rows(root)).toHaveLength(1);
     const said = debug.mock.calls.filter(([text]: unknown[]) => String(text).includes('wet-dry history: ')).map(([, word]: unknown[]) => word);
     expect(said).toEqual(['not readable', 'not there (unknown_command)', '1 shown']);
+  });
+});
+
+describe('a list that was refused', () => {
+  it('is asked for again by the user, and its first row takes the focus of the button', async () => {
+    const { root, calls, tab, press, answer } = await open();
+    await tab(0);
+    await tab(1);
+    await settle(() => calls.at(-1)!.reject({ code: 'unavailable' }));
+    const again = button(root, 'Try again')!;
+    again.focus();
+    await press('Try again');
+    await settle(() => {});
+    await press('Try again');
+    expect(calls).toHaveLength(3);
+    expect([document.activeElement, again.getAttribute('aria-disabled'), texts(root, '[role="alert"]').length]).toEqual([again, 'true', 1]);
+    await answer([none]);
+    expect(document.activeElement).toBe(rows(root)[0]);
+    expect(debug).toHaveBeenCalledWith(expect.stringContaining('asking again for'), REQUEST.type, 'the user asked');
+  });
+
+  it('gives the focus to what says that there is none', async () => {
+    const { root, calls, tab, press, answer } = await open();
+    await tab(0);
+    await tab(1);
+    await settle(() => calls.at(-1)!.reject({ code: 'unavailable' }));
+    button(root, 'Try again')!.focus();
+    await press('Try again');
+    await settle(() => {});
+    await answer([]);
+    expect(document.activeElement).toBe(root.querySelector('.wet-dry-unrecorded'));
+  });
+});
+
+describe('where the user was in the tab', () => {
+  /** Leaves the tab and comes back in one of the ways that take it off the screen. */
+  const ways: [string, (card: Awaited<ReturnType<typeof open>>) => Promise<unknown>][] = [
+    ['Now', async ({ tab }) => { await tab(0); await tab(1); }],
+    ['a reload of the integration', async ({ push }) => { await push({ state: 'waiting' }); await push(docked); }],
+  ];
+
+  it.each(ways)('stays through %s: the opened clean', async (_, leave) => {
+    const card = await open();
+    const { root, tap, answer, back, row } = card;
+    await tap(none.key);
+    const before = heading(root);
+    await leave(card);
+    await settle(() => {});
+    await answer(example.entries as Entry[]);
+    expect([heading(root), rows(root).length]).toEqual([before, 0]);
+    await act(() => root.querySelector<HTMLElement>('.back')!.focus());
+    await back();
+    expect(document.activeElement).toBe(row(none.key));
+  });
+
+  it.each([PHONE, WIDE])('stays with a clean of an older page that is not read again (%i px)', async (width) => {
+    const { root, press, answer, tap, tab, back } = await open({ width, entries: [none], more: { older: true } });
+    await press('Show older');
+    const old = daysAgo(2);
+    await answer([old]);
+    await tap(old.key);
+    const before = heading(root);
+    await tab(0);
+    await tab(1);
+    await settle(() => {});
+    await answer([none], { older: true });
+    expect([heading(root), steps(root).length > 0, current(root)]).toEqual([before, true, []]);
+    if (width === PHONE) {
+      root.querySelector<HTMLElement>('.back')!.focus();
+      await back();
+      expect(document.activeElement).toBe(rows(root)[0]);
+    }
+  });
+
+  it('is the list again where the record lost the clean meanwhile', async () => {
+    const { root, tap, tab, answer } = await open();
+    await tap(waiting.key);
+    await tab(0);
+    await tab(1);
+    await settle(() => {});
+    await answer([none], { older: true });
+    expect([heading(root), rows(root).length]).toEqual([null, 1]);
+  });
+});
+
+describe('the switch to the statistics and back', () => {
+  it('gives no row the focus, as no clean was just closed', async () => {
+    const { root, tap, back, answer } = await open();
+    await tap(none.key);
+    await back();
+    (document.activeElement as HTMLElement).blur();
+    const choose = async (at: number) => {
+      await act(() => root.querySelectorAll<HTMLElement>('.clean-tabs [role="radio"]')[at].click());
+      await settle(() => {});
+    };
+    await choose(1);
+    await choose(0);
+    await answer(example.entries as Entry[]);
+    expect(rows(root)).toHaveLength(6);
+    expect(document.activeElement!.closest('.record')).toBeNull();
   });
 });
 
@@ -279,6 +381,18 @@ describe('the tab', () => {
     await settle(() => {});
     expect(calls.map(({ message }) => message)).toEqual([REQUEST, REQUEST]);
     expect(root.querySelector('nav [aria-current="page"]')!.textContent).toBe('History');
+  });
+
+  it('asks nothing while the page is hidden', async () => {
+    const { changes, calls, fake } = await open();
+    const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await settle(() => document.dispatchEvent(new Event('visibilitychange')));
+    await changes();
+    await settle(() => fake.reconnect());
+    expect(calls).toHaveLength(1);
+    hidden.mockReturnValue('visible');
+    await settle(() => document.dispatchEvent(new Event('visibilitychange')));
+    expect(calls).toHaveLength(2);
   });
 
   it('logs no time, day or key', async () => {

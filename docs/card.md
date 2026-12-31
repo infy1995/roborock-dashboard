@@ -1829,7 +1829,9 @@ means that its start or its end was not seen.
   to end, and how many cleans had no self-clean, of those of which that is known (one that ran later is a self-clean too). How many more are not known stands below.
 - **Since the first record**: the cleans, their time and all self-cleans, also stopped ones and those that belong to no clean.
 
-A clean counts to the day it began, in the time zone of Home Assistant. This tab was tried on a simulated vacuum only, not yet
+A clean counts to the day it began. The list goes by the time zone of your browser, the statistics by that of Home Assistant.
+
+What you opened stays while you look at another tab, until the page is loaded again. This tab was tried on a simulated vacuum only, not yet
 on a real one.
 
 ### Buttons and the dock program

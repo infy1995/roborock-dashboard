@@ -1278,6 +1278,7 @@
   "wet_dry.recorded_since": "Cleans are recorded since {date}. Some may be missing from times when Home Assistant had no connection to the vacuum.",
   "wet_dry.nothing_recorded": "No cleans recorded yet.",
   "wet_dry.history_unreadable": "The recorded cleans could not be read.",
+  "wet_dry.restart_needed": "This card is newer than the integration that is running. Restart Home Assistant to see the history.",
   "wet_dry.cleaning_time": "Cleaning time",
   "wet_dry.battery_range": "{start} → {end}",
   "wet_dry.pauses": "Pauses",

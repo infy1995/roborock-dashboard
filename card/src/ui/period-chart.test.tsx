@@ -42,6 +42,16 @@ describe('PeriodChart', () => {
     expect(texts(root, '.period-days').at(-1)).toContain('Data since');
   });
 
+  it('says since when only in the period of the first day, not in one before or after it', async () => {
+    const root = await mount(<Chart since="2026-12-16" />);
+    const said: boolean[] = [];
+    for (const bar of root.querySelectorAll<HTMLButtonElement>('.bar')) {
+      await settle(() => bar.click());
+      said.push(texts(root, '.period-days').some((line) => line.includes('Data since')));
+    }
+    expect(said).toEqual([false, true, false]);
+  });
+
   it('shows nothing of a unit without a period', async () => {
     const root = await mount(<Chart />);
     await settle(() => button(root, 'Month')!.click());

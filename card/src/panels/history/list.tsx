@@ -1,8 +1,7 @@
 // The past cleans, or the patrols, newest first, in one section, grouped by the day
 // they began on.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef } from 'preact/hooks';
 import type { PanelProps } from '../../card/panels';
-import { AWAY } from '../../data/client';
 import type { HistoryPayload, RecordSummary } from '../../data/types';
 import { beganAt, dayLabel, formatTime, inDayOrder } from '../../format/dates';
 import { typeName } from '../../format/labels';
@@ -11,6 +10,7 @@ import type { MessageKey, Translate } from '../../i18n';
 import { DayGroups, RecordRow } from '../../ui/blocks';
 import { useListPlace, useOlderFocus } from '../../ui/list-place';
 import { ErrorNotice, Notice } from '../../ui/notice';
+import { RefusalNotice, useRefusal } from '../../ui/refusal';
 import { Section } from '../../ui/section';
 import { listOf, type ListView } from './view';
 
@@ -44,37 +44,13 @@ export function newestFirst(records: RecordSummary[]): RecordSummary[] {
 export function List(props: ListProps) {
   const { data, t } = props;
   const { history } = data;
-  // The code of the refusal that the user asked again after: it stays with its button, and
-  // so the focus, until the answer (HistoryPanel then gives that to the first row).
-  const [retried, setRetried] = useState<string | null>(null);
-  useEffect(() => {
-    if (history.status !== 'loading') {
-      setRetried(null);
-    }
-  }, [history.status]);
-  const code = history.status === 'error' ? history.code : history.status === 'loading' ? retried : null;
-  if (code !== null) {
-    const waits = history.status === 'loading';
+  // The first row then gets the focus of its button (HistoryPanel).
+  const refusal = useRefusal(history, data.retryMore);
+  if (refusal) {
     return (
-      <div class="history">
-        <ErrorNotice code={code} t={t} />
-        {/* While Home Assistant is away the card asks again by itself. */}
-        {!AWAY.includes(code) && (
-          <button
-            type="button"
-            class="action"
-            aria-disabled={waits || undefined}
-            onClick={() => {
-              if (!waits) {
-                setRetried(code);
-                data.retryMore();
-              }
-            }}
-          >
-            {t('history.try_again')}
-          </button>
-        )}
-      </div>
+      <RefusalNotice refusal={refusal} t={t}>
+        <ErrorNotice code={refusal.code} t={t} />
+      </RefusalNotice>
     );
   }
   if (history.status !== 'ready') {

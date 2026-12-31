@@ -2,6 +2,7 @@ import commands from '../../../tests/fixtures/websocket/commands.json';
 import docked from '../../../tests/fixtures/websocket/wet_dry_docked.json';
 import historyExample from '../../../tests/fixtures/websocket/wet_dry_history.json';
 import statisticsExample from '../../../tests/fixtures/websocket/wet_dry_statistics.json';
+import { render } from 'preact';
 import { fakeConnection, fakeHass, mount, pendingWS, settle } from '../testing/fake-hass';
 import { parseWetDry, type WetDryState } from './wet-dry';
 import {
@@ -67,6 +68,13 @@ describe('parseWetDryHistory', () => {
         alone,
       ]).map(({ key }) => key),
     ).toEqual([alone.key]);
+  });
+});
+
+describe('parseWetDryHistory', () => {
+  it('is not readable where it has entries of which none can be read', () => {
+    const readable = (entries: unknown) => parseWetDryHistory({ ...historyExample, entries })!.readable;
+    expect([readable([3, {}]), readable([3, historyExample.entries[0]]), readable([])]).toEqual([false, true, true]);
   });
 });
 
@@ -163,6 +171,7 @@ function probe() {
     calls,
     last,
     show,
+    leave: () => settle(() => render(null, container!)),
     messages: () => calls.map(({ message }) => message),
     /** Answers the newest request. */
     answer: (data: unknown) => settle(() => calls.at(-1)!.resolve(data)),
@@ -249,7 +258,7 @@ describe('useWetDryHistory', () => {
     expect(hook.older()).toBe(false);
   });
 
-  it('drops the older ones that come after a new first page, which may be asked for again', async () => {
+  it('drops the older ones that come after a new first page, and asks once more after its last entry', async () => {
     const hook = probe();
     await hook.show();
     await hook.answer(page(['3', '2'], true));
@@ -259,20 +268,46 @@ describe('useWetDryHistory', () => {
     await hook.answer(page(['9', '8'], true));
     await settle(() => stale.resolve(page(['1'])));
     expect(hook.keys()).toEqual(['9', '8']);
-    expect(debug).toHaveBeenCalledWith(expect.stringContaining('older cleans dropped'));
-    await settle(() => hook.last.list.loadOlder());
+    expect(debug).toHaveBeenCalledWith(expect.stringContaining('older cleans dropped'), '; asking once more');
     expect(hook.messages().at(-1)).toEqual({ ...requests.wet_dry_history, before: '8' });
-    // Nor does one that was refused say so of the new list.
+    // Once per tap, and nor does one that was refused say so of the new list.
     const refused = hook.calls.at(-1)!;
     await hook.show({ mark: 'c' });
     await hook.answer(page(['9', '8'], true));
+    const asked = hook.calls.length;
     await settle(() => refused.reject({ code: 'unavailable' }));
-    expect(hook.last.list.olderFailed).toBe(false);
+    expect([hook.last.list.olderFailed, hook.calls.length]).toEqual([false, asked]);
+    await settle(() => hook.last.list.loadOlder());
+    await hook.answer(page(['7']));
+    expect(hook.keys()).toEqual(['9', '8', '7']);
+  });
+
+  it('asks for no older ones again where the new list has none, or the card is gone', async () => {
+    const hook = probe();
+    await hook.show();
+    await hook.answer(page(['3', '2'], true));
+    await settle(() => hook.last.list.loadOlder());
+    const [, stale] = hook.calls;
+    await hook.show({ mark: 'b' });
+    await hook.answer(page(['9']));
+    await settle(() => stale.resolve(page(['1'])));
+    expect(hook.calls).toHaveLength(3);
+    await hook.show({ mark: 'c' });
+    await hook.answer(page(['9', '8'], true));
+    await settle(() => hook.last.list.loadOlder());
+    const late = hook.calls.at(-1)!;
+    await hook.show({ mark: 'd' });
+    await hook.answer(page(['9', '8'], true));
+    const asked = hook.calls.length;
+    await hook.leave();
+    await settle(() => late.resolve(page(['7'])));
+    expect(hook.calls).toHaveLength(asked);
   });
 
   it.each<[string, (hook: ReturnType<typeof probe>) => Promise<void>]>([
     ['is refused', (hook) => hook.refuse({ code: 'unknown_error' })],
     ['is waiting', (hook) => hook.answer(waiting)],
+    ['cannot be read', (hook) => hook.answer({ ...page([]), entries: [3] })],
   ])('keeps the list when a page %s, says so, and asks again', async (_, fail) => {
     const hook = probe();
     await hook.show();
