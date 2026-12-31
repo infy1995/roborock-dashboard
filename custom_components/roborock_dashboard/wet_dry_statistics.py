@@ -20,7 +20,6 @@ from datetime import date, tzinfo
 
 from .parsing.wet_dry_history import HistoryEntry
 from .parsing.wet_dry_sessions import Session, SessionKind
-from .parsing.wet_dry_view import Moment, is_since
 from .periods import (
     Unit,
     counted_day,
@@ -100,20 +99,20 @@ def first_start(entries: Iterable[HistoryEntry]) -> int | None:
     return min((start for start in starts if has_day(start)), default=None)
 
 
-def wet_dry_statistics(  # noqa: PLR0913 - the record, its last gap and the time
+def wet_dry_statistics(  # noqa: PLR0913 - the record, its end and the time
     entries: Sequence[HistoryEntry],
     sessions: Sequence[Session],
-    gap: Moment | None,
     zone: tzinfo,
     now: int,
     *,
+    missed: bool,
     readable: bool,
 ) -> WetDryStatistics:
     """Return the figures of the entries at a time, ``now`` in UTC seconds.
 
     ``sessions`` are all that were recorded, in that order, also those that are in no
-    entry; ``gap`` is the last one. ``readable``: whether the sessions could be read at
-    all.
+    entry; ``missed``: whether messages may have been missed since the last one.
+    ``readable``: whether the sessions could be read at all.
     """
     today = day_of(now, zone)
     if not readable or not entries:
@@ -126,7 +125,7 @@ def wet_dry_statistics(  # noqa: PLR0913 - the record, its last gap and the time
     ]
     first = first_start(entries)
     since = None if first is None else counted_day(first, zone, today)
-    unheard = _unheard(sessions, gap, zone, today)
+    unheard = _unheard(sessions, zone, today, missed_since=missed)
     recent = [entry for day, entry in dated if is_recent(day, today)]
     return WetDryStatistics(
         readable=True,
@@ -145,7 +144,7 @@ def _is_partial(clean: Session) -> bool:
 
 
 def _unheard(
-    sessions: Sequence[Session], gap: Moment | None, zone: tzinfo, today: date
+    sessions: Sequence[Session], zone: tzinfo, today: date, *, missed_since: bool
 ) -> list[tuple[date, date]]:
     """The first and the last day of each time that is no proof of no clean.
 
@@ -166,7 +165,7 @@ def _unheard(
         if session.kind is SessionKind.CLEAN and session.end is None:
             times.append((day, day))
         before, missed = day, False
-    if missed or is_since(sessions, len(sessions) - 1, gap):
+    if missed or missed_since:
         times.append((before, today))
     return times
 

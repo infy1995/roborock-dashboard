@@ -224,6 +224,14 @@ class WetDryManager:
         return Phase.OFF_DOCK if self._tracker.asleep else self.phase
 
     @property
+    def missed(self) -> bool:
+        """Whether messages may have been missed since the session recorded last.
+
+        Also without a ``gap``, as by a self-clean first seen paused.
+        """
+        return self._tracker.missed
+
+    @property
     def fresh(self) -> bool:
         """Whether a status came since the last gap."""
         return self.phase is not None

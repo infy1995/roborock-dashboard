@@ -19,7 +19,6 @@ from custom_components.roborock_dashboard.parsing.wet_dry_sessions import (
     Session,
     SessionKind,
 )
-from custom_components.roborock_dashboard.parsing.wet_dry_view import Moment
 from custom_components.roborock_dashboard.wet_dry_statistics import (
     WetDryPeriod,
     WetDryRecent,
@@ -80,13 +79,13 @@ def figures(
     *entries: HistoryEntry,
     now: int = NOW,
     zone: ZoneInfo = WARSAW,
-    gap: Moment | None = None,
+    missed: bool = False,
     between: tuple[Session, ...] = (),
 ) -> WetDryStatistics:
     """``between``: sessions that are in no entry."""
     rows = [row for entry in entries for row in (entry.first, *entry.steps)]
     rows = sorted([*rows, *between], key=lambda row: row.start)
-    return wet_dry_statistics(entries, rows, gap, zone, now, readable=True)
+    return wet_dry_statistics(entries, rows, zone, now, missed=missed, readable=True)
 
 
 def recent(*entries: HistoryEntry, now: int = NOW) -> WetDryRecent:
@@ -195,24 +194,21 @@ def test_a_week_without_a_clean_before_a_gap_is_no_proof_of_none(
     for start in (ago(8), 1000):
         lift = replace(run(SessionKind.CLEAN, start, 5), gap_before=mark)
         rows = [entries[1].first, lift, entries[0].first]
-        found = wet_dry_statistics(entries, rows, None, WARSAW, NOW, readable=True)
+        found = wet_dry_statistics(
+            entries, rows, WARSAW, NOW, missed=False, readable=True
+        )
         assert [week.partial for week in found.weeks] == [False, True, False]
 
 
 def test_a_gap_since_the_last_row_leaves_the_weeks_up_to_now_open() -> None:
     last = clean(ago(15))
-    gap = Moment(ago(1), last.key)
     assert [week.partial for week in figures(last).weeks] == [False] * 3
-    weeks = figures(last, gap=gap).weeks
+    weeks = figures(last, missed=True).weeks
     assert [(week.cleans, week.partial) for week in weeks] == [
         (1, False),
         (0, True),
         (0, True),
     ]
-    # One before that row says nothing of the time after it.
-    older = clean(ago(22))
-    weeks = figures(last, older, gap=replace(gap, after=older.key)).weeks
-    assert not any(week.partial for week in weeks)
 
 
 def test_a_clean_that_goes_on_is_no_sure_none_of_its_week() -> None:
@@ -312,7 +308,7 @@ def test_nothing_recorded_or_readable_has_no_figure() -> None:
     nothing = WetDryStatistics(True, TODAY, None, (), (), None, None)
     assert figures() == nothing
     unreadable = wet_dry_statistics(
-        [clean(ago(0))], [], None, WARSAW, NOW, readable=False
+        [clean(ago(0))], [], WARSAW, NOW, missed=False, readable=False
     )
     assert unreadable == replace(nothing, readable=False)
 
@@ -326,7 +322,7 @@ def test_old_rows_tell_only_of_the_self_cleans_that_ran() -> None:
             rows.append(run(SessionKind.SELF_CLEAN, ago(days) + 700))
     rows = [replace(row, gap_before=None) for row in rows]
     newest = Newest(
-        gap=Moment(NOW, rows[-1].key),
+        missed=True,
         self_clean=None,
         phase=Phase.DOCKED,
         none_from=None,

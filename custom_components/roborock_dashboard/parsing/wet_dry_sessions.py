@@ -257,6 +257,14 @@ class SessionTracker:
         return self._phase
 
     @property
+    def missed(self) -> bool:
+        """Whether messages may have been missed since the session recorded last.
+
+        The next one gets it as its ``gap_before``.
+        """
+        return self._gap_before
+
+    @property
     def asleep(self) -> bool:
         """Whether the vacuum is asleep off its dock, or woke without a status yet."""
         return self._asleep

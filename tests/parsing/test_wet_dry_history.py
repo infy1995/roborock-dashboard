@@ -66,7 +66,7 @@ NEXT = _clean(DAY, DAY + 600)
 FROM = T0 + 785
 
 ON_DOCK = Newest(
-    gap=None, self_clean=None, phase=Phase.DOCKED, none_from=FROM, waited=None
+    missed=False, self_clean=None, phase=Phase.DOCKED, none_from=FROM, waited=None
 )
 OFF_DOCK = replace(ON_DOCK, phase=Phase.OFF_DOCK, none_from=None)
 
@@ -215,13 +215,13 @@ def test_a_further_run_that_goes_on_takes_no_word_back() -> None:
     assert _of(CLEAN, CLEAN, *steps, dries, newest=drying)[1] == "done"
 
 
-@pytest.mark.parametrize("gap", [None, _after(CLEAN)])
+@pytest.mark.parametrize("missed", [False, True])
 @pytest.mark.parametrize("phase", [Phase.SELF_CLEANING, Phase.SELF_CLEAN_PAUSED])
 def test_a_self_clean_without_a_session_is_waited_for_while_it_goes_on(
-    phase: Phase, gap: Moment | None
+    phase: Phase, missed: bool
 ) -> None:
     seen = replace(
-        ON_DOCK, phase=phase, none_from=None, self_clean=_after(CLEAN), gap=gap
+        ON_DOCK, phase=phase, none_from=None, self_clean=_after(CLEAN), missed=missed
     )
     for newest in (seen, replace(seen, waited=_after(CLEAN))):
         assert _of(CLEAN, CLEAN, newest=newest)[0] == "waiting"
@@ -231,6 +231,9 @@ def test_a_self_clean_seen_only_paused_is_done_once_it_is_over() -> None:
     """There is no session of it, and only of the newest clean it is known."""
     seen = replace(ON_DOCK, none_from=None, self_clean=_after(CLEAN))
     assert _of(CLEAN, CLEAN, newest=seen) == ("done", "none", None)
+    # Its start was missed, and with it maybe a drying.
+    missed = replace(seen, missed=True)
+    assert _of(CLEAN, CLEAN, newest=missed) == ("done", "unknown", None)
     # One from before the clean says nothing.
     before = replace(seen, phase=Phase.DOCKED, self_clean=_after(CLEAN))
     assert _of(NEXT, CLEAN, NEXT, newest=before)[0] == "waiting"
@@ -256,7 +259,7 @@ def test_a_gap_before_a_later_session_hides_what_may_have_been(
 
 def test_a_clean_of_an_old_release_without_a_self_clean_is_not_known() -> None:
     old = [replace(row, gap_before=None) for row in (CLEAN, NEXT)]
-    entries = _entries(*old, newest=replace(ON_DOCK, gap=_after(old[1])))
+    entries = _entries(*old, newest=replace(ON_DOCK, missed=True))
     assert [_states(entry) for entry in entries] == [("unknown", "unknown", None)] * 2
 
 
@@ -282,14 +285,13 @@ def test_an_unknown_end_of_the_clean_or_the_next_one_alone_hides_nothing() -> No
 
 
 def test_a_gap_after_the_newest_clean() -> None:
-    gap = replace(ON_DOCK, gap=_after(CLEAN), none_from=None)
+    gap = replace(ON_DOCK, missed=True, none_from=None)
     assert _of(CLEAN, CLEAN, newest=gap) == ("unknown", "unknown", None)
     # Also once "none" was said.
     waited = replace(gap, waited=_after(CLEAN))
     assert _of(CLEAN, CLEAN, newest=waited) == ("unknown", "unknown", None)
-    # That gap says nothing of the clean before, and one before the clean nothing of it.
-    assert _of(CLEAN, CLEAN, NEXT, newest=replace(gap, gap=_after(NEXT)))[0] == "none"
-    assert _of(NEXT, CLEAN, NEXT, newest=gap)[0] == "waiting"
+    # That gap says nothing of the clean before.
+    assert _of(CLEAN, CLEAN, NEXT, newest=gap)[0] == "none"
     no_phase = replace(ON_DOCK, phase=None, none_from=None)
     assert _of(CLEAN, CLEAN, newest=no_phase) == ("unknown", "unknown", None)
 

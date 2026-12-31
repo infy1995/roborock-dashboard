@@ -15,7 +15,8 @@ rules, which say no more than was seen.
 - While the vacuum cleans itself the newest clean waits, unless an earlier run has given
   the word already.
 - Known limit: a self-clean seen only as it was paused makes no session. It is "done"
-  for the newest clean, and "unknown" once the next clean is over.
+  for the newest clean, with a drying that is "unknown", and "unknown" once the next
+  clean is over.
 
 Pure Python, no Home Assistant; nothing here logs anything.
 """
@@ -45,8 +46,8 @@ _SELF_CLEAN_PHASES: Final = frozenset({Phase.SELF_CLEANING, Phase.SELF_CLEAN_PAU
 class Newest:
     """What is known only of the end of the record, so of the newest clean."""
 
-    # The last gap.
-    gap: Moment | None
+    # Whether messages may have been missed since the session recorded last.
+    missed: bool
     # When the vacuum was last seen in a self-clean, also in one seen only paused.
     self_clean: Moment | None
     # Asleep off its dock it is still off the dock; ``None``: not known.
@@ -226,11 +227,7 @@ def _newest_entry(  # noqa: PLR0913, PLR0917 - the clean, what followed it, the 
     limits: _Limits,
 ) -> HistoryEntry:
     """The entry of the newest clean, of which the vacuum may still change the end."""
-    unknown = (
-        _missed(after, None)
-        or is_since(sessions, index, newest.gap)
-        or newest.phase is None
-    )
+    unknown = _missed(after, None) or newest.missed or newest.phase is None
     waited = is_since(sessions, index, newest.waited)
 
     clean = sessions[index]

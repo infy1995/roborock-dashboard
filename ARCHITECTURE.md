@@ -2677,7 +2677,7 @@ card asks (`look`, which sends nothing). The setup attaches it (see [Attaching](
   clean off the dock, whose last exit from cleaning was seen, and the state
   is not `fresh` until a status comes, by itself or by core's poll. The values stay. Silence is no gap.
 - Each session keeps whether there was a gap since the one recorded before it (`Session.gap_before`, true for the first one of a
-  start), as later nobody could tell. A sleep is none, a pause of a self-clean whose start was not heard is one, though no `gap` of the manager. The mark stands on the later session, so no row that ended is written again.
+  start), as later nobody could tell. A sleep is none, a pause of a self-clean whose start was not heard is one, though no `gap` of the manager. Until the next session begins `WetDryManager.missed` tells of it, for the newest clean of the history and the last weeks and months of the statistics. The mark stands on the later session, so no row that ended is written again.
 - `Session.stopped` is a self-clean that went straight to the dock at rest while the vacuum was to dry after it (213 is 1). The
   manager tells the tracker whether the model has that setting (`auto_dry`), as every model is asked for 213 and one without it may answer too.
   The tracker forgets 213 at a gap, as a change made meanwhile was not heard. Lifted, offline or cut off by a gap is not told as stopped.

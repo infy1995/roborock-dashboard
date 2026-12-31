@@ -1223,6 +1223,38 @@ async def test_the_weeks_since_a_restart_are_no_proof_of_none(
     assert await weeks() == [(1, False), (0, True), (0, True)]
 
 
+async def test_the_weeks_since_a_self_clean_seen_only_paused_are_no_proof_of_none(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    set_up: SetUpWetDry,
+    hass_ws_client: Any,
+) -> None:
+    """A message was lost, though neither a session nor a gap of the manager says so."""
+    vacuum = SimulatedWetDry()
+    home, manager = await _awake(hass, set_up, vacuum)
+    # Before the clock moves: its token lasts half an hour.
+    client = await hass_ws_client(hass)
+    _use(WetDryScript(vacuum, freezer))
+    rows, gap = manager.sessions(), manager.gap
+    freezer.tick(3600)
+    vacuum.push({201: 13})
+    freezer.tick(20)
+    vacuum.push({200: 0, 201: 3})
+    assert (manager.sessions(), manager.gap) == (rows, gap)
+    freezer.tick(14 * 86_400)
+
+    async def weeks() -> list[tuple[int, bool]]:
+        answer = await _ask(client, "wet_dry_statistics", device_id=_device_id(hass))
+        found = answer["result"]["weeks"]
+        return [(week["cleans"], week["partial"]) for week in found]
+
+    assert await weeks() == [(1, False), (0, True), (0, True)]
+    # Nothing of it is stored: the start is a gap of its own.
+    assert await hass.config_entries.async_reload(home.entry.entry_id)
+    await hass.async_block_till_done()
+    assert await weeks() == [(1, False), (0, True), (0, True)]
+
+
 async def test_every_user_reads_the_history_and_the_vacuum_is_asked_nothing(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
@@ -1457,10 +1489,11 @@ async def test_a_self_clean_seen_only_paused_is_done_and_then_not_known(
     script.tick(20)
     vacuum.push({201: 13})
     script.tick(20)
-    assert await _states_of(client, hass) == [("waiting", "waiting", None)]
+    # A drying may have been missed with that message.
+    assert await _states_of(client, hass) == [("waiting", "unknown", None)]
     vacuum.push({200: 0, 201: 3})
     script.tick(20)
-    assert await _states_of(client, hass) == [("done", "none", None)]
+    assert await _states_of(client, hass) == [("done", "unknown", None)]
     script.tick(3600)
     _no_step(script)
     assert (await _states_of(client, hass))[1] == ("unknown", "unknown", None)

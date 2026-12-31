@@ -544,7 +544,7 @@ def _entries(manager: WetDryManager) -> list[HistoryEntry]:
     return history_entries(
         sessions,
         Newest(
-            gap=manager.gap,
+            missed=manager.missed,
             self_clean=manager.self_clean,
             phase=manager.held_phase,
             none_from=line[1] if line is not None and line[0] == "none" else None,
@@ -593,9 +593,9 @@ def wet_dry_statistics_payload(manager: WetDryManager | None) -> dict[str, Any]:
     figures = wet_dry_statistics(
         _entries(manager),
         manager.sessions(),
-        manager.gap,
         dt_util.get_default_time_zone(),
         int(unix_now()),
+        missed=manager.missed,
         readable=manager.store.readable,
     )
     _LOGGER.debug(
