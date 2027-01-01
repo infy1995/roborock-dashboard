@@ -1,7 +1,7 @@
 """The schedule that the Roborock app keeps on a wet-dry vacuum (Roborock's A01 "Dyad"
 family): when the dock may start by itself, compared with the app plugin.
 
-Where this differs from python-roborock 7.26.1:
+Where this differs from python-roborock 7.41.0:
 
 - The library has the task as it is told (``DyadScheduleTask``: ``id``, ``on``, ``cron``
   and ``dp_action``). ``WetDrySchedule`` keeps only what may be shown: the rest does not

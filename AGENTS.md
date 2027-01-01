@@ -156,16 +156,18 @@ state of a board says so (FRONTEND rule 10).
   pause; one more read after a read in flight when that clean started), on a user's tap on the
   mode not read yet, and while a user's tap waits for it, our own `get_status`
   for the cleaning
-  sequence (`seq_type`, vac then mop), which core's status lacks, and for the
-  water of a mode button while core's status holds an old level that a slider
-  model pushed: no timer, at
+  sequence (`seq_type`, vac then mop), which core's status lacks: no timer, at
   most one per vacuum every 10 s, answered or not, in the control slot, and
-  gone once core ships a `python-roborock` that reads it (the water: 7.29.1,
-  which drops such a push and reads the status back about 1 s later; until
-  then our layer only drops that level for display, without a read: the card
-  shows the water seen before, or no water row when none was seen or it was
-  off). The cleaning order of the rooms (`get_clean_sequence`) is read when the
-  card shows Rooms or Order and when the rooms of the map change while it does,
+  gone once core ships a `python-roborock` that reads it. The same read, by the same rules,
+  goes before a mode button on a model with the water slider, with vac then mop or
+  not: such a robot pushes a level that the library drops, so core shows the old step until
+  it reads the status about 1 s later, or only by its next poll when that read fails. Within
+  the 10 s the water of that read counts, or what a control of ours set since, until core
+  shows another. Known limit: the water changed in the app within the 10 s after our
+  read is not seen before core's own read, or for the rest of the 10 s when core then shows
+  the same step as at our read, so a mode button then sends the step of
+  before, and a single setting is judged by the old water too. The cleaning order
+  of the rooms (`get_clean_sequence`) is read when the card shows Rooms or Order and when the rooms of the map change while it does,
   on a robot that keeps one: on a client's request only, no timer, in the control
   slot, at most one per vacuum every 10 s from its end, answered or not (within them the
   answer comes from memory; only after an order of ours that did not go through,
@@ -237,14 +239,17 @@ state of a board says so (FRONTEND rule 10).
 - Of the vacuum's own settings (the group `robot`) core has the volume, the child lock,
   the status light and off-peak charging, which we never read. Ours, by the same rules:
   `get_voice_service_switch`, `get_ap_mic_led_status`, `get_led_status`,
-  `get_offline_map_status` and `get_dnd_timer`. Core polls the last one too, but drops
-  what is suppressed, so all of its rows come from our own answer, never from core's.
+  `get_offline_map_status` and `get_dnd_timer`. Core polls the last one too, but a change
+  of it is built from an answer of now, so all of its rows come from our own answer, never
+  from core's.
   The one exception is the note on Now that do not disturb may hold back a clean: it
   asks for nothing, so it takes core's hours, and whether a clean is held back from our
   own answer when one was read. After a change of ours our answer gives the hours too,
-  until core has new data. A robot that keeps several periods of do not disturb (bit
-  140 of the feature text of the account, which core's device holds) has none of its
-  rows: other commands set them.
+  until core has new data. A robot that keeps several periods of do not disturb has none of its
+  rows, as other commands set them: when the library's
+  `is_support_multiple_dnd_time_periods_supported` or the feature text of the account
+  (bit `SUPPORT_MULTIPLE_DND_TIME_PERIODS`) says so, as the library keeps its features
+  over a firmware update and the account's text is fresh at each start.
 - The schedules stored on the vacuum are read on a client's request only
   (`roborock_dashboard/schedules`), on a robot with feature 122, never from a timer:
   `get_timezone`, `get_timer_summary`, then one `get_timer_detail` per schedule, and once
@@ -435,7 +440,9 @@ state of a board says so (FRONTEND rule 10).
   robot's region is known to be the US, else 1. They go out once
   (below); after a timeout core is asked for its read-back, nothing else.
 - Known limits of the starts. The mode can be another than we know: changed in the app
-  and not polled by core yet, or by a change of ours out of custom mode without an
+  and not read by core yet (custom mode left in the app: about 1 s, as the route and a
+  water level of the slider do not come with the push, or until core's next poll when that
+  read fails), or by a change of ours out of custom mode without an
   answer when none of ours was held before it. A start with settings of its own then
   goes, and the rooms and zones still carry their own settings. And any start without an answer
   (rooms, zones, either way) is not watched, so while core still shows the
@@ -597,8 +604,11 @@ state of a board says so (FRONTEND rule 10).
   and all else that is no option of ours are never changed. Another option changes only
   where one is turned off that it needs: it goes off too (`with_off`), and stays off.
 - What makes the vacuum take photos is turned on only with the consent that this very read
-  shows, and not on a shared vacuum or a model where that bit does not tell which consent it
-  is (`app_only`). Turning photos off needs no consent and no other option, and goes by the
+  shows, and not on a shared vacuum, and only on a product of `PHOTO_CONSENT_PRODUCTS`, where that
+  consent is enough (else `app_only`): on some the app has a second version of it, which the word
+  does not tell. The products known since `python-roborock` 7.26.1 are in it because photos could already be
+  turned on there, not because all were compared; the seven new ones were. A product that the library learns later is not in that list by
+  itself: it is added once it was compared with the app plugin. Turning photos off needs no consent and no other option, and goes by the
   two reads alone for a clean and a wait of live video, not by core's status or a start of ours that is watched. While live
   video waits for a press on the robot nothing changes (`camera_busy`). A word that is none as we
   know it, or of a model whose app does not ask for it, is shown and never written.
@@ -794,8 +804,8 @@ state of a board says so (FRONTEND rule 10).
   missing timeline (all its pages) and the map of a past clean on demand, under
   the same gates as background reads (the map: see its rules below; a record or
   timeline given up after repeated failures is asked without the six hours the
-  background waits for it). Our own `get_status` for the cleaning sequence,
-  the cleaning order, the settings of the rooms (also around a change of them and before a
+  background waits for it). Our own `get_status` for the cleaning sequence
+  or the water before a mode button (above), the cleaning order, the settings of the rooms (also around a change of them and before a
   start with them) and the reads
   of the settings of the vacuum and the dock (above;
   for those that a clean holds back also the status before a change), those of the
@@ -1049,7 +1059,7 @@ state of a board says so (FRONTEND rule 10).
   rules below on answers and silence are for requests that are not early.
 - A map answer is final: none (an error
   answer, an empty or unreadable map) gives up that record, `unknown_method`
-  stops the maps of that vacuum for the run (python-roborock 7.26.1 delivers
+  stops the maps of that vacuum for the run (python-roborock 7.41.0 delivers
   neither on the map channel: they come as silence, and the stop on a sign
   covers a robot without past maps); a map request that failed on our
   side gives nothing up and is asked again. A map request without an answer is

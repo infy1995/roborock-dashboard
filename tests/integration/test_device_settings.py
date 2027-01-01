@@ -1738,7 +1738,7 @@ async def test_a_vacuum_without_other_settings_has_the_group_robot(
     }
     dnd = volume | {"key": "dnd", "status": "unasked", "value": None, "options": []}
     assert payload == {"robot": {"rows": [volume, dnd], "actions": []}}
-    # Core has the volume, and drops a part of the other.
+    # Core has the volume; the other comes from our own read only.
     dock.robot.device_answers["dnd"] = replace(QUIET, actions=())
     assert ask(dock, group="robot") == "ok"
     await dock.settle()

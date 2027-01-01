@@ -304,7 +304,7 @@ The rows of `camera`, each `0` off or `1` on:
 | `obstacle_recognition` | The vacuum recognizes obstacles with its camera. | To turn it on `app_only`, when a photo option was left on that may not be turned on (as below). To turn it off `app_only` while the robot explores, which only the app ends. |
 | `pet_care` | It is careful around pets. | To turn it on `recognition_off`, or `app_only` as above. |
 | `fill_light` | A light that comes on by itself in the dark. | Only `camera_busy`. |
-| `obstacle_photos` | It takes photos of obstacles. | To turn it on `recognition_off`, or `app_only`: the robot has no consent to photos, is shared with the account by somebody else, or is a model where the consent cannot be told. |
+| `obstacle_photos` | It takes photos of obstacles. | To turn it on `recognition_off`, or `app_only`: the robot has no consent to photos, is shared with the account by somebody else, or is a model not known to need only that consent. |
 | `pet_photos` | It takes photos of pets. | To turn it on `recognition_off`, `pet_care_off`, `photos_off` (those options are off), or `app_only` as for `obstacle_photos`. |
 
 Every row is `camera_busy` while live video waits for a press of a button on the robot, and
@@ -1025,7 +1025,9 @@ of `modes` (`"vacuum"`).
 | `mode` | The mode's suction, water and route at once: SmartPlan's and custom's own codes; for the others the `last` values, else the current ones, where the mode offers them, else its defaults (balanced, the middle water, standard); on a robot with the water slider an older water level is carried as its step (225, 235, 245, 250) and the custom water flow is kept where the model has it. A robot with the shake mop gets `set_clean_motor_mode` with all three, one with the newer motor command `set_clean_motor_mode` with suction and water and then `set_mop_mode`, any other `set_custom_mode`, `set_water_box_custom_mode` and `set_mop_mode`. Entering or leaving vac then mop sends only `app_set_clean_sequence_type`, with the sequence, the three values and, into vac then mop, one pass. |
 
 A control on a robot with vac then mop first reads its cleaning sequence (one
-`get_status`, read-only) unless it was read in the last 10 seconds; when that
+`get_status`, read-only) unless it was read in the last 10 seconds. On a robot with
+the water slider a `mode` needs the same read for its water, with vac then mop or not,
+as core can show an old step for a moment after a change in the app. When that
 read gets no answer the control is `unavailable` and sends nothing. The
 integration asks that `get_status` at most once per vacuum in 10 seconds,
 answered or not: a control that needs it sooner after a read that brought none
@@ -1044,14 +1046,7 @@ showed after its command went (also a single setting, before the command's
 answer) shows core's value. If the second update comes before
 a delayed read-back, a value the robot did take can show core's old one until
 that read-back arrives. `read_cleaning` answers the same
-`cleaning` that the push carries. A robot with the water slider pushes an old water level (201-203,
-208) after a change of any setting, in every mode with water, which core
-keeps until its next status read: `cleaning` then keeps the water shown before
-(no water row and no mode if none was seen, or if it was off: the level says
-the water is on now), and a mode button first reads
-the robot's status (as for the sequence, within the same 10 seconds limit).
-This goes when Home Assistant ships python-roborock 7.29.1, which drops such a
-push. The vac then mop button answers `ok` and sends
+`cleaning` that the push carries. The vac then mop button answers `ok` and sends
 nothing, with no read-back, when that answer (not core's status) shows the
 robot in vac then mop already, as the app does; every other mode button always
 sends, also for the mode the robot seems to be in. The commands

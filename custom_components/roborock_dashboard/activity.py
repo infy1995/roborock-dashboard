@@ -70,15 +70,13 @@ _STOPPED_STATES = frozenset(
 )
 
 # States in which the robot drives without cleaning, for somebody else: they are no
-# preparation of a start of ours. Four are codes, as the library names them only from
-# Home Assistant 2027.1 (``unknown`` before): dancing, tidying up, and its arm steered
-# or drawn in.
-_NO_PREPARATION_STATES: Final[frozenset[int]] = frozenset(
+# preparation of a start of ours.
+_NO_PREPARATION_STATES: Final = frozenset(
     {
-        37,
-        38,
-        39,
-        41,
+        RoborockStateCode.dancing_mode,
+        RoborockStateCode.sorting_items,
+        RoborockStateCode.remote_control_to_pick_up,
+        RoborockStateCode.retracting_the_arm,
         RoborockStateCode.patrol,
         RoborockStateCode.manual_mode,
         RoborockStateCode.remote_control_active,

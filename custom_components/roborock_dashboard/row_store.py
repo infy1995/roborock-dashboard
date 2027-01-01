@@ -211,7 +211,7 @@ class RowStore[K: (int, str), Row]:
     async def async_flush(self) -> None:
         """Write what is not written yet, at once; never raises.
 
-        ``Store.async_save`` only logs a failed write, so the file is read back;
+        The file is read back: only what is found on disk counts as written, and
         rows that are not on disk stay pending for the next flush. While Home
         Assistant stops, the store writes at its final write: nothing to read
         back then.

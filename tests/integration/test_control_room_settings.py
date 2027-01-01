@@ -24,7 +24,10 @@ from roborock import RoborockInCleaning
 from roborock.data.v1.v1_code_mappings import RoborockStateCode
 from roborock.exceptions import RoborockException
 
-from custom_components.roborock_dashboard.const import CONTROL_SPACING_SECONDS
+from custom_components.roborock_dashboard.const import (
+    CONTROL_SPACING_SECONDS,
+    SEQUENCE_FRESH_SECONDS,
+)
 from custom_components.roborock_dashboard.control import (
     COMMANDS,
     ControlContext,
@@ -1062,6 +1065,8 @@ async def test_a_later_mode_that_went_through_ends_an_unsure_smart_plan(
 ) -> None:
     robot.robot.errors["control"] = [SILENCE]
     assert await set_mode(robot, "smart_mode") == ControlResult("timeout")
+    # As long as a real silence lasts: the robot is read again before the next mode.
+    robot.clock.now += SEQUENCE_FRESH_SECONDS
     assert await set_mode(robot, "custom") == ControlResult("ok")
 
     assert (await send(robot)).code == "ok"

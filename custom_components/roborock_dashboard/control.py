@@ -112,7 +112,6 @@ from .parsing.clean_modes import (
     get_reported_special_mode,
     get_setting_options,
     has_vac_then_mop,
-    is_unresolvable_water_level,
 )
 from .parsing.device_settings import DeviceBlock
 from .parsing.dock_task import DockActionRefusal, DockTask, action_refusal
@@ -161,7 +160,7 @@ from .source import ControlAnswerError, ControlFeatures, ControlTimeout
 from .util import short_id
 
 if TYPE_CHECKING:
-    from .manager import RoomSettingsAnswer, ShownCodes, VacuumManager
+    from .manager import ReadWater, RoomSettingsAnswer, ShownCodes, VacuumManager
     from .parsing import MapRooms
 
 __all__ = [
@@ -342,6 +341,8 @@ class ControlContext:
     schedules_on_robot: bool | None = None
     patrols: frozenset[str] = frozenset()
     unsure_saves: Mapping[str, UnsureSave] = field(default_factory=dict)
+    # The water by our own read (``VacuumManager.water_read``).
+    water_read: ReadWater = "unread"
 
     @property
     def codes(self) -> tuple[int | None, int | None, int | None]:
@@ -493,15 +494,23 @@ class ControlRefused(Exception):
 
 
 class SequenceNeeded(Exception):
-    """A rule needs the robot's cleaning sequence, which is not known now."""
+    """A rule needs the robot's cleaning sequence, which is not known now.
+
+    Our own ``get_status`` tells it. For the debug log: what it ``reads`` first, that
+    this ``failed``, and why it is not ``asked`` again yet.
+    """
+
+    reads = "the cleaning sequence first"
+    failed = "cleaning sequence not read"
+    asked = "cleaning sequence asked less than %s s ago, no sequence known"
 
 
 class WaterNeeded(SequenceNeeded):
-    """A rule needs the robot's water: core's status holds an old level.
+    """A mode button needs the robot's water, which core may show as an old step."""
 
-    The same read as for the sequence (our own ``get_status``). Goes with
-    ``is_unresolvable_water_level`` when core ships python-roborock 7.29.1.
-    """
+    reads = "the robot's status first (its water)"
+    failed = "robot's status not read"
+    asked = "robot's status asked less than %s s ago, its water not known"
 
 
 class NotRead(Exception):
@@ -515,10 +524,9 @@ class AlreadySet(Exception):
 # The states in which the app offers no change of a setting: the robot updates,
 # builds a map, is in error, offline, shutting down, locked, on patrol, driven by
 # hand or by remote, going to a spot, in a voice call, stopping the air drying or
-# in its egg state; and while it is being located (``is_locating``, below). An
-# unknown state is refused too: a code the library does not know is ``unknown``.
-# The library of Home Assistant 2027.1 has names for four such codes, and they stay
-# refused: the robot dances, tidies up, or its arm is steered or drawn in.
+# in its egg state, dancing, tidying up, or its arm is steered or drawn in; and while
+# it is being located (``is_locating``, below). An unknown state is refused too: a
+# code the library does not know is ``unknown``.
 _BUSY_STATES: Final = frozenset(
     {
         "unknown",
@@ -634,11 +642,11 @@ def _build_set_setting(
     during a clean, a pause and the dock's work. What needs no robot is checked
     before the cleaning sequence is asked for. The values are those of our own
     ``get_status`` when it was just asked, else core's with what our last
-    controls set (``ControlContext.codes``); a mode button reads the
-    robot first while that water is an old level (``WaterNeeded``). The vac
-    then mop button sends nothing (``AlreadySet``) only when that answer shows
-    the robot in vac then mop; any other mode button always sends, also the
-    mode the robot seems to be in (the same values again change nothing).
+    controls set (``ControlContext.codes``). On a model with the water slider a mode
+    button reads the robot first (``VacuumManager.water_read``). The vac then mop
+    button sends nothing (``AlreadySet``) only when that answer shows the robot in
+    vac then mop; any other mode button always sends, also the mode the robot seems
+    to be in (the same values again change nothing).
     """
     features = context.features.clean_modes
     setting = cast(str, data["setting"])
@@ -649,15 +657,11 @@ def _build_set_setting(
     if has_vac_then_mop(features) and sequence is None:
         raise SequenceNeeded
     answer = context.answer
-    if (
-        setting == "mode"
-        and answer is None
-        and is_unresolvable_water_level(water, features)
-    ):
-        # Core's status holds an old level the robot pushed, not its water: a
-        # mode button would keep the wrong step (a single setting does not use
-        # the water, and the mode is told the same). Read the robot first.
-        raise WaterNeeded
+    if features.is_water_slide_mode_supported and answer is None:
+        if context.water_read != "unread":
+            water = context.water_read
+        elif setting == "mode":
+            raise WaterNeeded
     if fan is None:
         raise ControlRefused("robot_busy")
     mode = get_app_mode(fan, water, route, sequence, features)
@@ -2552,6 +2556,7 @@ def _context(
         schedules_on_robot=source.schedules_on_robot(),
         patrols=manager.schedule_patrols,
         unsure_saves=manager.unsure_saves,
+        water_read=manager.water_read(),
     )
 
 
@@ -3432,23 +3437,24 @@ async def _async_build(
     action = rule.action
     short = short_id(manager.duid)
     commands = _build(manager, rule, data, answer)
-    if isinstance(commands, str):
-        # Read the cleaning sequence (one ``get_status``), then build again.
+    if isinstance(commands, SequenceNeeded):
+        # Read the robot (one ``get_status``), then build again.
         if manager.status_asked_recently:
             _LOGGER.debug(
                 "Control %s of %s: busy (%s)",
                 action,
                 short,
-                _ASKED_RECENTLY[commands] % SEQUENCE_FRESH_SECONDS,
+                commands.asked % SEQUENCE_FRESH_SECONDS,
             )
             return ControlResult("busy")
         try:
             answer = await manager.async_read_clean_status()
         except Exception:
             _LOGGER.debug(
-                "Control %s of %s: unavailable (cleaning sequence not read)",
+                "Control %s of %s: unavailable (%s)",
                 action,
                 short,
+                commands.failed,
             )
             return ControlResult("unavailable")
         if not manager.core_available:
@@ -3460,7 +3466,7 @@ async def _async_build(
             )
             return ControlResult("unavailable")
         commands = _build(manager, rule, data, answer)
-        if isinstance(commands, str):
+        if isinstance(commands, SequenceNeeded):
             _LOGGER.debug(
                 "Control %s of %s: refused (robot_busy: no cleaning sequence)",
                 action,
@@ -3519,10 +3525,10 @@ def _build(
     rule: CommandRule,
     data: Mapping[str, object],
     answer: _ReadAnswer | None = None,
-) -> list[RobotCommand] | ControlResult | ReadFirst:
+) -> list[RobotCommand] | ControlResult | SequenceNeeded:
     """The commands of a rule, or why nothing goes; never raises.
 
-    A ``ReadFirst``: the rule needs our own ``get_status`` read first.
+    A ``SequenceNeeded``: the rule needs our own ``get_status`` read first.
     """
     action = rule.action
     short = short_id(manager.duid)
@@ -3537,11 +3543,7 @@ def _build(
         )
         return ControlResult("unavailable")
     built = _built(rule, context, data, short)
-    if built is _READ_FIRST:
-        return "sequence"
-    if built is _READ_WATER_FIRST:
-        return "water"
-    if isinstance(built, ControlResult):
+    if isinstance(built, (ControlResult, SequenceNeeded)):
         return built
     commands = _well_formed(built, rule.sends)
     if commands is None:
@@ -3556,43 +3558,21 @@ def _build(
     return commands
 
 
-# A build that needs the cleaning sequence read first, or the robot's water.
-_READ_FIRST: Final = object()
-_READ_WATER_FIRST: Final = object()
-# Why a control needs our own ``get_status`` first.
-type ReadFirst = Literal["sequence", "water"]
-# Why it is not asked again yet, by that need.
-_ASKED_RECENTLY: Final[dict[str, str]] = {
-    "sequence": "cleaning sequence asked less than %s s ago, no sequence known",
-    "water": "robot's status asked less than %s s ago, core's water is an old level",
-}
-
-
-def _built(  # noqa: PLR0911 - one return per outcome
+def _built(
     rule: CommandRule,
     context: ControlContext,
     data: Mapping[str, object],
     short: str,
 ) -> object:
-    """What a rule's build gives, or why nothing goes; ``_READ_FIRST``."""
+    """What a rule's build gives, or why nothing goes, or what is read first."""
     action = rule.action
     try:
         return rule.build(context, data)
     except ControlRefused as err:
         return _refused(action, short, err)
-    except WaterNeeded:
-        _LOGGER.debug(
-            "Control %s of %s: reads the robot's status first (core's water is "
-            "an old level)",
-            action,
-            short,
-        )
-        return _READ_WATER_FIRST
-    except SequenceNeeded:
-        _LOGGER.debug(
-            "Control %s of %s: reads the cleaning sequence first", action, short
-        )
-        return _READ_FIRST
+    except SequenceNeeded as err:
+        _LOGGER.debug("Control %s of %s: reads %s", action, short, err.reads)
+        return err
     except AlreadySet:
         # As the app: the robot is as asked already (in the mode, or cleaning).
         # Nothing goes. A read-back only by the row's ``read_back_unsent``.

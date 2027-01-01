@@ -76,13 +76,7 @@ def test_names_agree_with_the_library() -> None:
     # The library's ``name`` is the member's name in lower case.
     library = {member.value: member.name for member in RoborockDyadDataProtocol}
     for dp in WetDryDp:
-        if dp.value in library:
-            assert dp.name.lower() == library[dp.value]
-    # The ones the library does not have, as the module says.
-    assert [dp for dp in WetDryDp if dp.value not in library] == [
-        WetDryDp.SELF_CLEAN_PROGRESS,
-        WetDryDp.START_ALLOWED,
-    ]
+        assert dp.name.lower() == library[dp.value]
 
 
 @pytest.mark.parametrize(
@@ -93,7 +87,7 @@ def test_names_agree_with_the_library() -> None:
         (WetDryDp.MESH_RESET, 218),
         (WetDryDp.BRUSH_RESET, 219),
         (WetDryDp.DOCK_TYPE, 243),
-        (WetDryDp.START_ALLOWED, 276),
+        (WetDryDp.BATTERY_THRESHOLD, 276),
     ],
 )
 def test_the_data_points_of_the_dock(dp: WetDryDp, number: int) -> None:

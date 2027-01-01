@@ -136,11 +136,9 @@ from .parsing.clean_modes import (
     CleaningSettings,
     CleanModeFeatures,
     CleanStatus,
-    WaterModes,
     get_cleaning_settings,
     has_smart_plan_code,
     has_vac_then_mop,
-    is_unresolvable_water_level,
     smart_plan_code,
 )
 from .parsing.dock_task import (
@@ -197,12 +195,14 @@ type ActionRead = Literal["first", "again"]
 type LiveListener = Callable[[LiveClean, tuple[CleanTimelineEvent, ...]], None]
 # Suction, water, route and passes codes, as ``cleaning_values`` reads them.
 type ShownCodes = tuple[int | None, int | None, int | None, int | None]
+# A water code, or that our own read did not tell it lately (``water_read``).
+type ReadWater = int | Literal["unread"] | None
 # How many successful core updates after a control keep the values it set where
-# core still shows the old ones: the robot's push of another setting comes
-# first; the next, normally core's read-back (debounced: up to 10 s later),
-# shows core's codes (with no push before it, the read-back keeps them and
-# core's next poll, 30 s to 1 min later, shows them). A count, not a timer; one
-# a model gets without our answer.
+# core still shows the old ones: the robot's push of another setting comes first;
+# the next, normally a read-back (the library's, about 1 s after a push of the suction
+# or the water, or core's, debounced: up to 10 s later), shows core's codes (with no
+# push before it, the read-back keeps them and core's next poll, 30 s to 1 min later,
+# shows them). A count, not a timer; one a model gets without our answer.
 HELD_CORE_UPDATES: Final = 1
 # What the log says when a start of ours changes (``CleanActivity.start_change``);
 # a dropped one is logged with what it restores.
@@ -213,6 +213,18 @@ _START_LINES: Final = {
 }
 # Where each setting a control sets is in ``ShownCodes``.
 _SHOWN_INDEX: Final = {"fan": 0, "water": 1, "route": 2, "passes": 3}
+
+
+@dataclass
+class _ReadWater:
+    """The robot's water as our own ``get_status`` told it, for the mode buttons.
+
+    ``before``: core's code then. ``code``: what the robot has while core still shows
+    that one; ``None`` once core showed another, which then counts.
+    """
+
+    code: int | None
+    before: int | None
 
 
 @dataclass
@@ -629,12 +641,12 @@ class VacuumManager:
         self._core_refresh_task: asyncio.Task[None] | None = None
         self._core_refresh_waits: str | None = None
         self._status_values: CleanStatus | None = None
+        self._read_water: _ReadWater | None = None
         # Display only, never what a control decides from (``known_codes``): the
         # suction, water, route and passes codes the card shows, from our own
         # answer or core's last successful update, whichever came last
         # (``None``: core's now).
         self._shown_codes: ShownCodes | None = None
-        self._water_untrusted: str | None = None
         # The codes a control just set, by index of ``ShownCodes``
         # (``note_sent_values``): at most ``HELD_CORE_UPDATES`` successful core
         # updates keep each, so a value the robot did not take shows for a
@@ -1284,19 +1296,15 @@ class VacuumManager:
         """The codes the card shows; before any source was taken, core's now."""
         if self._shown_codes is not None:
             return self._shown_codes
-        return self._trusted_codes(
-            cleaning_values(self.coordinator.properties_api.status), "core's status"
-        )
+        return cleaning_values(self.coordinator.properties_api.status)
 
-    def _take_shown_codes(
-        self, codes: ShownCodes, source: str, *, answer: bool = False
-    ) -> None:
+    def _take_shown_codes(self, codes: ShownCodes, *, answer: bool = False) -> None:
         """Take the codes the card shows from a newer source; display only.
 
         A value a control just set (``note_sent_values``) is held per setting:
         our own answer ends every hold; core's update ends the hold of a setting
         whose code changed since the send, and keeps the sent code where core
-        still shows an old one (``_is_old_code``; another setting was pushed), for
+        still shows the one from before it (another setting was pushed), for
         at most ``HELD_CORE_UPDATES`` successful core updates after the send:
         the next one, normally core's read-back (core's next poll when no push
         came before it), shows core's codes.
@@ -1308,7 +1316,7 @@ class VacuumManager:
             if answer
             else self._still_held(self._maybe_smart, codes, answer=False)
         )
-        self._shown_codes = self._trusted_codes(self._with_held(codes), source)
+        self._shown_codes = self._with_held(codes)
 
     def _told_smart_plan(self, codes: ShownCodes) -> dict[int, _HeldCode]:
         """SmartPlan's suction and water of our own answer, to be kept for a while.
@@ -1334,22 +1342,8 @@ class VacuumManager:
             for index, held in codes_held.items()
             if not answer
             and held.updates <= HELD_CORE_UPDATES
-            and self._is_old_code(index, codes[index], held)
+            and codes[index] == held.before
         }
-
-    def _is_old_code(self, index: int, code: int | None, held: _HeldCode) -> bool:
-        """Whether core's code is no news since the command that set ``held``.
-
-        The code from before it, or an old water level that the robot pushes
-        after a change of the water (``is_unresolvable_water_level``); not after
-        the water was turned off, which has no level: then it is on again.
-        """
-        if code == held.before:
-            return True
-        if index != _SHOWN_INDEX["water"] or held.sent == WaterModes.OFF.code:
-            return False
-        features = self._clean_mode_features()
-        return features is not None and is_unresolvable_water_level(code, features)
 
     def _with_held(self, codes: ShownCodes, *, unsure: bool = False) -> ShownCodes:
         """Core's codes, with the one a control set where core's is an old one.
@@ -1358,9 +1352,7 @@ class VacuumManager:
         """
         taken = list(codes)
         for index, held in self._held.items():
-            if (unsure or not held.unsure) and self._is_old_code(
-                index, taken[index], held
-            ):
+            if (unsure or not held.unsure) and taken[index] == held.before:
                 taken[index] = held.sent
         return (taken[0], taken[1], taken[2], taken[3])
 
@@ -1376,6 +1368,21 @@ class VacuumManager:
             cleaning_values(self.coordinator.properties_api.status), unsure=unsure
         )
 
+    def water_read(self) -> ReadWater:
+        """The water of a model with the water slider, which a mode button keeps.
+
+        ``unread`` unless our own ``get_status`` told it within
+        ``SEQUENCE_FRESH_SECONDS``. Core's may be an old step: such a robot pushes a
+        level that the library drops, and core reads the step back about 1 s later,
+        or only by its next poll. Else that answer's, or what a control of ours set
+        since, as long as core shows no newer one. No request.
+        """
+        read = self._read_water
+        if read is None or not self.status_asked_recently:
+            return "unread"
+        water = self.known_codes()[_SHOWN_INDEX["water"]]
+        return water if read.code is None else read.code
+
     def may_be_in_smart_plan(self) -> bool:
         """Whether the robot is in SmartPlan, or may be, by anything known of it.
 
@@ -1386,7 +1393,7 @@ class VacuumManager:
         now = self.known_codes()
         maybe = list(now)
         for index, held in self._maybe_smart.items():
-            if self._is_old_code(index, now[index], held):
+            if now[index] == held.before:
                 maybe[index] = held.sent
         known = [
             now[:3],
@@ -1414,6 +1421,8 @@ class VacuumManager:
         """
         shown = list(self._shown_values())
         core = cleaning_values(self.coordinator.properties_api.status)
+        if "water" in sent:
+            self._read_water = None
         for key, code in sent.items():
             if code == smart_plan_code(key):
                 index = _SHOWN_INDEX[key]
@@ -1426,9 +1435,7 @@ class VacuumManager:
             held = self._held[index]
             held.unsure, held.updates = True, 0
             shown[index] = core[index]
-        self._shown_codes = self._trusted_codes(
-            (shown[0], shown[1], shown[2], shown[3]), "core's status"
-        )
+        self._shown_codes = (shown[0], shown[1], shown[2], shown[3])
         _LOGGER.debug(
             "Cleaning settings of %s: a command got no answer, not sure of %s",
             short_id(self.duid),
@@ -1441,38 +1448,6 @@ class VacuumManager:
             return self.source.features().clean_modes
         except Exception:  # as in a core update: log, never raise
             return None  # the settings log their own failure
-
-    def _trusted_codes(self, codes: ShownCodes, source: str) -> ShownCodes:
-        """The codes of a source as the card may show them.
-
-        A water code that a slider model cannot name (an old level it pushes
-        after a change: ``is_unresolvable_water_level``) is not the robot's
-        water: the water shown before stays, or none is shown when none was
-        seen or it was off (a pushed level says the water is on now). Without
-        the model's features the rule cannot be told, so no water is taken
-        (the settings show nothing then, and log it). Logged on change.
-        """
-        fan, water, route, repeat = codes
-        untrusted: str | None = None
-        features = self._clean_mode_features()
-        if features is None:
-            water = None
-        elif is_unresolvable_water_level(water, features):
-            before = None if self._shown_codes is None else self._shown_codes[1]
-            if before in (None, WaterModes.OFF.code):
-                water, untrusted = None, "not known"
-            else:
-                water, untrusted = before, "the water shown before is kept"
-        if untrusted != self._water_untrusted:
-            self._water_untrusted = untrusted
-            if untrusted is not None:
-                _LOGGER.debug(
-                    "Water of %s in %s is an old level the slider cannot name: %s",
-                    short_id(self.duid),
-                    source,
-                    untrusted,
-                )
-        return (fan, water, route, repeat)
 
     def core_setting_codes(self) -> dict[str, int | None]:
         """Core's codes now, by the setting a control sets; no request."""
@@ -1488,18 +1463,16 @@ class VacuumManager:
         went. The next control is checked against them too (``known_codes``).
         Each code is
         held until our own answer, or until core shows a new code of that
-        setting (``_take_shown_codes``), so a push of another setting or an old
-        water level keeps the value just set. A setting whose code core already
-        showed changed since its command went (neither the code from before nor
-        the one sent, and not an old water level) keeps core's newer one. The
-        caller then calls ``refresh_cleaning``, so that one push carries the
-        final state.
+        setting (``_take_shown_codes``), so a push of another setting keeps the
+        value just set. A setting whose code core already showed changed since
+        its command went (neither the code from before nor the one sent) keeps
+        core's newer one. The caller then calls ``refresh_cleaning``, so that one
+        push carries the final state.
         """
         if not sent:
             return
         shown = list(self._shown_values())
         core = cleaning_values(self.coordinator.properties_api.status)
-        features = self._clean_mode_features()
         for held in (*self._held.values(), *self._maybe_smart.values()):
             # The read-back comes after this control now: core may not have read
             # what the ones before it set (a route is never pushed).
@@ -1509,11 +1482,7 @@ class VacuumManager:
         for key, code in sent.items():
             index = _SHOWN_INDEX[key]
             self._maybe_smart.pop(index, None)
-            if core[index] not in (before[key], code) and not (
-                index == _SHOWN_INDEX["water"]
-                and features is not None
-                and is_unresolvable_water_level(core[index], features)
-            ):
+            if core[index] not in (before[key], code):
                 # Core showed a newer code after its command went (also a
                 # single setting, before the command's answer).
                 self._held.pop(index, None)
@@ -1521,6 +1490,8 @@ class VacuumManager:
                 continue
             shown[index] = code
             self._held[index] = _HeldCode(code, before[key])
+            if key == "water" and self._read_water is not None:
+                self._read_water = _ReadWater(code, core[index])
             taken.append(key)
         self._shown_codes = (shown[0], shown[1], shown[2], shown[3])
         if taken:
@@ -1610,7 +1581,7 @@ class VacuumManager:
         """
         short = short_id(self.duid)
         self._status_asked = asked = time.monotonic()
-        self._status_values = None
+        self._status_values = self._read_water = None
         try:
             answer = await self.source.clean_status()
         except Exception as err:
@@ -1624,6 +1595,9 @@ class VacuumManager:
             "none in the answer" if answer.seq_type is None else answer.seq_type,
         )
         self._status_values = answer
+        core = cleaning_values(self.coordinator.properties_api.status)
+        if (water := answer.water_box_mode) is not None:
+            self._read_water = _ReadWater(water, core[_SHOWN_INDEX["water"]])
         self._take_shown_codes(
             (
                 answer.fan_power,
@@ -1631,7 +1605,6 @@ class VacuumManager:
                 answer.mop_mode,
                 answer.repeat if answer.repeat is not None else self._shown_values()[3],
             ),
-            "the status answer",
             answer=True,
         )
         self.note_clean_sequence(answer.seq_type, asked)
@@ -4142,18 +4115,18 @@ class VacuumManager:
         """After a successful core update its status is the newest source.
 
         The values of our own answer give way to it, for a control and on the
-        card (where a plain water level of a slider model does not count); the
-        sequence and the time of the last read stay. New data also ends the time in
-        which our own hours of do not disturb count.
+        card; the sequence and the time of the last read stay. New data also ends
+        the time in which our own hours of do not disturb count.
         """
         if self.coordinator.last_update_success:
             if self._core_data_new:
                 self._dnd_held = None
             self._status_values = None
-            self._take_shown_codes(
-                cleaning_values(self.coordinator.properties_api.status),
-                "core's status",
-            )
+            codes = cleaning_values(self.coordinator.properties_api.status)
+            read = self._read_water
+            if read is not None and codes[_SHOWN_INDEX["water"]] != read.before:
+                read.code = None
+            self._take_shown_codes(codes)
 
     @callback
     def _on_update(self) -> None:

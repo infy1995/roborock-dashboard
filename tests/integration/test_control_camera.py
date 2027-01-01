@@ -25,7 +25,6 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import async_fire_time_changed
 from roborock import RoborockInCleaning
-from roborock.data.code_mappings import SHORT_MODEL_TO_ENUM, RoborockProductNickname
 
 from custom_components.roborock_dashboard import control
 from custom_components.roborock_dashboard.const import (
@@ -656,25 +655,13 @@ async def test_a_shared_vacuum_turns_photos_on_only_in_the_app(
     assert bool(sent) is may
 
 
-OTHER_CONSENT = ("a279", "a294", "a296", "a307", "a328")
+# Photos here need more than the consent in the camera word, or nobody has looked.
+OTHER_CONSENT = ("a279", "a296", "a307", "a328", "a120", "a278", "a295")
 
 
-@pytest.fixture
-def known_models(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The library knows the models whose photos need another consent."""
-    for model in OTHER_CONSENT:
-        monkeypatch.setitem(
-            SHORT_MODEL_TO_ENUM, model, RoborockProductNickname.CORALPRO
-        )
-
-
-@pytest.mark.usefixtures("known_models")
 @pytest.mark.parametrize(
     ("simulated_vacuum", "key"),
-    [
-        (lambda v, m=model: (of_model(m)(v), shared(True)(v)), "obstacle_photos")
-        for model in OTHER_CONSENT
-    ],
+    [(of_model(model), "obstacle_photos") for model in OTHER_CONSENT],
     indirect=["simulated_vacuum"],
     ids=OTHER_CONSENT,
 )

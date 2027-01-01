@@ -38,8 +38,8 @@ __all__ = [
     "CLEAN_DIRECTION_SETTING",
     "DEVICE_SETTINGS",
     "DND_ACTIONS",
-    "NO_PHOTO_CONSENT_MODELS",
     "OTHER_DRY_TIMES_MODELS",
+    "PHOTO_CONSENT_PRODUCTS",
     "READ_FIELDS",
     "REMOVE_MOP_SETTING",
     "ROOM_WASH_MODELS",
@@ -180,9 +180,39 @@ ROOM_WASH_MODELS: Final = frozenset(
 )
 # Compared with the app plugin.
 OTHER_DRY_TIMES_MODELS: Final = frozenset({"a168", "a245", "a307", "a328"})
-# Compared with the app plugin: the models whose photos need more than the consent in
-# the camera word, so only the app turns them on. The library knows none of them yet.
-NO_PHOTO_CONSENT_MODELS: Final = frozenset({"a279", "a294", "a296", "a307", "a328"})
+# The products on which the consent in the camera word is enough to turn photos on. On
+# any other only the app turns them on: some (as a279, a296, a307, a328) have a second
+# version of that consent, which the word does not tell, and the rest, with all that the
+# library learns later, was not compared with the app plugin. Of these here seven were:
+# BERYLLITE, CORALPROSAW, R50, VIVIANS, VIVIANSC, VIVIANSPRO and VIVIANSPROC. The
+# others, known since python-roborock 7.26.1, stay as photos could be turned on there
+# already.
+PHOTO_CONSENT_PRODUCTS: Final = frozenset(
+    {
+        RoborockProductNickname.BERYLLITE,
+        RoborockProductNickname.CORAL,
+        RoborockProductNickname.CORALPRO,
+        RoborockProductNickname.CORALPROSAW,
+        RoborockProductNickname.PEARLPLUS,
+        RoborockProductNickname.PEARLPLUSS,
+        RoborockProductNickname.R50,
+        RoborockProductNickname.TANOSSMAX,
+        RoborockProductNickname.TANOSSPLUS,
+        RoborockProductNickname.TANOSV,
+        RoborockProductNickname.TOPAZSPLUS,
+        RoborockProductNickname.TOPAZSV,
+        RoborockProductNickname.ULTRON,
+        RoborockProductNickname.ULTRONSC,
+        RoborockProductNickname.ULTRONSPLUS,
+        RoborockProductNickname.ULTRONSV,
+        RoborockProductNickname.VERDELITE,
+        RoborockProductNickname.VIVIAN,
+        RoborockProductNickname.VIVIANS,
+        RoborockProductNickname.VIVIANSC,
+        RoborockProductNickname.VIVIANSPRO,
+        RoborockProductNickname.VIVIANSPROC,
+    }
+)
 # The app asks the camera word only of a robot with one of these.
 _WORD_FEATURES: Final[frozenset[str]] = frozenset(
     {ProductFeatures.REALTIMEVIDEO, ProductFeatures.CAMERA_DUALLINE}
@@ -337,10 +367,10 @@ class DeviceFacts:
     ``camera_status``, for the rows alone: a write is built from the word that its own
     request read. ``product_features``: the library's features of the product, none for
     a model it does not know. ``may_take_photos``: the consent to photos in the camera
-    word counts for this robot: not on some models, nor on a vacuum that somebody else
-    shared. ``location``: the
-    region the robot was made for (``de``), the one fact from a read of our own;
-    ``None`` until it was answered. ``has_dnd_list``: it keeps several periods of do
+    word counts for this robot: only on some products, and not on a vacuum that
+    somebody else shared. ``location``: the region the robot was made for (``de``),
+    the one fact from a read of our own; ``None`` until it was answered.
+    ``has_dnd_list``: it keeps several periods of do
     not disturb, which other commands read and set. ``is_dock_known``: core reports a
     dock, the library knows it, and the features here are of that one; else a feature
     of the dock that is missing says nothing (the library then takes a plain charging

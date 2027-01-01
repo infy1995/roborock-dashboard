@@ -2111,7 +2111,7 @@ async def test_without_a_sign_between_them_the_record_is_not_given_up(
 async def test_a_robot_that_does_not_know_the_command_stops_the_maps(
     setup: Setup, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """For a library that delivers the answer; 7.26.1's map channel does not."""
+    """For a library that delivers the answer; 7.41.0's map channel does not."""
     await news(setup, N1, N2)
     setup.manager.photos.note_timeout()
     setup.robot.errors["map"] = [PastMapsRefused("unknown_method")]

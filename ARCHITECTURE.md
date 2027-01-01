@@ -79,7 +79,7 @@ Paths are relative to `custom_components/roborock_dashboard/`.
 | `parsing/map_blocks.py` | The blocks of the map file with a known layout, decoded into typed records in millimetres (`decode_map` gives a `MapData`): the grid with its cell kinds, room boxes and the one conversion from millimetres to cells (`MapGrid`, `classify_cell`, `to_cells`), the carpet flags, the positions, paths, zones, walls and obstacles, and the smaller blocks. A block that does not fit its layout, a repeated one that is superseded and every block without a decoder stay as raw bytes in `MapData.raw`, a misfit with a `Problem` that names a fixed reason (`length`, `header`, `size`, or `records` for more than `MAX_RECORDS` of them) and never any bytes. `parsing/map_rooms.py` and `parsing/map_drawing.py` use the decoders of single blocks; the integration does not call `decode_map`. The thresholds (block 28) have the records of the no-go zones, as seen in a map file. The dirty places (42, and 45 with the name of a photo, which is never read) were compared with the app plugin only. |
 | `parsing/map_drawing.py` | The whole current map for the card to draw: `read_map_drawing` gives a `MapDrawing` out of the bytes of a map file: every cell with its room and kind (`cells`, one byte each, top row first, the cells that the robot removed outside), the robot, the dock, the route with its flags, the zones, walls and thresholds, the floors by room, the carpets (`Carpets`: areas, each once and without specks, and cells in groups of 40 or more), the furniture, the dirty places, and the rooms, the zones and the target of the task, in the robot's millimetres. `read_layers_drawing` gives the same out of the kept layers of a record (whether they hold a whole plan is for `record_view` of `map_view.py`). It shares the grid, the frame and the limits with `parsing/map_rooms.py`, so the two agree. Only the grid is needed (`MapRoomsError` without it): any other part is `None` when it is missing or damaged, with a `Problem` for the log, but for the blocks that only some models or jobs have (`_OPTIONAL`). Of most kinds at most 100 are read, judged by the length. A filled block that is neither drawn nor known (`_EXPECTED_BLOCKS`) is named there too. `version` is a hash of the bytes and the flag; `held()` is the plan with its floors, carpets, furniture and dock, for a patrol; `packed` (base64 of deflated bytes, the route as steps) is made when first asked for and kept with the drawing. No repr shows a place, and it logs nothing. |
 | `parsing/map_rooms.py` | The rooms of the current map for the card: `read_map_rooms` splits the map file bytes core holds and builds `MapRooms` from the grid (`map_rooms`): the room of each cell as compact runs of letters (`ROOM_LETTERS`, top row first; `cell_letters` expands them again, for the zones of a control), one place inside each room for its name (`RoomLabel`, the cell farthest from the room's edge by a two-pass chamfer distance over the grid, ties to the cell nearest the room's centre of mass, then the leftmost, then the highest, so in the middle of an L-shaped room and never outside it), the `MapFrame` that turns a place on the picture (fractions of its width and height) into the robot's millimetres and back (the inverse of the library's `dimensions.to_img` that `parsing/obstacles.py` places pins by), and a `version` that follows the rooms, their labels, the frame and the map flag, not the robot's path. `MapRoomsError` names a file without a usable grid. `room_cells` counts the cells of each room of a split map file the same way (the removed cells outside). It logs nothing. `map_rooms` keeps the `MapRooms` of the last 4 grids it built (least recently used out first, keyed by flag, grid and removed cells), so the labels are worked out once per grid however often core refreshes the map; that cache retains those grids' cell bytes (the grid, never the map file or its path). `read_floors` gives the floor that the map tells of each room (block 24), and `read_map_limits` the no-go zones, the no-mop zones and the walls as places on the picture (`MapLimits`, each kind `None` when its block is missing or damaged), or a `MapRoomsError` that says why none of them is known. |
-| `parsing/clean_modes.py` | The Roborock app's rules of the cleaning settings: the library-shaped part with the names, signatures and codes of python-roborock's pull requests 1055 and 1064 (implemented from the app's rules; it goes once core ships a python-roborock with them) and ours on top: the modes the card shows (`get_app_mode`, with vac then mop from the robot's `seq_type`), the options of each setting (`get_setting_options`), what a mode button writes (`get_mode_button_codes`, `get_mode_button_commands`), the settings of the live payload (`get_cleaning_settings`), what we use of a `get_status` answer (`parse_clean_status`: the sequence, the settings, the state and the dock's `wash_status` and `dss`) and the old water level a slider model pushes (`is_unresolvable_water_level`, the rule of python-roborock 7.29.1; it goes when core ships it). |
+| `parsing/clean_modes.py` | The Roborock app's rules of the cleaning settings: the library-shaped part with the names, signatures and codes of python-roborock's pull requests 1055 and 1064 (implemented from the app's rules; it goes once core ships a python-roborock with them) and ours on top: the modes the card shows (`get_app_mode`, with vac then mop from the robot's `seq_type`), the options of each setting (`get_setting_options`), what a mode button writes (`get_mode_button_codes`, `get_mode_button_commands`), the settings of the live payload (`get_cleaning_settings`) and what we use of a `get_status` answer (`parse_clean_status`: the sequence, the settings, the state and the dock's `wash_status` and `dss`). |
 | `parsing/camera_status.py` | The word of the camera's options (`get_camera_status`): its bits, the rows the card may show (`CAMERA_ROWS`), the word with one of them changed, the second look at every word before it goes (`may_become`) and why a row cannot be changed now (`camera_block`). The rows of the group `camera` are built from it. |
 | `parsing/device_settings.py` | The settings of the vacuum (what it does on carpets and on floors, and its own: volume, lights, child lock, off-peak charging, offline map, do not disturb) and of the dock (when and how the mop is washed and dried, the cleaning solution, emptying the bin) as one table, `DEVICE_SETTINGS`: when a robot has the setting (`DeviceFacts`), where its value is read (core or a read of our own), the values it takes by model and dock (the app's rules), its commands, and what the robot has once it took them. `robot_settings` gives the ones the robot has, `get_device_settings` those to show, `blocked` tells why one cannot be changed now, `build_dryer` changes one half of the drying and `build_dnd_actions` one of what do not disturb suppresses, and both send the rest back as read, and the `parse_*` functions check the answers of the reads. |
 | `parsing/dock_task.py` | What the dock does while the robot says it washes the mop: `dock_task` names the cleaning of its tray (`clean_tray`) or the draining of the robot's tank (`drain_tank`) from the codes of `state` and `wash_status`. How old the `wash_status` of core is, the manager judges (`_follow_dock_task`). `action_refusal` says why the dock cannot be told to do one of them now. |
@@ -231,7 +231,7 @@ may overlap the one map refresh after a clean (see [Live clean](#live-clean)):
 both only read, and the 20 s that one waits keeps it rare. The debug line gives
 the state before and after, which measures the robot's own delay. Core's
 `_async_refresh` cancels its scheduled poll and schedules the next one
-`update_interval` after the refresh (Home Assistant 2026.12), so a refresh
+`update_interval` after the refresh (Home Assistant 2027.1), so a refresh
 brings core's next poll forward instead of adding one. The same gates and the
 same spacing (`_state_refresh_block`, one `_run_core_refresh`) hold for the one
 refresh the integration asks for itself when the dock is done after a clean
@@ -542,6 +542,17 @@ each attempt is kept). The suction, water, route and passes of that answer
 control sends something (`forget_clean_values`) or core's next successful
 update (`_on_update`): the newest source decides.
 
+A mode button carries the water of before, and on a model with the water slider core's
+may be an old step (see the end of the next part). So there it needs the same read, with or without vac then
+mop (`WaterNeeded`). `water_read` keeps that answer's water for
+`SEQUENCE_FRESH_SECONDS`, also through core's updates and a control: what a control of
+ours set takes its place, a command of the water without an answer drops it, and once core
+shows another code than it did at the read, core's counts. A single setting goes by it too, but
+asks for no read. Known limit: a change in the app within those seconds after our read is not
+seen before core reads it back (about 1 s, or its next poll when that read fails), or for the
+rest of them when core then shows the same step as at our read, so a mode
+button then sends the step of before.
+
 A control is checked against `ControlContext.codes`, the one source of
 suction, water and route for its checks and builders: our answer of a moment ago
 (above), else `known_codes`: core's status now with the codes that our last
@@ -563,6 +574,9 @@ pushes can end the hold before core reads the route, which the robot never
 pushes, so that a room clean right after leaving custom may still be refused
 (nothing wrong is sent), while right after entering custom one may start in it.
 A chain of controls keeps a held value longer, as each starts the count again.
+Custom mode left in the app shows late in the same way: the push brings the suction, but the
+route and a level of the slider only core's read-back, so for about 1 s (or until the next poll)
+plain starts are still refused and one with settings of its own may still go.
 A custom mode button whose answer is missing is not remembered: rooms may start
 in custom until core shows it.
 
@@ -572,33 +586,28 @@ came last, with no time limit; a control's commands that went through set
 their codes there at once (`note_sent_values`, then the sequence, then one
 `refresh_cleaning`, so one push carries the final state), each held per
 setting (`_held`) until our next answer, until core shows a new code of that
-setting (an old water level, below, is none, except after the water was turned
-off), or at the second successful core update after the send
+setting, or at the second successful core update after the send
 (`HELD_CORE_UPDATES`: the robot's push of another setting comes first, the next
-is normally core's read-back, which HA's debouncer may delay up to 10 s; a count
+is normally a read-back: the library's own, about 1 s after a push of the suction or
+the water, or core's, which HA's debouncer may delay up to 10 s; a count
 of updates, not a timer, so a value the robot did not take never sticks, also
 on a model the card never reads). When no push comes before the read-back,
 the read-back is the first update and keeps the hold: a value the robot did
 not take shows until core's next poll (30 s to 1 min; often a route: the robot
 never pushes one). If a second core update comes before a
-delayed read-back (a mode button sends 2-3 commands, and HA may delay the
-read-back by up to 10 s), the hold ends and the card shows core's old value
-until that read-back arrives. The hold's base is core's code just before the
+read-back (a mode button sends 2-3 commands, and each may bring a push), the hold
+ends and the card shows core's old value until the read-back arrives, usually
+about 1 s later. The hold's base is core's code just before the
 command of that setting went (`core_setting_codes`); a setting that core
 showed with a newer code after its command went (also a single setting, while
 the command waits for its answer) keeps core's code and is not held. A slider
-model pushes an old water level (201-203, 208) after a change, which core's pinned
-`python-roborock` stores until its next poll (7.29.1, pull request 1067, drops
-such a push): `is_unresolvable_water_level` of `parsing/clean_modes.py` tells it, the
-card keeps the water shown before (none if nothing was seen, if it was off, or
-if it was taken while the model's features could not be read), and a mode button
-reads the robot first (`WaterNeeded`, the same read as the sequence), since it
-would keep the wrong step. Both go when core ships 7.29.1. Suction is pushed
-right and the route is never pushed: core's next poll brings a route changed in
-the app.
+model pushes an old water level (201-203, 208) after a change, which the library
+drops. Suction is pushed right and the route is never pushed: the read-back after a
+push of the suction or the water brings a route changed in the app, else core's next
+poll.
 
 - a control of a setting that needs it reads it inside its slot first (the row
-  raises `SequenceNeeded`, the runner reads and builds again), unless it was
+  raises `SequenceNeeded`, or `WaterNeeded` for a mode button, the runner reads and builds again), unless it was
   read within `SEQUENCE_FRESH_SECONDS` (10 s); without an answer the control is
   `unavailable`, without a `seq_type` or a suction in it `refused`
   (`robot_busy`); a control that needs it within 10 s of an attempt that
@@ -919,9 +928,10 @@ and `carpet_mode` has a third bit of it (`cross`): one read serves both groups, 
 changes its own bit of the last answer. The group `robot`, the vacuum's own settings,
 has ten in fourteen rows: what do not disturb suppresses is one command with five
 (`dnd_<action>`), which show only while `dnd` is on. All six rows of do not disturb go by
-one answer of ours (`DndSetting`); core polls `get_dnd_timer` too, but keeps only the
-hours. A robot with several periods has none of them (`DeviceFacts.has_dnd_list`: bit 140
-of `new_feature_set` of core's device, for which the library has no name). `off_peak` and
+one answer of ours (`DndSetting`); core polls `get_dnd_timer` too, but a change is built
+from an answer of now. A robot with several periods has none of them
+(`DeviceFacts.has_dnd_list`: the library's feature, which it keeps over a firmware
+update, or the same bit of the account's feature text, which is fresh at each start). `off_peak` and
 `dnd` have a period in `time` (`DeviceSetting.period`), checked by `period_params`.
 An `offline_map` answer without its field (`common_switch_status`) counts as not read.
 Core holds the values of `collision`, `volume`, `child_lock`, `status_light` and
@@ -1053,7 +1063,11 @@ asks `may_become`. `_async_run_camera` sends the word once, waits
 Another option that reads back otherwise was changed elsewhere: it is logged, never
 repaired. Turning photos off is judged by those reads alone, as core's status may be old.
 A word that is none as we know it, or of a model whose app does not ask for it, is shown
-without options and never written.
+without options and never written. `may_take_photos` lets photos be turned on only on a
+product of `PHOTO_CONSENT_PRODUCTS`, a list of ours: on the others the app has a second
+version of the consent, or nobody has compared them with the app plugin, and there photos can only
+be turned off. In the list are seven new products that were compared, and those known since
+python-roborock 7.26.1, as photos could already be turned on there. `tests/integration/test_core_compat.py` sorts every product with a photo camera, so a new one is noticed.
 
 Core's status lags behind a change by up to a poll, and a push brings no camera status. So
 `note_camera_status` holds each word the robot told or took (`RobotRun.camera_hold`, kept
@@ -1947,7 +1961,7 @@ an unexpected error (`_FAILURE_TEXTS`). Everything else is an answer. The texts
 are pinned in `tests/integration/test_core_compat.py`. A photo's error answer, an answer that
 is not bytes and a picture that cannot be read are `PhotoRefused`; a map's error
 answer is `PastMapUnavailable("error answer")`. The photo (blob) and map channels
-of python-roborock 7.26.1 decode only frames of a picture or a map
+of python-roborock 7.41.0 decode only frames of a picture or a map
 (`create_blob_response_decoder`, `create_map_response_decoder`, pinned in
 `tests/integration/test_core_compat.py`), so there the robot's error answer to
 `get_photo` or `get_clean_record_map`, `unknown_method` too, is dropped and the
@@ -2383,8 +2397,8 @@ reads the status, so the card recovers such a clean only when the user opens it
 - One Home Assistant `Store` per vacuum, written atomically and with a short
   delay. When the manager stops, a history that saved anything in this run is
   written once more with `async_save`: a delayed write may still be running, and
-  the next load must not see the previous file. `Store.async_save` only logs a
-  failed write, so the file is read back (like the photo index): a write that
+  the next load must not see the previous file. Only what is found on disk counts
+  as written, so the file is read back (like the photo index): a write that
   did not land is reported and its changes stay pending, and while Home
   Assistant stops, a write handed to the store waits for its own final write.
 - The key holds a hash of the device id (`history_store_key`), because Home
@@ -2424,7 +2438,7 @@ what goes in (see [Obstacle photos](#obstacle-photos)).
   `gone`, the ids of the deleted ones (the newest
   `PHOTO_MAX_GONE`), which are not saved again. It is written after every
   change, without a delay.
-- Home Assistant only logs a failed write, and while it stops it writes later,
+- Home Assistant raises for a failed write, but while it stops it writes later,
   so the index is read back after a write. Files are deleted only after the
   index that no longer lists them is on disk, and the first file of a vacuum is
   written only after an index is.
@@ -2556,7 +2570,7 @@ one per vacuum, loaded by the setup as `_LAYER_STORES` and given to the manager)
   could not take (an id that is not positive, a number outside a signed 64-bit
   integer), so that one row never makes the file unreadable or every save fail.
 - `async_flush` reads the file back after the write, as the history does:
-  `Store.async_save` only logs a failed write. Rows that are not on disk stay
+  only what is found on disk counts as written. Rows that are not on disk stay
   pending in the store object, but the flush runs at the manager's stop, so in
   practice the next start rebuilds them from the records the history still holds
   (rows of records that left it are lost); while Home Assistant stops, the write

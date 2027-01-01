@@ -13,7 +13,7 @@ hold the start, a stop or the mode. The suction of most models is a pair of valu
 the hours of the screen are three, always in one message. A value in it that the user
 did not choose goes only when the vacuum has told it since the last gap.
 
-Where this differs from python-roborock 7.26.1, whose ``DyadApi`` has ``start_drying``,
+Where this differs from python-roborock 7.41.0, whose ``DyadApi`` has ``start_drying``,
 ``stop_drying``, ``reset_filter`` and ``reset_brush`` with the same data points:
 
 - It has no pause and no self-clean, and its setters take any value; here only what
@@ -167,7 +167,7 @@ class DockState:
     # ``None`` when it is not of now.
     phase: Phase | None
     values: Mapping[WetDryDp, int]
-    # The battery level has risen since ``START_ALLOWED`` came.
+    # The battery level has risen since ``BATTERY_THRESHOLD`` came.
     battery_rose: bool
     # The data points told since the last gap and since our last command with them;
     # the others of ``values`` may be old.
@@ -347,12 +347,12 @@ _FAST_DRYING_MAX: Final = 15
 # ``WetDryDp.AUTO_DRY``.
 _ON_OFF: Final[Mapping[int, bool]] = MappingProxyType({0: False, 1: True})
 # The bits of ``WetDryDp.FEATURE_INFO``: a change of the water or the intensity during
-# a self-clean is for the next one, and ``START_ALLOWED`` says what may start.
+# a self-clean is for the next one, and ``BATTERY_THRESHOLD`` says what may start.
 _NEXT_TIME_BIT: Final = 6
-_START_ALLOWED_BIT: Final = 10
+_BATTERY_THRESHOLD_BIT: Final = 10
 # With this bit ``STAND_LOCK_AUTO_RUN`` is another setting than the start when unlocked.
 _OTHER_UNLOCK_BIT: Final = 3
-# The bits of ``WetDryDp.START_ALLOWED``.
+# The bits of ``WetDryDp.BATTERY_THRESHOLD``.
 _ALLOWS: Final[Mapping[Action, int]] = MappingProxyType(
     {"start_self_clean": 1, "start_drying": 2}
 )
@@ -452,8 +452,8 @@ def battery_block(
         return None
     level = state.values.get(WetDryDp.POWER)
     info = state.values.get(WetDryDp.FEATURE_INFO)
-    says_itself = has_feature(info, _START_ALLOWED_BIT)
-    allowed = state.values.get(WetDryDp.START_ALLOWED)
+    says_itself = has_feature(info, _BATTERY_THRESHOLD_BIT)
+    allowed = state.values.get(WetDryDp.BATTERY_THRESHOLD)
     if limits is None or level is None or (says_itself and allowed is None):
         return "battery_unknown", None
     if says_itself and allowed is not None:

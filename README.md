@@ -75,7 +75,7 @@ photos not saved, maps kept, saved photos for 7 days). Cleans of a wet-dry vacuu
 
 ## Requirements
 
-- Home Assistant 2026.12 or newer.
+- Home Assistant 2027.1 or newer.
 - The core Roborock integration, set up.
 - For a robot in the card and for its entities, a vacuum that uses the Roborock V1 protocol. The live timeline needs support
   from the robot; it is verified on a Roborock Saros 10R only.
