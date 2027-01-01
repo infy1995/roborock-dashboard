@@ -545,7 +545,7 @@ class PhotoStore:
     async def _async_save(self) -> bool:
         """Write the index; return whether it is on disk now.
 
-        ``Store.async_save`` only logs a failed write, and while Home Assistant
+        ``Store.async_save`` raises for a failed write, but while Home Assistant
         stops it writes later, so the index is read back.
         """
         data = {

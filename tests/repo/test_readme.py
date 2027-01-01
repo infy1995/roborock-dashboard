@@ -43,5 +43,5 @@ def test_readme_states_the_minimum_home_assistant() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     hacs = json.loads((ROOT / "hacs.json").read_text(encoding="utf-8"))
     minimum = hacs["homeassistant"]
-    assert minimum == "2026.12.0"
+    assert minimum == "2027.1.0"
     assert f"- Home Assistant {minimum.removesuffix('.0')} or newer." in readme

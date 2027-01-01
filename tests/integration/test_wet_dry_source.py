@@ -31,7 +31,6 @@ DUID = "made-up-device-ABCD"
 MODEL = "roborock.wetdryvac.a194"
 SECRET = "made-up-network"
 LOCAL_KEY = "0123456789abcdef"
-ONLINE_PROTOCOL = 500
 # What a query may be asked to have: above 9999 only the schedule may go.
 ASKED = (WetDryDp.STATUS, 205, 251, 9999, 10001, 10002, 10005, 10007)
 
@@ -44,9 +43,9 @@ def push(datapoints: Mapping[int, object]) -> RoborockMessage:
 
 
 def notice(payload: bytes | None) -> RoborockMessage:
-    """The plain notice of protocol 500, which the library has no name for."""
+    """The plain notice whether the vacuum is connected."""
     return RoborockMessage(
-        protocol=ONLINE_PROTOCOL,  # type: ignore[arg-type]
+        protocol=RoborockMessageProtocol.DEVICE_ONLINE,
         payload=payload,
     )
 

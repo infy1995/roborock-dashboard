@@ -166,7 +166,7 @@ class HistoryFile:
 
         For use once nothing calls ``save`` any more (the history is stopped): a
         delayed save queued in between would answer the read-back below.
-        ``Store.async_save`` only logs a failed write, so the file is read back.
+        The file is read back: only what is found on disk counts as written.
         The outcome is "changes written", "changes not written: <why>" (they
         stay pending for the next flush), "changes left to Home Assistant's final
         write" (while it stops the store writes later, so there is nothing to

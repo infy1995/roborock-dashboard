@@ -61,7 +61,7 @@ READ_ONLY: dict[str, frozenset[Sender]] = {
     # Ours too: the cleaning sequence (`seq_type`), which core's status lacks.
     "get_status": BOTH,
     "get_consumable": CORE,
-    # Ours too: what do not disturb suppresses, which core drops.
+    # Ours too: do not disturb, as its changes are built from an answer of now.
     "get_dnd_timer": BOTH,
     "get_clean_summary": CORE,
     # Ours too: the robot's region, once per run, for the carpets and the rooms, and

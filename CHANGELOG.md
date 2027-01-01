@@ -9,6 +9,18 @@ changes bump the minor version.
 
 ## [Unreleased]
 
+### Changed
+
+- Roborock Dashboard now requires Home Assistant 2027.1 or newer.
+  Installations on an older Home Assistant stay on version 0.26.0.
+- More vacuum models show the settings of the camera, as Home Assistant 2027.1 knows
+  them by name. On some of them photos of obstacles can be turned off here, but
+  turned on only in the Roborock app.
+- Photos of obstacles are no longer offered on vacuums that recognize obstacles but have no camera to take photos.
+- Some newer docks show other settings, as Home Assistant 2027.1 knows them better: washing and drying the mop and
+  emptying the bin appear on docks it did not know. On a few docks the amount of wash water or "Clean the
+  tray" is no longer offered, the water has two temperatures instead of three, or the cleaning solution can be set.
+
 ### Fixed
 
 - **Ready for new states of robots in Home Assistant 2027.1.** While a robot tidies up with its arm or dances (G20S Ultra,

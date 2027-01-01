@@ -2947,12 +2947,13 @@ class TestSimulatedDoNotDisturb:
 
 
 class TestSimulatedSeveralQuietPeriods:
-    """A robot whose account data tell of several periods: other commands set them."""
+    """A robot that keeps several periods: other commands set them."""
 
     @pytest.fixture
     def simulated_vacuum(self) -> SimulatedVacuum:
         vacuum = SimulatedVacuum().with_settings()
-        vacuum.device_info.new_feature_set = f"{1 << 140:040x}"
+        bits = int(vacuum.app_init.new_feature_info_str, 16) | 1 << 140
+        vacuum.app_init.new_feature_info_str = f"{bits:040x}"
         return vacuum
 
     async def test_it_has_no_row_of_do_not_disturb(

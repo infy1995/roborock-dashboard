@@ -1,15 +1,14 @@
 """The values a wet-dry vacuum (Roborock's A01 "Dyad" family) sends, what phase it
 is in, and how much of a part is left, compared with the app plugin.
 
-Where this differs from python-roborock 7.26.1:
+Where this differs from python-roborock 7.41.0:
 
-- The library's ``RoborockDyadDataProtocol`` has no ``SELF_CLEAN_PROGRESS`` (251)
-  and no ``START_ALLOWED`` (276). The other members of ``WetDryDp`` have its names,
-  and ``WetDryDp`` holds only those we use.
+- ``WetDryDp`` holds only those members of the library's ``RoborockDyadDataProtocol``
+  that we use, by its names.
 - ``Phase`` groups the codes of the status and names them by what the vacuum does,
   not as ``RoborockDyadStateCode`` does (``charging`` is ``docked``, ``reserving``
-  is ``scheduled``, ``dusting_mode`` is ``handheld``). The library has no 11 (a
-  drying here) and no 15 (``combo``).
+  is ``scheduled``, ``dusting_mode`` is ``handheld``, ``combination`` is ``combo``).
+  The library has no 11 (a drying here).
 - Values stay the raw integers: the library's converter turns them into names,
   and ``MESH_LEFT`` and ``BRUSH_LEFT``, which count minutes used, into seconds
   left. ``percent_left`` gives the share of the life of a part that is left.
@@ -75,7 +74,7 @@ class WetDryDp(IntEnum):
     SELF_CLEAN_PROGRESS = 251
     SELF_CLEAN_CUR_TEMP = 271
     DRY_CUR_MODE = 272
-    START_ALLOWED = 276
+    BATTERY_THRESHOLD = 276
 
 
 class Phase(StrEnum):

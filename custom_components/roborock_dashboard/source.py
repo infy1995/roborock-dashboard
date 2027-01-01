@@ -13,7 +13,7 @@ from functools import partial
 from typing import Any, Final, Protocol
 
 from roborock.data.v1.v1_code_mappings import RoborockDockState, RoborockDockTypeCode
-from roborock.device_features import PRODUCT_FEATURE_MAP
+from roborock.device_features import PRODUCT_FEATURE_MAP, NewFeatureStrBit
 from roborock.devices.rpc.v1_channel import (
     BlobRpcChannel,
     RpcChannel,
@@ -91,7 +91,7 @@ from .parsing.clean_modes import (
 )
 from .parsing.device_settings import (
     CLEAN_DIRECTION_SETTING,
-    NO_PHOTO_CONSENT_MODELS,
+    PHOTO_CONSENT_PRODUCTS,
     REMOVE_MOP_SETTING,
     SIDE_BRUSH_SETTING,
     WIRES_SETTING,
@@ -139,16 +139,10 @@ LARGE_PHOTO_TYPE = 0  # The app's large view; the library only asks for the smal
 OBSTACLE_PHOTOS_BIT = 1 << 10
 # Bit 0 of it: whether the robot recognizes obstacles at all.
 RECOGNITION_BIT = 1
-# Bit of the feature text: several periods of do not disturb. No field of the library
-# has it, so it is taken from the account's copy of the text.
-DND_LIST_BIT = 140
 # What the vacuum pushes in ``ADDITIONAL_PROPS`` when its map was saved: after a change
 # of the zones or walls in the app, but also as the drying starts. Seen in the logs of
 # a Saros; the other values there tell that it cleans, returns, patrols or rests.
 MAP_SAVED = 4
-# The notice whether the vacuum itself is connected: plain JSON, and no member of the
-# library's ``RoborockMessageProtocol``.
-ONLINE_PROTOCOL: Final = 500
 # The data points above it are details of the network and the account of a wet-dry
 # vacuum: never asked, passed on or logged. With one exception, only read and never
 # logged: the schedule that the app keeps on the vacuum.
@@ -255,7 +249,7 @@ DEVICE_READS: Final[
     ),
     "button_light": (RoborockCommand.GET_LED_STATUS, [], parse_button_light),
     "offline_map": (RoborockCommand.GET_OFFLINE_MAP_STATUS, {}, parse_offline_map),
-    # Core reads it too, but drops what is suppressed.
+    # Core reads it too, at its polls only: a change is built from an answer of now.
     "dnd": (RoborockCommand.GET_DND_TIMER, [], parse_dnd),
 }
 
@@ -2025,7 +2019,6 @@ class RawCommandSource:
 
         nickname = product_nickname(self._model)
         products = [] if nickname is None else PRODUCT_FEATURE_MAP.get(nickname, [])
-        short_model = (self._model or "").rsplit(".", 1)[-1]
         dock_type = _code(read_attr(dock_features, "dock_type"))
         reported = _code(read_attr(status, "dock_type"))
         return DeviceFacts(
@@ -2097,17 +2090,19 @@ class RawCommandSource:
             is_supported_valley_electricity=robot("is_supported_valley_electricity"),
             is_offline_map_supported=robot("is_offline_map_supported"),
             is_support_custom_dnd=robot("is_support_custom_dnd"),
-            has_dnd_list=_has_feature_bit(
-                read_attr(self._device_info, "new_feature_set"), DND_LIST_BIT
+            # Either: the library keeps its features over a firmware update, and
+            # the account's text is read anew at each start.
+            has_dnd_list=robot("is_support_multiple_dnd_time_periods_supported")
+            or _has_feature_bit(
+                read_attr(self._device_info, "new_feature_set"),
+                NewFeatureStrBit.SUPPORT_MULTIPLE_DND_TIME_PERIODS,
             ),
             is_ai_recognition_setting_supported=robot(
                 "is_ai_recognition_setting_supported"
             ),
             is_pet_snapshot_supported=robot("is_pet_snapshot_supported"),
             product_features=frozenset(products),
-            may_take_photos=(
-                short_model not in NO_PHOTO_CONSENT_MODELS and not self.is_shared
-            ),
+            may_take_photos=nickname in PHOTO_CONSENT_PRODUCTS and not self.is_shared,
             camera=camera,
             recognizes_obstacles=(
                 None if camera is None else camera & RECOGNITION_BIT != 0
@@ -2276,7 +2271,7 @@ class RawCommandSource:
 
 
 def _online_notice(payload: bytes | None) -> bool:
-    """Whether the vacuum is connected, by the plain JSON of ``ONLINE_PROTOCOL``.
+    """Whether the vacuum is connected, by the plain JSON of ``DEVICE_ONLINE``.
 
     Raises on anything else; the message of the error may hold what came.
     """
@@ -2297,10 +2292,10 @@ def _is_ours(dp: int) -> bool:
 class WetDrySource:
     """Listens to one wet-dry vacuum on core's connection, asks it and commands it.
 
-    The library keeps neither the raw values nor the data points and the notice that
-    it does not know, so this subscribes to the channel of core's ``DyadApi``, a
-    private attribute (``_channel``, pinned in ``test_core_compat.py``). It goes once
-    core ships a library that gives the state of these vacuums.
+    The library keeps neither the raw values nor the data points that it does not
+    know, so this subscribes to the channel of core's ``DyadApi``, a private attribute
+    (``_channel``, pinned in ``test_core_compat.py``). It goes once core ships a library
+    that gives the state of these vacuums.
 
     The connection is the one the robots of the account use. So a query and a command
     are only published: an answer that does not come is not counted by the library as a
@@ -2373,7 +2368,7 @@ class WetDrySource:
                         if _is_ours(dp)
                     }
                     tell = partial(on_values, values)
-                elif protocol == ONLINE_PROTOCOL:
+                elif protocol == RoborockMessageProtocol.DEVICE_ONLINE:
                     tell = partial(note_online, _online_notice(message.payload))
                 else:
                     log_once("dropped", f"protocol {protocol}, not one we read")

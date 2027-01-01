@@ -769,7 +769,7 @@ async def test_a_write_that_fails_in_the_store_is_kept_for_later(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """``Store.async_save`` only logs a failed write: the file is read back."""
+    """``Store.async_save`` raises for a failed write; the data stays pending."""
     caplog.set_level(logging.DEBUG)
     store = await loaded(hass)
     store.upsert([FULL])
@@ -778,7 +778,7 @@ async def test_a_write_that_fails_in_the_store_is_kept_for_later(
         patched.setattr(storage.Store, "_async_write_data", _no_write)
         await store.async_flush()
     assert KEY not in hass_storage
-    assert f"Clean rows {VACUUM[:6]} not written: " in caplog.text
+    assert f"Clean rows {VACUUM[:6]} not written: WriteError" in caplog.text
 
     # The rows stayed pending: the next flush writes them.
     await store.async_flush()
@@ -849,7 +849,7 @@ async def test_a_write_that_fails_as_home_assistant_stops_is_said(
     monkeypatch.setattr(storage.Store, "_async_write_data", stops_then_fails)
     await store.async_flush()
 
-    assert f"Clean rows {VACUUM[:6]} not written: " in caplog.text
+    assert f"Clean rows {VACUUM[:6]} not written: WriteError" in caplog.text
     assert "final write" not in caplog.text
 
 

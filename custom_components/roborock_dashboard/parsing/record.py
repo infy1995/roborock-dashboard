@@ -1,6 +1,6 @@
 """Model and parser for `get_clean_record` responses.
 
-The core fields follow python-roborock's `CleanRecordConverter` (as of 7.26.1),
+The core fields follow python-roborock's `CleanRecordConverter` (as of 7.41.0),
 and a multi-phase merge also sums `cleaned_area` and `wash_time` and keeps the
 first `task_id`. They are mirrored here, not reused: the library's record has
 neither the extra fields nor the raw codes, and it logs unknown codes. Unlike the

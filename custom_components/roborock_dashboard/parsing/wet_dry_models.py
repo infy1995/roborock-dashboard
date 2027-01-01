@@ -1,6 +1,6 @@
 """Which wet-dry vacuum (Roborock's A01 "Dyad" family) a model is, and what it has.
 
-python-roborock 7.26.1, which core ships, does not tell the models of this family
+python-roborock 7.41.0, which core ships, does not tell the models of this family
 apart, so this is our copy, compared with the app plugin. It goes once core ships a
 python-roborock that knows these models. Only the F25 Ultra (a194) was tried on a
 device.

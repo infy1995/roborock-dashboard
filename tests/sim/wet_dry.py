@@ -32,7 +32,11 @@ from roborock.data import (
 )
 from roborock.exceptions import RoborockException
 from roborock.protocols.a01_protocol import decode_rpc_response
-from roborock.roborock_message import RoborockDyadDataProtocol, RoborockMessage
+from roborock.roborock_message import (
+    RoborockDyadDataProtocol,
+    RoborockMessage,
+    RoborockMessageProtocol,
+)
 from roborock.testing.a01_simulator import DyadSimulator
 from roborock.testing.channel import FakeChannel
 from roborock.testing.simulator import DEFAULT_LOCAL_KEY
@@ -104,7 +108,6 @@ def schedule_text(cron: str = "0 14 * * 0,1,2,3,4,5,6", *, on: bool = True) -> s
 # A longer answer comes in two messages.
 _ONE_MESSAGE = 6
 _ID_QUERY = int(RoborockDyadDataProtocol.ID_QUERY)
-_ONLINE_PROTOCOL = 500
 # A reset, and the use of the part that it starts again.
 _RESETS = {218: 214, 219: 215}
 # A drying with a setting up to this one is fast.
@@ -178,7 +181,7 @@ class SimulatedWetDry(DyadSimulator):
         self.silent = not online
         self.mqtt_channel.notify_subscribers(
             RoborockMessage(
-                protocol=_ONLINE_PROTOCOL,  # type: ignore[arg-type]
+                protocol=RoborockMessageProtocol.DEVICE_ONLINE,
                 payload=json.dumps({"online": online}, separators=(",", ":")).encode(),
             )
         )

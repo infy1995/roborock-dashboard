@@ -196,8 +196,8 @@ class WetDryManager:
         self._current: set[WetDryDp] = set()
         # When the last status came (``time.monotonic()``).
         self._status_tick: float | None = None
-        # The battery level as ``START_ALLOWED`` came, or the first one after it, and
-        # whether it was higher since.
+        # The battery level as ``BATTERY_THRESHOLD`` came, or the first one after it,
+        # and whether it was higher since.
         self._allowed_level: int | None = None
         self._battery_rose = False
         # Not connected since the last message that came while connected.
@@ -486,8 +486,8 @@ class WetDryManager:
         )
         # Never tried on a vacuum without it, so only where it is known to be.
         extra: tuple[int, ...] = ()
-        if not self.features.basic and self._source.lists(WetDryDp.START_ALLOWED):
-            extra = (WetDryDp.START_ALLOWED,)
+        if not self.features.basic and self._source.lists(WetDryDp.BATTERY_THRESHOLD):
+            extra = (WetDryDp.BATTERY_THRESHOLD,)
         first_query = self._source.supported((*self.features.first_query, *extra))
         # The schedule alone is no reason to ask, as of a model without known modes.
         if first_query:
@@ -684,7 +684,7 @@ class WetDryManager:
 
     def _note_battery(self, values: Mapping[WetDryDp, int]) -> None:
         """See whether the battery rose since the vacuum told what may start."""
-        if WetDryDp.START_ALLOWED in values:
+        if WetDryDp.BATTERY_THRESHOLD in values:
             self._battery_rose = False
             power = WetDryDp.POWER
             # One from before a gap says nothing of now.
@@ -692,7 +692,7 @@ class WetDryManager:
             self._allowed_level = None if known is None else known.value
             return
         level = values.get(WetDryDp.POWER)
-        if level is None or WetDryDp.START_ALLOWED not in self.values:
+        if level is None or WetDryDp.BATTERY_THRESHOLD not in self.values:
             return
         if self._allowed_level is None:
             self._allowed_level = level

@@ -32,7 +32,7 @@ from roborock import (
     WashTowelModes,
 )
 from roborock.data import HomeDataDevice
-from roborock.data.code_mappings import SHORT_MODEL_TO_ENUM, RoborockProductNickname
+from roborock.data.code_mappings import RoborockProductNickname
 from roborock.data.v1 import (
     RoborockDockDustCollectionModeCode,
     RoborockDockTypeCode,
@@ -135,7 +135,7 @@ from custom_components.roborock_dashboard.parsing.clean_modes import (
 )
 from custom_components.roborock_dashboard.parsing.device_settings import (
     DEVICE_SETTINGS,
-    NO_PHOTO_CONSENT_MODELS,
+    PHOTO_CONSENT_PRODUCTS,
     DeviceFacts,
     DeviceValues,
 )
@@ -149,7 +149,6 @@ from custom_components.roborock_dashboard.source import (
     DEVICE_READS,
     FEATURE_CLEAN_MOTOR_MODE,
     FEATURE_SEGMENT_CLEAN_OPTIONS,
-    ONLINE_PROTOCOL,
     WET_DRY_SCHEDULE_DP,
     RawCommandSource,
     RobotTimeout,
@@ -1157,15 +1156,47 @@ def test_core_has_the_values_of_four_settings_of_the_robot() -> None:
     )
 
 
-def test_the_account_s_feature_text_tells_of_several_quiet_periods() -> None:
+@pytest.mark.parametrize(
+    ("text", "several"),
+    [
+        # Bit 0 of the 36th character from the end, alone and among others.
+        ("1" + "0" * 35, True),
+        ("00" + "F" + "0" * 35, True),
+        ("e" + "f" * 35, False),
+        ("10" + "0" * 35, False),
+        ("f" * 35, False),
+        ("", False),
+        ("g" + "0" * 35, False),
+        # An odd text with the bit counts as one with several: the rows are not shown.
+        ("0x1" + "0" * 35, True),
+    ],
+)
+def test_library_tells_of_several_quiet_periods(text: str, several: bool) -> None:
+    features = DeviceFeatures.from_feature_flags(
+        new_feature_info=0,
+        new_feature_info_str=text,
+        feature_info=[],
+        product_nickname=None,
+    )
+    source = RawCommandSource(SimpleNamespace(device_features=features))
+    assert source.device_facts().has_dnd_list is several
+
+
+def test_the_account_tells_of_several_quiet_periods_too() -> None:
     # Public all the way: core's coordinator, the library's device, its account data.
+    # It is fresh at each start, while core keeps the library's features: once those
+    # follow a firmware update, this can go.
     assert isinstance(RoborockDataUpdateCoordinator.device, property)
     assert isinstance(RoborockDevice.device_info, property)
     assert "new_feature_set" in {field.name for field in fields(HomeDataDevice)}
-    # Once the library has a field for it, that one should be used.
-    assert 140 not in {bit.value for bit in NewFeatureStrBit}
-    # And once core's trait keeps what is suppressed, our own read can go.
-    assert "actions" not in {field.name for field in fields(DnDTimer)}
+    assert NewFeatureStrBit.SUPPORT_MULTIPLE_DND_TIME_PERIODS == 140
+    refresh = inspect.getsource(DeviceFeaturesTrait.refresh)
+    assert "_device_cache" in refresh
+
+
+def test_core_keeps_what_do_not_disturb_suppresses() -> None:
+    """Our own read stays: a write is built from an answer of that very control."""
+    assert "actions" in {field.name for field in fields(DnDTimer)}
 
 
 def test_core_has_how_the_robot_avoids_collisions_from_its_polls_only() -> None:
@@ -1271,9 +1302,41 @@ def test_the_products_whose_app_does_not_ask_for_the_camera_word() -> None:
         "VIVIANC",
         "ULTRONLITE",
         "TOPAZSC",
+        # New with python-roborock 7.41.0, compared with the app plugin.
+        "BERYLCE",
+        "PEARLCLITE",
+        "PEARLEH",
+        "QUINN",
+        "QUINNE",
+        "QUINNS",
+        "VIVIANSPROE",
     }
-    # Once the library knows one of these, its rows come: photos only by the app.
-    assert not NO_PHOTO_CONSENT_MODELS & SHORT_MODEL_TO_ENUM.keys()
+
+
+def test_every_product_with_a_photo_camera_is_sorted_by_its_consent() -> None:
+    """One that the library learns fails here: compare it with the app plugin first."""
+    cameras = {
+        product.name
+        for product, features in PRODUCT_FEATURE_MAP.items()
+        if {ProductFeatures.REALTIMEVIDEO, ProductFeatures.CAMERA_DUALLINE}
+        & set(features)
+    }
+    another_consent = {"VERDELITES", "VIDA", "BERYLC", "BERYLS"}
+    never_compared = {
+        "BERYL",
+        "BERYLE",
+        "CORALPROS",
+        "CRAG",
+        "HERA",
+        "PANDORA",
+        "PEARLFPRO",
+        "VIDAS",
+        "VIVIANF",
+    }
+    allowed = {product.name for product in PHOTO_CONSENT_PRODUCTS}
+    only_in_the_app = another_consent | never_compared
+    assert not allowed & only_in_the_app
+    assert cameras == allowed | only_in_the_app
 
 
 def test_core_s_status_tells_what_holds_a_setting_back() -> None:
@@ -1354,8 +1417,8 @@ def test_library_lets_the_source_listen_to_a_wet_dry_vacuum() -> None:
     # A message goes out without a count that may restart the account's connection:
     # only what waits for an answer keeps it.
     assert "health_manager" not in inspect.getsource(channel.publish)
-    # The library still has no name for the notice, or this could go through it.
-    assert ONLINE_PROTOCOL not in {int(member) for member in RoborockMessageProtocol}
+    # The notice whether the vacuum is connected.
+    assert RoborockMessageProtocol.DEVICE_ONLINE == 500
 
 
 def test_library_gives_the_schedule_of_a_wet_dry_vacuum_as_a_list() -> None:

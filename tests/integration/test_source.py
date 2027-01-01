@@ -1373,7 +1373,7 @@ async def test_a_map_timeout_is_a_robot_timeout_not_a_photo_one() -> None:
 
 
 async def test_a_robot_that_does_not_know_the_map_command_refuses_past_maps() -> None:
-    """``unknown_method``, if the channel delivers it (7.26.1's map channel does not).
+    """``unknown_method``, if the channel delivers it (7.41.0's map channel does not).
 
     The stand-in channel raises what the library raises for such a reply on its
     RPC channels; ``test_core_compat.py`` pins that the map channel drops it.
@@ -1712,8 +1712,6 @@ ROBOT_FLAGS = (
     "is_ai_recognition_setting_supported",
     "is_pet_snapshot_supported",
 )
-# The models whose photos need more than the consent in the camera word.
-OTHER_CONSENT = ("a279", "a294", "a296", "a307", "a328")
 DOCK_FLAGS = (
     "is_washable",
     "is_collectable",
@@ -1772,29 +1770,28 @@ def test_device_facts_say_whether_obstacles_are_recognized(
 
 
 @pytest.mark.parametrize(
-    ("text", "several"),
+    ("library", "text", "several"),
     [
-        # Bit 0 of the 36th character from the end, alone and among others.
-        ("1" + "0" * 35, True),
-        ("00" + "F" + "0" * 35, True),
-        ("e" + "f" * 35, False),
-        ("10" + "0" * 35, False),
-        ("f" * 35, False),
-        ("", False),
-        (None, False),
-        (1 << 140, False),
-        ("0x1" + "0" * 35, False),
-        ("g" + "0" * 35, False),
-        ("1" + "0" * 35 + "\n", False),
+        (True, None, True),
+        # The library keeps its features over a firmware update.
+        (False, "1" + "0" * 35, True),
+        (False, "00" + "F" + "0" * 35, True),
+        (False, "e" + "f" * 35, False),
+        (False, "", False),
+        (False, None, False),
+        (False, 1 << 140, False),
+        (False, "0x1" + "0" * 35, False),
+        (None, None, False),
     ],
 )
 def test_device_facts_say_whether_there_are_several_quiet_periods(
-    text: object, several: bool
+    library: bool | None, text: object, several: bool
 ) -> None:
+    api = _facts_api()
+    api.device_features.is_support_multiple_dnd_time_periods_supported = library
     device = SimpleNamespace(new_feature_set=text)
-    source = RawCommandSource(_facts_api(), device_info=device)
-    assert source.device_facts().has_dnd_list is several
-    assert RawCommandSource(_facts_api()).device_facts().has_dnd_list is False
+    facts = RawCommandSource(api, device_info=device).device_facts()
+    assert facts.has_dnd_list is several
 
 
 def test_without_a_dock_the_facts_and_values_are_empty() -> None:
@@ -1809,7 +1806,7 @@ def test_without_a_dock_the_facts_and_values_are_empty() -> None:
         saves_map=None,
         has_dnd_list=False,
         product_features=frozenset(),
-        may_take_photos=True,
+        may_take_photos=False,
         **dict.fromkeys((*ROBOT_FLAGS, *DOCK_FLAGS), False),
     )
     assert source.device_facts() == empty
@@ -2149,19 +2146,29 @@ async def test_a_fact_the_init_status_lacks_neither_hides_nor_wipes_the_other() 
 @pytest.mark.parametrize(
     ("model", "features", "may"),
     [
-        ("roborock.vacuum.a144", True, True),
+        ("roborock.vacuum.a144", {"camera_rgb", "realtimevideo"}, True),
         # Not known to the library: none of its features.
-        ("roborock.vacuum.a999", False, True),
-        (None, False, True),
-        *((f"roborock.vacuum.{name}", False, False) for name in OTHER_CONSENT),
+        ("roborock.vacuum.a999", None, False),
+        (None, None, False),
+        # New to the library with 7.41.0: the same consent, another one, not compared.
+        ("roborock.vacuum.a179", {"camera_rgb", "realtimevideo"}, True),
+        ("roborock.vacuum.a232", {"camera_rgb", "realtimevideo"}, True),
+        ("roborock.vacuum.a278", {"camera_rgb", "realtimevideo"}, False),
+        ("roborock.vacuum.a120", {"camera_rgb", "realtimevideo"}, False),
+        ("roborock.vacuum.a279", {"camera_rgb", "realtimevideo"}, False),
+        # Without a camera that takes photos: its options are only shown.
+        ("roborock.vacuum.a294", set(), False),
+        ("roborock.vacuum.a296", {"camera_rgb", "realtimevideo"}, False),
+        ("roborock.vacuum.a307", {"camera_rgb", "realtimevideo"}, False),
+        ("roborock.vacuum.a328", {"camera_rgb", "realtimevideo"}, False),
     ],
 )
 def test_the_product_decides_the_options_of_the_camera(
-    model: str | None, features: bool, may: bool
+    model: str | None, features: set[str] | None, may: bool
 ) -> None:
     facts = RawCommandSource(_facts_api(), model).device_facts()
-    assert ("camera_rgb" in facts.product_features) is features
-    assert bool(facts.product_features) is features
+    told = {"camera_rgb", "realtimevideo"} & facts.product_features
+    assert (told if facts.product_features else None) == features
     assert facts.may_take_photos is may
 
 

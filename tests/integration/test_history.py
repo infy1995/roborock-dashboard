@@ -906,7 +906,7 @@ async def test_a_write_that_failed_is_not_reported_as_written(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """``Store.async_save`` only logs a failed write: the file is read back."""
+    """``Store.async_save`` raises for a failed write; the data stays pending."""
     history = await load(hass, FakeRecords(BASE))
     await history.async_fetch_next()
     with monkeypatch.context() as patched:
@@ -914,7 +914,7 @@ async def test_a_write_that_failed_is_not_reported_as_written(
         await history.async_stop()
     assert KEY not in hass_storage
     assert not ours(caplog, "stopped (changes written)")
-    assert ours(caplog, "stopped (changes not written: ")
+    assert ours(caplog, "stopped (changes not written: WriteError)")
 
     # The changes stayed pending: the next stop writes them.
     await history.async_stop()
@@ -977,7 +977,7 @@ async def test_a_write_that_fails_as_home_assistant_stops_is_not_left_to_it(
         history_file_module.Store, "_async_write_data", stops_then_fails
     )
     await history.async_stop()
-    assert ours(caplog, "stopped (changes not written: ")
+    assert ours(caplog, "stopped (changes not written: WriteError)")
     assert not ours(caplog, "final write")
 
 
